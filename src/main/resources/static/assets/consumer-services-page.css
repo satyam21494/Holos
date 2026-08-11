@@ -1,0 +1,126 @@
+/* Holos Consumer Services uses a dark field-service material: calm service context,
+   a real home environment, and a restrained amber dispatch cue. */
+
+.consumer-page {
+  --mn-signal: #d8f34a;
+  --mn-cyan: #6be8ff;
+  --mn-green: #80e7bb;
+  --mn-coral: #ff9c78;
+  --mn-amber: #ffca70;
+  overflow-x: hidden;
+}
+
+.consumer-page .mn-hero {
+  background:
+    linear-gradient(90deg, rgba(2, 8, 14, .98) 0%, rgba(2, 8, 14, .93) 40%, rgba(2, 8, 14, .7) 64%, rgba(4, 9, 14, .42) 100%),
+    url("/assets/consumer-services-hero.png") center / cover no-repeat,
+    #070b11;
+  overflow-x: hidden;
+}
+
+.consumer-page .mn-hero::before {
+  background:
+    linear-gradient(118deg, rgba(107, 232, 255, .1), transparent 37%),
+    linear-gradient(310deg, rgba(255, 156, 120, .12), transparent 44%),
+    linear-gradient(90deg, rgba(2, 8, 14, .42), transparent 66%);
+}
+
+.consumer-page .mn-stage-grid {
+  display: none;
+}
+
+.consumer-page .mn-hero-stage {
+  overflow: clip;
+}
+
+.consumer-page .mn-stage-glow {
+  inset: 4% -10% -19%;
+  right: 0;
+  background: linear-gradient(132deg, rgba(128, 231, 187, .15), rgba(107, 232, 255, .11), transparent 72%);
+  filter: blur(28px);
+}
+
+.consumer-page .mn-stage-window {
+  background: linear-gradient(133deg, rgba(8, 29, 34, .9), rgba(6, 12, 19, .79));
+  border-color: rgba(182, 243, 209, .28);
+  box-shadow: 0 38px 100px rgba(0, 0, 0, .54), inset 0 1px 0 rgba(229, 255, 237, .16);
+}
+
+.consumer-page .mn-stage-window::before {
+  background: linear-gradient(110deg, transparent 28%, rgba(128, 231, 187, .14) 47%, rgba(107, 232, 255, .12) 56%, transparent 67%);
+}
+
+.consumer-page .mn-stage-signal p {
+  max-width: 22ch;
+}
+
+.consumer-page .mn-stage-label,
+.consumer-page .mn-obs-detail-head strong,
+.consumer-page .mn-kicker,
+.consumer-page .mn-tag {
+  color: var(--mn-cyan);
+}
+
+.consumer-page .mn-stage-route span:first-child { background: linear-gradient(90deg, var(--mn-green), var(--mn-cyan)); }
+.consumer-page .mn-stage-route span:nth-child(2) { background: linear-gradient(90deg, var(--mn-cyan), var(--mn-amber)); }
+.consumer-page .mn-stage-route span:nth-child(3) { background: linear-gradient(90deg, var(--mn-amber), var(--mn-coral)); }
+
+.consumer-page .mn-section--tint::before {
+  background:
+    linear-gradient(112deg, rgba(128, 231, 187, .07), transparent 45%),
+    linear-gradient(298deg, rgba(107, 232, 255, .06), transparent 50%),
+    #0a0f15;
+}
+
+.consumer-page .mn-index-row:hover {
+  background: rgba(128, 231, 187, .055);
+}
+
+.consumer-page .mn-index-row:hover .mn-index-num {
+  color: var(--mn-amber);
+}
+
+.consumer-page .mn-wf-agent-mark {
+  color: var(--mn-cyan);
+}
+
+.consumer-page .mn-wf-steps li.is-running {
+  color: var(--mn-cyan);
+}
+
+.consumer-page .mn-wf-steps li.is-complete {
+  color: var(--mn-green);
+}
+
+.consumer-page .mn-wf-steps li.is-complete .mn-dot {
+  background: var(--mn-green);
+}
+
+.consumer-page .mn-wf-result.is-complete strong {
+  color: var(--mn-green);
+}
+
+.consumer-page .mn-live-dot {
+  background: var(--mn-green);
+  box-shadow: 0 0 12px rgba(128, 231, 187, .5);
+}
+
+@media (max-width: 860px) {
+  .consumer-page .mn-hero {
+    background-position: 68% center;
+  }
+
+  .consumer-page .mn-hero::before {
+    background: linear-gradient(180deg, rgba(2, 8, 14, .91), rgba(2, 8, 14, .46) 56%, rgba(2, 8, 14, .92));
+  }
+}
+
+@media (max-width: 560px) {
+  .consumer-page .mn-hero {
+    background-position: 72% center;
+  }
+
+  .consumer-page .mn-stage-window {
+    border-radius: 12px;
+  }
+}

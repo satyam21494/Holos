@@ -1,0 +1,226 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="description" content="Operations dashboard for Holos service calls, workflows, escalations, and audit events.">
+  <meta name="theme-color" content="#050608">
+  <title>Holos Operations</title>
+  <link rel="stylesheet" href="/assets/foundation.css?v=20260809j">
+  <link rel="stylesheet" href="/assets/product-shell.css?v=20260809j">
+  <link rel="stylesheet" href="/assets/dashboard.css?v=20260809j">
+  <script defer src="https://unpkg.com/lucide@0.468.0/dist/umd/lucide.min.js"></script>
+  <script defer src="/assets/site.js?v=20260809j"></script>
+  <script defer src="/assets/product-motion.js?v=20260809j"></script>
+  <script defer src="/assets/dashboard.js?v=20260809j"></script>
+</head>
+<body class="product-page dashboard-page" data-dashboard-endpoint="/api/v1/admin/dashboard">
+<a class="skip-link" href="#dashboard-content">Skip to dashboard</a>
+
+<header class="product-header">
+  <div class="product-header-inner">
+    <a class="product-brand" href="/" aria-label="Holos home">
+      <span class="brand-symbol" aria-hidden="true"><i></i><i></i><i></i></span>
+      <span>Holos</span>
+      <small>Operations</small>
+    </a>
+    <nav class="product-nav" aria-label="Product navigation">
+      <a href="/"><i data-lucide="panels-top-left"></i><span>Platform</span></a>
+      <a href="/admin/dashboard" aria-current="page"><i data-lucide="layout-dashboard"></i><span>Operations</span></a>
+      <a href="/voice/demo"><i data-lucide="audio-lines"></i><span>Voice lab</span></a>
+      <a href="/api-docs.html"><i data-lucide="braces"></i><span>API</span></a>
+    </nav>
+    <div class="product-header-meta">
+      <span class="product-live"><i class="product-status-dot"></i> Runtime online</span>
+      <span class="product-user"><i><i data-lucide="user-round"></i></i><span>Holos operator<small>Live review</small></span></span>
+    </div>
+  </div>
+</header>
+
+<div class="ops-layout">
+  <aside class="ops-sidebar product-panel" aria-label="Operations navigation" data-product-reveal>
+    <div class="ops-sidebar-head">
+      <span class="product-kicker">Command center</span>
+      <button class="product-icon-button" id="sidebarCollapse" type="button" aria-label="Collapse operations navigation" title="Collapse navigation">
+        <i data-lucide="panel-left-close"></i>
+      </button>
+    </div>
+
+    <nav class="ops-nav" aria-label="Dashboard sections">
+      <a class="active" href="#overview" aria-current="page"><i data-lucide="scan-line"></i><span>Overview</span><small>01</small></a>
+      <a href="#recent-calls"><i data-lucide="radio"></i><span>Live calls</span><small>02</small></a>
+      <a href="#card-cases"><i data-lucide="credit-card"></i><span>Card cases</span><small>03</small></a>
+      <a href="#audit-logs"><i data-lucide="scroll-text"></i><span>Audit stream</span><small>04</small></a>
+    </nav>
+
+    <div class="ops-sidebar-context">
+      <span class="mono">Environment</span>
+      <strong>Illustrative UAT</strong>
+      <p>Safe operational data is shown until the production API is connected.</p>
+    </div>
+
+    <div class="ops-sidebar-foot">
+      <div class="ops-health"><i class="product-status-dot"></i><span><strong>Platform online</strong><small>Auto-refresh / 10 seconds</small></span></div>
+      <a href="/actuator/prometheus">Open metrics <i data-lucide="arrow-up-right"></i></a>
+    </div>
+  </aside>
+
+  <main class="ops-main" id="dashboard-content">
+    <section class="ops-overview" id="overview" data-product-reveal>
+      <div class="ops-overview-copy">
+        <span class="product-kicker">Live conversation operations</span>
+        <h1>Conversation command center.</h1>
+        <p>See the call, the decision, the handoff, and the audited outcome from one governed surface.</p>
+      </div>
+
+      <div class="ops-actions" aria-label="Dashboard actions">
+        <div class="demo-call-control">
+          <label class="sr-only" for="demoCallToNumber">Demo call destination</label>
+          <span class="ops-input-wrap"><i data-lucide="phone"></i><input class="ops-input" id="demoCallToNumber" type="tel" placeholder="+91XXXXXXXXXX" autocomplete="tel"></span>
+          <button class="product-button product-button--signal" id="demoCallButton" type="button">Start demo call <i data-lucide="phone-call"></i></button>
+        </div>
+        <button class="product-icon-button" id="refreshButton" type="button" aria-label="Refresh dashboard" title="Refresh dashboard">
+          <i data-lucide="refresh-cw"></i>
+        </button>
+      </div>
+
+      <div class="ops-status-line" aria-live="polite">
+        <span><i class="product-status-dot"></i><span id="updatedAt">Loading operational data</span></span>
+        <span class="demo-call-status" id="demoCallStatus"></span>
+      </div>
+    </section>
+
+    <section class="metric-grid" aria-label="Voice operations summary" data-product-reveal>
+      <article class="metric-cell product-panel" data-tone="cyan">
+        <span><i data-lucide="radio"></i> Active calls</span>
+        <strong id="activeCalls">0</strong>
+        <small>Observed right now</small>
+        <i class="metric-trace" aria-hidden="true"><b></b><b></b><b></b><b></b><b></b></i>
+      </article>
+      <article class="metric-cell product-panel" data-tone="green">
+        <span><i data-lucide="circle-check"></i> Completed</span>
+        <strong id="completedCalls">0</strong>
+        <small>Resolved conversations</small>
+        <i class="metric-trace" aria-hidden="true"><b></b><b></b><b></b><b></b><b></b></i>
+      </article>
+      <article class="metric-cell product-panel" data-tone="amber">
+        <span><i data-lucide="phone"></i> Total calls</span>
+        <strong id="totalCalls">0</strong>
+        <small>Current review window</small>
+        <i class="metric-trace" aria-hidden="true"><b></b><b></b><b></b><b></b><b></b></i>
+      </article>
+      <article class="metric-cell product-panel" data-tone="coral">
+        <span><i data-lucide="user-round-plus"></i> Escalations</span>
+        <strong id="escalations">0</strong>
+        <small>Human judgment used</small>
+        <i class="metric-trace" aria-hidden="true"><b></b><b></b><b></b><b></b><b></b></i>
+      </article>
+      <article class="metric-cell product-panel" data-tone="signal">
+        <span><i data-lucide="shield-check"></i> Blocked cards</span>
+        <strong id="blockedCards">0</strong>
+        <small>Governed outcomes</small>
+        <i class="metric-trace" aria-hidden="true"><b></b><b></b><b></b><b></b><b></b></i>
+      </article>
+      <article class="metric-cell product-panel" data-tone="blue">
+        <span><i data-lucide="timer"></i> Avg handle time</span>
+        <strong id="averageHandlingTime">0s</strong>
+        <small>End-to-end duration</small>
+        <i class="metric-trace" aria-hidden="true"><b></b><b></b><b></b><b></b><b></b></i>
+      </article>
+    </section>
+
+    <div class="ops-primary-grid">
+      <section class="ops-panel product-panel" id="recent-calls" data-product-reveal>
+        <div class="ops-panel-head">
+          <div><span class="product-kicker">Live queue</span><h2>Recent Calls</h2></div>
+          <small id="callCount">0 records</small>
+        </div>
+        <div class="ops-panel-toolbar">
+          <label class="ops-search" for="callsSearch"><i data-lucide="search"></i><input id="callsSearch" type="search" placeholder="Search session, caller, or intent"></label>
+          <div class="product-segmented" role="tablist" aria-label="Filter calls">
+            <button class="is-active" type="button" aria-selected="true" data-call-filter="all">All</button>
+            <button type="button" aria-selected="false" data-call-filter="active">Active</button>
+            <button type="button" aria-selected="false" data-call-filter="handoff">Handoff</button>
+          </div>
+        </div>
+        <div class="table-wrap">
+          <table class="ops-table">
+            <thead><tr><th>Session</th><th>Caller</th><th>Intent</th><th>Status</th><th>Handling</th><th>Last tool</th><th>Handoff</th></tr></thead>
+            <tbody id="callsBody"></tbody>
+          </table>
+        </div>
+        <div class="ops-empty" id="callsEmpty">No calls match this operational view.</div>
+      </section>
+
+      <section class="ops-panel product-panel intent-panel" aria-labelledby="intent-heading" data-product-reveal>
+        <div class="ops-panel-head">
+          <div><span class="product-kicker">Routing signal</span><h2 id="intent-heading">Intent Mix</h2></div>
+          <small id="intentCount">0 detected</small>
+        </div>
+        <div class="intent-overview">
+          <div class="intent-donut" id="intentDonut" aria-label="Intent distribution"><span><strong id="intentTotal">0</strong><small>Routed</small></span></div>
+          <div class="intent-pulse" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i></div>
+        </div>
+        <div class="intent-list" id="intentList"></div>
+        <div class="ops-empty" id="intentsEmpty">No intents captured yet.</div>
+      </section>
+    </div>
+
+    <div class="ops-secondary-grid">
+      <section class="ops-panel product-panel" id="card-cases" data-product-reveal>
+        <div class="ops-panel-head">
+          <div><span class="product-kicker">Sensitive workflow</span><h2>Blocked Card Cases</h2></div>
+          <small id="blockedCardCount">0 records</small>
+        </div>
+        <div class="table-wrap">
+          <table class="ops-table ops-table--cards">
+            <thead><tr><th>Case</th><th>Customer</th><th>Status</th><th>Card</th><th>Reason</th><th>Created</th></tr></thead>
+            <tbody id="blockedCardsBody"></tbody>
+          </table>
+        </div>
+        <div class="ops-empty" id="blockedCardsEmpty">No blocked-card cases yet.</div>
+      </section>
+
+      <section class="ops-panel product-panel control-panel" data-product-reveal>
+        <div class="ops-panel-head">
+          <div><span class="product-kicker">Runtime health</span><h2>Control Plane</h2></div>
+          <small>All systems</small>
+        </div>
+        <div class="control-service-list">
+          <div class="control-service"><i data-lucide="radio-tower"></i><span><strong>Voice gateway</strong><small>Streaming turns</small></span><em><i></i>Healthy</em></div>
+          <div class="control-service"><i data-lucide="brain-circuit"></i><span><strong>AI orchestrator</strong><small>Intent and policy</small></span><em><i></i>Healthy</em></div>
+          <div class="control-service"><i data-lucide="waypoints"></i><span><strong>Business adapters</strong><small>Scoped tools</small></span><em><i></i>Healthy</em></div>
+          <div class="control-service"><i data-lucide="database-zap"></i><span><strong>Audit outbox</strong><small>Event delivery</small></span><em><i></i>Healthy</em></div>
+        </div>
+        <div class="control-trace" aria-hidden="true"><span></span><span></span><span></span></div>
+      </section>
+    </div>
+
+    <section class="ops-panel product-panel ops-audit-panel" id="audit-logs" data-product-reveal>
+      <div class="ops-panel-head">
+        <div><span class="product-kicker">Immutable evidence</span><h2>Audit Logs</h2></div>
+        <small id="auditCount">0 records</small>
+      </div>
+      <div class="ops-panel-toolbar ops-panel-toolbar--audit">
+        <p><i class="product-status-dot"></i> Tool, policy, handoff, and outcome events</p>
+        <label class="ops-search" for="auditSearch"><i data-lucide="search"></i><input id="auditSearch" type="search" placeholder="Search event or aggregate"></label>
+      </div>
+      <div class="table-wrap">
+        <table class="ops-table audit">
+          <thead><tr><th>Event</th><th>Type</th><th>Aggregate</th><th>Status</th><th>Occurred</th><th>Payload</th></tr></thead>
+          <tbody id="auditBody"></tbody>
+        </table>
+      </div>
+      <div class="ops-empty" id="auditEmpty">No audit events match this view.</div>
+    </section>
+  </main>
+</div>
+
+<nav class="ops-mobile-nav" aria-label="Mobile operations navigation">
+  <a href="#overview"><i data-lucide="scan-line"></i><span>Overview</span></a>
+  <a href="#recent-calls"><i data-lucide="radio"></i><span>Calls</span></a>
+  <a href="#card-cases"><i data-lucide="credit-card"></i><span>Cases</span></a>
+  <a href="#audit-logs"><i data-lucide="scroll-text"></i><span>Audit</span></a>
+</nav>
+</body>
+</html>

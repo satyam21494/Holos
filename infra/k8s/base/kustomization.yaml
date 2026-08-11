@@ -1,0 +1,16 @@
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+resources:
+  - namespace.yaml
+  - configmap.yaml
+  - external-secret-store.yaml
+  - external-secret.yaml
+  - service.yaml
+  - deployment.yaml
+  - ingress.yaml
+  - hpa.yaml
+  - pdb.yaml
+  - network-policy.yaml
+images:
+  - name: ghcr.io/holos/bank-voice-agent
+    newTag: latest

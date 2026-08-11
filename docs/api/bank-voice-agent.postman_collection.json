@@ -1,0 +1,371 @@
+{
+  "info": {
+    "name": "Holos",
+    "description": "Portfolio API collection for the real-time AI voice-agent platform.",
+    "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
+  },
+  "item": [
+    {
+      "name": "Health And Docs",
+      "item": [
+        {
+          "name": "Health",
+          "request": {
+            "method": "GET",
+            "url": "{{baseUrl}}/health"
+          }
+        },
+        {
+          "name": "OpenAPI",
+          "request": {
+            "method": "GET",
+            "url": "{{baseUrl}}/api-docs"
+          }
+        },
+        {
+          "name": "Prometheus Metrics",
+          "request": {
+            "method": "GET",
+            "url": "{{baseUrl}}/actuator/prometheus"
+          }
+        }
+      ]
+    },
+    {
+      "name": "Customer Authentication",
+      "item": [
+        {
+          "name": "Start IAM KYC And Risk Assessment",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "const body = pm.response.json();",
+                  "pm.collectionVariables.set('authenticationId', body.authenticationId);",
+                  "pm.collectionVariables.set('customerId', body.customerId);"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"callSessionId\": \"postman-auth-call\",\n  \"callerPhoneNumber\": \"+919876543210\",\n  \"deviceId\": \"postman-device-1001\",\n  \"channel\": \"POSTMAN\"\n}"
+            },
+            "url": "{{baseUrl}}/api/v1/customer-auth/sessions"
+          }
+        },
+        {
+          "name": "Request OTP",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"purpose\": \"ACCOUNT_ACCESS\"\n}"
+            },
+            "url": "{{baseUrl}}/api/v1/customer-auth/sessions/{{authenticationId}}/otp/challenges"
+          }
+        },
+        {
+          "name": "Verify OTP",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"otpCode\": \"654321\"\n}"
+            },
+            "url": "{{baseUrl}}/api/v1/customer-auth/sessions/{{authenticationId}}/otp/verifications"
+          }
+        },
+        {
+          "name": "Authentication Status",
+          "request": {
+            "method": "GET",
+            "url": "{{baseUrl}}/api/v1/customer-auth/sessions/{{authenticationId}}"
+          }
+        }
+      ]
+    },
+    {
+      "name": "Banking Workflows",
+      "item": [
+        {
+          "name": "Block Card",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "X-Correlation-Id",
+                "value": "postman-card-block-success"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"customerId\": \"{{customerId}}\",\n  \"authenticationSessionId\": \"{{authenticationId}}\",\n  \"callSessionId\": \"postman-auth-call\",\n  \"reason\": \"Customer reported stolen card\"\n}"
+            },
+            "url": "{{baseUrl}}/api/v1/card-block-requests"
+          }
+        },
+        {
+          "name": "Balance Inquiry",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "X-Correlation-Id",
+                "value": "postman-balance-success"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"customerId\": \"{{customerId}}\",\n  \"authenticationSessionId\": \"{{authenticationId}}\",\n  \"callSessionId\": \"postman-auth-call\",\n  \"accountType\": \"SAVINGS\"\n}"
+            },
+            "url": "{{baseUrl}}/api/v1/balance-inquiries"
+          }
+        },
+        {
+          "name": "Loan EMI Inquiry",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "X-Correlation-Id",
+                "value": "postman-loan-success"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"customerId\": \"{{customerId}}\",\n  \"authenticationSessionId\": \"{{authenticationId}}\",\n  \"callSessionId\": \"postman-auth-call\",\n  \"loanType\": \"HOME_LOAN\"\n}"
+            },
+            "url": "{{baseUrl}}/api/v1/loan-emi-inquiries"
+          }
+        }
+      ]
+    },
+    {
+      "name": "AI Orchestrator",
+      "item": [
+        {
+          "name": "Start Session",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"sessionId\": \"postman-ai-call\",\n  \"callerPhoneNumber\": \"+15551234567\",\n  \"deviceId\": \"postman-browser-device\"\n}"
+            },
+            "url": "{{baseUrl}}/api/v1/ai/sessions"
+          }
+        },
+        {
+          "name": "Ask Balance",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"text\": \"What is my savings balance?\"\n}"
+            },
+            "url": "{{baseUrl}}/api/v1/ai/sessions/postman-ai-call/turns"
+          }
+        },
+        {
+          "name": "Secure OTP And Route",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"otpCode\": \"654321\"\n}"
+            },
+            "url": "{{baseUrl}}/api/v1/ai/sessions/postman-ai-call/secure-otp"
+          }
+        },
+        {
+          "name": "Ask Card Block",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"text\": \"Please block my lost card\"\n}"
+            },
+            "url": "{{baseUrl}}/api/v1/ai/sessions/postman-ai-call/turns"
+          }
+        },
+        {
+          "name": "Memory",
+          "request": {
+            "method": "GET",
+            "url": "{{baseUrl}}/api/v1/ai/sessions/postman-ai-call/memory"
+          }
+        },
+        {
+          "name": "Prompt Policy",
+          "request": {
+            "method": "GET",
+            "url": "{{baseUrl}}/api/v1/ai/sessions/postman-ai-call/prompt-policy"
+          }
+        }
+      ]
+    },
+    {
+      "name": "Dashboard",
+      "item": [
+        {
+          "name": "Dashboard API",
+          "request": {
+            "method": "GET",
+            "url": "{{baseUrl}}/api/v1/admin/dashboard"
+          }
+        },
+        {
+          "name": "Dashboard Page",
+          "request": {
+            "method": "GET",
+            "url": "{{baseUrl}}/admin/dashboard"
+          }
+        }
+      ]
+    },
+    {
+      "name": "Voice Providers",
+      "item": [
+        {
+          "name": "Browser Voice Demo",
+          "request": {
+            "method": "GET",
+            "url": "{{baseUrl}}/voice/demo"
+          }
+        },
+        {
+          "name": "Twilio Inbound Webhook",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/x-www-form-urlencoded"
+              }
+            ],
+            "body": {
+              "mode": "urlencoded",
+              "urlencoded": [
+                {
+                  "key": "CallSid",
+                  "value": "postman-twilio-call"
+                },
+                {
+                  "key": "From",
+                  "value": "+15551234567"
+                }
+              ]
+            },
+            "url": "{{baseUrl}}/voice/twilio/inbound"
+          }
+        },
+        {
+          "name": "Exotel Inbound Webhook",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/x-www-form-urlencoded"
+              }
+            ],
+            "body": {
+              "mode": "urlencoded",
+              "urlencoded": [
+                {
+                  "key": "CallUUID",
+                  "value": "postman-exotel-call"
+                },
+                {
+                  "key": "FromNumber",
+                  "value": "+919999999999"
+                }
+              ]
+            },
+            "url": "{{baseUrl}}/voice/exotel/inbound"
+          }
+        },
+        {
+          "name": "OpenAI Realtime Incoming",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"id\": \"postman-openai-call\",\n  \"type\": \"realtime.call.incoming\"\n}"
+            },
+            "url": "{{baseUrl}}/openai/realtime/incoming"
+          }
+        }
+      ]
+    }
+  ],
+  "variable": [
+    {
+      "key": "baseUrl",
+      "value": "https://holos.co.in"
+    }
+  ]
+}

@@ -1,0 +1,308 @@
+server:
+  port: ${PORT:8080}
+  shutdown: graceful
+  forward-headers-strategy: framework
+
+spring:
+  application:
+    name: bank-voice-agent
+  datasource:
+    url: ${DATABASE_URL:jdbc:h2:mem:voice_agent;MODE=PostgreSQL;DATABASE_TO_LOWER=TRUE;DB_CLOSE_DELAY=-1}
+    username: ${DATABASE_USERNAME:sa}
+    password: ${DATABASE_PASSWORD:}
+    driver-class-name: ${DATABASE_DRIVER:org.h2.Driver}
+  flyway:
+    enabled: true
+  jpa:
+    hibernate:
+      ddl-auto: ${JPA_DDL_AUTO:validate}
+    open-in-view: false
+    properties:
+      hibernate:
+        format_sql: false
+  threads:
+    virtual:
+      enabled: true
+  lifecycle:
+    timeout-per-shutdown-phase: 20s
+  data:
+    redis:
+      repositories:
+        enabled: false
+      host: ${REDIS_HOST:localhost}
+      port: ${REDIS_PORT:6379}
+      password: ${REDIS_PASSWORD:}
+      timeout: ${REDIS_TIMEOUT:2s}
+  kafka:
+    bootstrap-servers: ${KAFKA_BOOTSTRAP_SERVERS:localhost:9092}
+    consumer:
+      group-id: ${KAFKA_CONSUMER_GROUP_ID:bank-voice-agent}
+      auto-offset-reset: earliest
+      properties:
+        spring.json.trusted.packages: com.bankvoiceagent.events
+    producer:
+      acks: all
+      retries: 3
+      properties:
+        enable.idempotence: true
+
+logging:
+  pattern:
+    level: "%5p [correlationId=%X{correlationId:-},traceId=%X{traceId:-},spanId=%X{spanId:-}]"
+  level:
+    root: ${LOG_LEVEL_ROOT:INFO}
+    com.bankvoiceagent: ${LOG_LEVEL_APP:INFO}
+
+management:
+  server:
+    port: ${MANAGEMENT_PORT:${PORT:8080}}
+  endpoints:
+    web:
+      exposure:
+        include: health,info,metrics,prometheus
+  endpoint:
+    health:
+      probes:
+        enabled: true
+      show-details: when_authorized
+  metrics:
+    tags:
+      application: ${spring.application.name}
+      environment: ${APP_ENV:local}
+  observations:
+    key-values:
+      application: ${spring.application.name}
+  tracing:
+    enabled: ${OTEL_TRACING_ENABLED:true}
+    sampling:
+      probability: ${OTEL_SAMPLING_PROBABILITY:1.0}
+  otlp:
+    tracing:
+      endpoint: ${OTEL_EXPORTER_OTLP_ENDPOINT:http://localhost:4318/v1/traces}
+
+springdoc:
+  api-docs:
+    path: /api-docs
+  swagger-ui:
+    path: /swagger-ui.html
+
+agent:
+  public-base-url: ${PUBLIC_BASE_URL:http://localhost:8080}
+  bank-name: ${BANK_NAME:Holos}
+  bank-api:
+    provider: ${BANK_API_PROVIDER:mock}
+    vendor: ${BANK_API_VENDOR:generic}
+    base-url: ${BANK_API_BASE_URL:}
+    channel: ${BANK_API_CHANNEL:AI_VOICE}
+    http:
+      connect-timeout: ${BANK_API_CONNECT_TIMEOUT:2s}
+      read-timeout: ${BANK_API_READ_TIMEOUT:5s}
+      max-attempts: ${BANK_API_MAX_ATTEMPTS:3}
+      retry-backoff: ${BANK_API_RETRY_BACKOFF:200ms}
+    auth:
+      type: ${BANK_API_AUTH_TYPE:none}
+      bearer-token: ${BANK_API_BEARER_TOKEN:}
+      api-key: ${BANK_API_API_KEY:}
+      api-key-header: ${BANK_API_API_KEY_HEADER:X-API-Key}
+      oauth2:
+        token-url: ${BANK_API_OAUTH2_TOKEN_URL:}
+        client-id: ${BANK_API_OAUTH2_CLIENT_ID:}
+        client-secret: ${BANK_API_OAUTH2_CLIENT_SECRET:}
+        scope: ${BANK_API_OAUTH2_SCOPE:}
+        audience: ${BANK_API_OAUTH2_AUDIENCE:}
+        client-authentication-method: ${BANK_API_OAUTH2_CLIENT_AUTH_METHOD:basic}
+    tls:
+      mtls-enabled: ${BANK_API_MTLS_ENABLED:false}
+      key-store-path: ${BANK_API_KEY_STORE_PATH:}
+      key-store-password: ${BANK_API_KEY_STORE_PASSWORD:}
+      key-store-type: ${BANK_API_KEY_STORE_TYPE:PKCS12}
+      trust-store-path: ${BANK_API_TRUST_STORE_PATH:}
+      trust-store-password: ${BANK_API_TRUST_STORE_PASSWORD:}
+      trust-store-type: ${BANK_API_TRUST_STORE_TYPE:JKS}
+    endpoints:
+      customer-lookup-path: ${BANK_API_CUSTOMER_LOOKUP_PATH:/customers/lookup}
+      customer-lookup-caller-parameter: ${BANK_API_CUSTOMER_LOOKUP_CALLER_PARAMETER:caller}
+      otp-challenge-path: ${BANK_API_OTP_CHALLENGE_PATH:/customers/{customerId}/otp/challenges}
+      otp-verification-path: ${BANK_API_OTP_VERIFICATION_PATH:/otp/challenges/{challengeId}/verify}
+      risk-assessment-path: ${BANK_API_RISK_ASSESSMENT_PATH:/customers/{customerId}/risk-assessments}
+      voice-biometric-path: ${BANK_API_VOICE_BIOMETRIC_PATH:/customers/{customerId}/voice-biometric/verifications}
+      balance-path: ${BANK_API_BALANCE_PATH:/customers/{customerId}/accounts/balance}
+      balance-account-type-parameter: ${BANK_API_BALANCE_ACCOUNT_TYPE_PARAMETER:accountType}
+      card-block-path: ${BANK_API_CARD_BLOCK_PATH:/customers/{customerId}/cards/primary/block}
+      loan-emi-path: ${BANK_API_LOAN_EMI_PATH:/customers/{customerId}/loans/emi}
+      loan-type-parameter: ${BANK_API_LOAN_TYPE_PARAMETER:loanType}
+    response-mapping:
+      authentication:
+        customer-id: ${BANK_API_AUTH_CUSTOMER_ID_POINTER:/customerId}
+        kyc-status: ${BANK_API_AUTH_KYC_STATUS_POINTER:/kycStatus}
+        masked-otp-destination: ${BANK_API_AUTH_MASKED_OTP_DESTINATION_POINTER:/maskedOtpDestination}
+        active: ${BANK_API_AUTH_ACTIVE_POINTER:/active}
+        otp-challenge-id: ${BANK_API_OTP_CHALLENGE_ID_POINTER:/challengeId}
+        otp-masked-destination: ${BANK_API_OTP_MASKED_DESTINATION_POINTER:/maskedDestination}
+        otp-expires-at: ${BANK_API_OTP_EXPIRES_AT_POINTER:/expiresAt}
+        otp-verified: ${BANK_API_OTP_VERIFIED_POINTER:/verified}
+        risk-level: ${BANK_API_RISK_LEVEL_POINTER:/riskLevel}
+        risk-reason-code: ${BANK_API_RISK_REASON_CODE_POINTER:/reasonCode}
+        biometric-matched: ${BANK_API_BIOMETRIC_MATCHED_POINTER:/matched}
+        biometric-result-code: ${BANK_API_BIOMETRIC_RESULT_CODE_POINTER:/resultCode}
+      card:
+        masked-card-reference: ${BANK_API_CARD_REFERENCE_POINTER:/maskedCardReference}
+      balance:
+        masked-account-number: ${BANK_API_BALANCE_ACCOUNT_POINTER:/maskedAccountNumber}
+        available-balance: ${BANK_API_AVAILABLE_BALANCE_POINTER:/availableBalance}
+        ledger-balance: ${BANK_API_LEDGER_BALANCE_POINTER:/ledgerBalance}
+        currency: ${BANK_API_BALANCE_CURRENCY_POINTER:/currency}
+      loan:
+        masked-loan-account-number: ${BANK_API_LOAN_ACCOUNT_POINTER:/maskedLoanAccountNumber}
+        product-name: ${BANK_API_LOAN_PRODUCT_POINTER:/productName}
+        outstanding-principal: ${BANK_API_LOAN_OUTSTANDING_POINTER:/outstandingPrincipal}
+        next-emi-amount: ${BANK_API_LOAN_EMI_POINTER:/nextEmiAmount}
+        next-due-date: ${BANK_API_LOAN_DUE_DATE_POINTER:/nextDueDate}
+        next-due-date-format: ${BANK_API_LOAN_DUE_DATE_FORMAT:yyyy-MM-dd}
+        currency: ${BANK_API_LOAN_CURRENCY_POINTER:/currency}
+  customer-auth:
+    provider: ${CUSTOMER_AUTH_PROVIDER:${BANK_API_PROVIDER:mock}}
+    session-ttl: ${CUSTOMER_AUTH_SESSION_TTL:10m}
+    otp-ttl: ${CUSTOMER_AUTH_OTP_TTL:3m}
+    max-attempts: ${CUSTOMER_AUTH_MAX_ATTEMPTS:3}
+    voice-biometric-enabled: ${CUSTOMER_AUTH_VOICE_BIOMETRIC_ENABLED:true}
+    mock-otp-code: ${CUSTOMER_AUTH_MOCK_OTP_CODE:654321}
+    mock-voice-biometric-assertion: ${CUSTOMER_AUTH_MOCK_VOICE_BIOMETRIC_ASSERTION:mock-voice-match}
+  realtime:
+    provider: ${REALTIME_PROVIDER:mock}
+    openai-model: ${OPENAI_REALTIME_MODEL:gpt-realtime-1.5}
+    openai-api-key: ${OPENAI_API_KEY:}
+    openai-url: ${OPENAI_REALTIME_URL:wss://api.openai.com/v1/realtime}
+    openai-voice: ${OPENAI_REALTIME_VOICE:cedar}
+    input-audio-format: ${OPENAI_REALTIME_INPUT_AUDIO_FORMAT:pcm16}
+    output-audio-format: ${OPENAI_REALTIME_OUTPUT_AUDIO_FORMAT:pcm16}
+  voice:
+    browser-demo-enabled: ${VOICE_BROWSER_DEMO_ENABLED:true}
+    twilio:
+      validate-signature: ${TWILIO_VALIDATE_SIGNATURE:false}
+      account-sid: ${TWILIO_ACCOUNT_SID:}
+      auth-token: ${TWILIO_AUTH_TOKEN:}
+      from-number: ${TWILIO_FROM_NUMBER:}
+      demo-to-number: ${DEMO_TO_NUMBER:}
+      inbound-path: /voice/twilio/inbound
+      status-callback-path: /voice/twilio/status
+    exotel:
+      validate-signature: ${EXOTEL_VALIDATE_SIGNATURE:false}
+      token: ${EXOTEL_TOKEN:}
+      inbound-path: /voice/exotel/inbound
+      status-callback-path: /voice/exotel/status
+    openai:
+      validate-webhook: ${OPENAI_VALIDATE_WEBHOOK:false}
+      webhook-secret: ${OPENAI_WEBHOOK_SECRET:}
+      incoming-path: /openai/realtime/incoming
+  security:
+    enabled: ${APP_SECURITY_ENABLED:true}
+    require-verified-customer-for-account-data: true
+    record-pii-in-logs: false
+    service-api-key-header: ${SERVICE_API_KEY_HEADER:X-Service-Api-Key}
+    service-api-key: ${SERVICE_API_KEY:}
+    cors-allowed-origins: ${CORS_ALLOWED_ORIGINS:http://localhost:8080}
+    oauth2:
+      issuer-uri: ${OAUTH2_ISSUER_URI:}
+      jwk-set-uri: ${OAUTH2_JWK_SET_URI:}
+      audience: ${OAUTH2_AUDIENCE:bank-voice-agent}
+    users:
+      admin:
+        username: ${ADMIN_USERNAME:admin}
+        password: ${ADMIN_PASSWORD:{noop}admin}
+      support:
+        username: ${SUPPORT_USERNAME:support}
+        password: ${SUPPORT_PASSWORD:{noop}support}
+      operator:
+        username: ${OPERATOR_USERNAME:operator}
+        password: ${OPERATOR_PASSWORD:{noop}operator}
+      auditor:
+        username: ${AUDITOR_USERNAME:auditor}
+        password: ${AUDITOR_PASSWORD:{noop}auditor}
+  outbox-relay:
+    enabled: ${OUTBOX_RELAY_ENABLED:false}
+    topic: ${OUTBOX_RELAY_TOPIC:bank-voice-agent.audit-events}
+    batch-size: ${OUTBOX_RELAY_BATCH_SIZE:25}
+    fixed-delay: ${OUTBOX_RELAY_FIXED_DELAY:5s}
+    publish-timeout: ${OUTBOX_RELAY_PUBLISH_TIMEOUT:5s}
+    max-attempts: ${OUTBOX_RELAY_MAX_ATTEMPTS:5}
+  sessions:
+    redis-enabled: ${SESSION_REDIS_ENABLED:false}
+    redis-key-prefix: ${SESSION_REDIS_KEY_PREFIX:bank-voice-agent:call-session:}
+    redis-ttl: ${SESSION_REDIS_TTL:2h}
+  compliance:
+    consent-prompt-required: ${CONSENT_PROMPT_REQUIRED:true}
+    recording-enabled: ${CALL_RECORDING_ENABLED:false}
+    transcript-retention: ${TRANSCRIPT_RETENTION:180d}
+    recording-retention: ${RECORDING_RETENTION:365d}
+    deletion-sla: ${DATA_DELETION_SLA:30d}
+    export-sla: ${DATA_EXPORT_SLA:7d}
+    immutable-audit-required: ${IMMUTABLE_AUDIT_REQUIRED:true}
+    centralized-log-shipping-enabled: ${CENTRALIZED_LOG_SHIPPING_ENABLED:false}
+    log-destination: ${LOG_DESTINATION:stdout}
+
+---
+spring:
+  config:
+    activate:
+      on-profile: docker
+  datasource:
+    url: ${DATABASE_URL:jdbc:postgresql://localhost:5432/voice_agent}
+    username: ${DATABASE_USERNAME:voice_agent}
+    password: ${DATABASE_PASSWORD:voice_agent}
+    driver-class-name: org.postgresql.Driver
+  jpa:
+    hibernate:
+      ddl-auto: ${JPA_DDL_AUTO:validate}
+  data:
+    redis:
+      host: ${REDIS_HOST:redis}
+      port: ${REDIS_PORT:6379}
+  kafka:
+    bootstrap-servers: ${KAFKA_BOOTSTRAP_SERVERS:redpanda:9092}
+
+---
+spring:
+  config:
+    activate:
+      on-profile: prod
+  datasource:
+    url: ${DATABASE_URL}
+    username: ${DATABASE_USERNAME}
+    password: ${DATABASE_PASSWORD}
+    driver-class-name: org.postgresql.Driver
+    hikari:
+      maximum-pool-size: ${DB_POOL_MAX_SIZE:20}
+      minimum-idle: ${DB_POOL_MIN_IDLE:4}
+      connection-timeout: ${DB_CONNECTION_TIMEOUT_MS:30000}
+  jpa:
+    hibernate:
+      ddl-auto: validate
+  data:
+    redis:
+      host: ${REDIS_HOST}
+      port: ${REDIS_PORT:6379}
+      password: ${REDIS_PASSWORD:}
+  kafka:
+    bootstrap-servers: ${KAFKA_BOOTSTRAP_SERVERS}
+
+agent:
+  voice:
+    browser-demo-enabled: ${VOICE_BROWSER_DEMO_ENABLED:false}
+    twilio:
+      validate-signature: ${TWILIO_VALIDATE_SIGNATURE:true}
+    exotel:
+      validate-signature: ${EXOTEL_VALIDATE_SIGNATURE:true}
+    openai:
+      validate-webhook: ${OPENAI_VALIDATE_WEBHOOK:true}
+  security:
+    enabled: ${APP_SECURITY_ENABLED:true}
+    users:
+      admin:
+        password: ${ADMIN_PASSWORD}
+      support:
+        password: ${SUPPORT_PASSWORD}
+      operator:
+        password: ${OPERATOR_PASSWORD}
+      auditor:
+        password: ${AUDITOR_PASSWORD}

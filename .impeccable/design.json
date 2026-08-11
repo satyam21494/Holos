@@ -1,0 +1,175 @@
+{
+  "schemaVersion": 2,
+  "generatedAt": "2026-08-09T02:50:43+05:30",
+  "title": "Design System: Holos",
+  "extensions": {
+    "colorMeta": {
+      "signal-black": {
+        "role": "neutral",
+        "displayName": "Signal Black",
+        "canonical": "#050608",
+        "tonalRamp": ["#050608", "#11151b", "#242b32", "#46515a", "#6f7c85", "#9aa8b1", "#d7e1e6", "#fbfdfc"]
+      },
+      "ice-surface": {
+        "role": "neutral",
+        "displayName": "Ice Surface",
+        "canonical": "#edf5f2",
+        "tonalRamp": ["#14201d", "#263b36", "#3d5a53", "#5f7d75", "#89a49c", "#b8cdc7", "#dceae6", "#edf5f2"]
+      },
+      "signal-cyan": {
+        "role": "primary",
+        "displayName": "Signal Cyan",
+        "canonical": "#55ddff",
+        "tonalRamp": ["#06232a", "#0b3d49", "#105b6c", "#177e93", "#24a8c4", "#55ddff", "#a7eeff", "#e5faff"]
+      },
+      "action-lime": {
+        "role": "primary",
+        "displayName": "Action Lime",
+        "canonical": "#e6ff63",
+        "tonalRamp": ["#252b08", "#46510d", "#697917", "#8fa624", "#b8d334", "#e6ff63", "#f0ff9a", "#fbffe4"]
+      },
+      "signal-amber": {
+        "role": "secondary",
+        "displayName": "Signal Amber",
+        "canonical": "#ffb340",
+        "tonalRamp": ["#2d1b03", "#593607", "#86510b", "#b56d12", "#df8d21", "#ffb340", "#ffd18a", "#fff1d5"]
+      },
+      "signal-coral": {
+        "role": "tertiary",
+        "displayName": "Signal Coral",
+        "canonical": "#ff7594",
+        "tonalRamp": ["#2e0c14", "#591827", "#86263c", "#b43854", "#de506f", "#ff7594", "#ffabc0", "#ffe4ec"]
+      }
+    },
+    "typographyMeta": {
+      "display": { "displayName": "Display", "purpose": "Literal first-viewport offer only." },
+      "headline": { "displayName": "Headline", "purpose": "Section-level product statements." },
+      "body": { "displayName": "Body", "purpose": "Readable explanatory copy." },
+      "data": { "displayName": "Operational Data", "purpose": "Events, timestamps, identifiers, and measured state only." }
+    },
+    "shadows": [
+      {
+        "name": "instrument-depth",
+        "value": "inset 1px 1px 0 rgba(255,255,255,.2), inset -1px -1px 0 rgba(255,255,255,.04), 0 28px 80px rgba(0,0,0,.34)",
+        "purpose": "Primary liquid instruments and policy consoles."
+      },
+      {
+        "name": "signal-lift",
+        "value": "-18px 0 46px rgba(255,179,64,.08), 18px 0 46px rgba(85,221,255,.08)",
+        "purpose": "Featured signal-bearing operational surfaces."
+      },
+      {
+        "name": "action-lift",
+        "value": "0 10px 30px rgba(230,255,99,.15)",
+        "purpose": "Primary actions."
+      }
+    ],
+    "motion": [
+      {
+        "name": "ease-signal",
+        "value": "cubic-bezier(0.16, 1, 0.3, 1)",
+        "purpose": "Authored reveals, material recovery, and button reset."
+      },
+      {
+        "name": "micro-state",
+        "value": "180-220ms",
+        "purpose": "Hover, focus, disclosure, and selected-state transitions."
+      },
+      {
+        "name": "authored-reveal",
+        "value": "650-920ms",
+        "purpose": "One-time hero, row, evidence, and footer reveals."
+      }
+    ],
+    "breakpoints": [
+      { "name": "wide", "value": "1600px" },
+      { "name": "desktop", "value": "1180px" },
+      { "name": "tablet", "value": "900px" },
+      { "name": "phone", "value": "640px" },
+      { "name": "small-phone", "value": "390px" }
+    ]
+  },
+  "components": [
+    {
+      "name": "Primary Action",
+      "kind": "button",
+      "refersTo": "button-primary",
+      "description": "The single strongest action in a section.",
+      "html": "<button class=\"ds-btn-primary\">Talk to an agent</button>",
+      "css": ".ds-btn-primary { min-height:48px; border:1px solid rgba(230,255,99,.72); border-radius:24px; padding:0 22px; background:var(--holos-signal,#e6ff63); color:#090b0d; font:700 13px/1 Manrope,Arial,sans-serif; box-shadow:0 10px 30px rgba(230,255,99,.15),inset 0 1px 0 rgba(255,255,255,.8); transition:background-color 180ms ease,box-shadow 220ms ease; } .ds-btn-primary:hover { background:#f0ff9a; box-shadow:0 14px 38px rgba(230,255,99,.24); } .ds-btn-primary:focus-visible { outline:2px solid var(--holos-cyan,#55ddff); outline-offset:4px; }"
+    },
+    {
+      "name": "Quiet Action",
+      "kind": "button",
+      "refersTo": "button-quiet",
+      "description": "A supporting command that remains legible over a signal stage.",
+      "html": "<button class=\"ds-btn-quiet\">See how it works</button>",
+      "css": ".ds-btn-quiet { min-height:48px; border:1px solid rgba(255,255,255,.24); border-radius:24px; padding:0 22px; background:rgba(7,9,12,.34); color:#fff; font:700 13px/1 Manrope,Arial,sans-serif; backdrop-filter:blur(10px); transition:background-color 180ms ease,border-color 180ms ease; } .ds-btn-quiet:hover { border-color:rgba(255,255,255,.54); background:rgba(255,255,255,.08); } .ds-btn-quiet:focus-visible { outline:2px solid var(--holos-cyan,#55ddff); outline-offset:4px; }"
+    },
+    {
+      "name": "Liquid Instrument",
+      "kind": "custom",
+      "refersTo": "liquid-instrument",
+      "description": "A bounded glass surface for real conversation or policy state.",
+      "html": "<section class=\"ds-liquid\"><span>SESSION LIVE</span><strong>Conversation operations</strong><small>Intent routed through approved tools</small></section>",
+      "css": ".ds-liquid { display:grid; gap:12px; border:1px solid rgba(255,255,255,.2); border-radius:8px; padding:24px; background:rgba(10,13,17,.76); color:#f4f7f6; box-shadow:inset 1px 1px 0 rgba(255,255,255,.2),inset -1px -1px 0 rgba(255,255,255,.04),0 28px 80px rgba(0,0,0,.34); backdrop-filter:blur(18px) saturate(1.28); font-family:Manrope,Arial,sans-serif; } .ds-liquid span { color:#60e6ad; font:400 9px/1.5 SFMono-Regular,Consolas,monospace; } .ds-liquid strong { font-size:18px; } .ds-liquid small { color:#9aa8b1; font-size:12px; }"
+    },
+    {
+      "name": "Experience Navigation",
+      "kind": "nav",
+      "refersTo": "navigation",
+      "description": "A three-part liquid-black navigation surface.",
+      "html": "<nav class=\"ds-nav\"><strong>Holos</strong><div><a href=\"#platform\">Platform</a><a href=\"#solutions\">Solutions</a><a href=\"#trust\">Trust</a></div><a class=\"ds-nav-cta\" href=\"#contact\">Book a demo</a></nav>",
+      "css": ".ds-nav { min-height:58px; display:grid; grid-template-columns:1fr auto 1fr; align-items:center; gap:28px; border:1px solid rgba(255,255,255,.16); border-radius:8px; padding:0 12px; background:rgba(7,9,12,.84); color:#fbfdfc; box-shadow:0 16px 50px rgba(0,0,0,.26),inset 0 1px 0 rgba(255,255,255,.08); backdrop-filter:blur(20px) saturate(1.2); font:600 13px/1 Manrope,Arial,sans-serif; } .ds-nav div { display:flex; gap:24px; } .ds-nav a { color:inherit; text-decoration:none; } .ds-nav a:hover { color:#e6ff63; } .ds-nav a:focus-visible { outline:2px solid #55ddff; outline-offset:4px; } .ds-nav-cta { justify-self:end; border:1px solid rgba(85,221,255,.42); border-radius:24px; padding:14px 20px; }"
+    },
+    {
+      "name": "Operational Metric",
+      "kind": "card",
+      "refersTo": "operational-card",
+      "description": "An explicitly illustrative metric in an operations console.",
+      "html": "<article class=\"ds-metric\"><small>Calls observed</small><strong>128</strong><span>Illustrative demo</span></article>",
+      "css": ".ds-metric { min-height:130px; display:grid; align-content:center; gap:8px; border:1px solid rgba(255,255,255,.1); border-radius:8px; padding:18px; background:#11151b; color:#f4f7f6; font-family:Manrope,Arial,sans-serif; } .ds-metric small,.ds-metric span { color:#9aa8b1; font-size:9px; } .ds-metric strong { font-size:34px; font-weight:600; font-variant-numeric:tabular-nums; }"
+    },
+    {
+      "name": "Live Status",
+      "kind": "custom",
+      "refersTo": "operational-card",
+      "description": "Text and color together communicate live state.",
+      "html": "<span class=\"ds-status\"><i aria-hidden=\"true\"></i> Live environment</span>",
+      "css": ".ds-status { min-height:44px; display:inline-flex; align-items:center; gap:8px; color:#f4f7f6; font:600 11px/1 Manrope,Arial,sans-serif; } .ds-status i { width:7px; height:7px; border-radius:50%; background:#60e6ad; box-shadow:0 0 12px rgba(96,230,173,.58); }"
+    }
+  ],
+  "narrative": {
+    "northStar": "Liquid Signal Observatory",
+    "overview": "Holos makes an AI voice conversation visible as a governed signal. Near-black operational stages alternate with ice-white editorial bands, and bounded liquid glass appears only where the interface represents a real instrument, policy surface, or system state.",
+    "keyCharacteristics": [
+      "Conversation-first signal fields, waveforms, routes, and operating consoles.",
+      "Black and ice-white contrast with a separated multi-signal spectrum.",
+      "Editorial headlines paired with compact operational telemetry.",
+      "Liquid glass constrained to functional instruments and overlays.",
+      "Transparent product evidence instead of invented social proof."
+    ],
+    "rules": [
+      { "name": "Signal Separation", "body": "Cyan means connection, lime means action, green means live or complete, and amber or coral provide context.", "section": "colors" },
+      { "name": "Honest Evidence", "body": "Illustrative values are labeled and unavailable proof is never fabricated.", "section": "colors" },
+      { "name": "No Costume Mono", "body": "Monospace labels describe real data or workflow state, never decorative eyebrows.", "section": "typography" },
+      { "name": "Bounded Glass", "body": "Blur and refraction belong inside an instrument, navigation surface, or operating overlay.", "section": "elevation" }
+    ],
+    "dos": [
+      "Do make the live conversation or its operating state the primary visual subject.",
+      "Do use Lucide icons or precise CSS geometry with descriptive accessible names.",
+      "Do keep controls at least 44px on touch breakpoints and preserve visible keyboard focus.",
+      "Do label synthetic metrics, demos, configurable journeys, and external integration requirements.",
+      "Do respect reduced motion and keep all content present before animation initializes.",
+      "Do alternate dark operating stages with ice editorial bands to maintain pacing and contrast."
+    ],
+    "donts": [
+      "Don't use background video, decorative orbs, bokeh blobs, or generic grid overlays.",
+      "Don't use purple as the default AI shorthand or reduce the interface to one hue family.",
+      "Don't invent customer logos, testimonials, prices, benchmarks, or certifications.",
+      "Don't use monospace as a decorative overline or create unsupported marketing claims.",
+      "Don't put page sections inside floating cards or place cards inside other cards.",
+      "Don't use liquid glass where the blur has no product or interaction meaning."
+    ]
+  }
+}

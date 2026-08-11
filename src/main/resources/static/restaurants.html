@@ -1,0 +1,300 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="description" content="Holos AI voice agents for multi-location restaurant groups, with menu, reservation, order, delivery, and contextual handoff workflows.">
+  <meta name="theme-color" content="#070807">
+  <link rel="canonical" href="https://holos.co.in/industries/restaurants">
+  <title>AI voice agents for restaurant groups | Holos</title>
+  <link rel="preload" href="/assets/manrope-latin-variable.woff2" as="font" type="font/woff2" crossorigin>
+  <link rel="preload" href="/assets/restaurant-service-line.jpg" as="image" type="image/jpeg" imagesrcset="/assets/restaurant-service-line-900.jpg 900w, /assets/restaurant-service-line.jpg 1672w" imagesizes="100vw">
+  <link rel="stylesheet" href="/assets/foundation.css?v=20260809m">
+  <link rel="stylesheet" href="/assets/restaurants.css?v=20260811a">
+  <script defer src="/assets/lucide-0.468.0.min.js"></script>
+  <script defer src="/assets/restaurants-motion.js?v=20260811a"></script>
+</head>
+<body class="restaurant-page">
+<!--
+THESIS: One governed voice layer can keep a large restaurant group responsive without flattening each location into a call-center script; this page refuses the generic POS feature grid.
+OWN-WORLD: Dinner-service photography, pass-light amber, cool service cyan, location rails, compact call instruments, and a five-lane operating mosaic.
+STORY: A restaurant leader sees one voice standard across every location, explores five implemented workflow keys, runs a non-destructive trace, and opens the live voice demo.
+FIRST VIEWPORT: A full-bleed dinner rush anchors the page while the literal offer sits in the dark left field and a live multi-location call instrument occupies the lower right; the service line peeks below.
+FORM: User-pinned Multi-location Service Line, translating AIO-scale cinematic rhythm into original Holos product evidence; seed key USER-LINE-20260811.
+FINISH: unreviewed and undocumented is unfinished; this build ends with the finish review, the verdict, and DESIGN.md
+-->
+<a class="skip-link" href="#restaurant-main">Skip to content</a>
+<div class="rs-progress" aria-hidden="true"><span data-rs-progress></span></div>
+
+<header class="rs-header" data-rs-header>
+  <nav class="rs-nav rs-shell" aria-label="Primary navigation">
+    <a class="rs-brand" href="/" aria-label="Holos home">
+      <span class="rs-brand-mark" aria-hidden="true"><i></i><i></i><i></i></span>
+      <span>Holos</span>
+    </a>
+    <button class="rs-menu-toggle" type="button" aria-expanded="false" aria-controls="rs-nav-links" aria-label="Open navigation" data-rs-menu-toggle>
+      <i data-lucide="menu"></i>
+    </button>
+    <div class="rs-nav-links" id="rs-nav-links" data-rs-nav-links>
+      <a href="#service-line">Service line</a>
+      <a href="#journeys">Journeys</a>
+      <a href="#operations">Operations</a>
+      <a href="#architecture">Architecture</a>
+      <div class="rs-nav-mobile-actions">
+        <a class="rs-login" href="/admin/dashboard">Log in</a>
+        <a class="rs-button rs-button--signal" href="/voice/demo">Talk to an agent <i data-lucide="audio-lines"></i></a>
+      </div>
+    </div>
+    <div class="rs-nav-actions">
+      <a class="rs-login" href="/admin/dashboard">Log in</a>
+      <a class="rs-button rs-button--signal" href="/voice/demo">Talk to an agent <i data-lucide="audio-lines"></i></a>
+    </div>
+  </nav>
+</header>
+
+<main id="restaurant-main">
+  <section class="rs-hero" aria-labelledby="rs-title" data-rs-hero>
+    <picture class="rs-hero-media" aria-hidden="true">
+      <source media="(max-width: 700px)" srcset="/assets/restaurant-service-line-900.jpg">
+      <img src="/assets/restaurant-service-line.jpg" srcset="/assets/restaurant-service-line-900.jpg 900w, /assets/restaurant-service-line.jpg 1672w" sizes="100vw" alt="" width="1672" height="941" fetchpriority="high" data-rs-hero-image>
+    </picture>
+    <div class="rs-hero-shade" aria-hidden="true"></div>
+    <canvas class="rs-signal-field" id="restaurantSignal" aria-hidden="true"></canvas>
+
+    <div class="rs-shell rs-hero-inner">
+      <div class="rs-hero-copy" data-rs-reveal>
+        <h1 id="rs-title">AI voice agents for every restaurant location.</h1>
+        <p>Give customers a fast, natural answer for menus, reservations, orders, and delivery while restaurant teams stay focused on service and receive only the moments that need local judgment.</p>
+        <div class="rs-actions">
+          <a class="rs-button rs-button--signal" href="/voice/demo">Hear the service line <i data-lucide="audio-lines"></i></a>
+          <a class="rs-button rs-button--glass" href="#service-line">Explore the operation <i data-lucide="arrow-down"></i></a>
+        </div>
+      </div>
+
+      <aside class="rs-live-line" aria-label="Illustrative multi-location restaurant call route" data-rs-reveal data-rs-reveal-delay="130">
+        <div class="rs-live-head">
+          <span><i class="rs-live-dot"></i> Multi-location service line</span>
+          <code>ILLUSTRATIVE</code>
+        </div>
+        <blockquote>“Can I move our reservation to 8:30 at the Riverside location?”</blockquote>
+        <div class="rs-live-route">
+          <span class="is-complete"><i data-lucide="audio-lines"></i><b>Listen</b><small>Reservation change</small></span>
+          <i></i>
+          <span class="is-complete"><i data-lucide="map-pinned"></i><b>Locate</b><small>Riverside / LOC-028</small></span>
+          <i></i>
+          <span class="is-active"><i data-lucide="calendar-sync"></i><b>Route</b><small>reservation_book</small></span>
+        </div>
+        <div class="rs-live-foot"><span>Tenant policy applied</span><strong>Handoff available</strong></div>
+      </aside>
+    </div>
+
+    <div class="rs-hero-evidence">
+      <div class="rs-shell">
+        <span><strong>5</strong> registered restaurant workflows</span>
+        <span><strong>Tenant</strong> and location scoped</span>
+        <span><strong>Event</strong> IndustryWorkflowRequestCreated</span>
+        <span><strong>Mode</strong> illustrative, no live restaurant action</span>
+      </div>
+    </div>
+  </section>
+
+  <section class="rs-service-line" id="service-line" aria-labelledby="service-line-title">
+    <div class="rs-shell">
+      <div class="rs-section-intro" data-rs-reveal>
+        <h2 id="service-line-title">One voice standard for every guest and every location.</h2>
+        <p>Customers get a useful answer without waiting on a busy restaurant. Teams get a consistent group-level service layer while location context decides which menu, reservation book, order queue, delivery path, or operator receives the request.</p>
+      </div>
+
+      <div class="rs-location-rail" aria-label="Illustrative restaurant location runtime" data-rs-reveal data-rs-reveal-delay="80">
+        <span><i></i> LOC-014 / Central</span>
+        <span><i></i> LOC-028 / Riverside</span>
+        <span><i></i> LOC-041 / Airport</span>
+        <span><i></i> LOCATION ROUTING ACTIVE</span>
+      </div>
+
+      <div class="rs-lane-mosaic" data-rs-lane-mosaic data-rs-reveal data-rs-reveal-delay="120">
+        <button class="rs-lane is-active" type="button" aria-expanded="true" data-rs-lane="menu">
+          <span class="rs-lane-top"><i data-lucide="notebook-tabs"></i><b>MENU</b></span>
+          <span class="rs-lane-copy"><strong>Questions answered from the right location menu.</strong><small>Hours, ingredients, availability, and configured service information.</small><code>menu_faq</code></span>
+          <span class="rs-lane-state"><i class="rs-live-dot"></i> Location context ready</span>
+        </button>
+        <button class="rs-lane" type="button" aria-expanded="false" data-rs-lane="reservation">
+          <span class="rs-lane-top"><i data-lucide="calendar-check-2"></i><b>RESERVATIONS</b></span>
+          <span class="rs-lane-copy"><strong>Tables routed to the location and service window requested.</strong><small>Party details, approved changes, and exceptions remain explicit.</small><code>reservation_book</code></span>
+          <span class="rs-lane-state"><i class="rs-live-dot"></i> Booking adapter boundary</span>
+        </button>
+        <button class="rs-lane" type="button" aria-expanded="false" data-rs-lane="order">
+          <span class="rs-lane-top"><i data-lucide="receipt-text"></i><b>ORDERS</b></span>
+          <span class="rs-lane-copy"><strong>Order questions reach the correct kitchen or pickup queue.</strong><small>Read status, explain the next step, and keep unsupported changes out.</small><code>order_status</code></span>
+          <span class="rs-lane-state"><i class="rs-live-dot"></i> Order state read-only</span>
+        </button>
+        <button class="rs-lane" type="button" aria-expanded="false" data-rs-lane="delivery">
+          <span class="rs-lane-top"><i data-lucide="bike"></i><b>DELIVERY</b></span>
+          <span class="rs-lane-copy"><strong>Delivery issues become a bounded recovery path.</strong><small>Identify the location, order, and delivery boundary before escalation.</small><code>delivery_issue</code></span>
+          <span class="rs-lane-state"><i class="rs-live-dot"></i> Partner context attached</span>
+        </button>
+        <button class="rs-lane" type="button" aria-expanded="false" data-rs-lane="handoff">
+          <span class="rs-lane-top"><i data-lucide="users-round"></i><b>JUDGMENT</b></span>
+          <span class="rs-lane-copy"><strong>The right person joins with the story already attached.</strong><small>Transcript, intent, location, and attempted path travel together.</small><code>human_handoff</code></span>
+          <span class="rs-lane-state"><i class="rs-live-dot"></i> Operator context ready</span>
+        </button>
+      </div>
+    </div>
+  </section>
+
+  <section class="rs-intelligence" aria-labelledby="intelligence-title">
+    <div class="rs-shell rs-intelligence-grid">
+      <div class="rs-intelligence-copy" data-rs-reveal>
+        <h2 id="intelligence-title">The service line knows which restaurant should answer.</h2>
+        <p>Restaurant groups share a platform, not a single undifferentiated script. Holos resolves the customer’s location, intent, and operating boundary before a workflow can touch a business system or interrupt the team on shift.</p>
+        <div class="rs-intelligence-facts">
+          <div><i data-lucide="map-pinned"></i><span><strong>Location-aware</strong><small>Route by store, service window, and configured system</small></span></div>
+          <div><i data-lucide="shield-check"></i><span><strong>Group-governed</strong><small>One policy contract with location-specific boundaries</small></span></div>
+          <div><i data-lucide="user-round-check"></i><span><strong>Human-ready</strong><small>Escalate to the correct team with context intact</small></span></div>
+        </div>
+      </div>
+
+      <div class="rs-phone-stage" data-rs-reveal data-rs-reveal-delay="120">
+        <div class="rs-location-orbit" aria-hidden="true"><span>LOC-014</span><span>LOC-028</span><span>LOC-041</span></div>
+        <div class="rs-phone" aria-label="Illustrative Holos restaurant call interface">
+          <div class="rs-phone-bar"><span>9:41</span><i></i><b>HOLOS</b></div>
+          <div class="rs-phone-content">
+            <span class="rs-phone-state"><i class="rs-live-dot"></i> Listening / Riverside</span>
+            <h3>How can I help with your visit?</h3>
+            <div class="rs-phone-wave" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i></div>
+            <blockquote>“Is the patio open tonight, and can I reserve a table for six?”</blockquote>
+            <div class="rs-phone-result"><span>Detected route</span><strong>LOC-028 / reservation_book</strong><small>Patio policy + booking adapter</small></div>
+          </div>
+          <div class="rs-phone-actions"><button type="button" aria-label="Mute illustrative call"><i data-lucide="mic-off"></i></button><button class="is-end" type="button" aria-label="End illustrative call"><i data-lucide="phone-off"></i></button><button type="button" aria-label="Transfer illustrative call"><i data-lucide="user-round-plus"></i></button></div>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <section class="rs-journeys" id="journeys" aria-labelledby="journeys-title">
+    <div class="rs-shell">
+      <div class="rs-section-intro rs-section-intro--dark" data-rs-reveal>
+        <h2 id="journeys-title">Five service paths, composed into one call.</h2>
+        <p>Inspect the workflow keys registered in the restaurant module. The sample trace is local and illustrative; it does not call a reservation, order, or delivery provider.</p>
+      </div>
+
+      <div class="rs-workflow" data-rs-reveal data-rs-reveal-delay="100">
+        <div class="rs-workflow-tabs" role="tablist" aria-label="Restaurant workflows">
+          <button id="rs-tab-menu" type="button" role="tab" aria-selected="true" aria-controls="rs-workflow-panel" tabindex="0" data-rs-workflow-tab="menu"><i data-lucide="notebook-tabs"></i><span><strong>Menu FAQ</strong><small>menu_faq</small></span></button>
+          <button id="rs-tab-reservation" type="button" role="tab" aria-selected="false" aria-controls="rs-workflow-panel" tabindex="-1" data-rs-workflow-tab="reservation"><i data-lucide="calendar-check-2"></i><span><strong>Reservation</strong><small>reservation_book</small></span></button>
+          <button id="rs-tab-order" type="button" role="tab" aria-selected="false" aria-controls="rs-workflow-panel" tabindex="-1" data-rs-workflow-tab="order"><i data-lucide="receipt-text"></i><span><strong>Order status</strong><small>order_status</small></span></button>
+          <button id="rs-tab-delivery" type="button" role="tab" aria-selected="false" aria-controls="rs-workflow-panel" tabindex="-1" data-rs-workflow-tab="delivery"><i data-lucide="bike"></i><span><strong>Delivery issue</strong><small>delivery_issue</small></span></button>
+          <button id="rs-tab-handoff" type="button" role="tab" aria-selected="false" aria-controls="rs-workflow-panel" tabindex="-1" data-rs-workflow-tab="handoff"><i data-lucide="users-round"></i><span><strong>Human handoff</strong><small>human_handoff</small></span></button>
+        </div>
+
+        <div class="rs-workflow-panel" id="rs-workflow-panel" role="tabpanel" aria-labelledby="rs-tab-menu" tabindex="0">
+          <div class="rs-workflow-conversation">
+            <div class="rs-workflow-meta"><span>Illustrative conversation</span><code data-rs-workflow-code>menu_faq</code></div>
+            <blockquote data-rs-workflow-customer>“Does the Riverside location have a nut-free dessert tonight?”</blockquote>
+            <div class="rs-agent-response"><i data-lucide="audio-waveform"></i><p data-rs-workflow-agent>“I’ll use the configured Riverside menu source and keep any unavailable detail explicit.”</p></div>
+            <div class="rs-workflow-location"><i data-lucide="map-pinned"></i><span><small>Selected location</small><strong data-rs-workflow-location>LOC-028 / Riverside</strong></span></div>
+            <button class="rs-button rs-button--signal" type="button" data-rs-run-workflow><i data-lucide="play"></i> Run sample route</button>
+          </div>
+
+          <div class="rs-workflow-trace" aria-live="polite">
+            <div class="rs-trace-head"><span>Governed execution</span><strong data-rs-workflow-state>Ready</strong></div>
+            <ol>
+              <li data-rs-trace-step="0"><b>01</b><i data-lucide="audio-lines"></i><span><strong data-rs-trace-title="0">Understand request</strong><small data-rs-trace-copy="0">Question + location captured</small></span></li>
+              <li data-rs-trace-step="1"><b>02</b><i data-lucide="map-pinned"></i><span><strong data-rs-trace-title="1">Resolve location</strong><small data-rs-trace-copy="1">Riverside operating context</small></span></li>
+              <li data-rs-trace-step="2"><b>03</b><i data-lucide="shield-check"></i><span><strong data-rs-trace-title="2">Check tool boundary</strong><small data-rs-trace-copy="2">Configured menu source only</small></span></li>
+              <li data-rs-trace-step="3"><b>04</b><i data-lucide="file-check-2"></i><span><strong data-rs-trace-title="3">Record outcome</strong><small data-rs-trace-copy="3">Audit event prepared</small></span></li>
+            </ol>
+            <div class="rs-workflow-result" data-rs-workflow-result-box><span>Result</span><strong data-rs-workflow-result>No operation has run</strong><i data-lucide="shield-check"></i></div>
+          </div>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <section class="rs-operations" id="operations" aria-labelledby="operations-title">
+    <div class="rs-shell">
+      <div class="rs-section-intro" data-rs-reveal>
+        <h2 id="operations-title">See the whole restaurant line without losing the local story.</h2>
+        <p>Group operators can inspect the location, detected path, policy state, and handoff reason while each call remains independently reviewable.</p>
+      </div>
+
+      <div class="rs-ops-console" data-rs-reveal data-rs-reveal-delay="100">
+        <div class="rs-ops-topbar">
+          <div><span class="rs-brand-mark rs-brand-mark--small" aria-hidden="true"><i></i><i></i><i></i></span><strong>Restaurant group operations</strong></div>
+          <label><i data-lucide="search"></i><span class="sr-only">Search illustrative calls</span><input type="search" placeholder="Search location or intent" data-rs-call-search></label>
+          <span><i class="rs-live-dot"></i> Illustrative runtime</span>
+        </div>
+        <div class="rs-ops-body">
+          <aside class="rs-call-list" aria-label="Illustrative active restaurant calls">
+            <div class="rs-call-list-head"><span>Active routes</span><code>NOW</code></div>
+            <button class="is-selected" type="button" aria-pressed="true" data-rs-call="0"><i></i><span><strong>Riverside</strong><small>Reservation change</small></span><b>ROUTING</b></button>
+            <button type="button" aria-pressed="false" data-rs-call="1"><i></i><span><strong>Central</strong><small>Order status</small></span><b>READING</b></button>
+            <button type="button" aria-pressed="false" data-rs-call="2"><i></i><span><strong>Airport</strong><small>Delivery issue</small></span><b>HANDOFF</b></button>
+            <div class="rs-call-empty" data-rs-call-empty><i data-lucide="search-x"></i><span><strong>No matching route</strong><small>Try a location or intent name.</small></span></div>
+          </aside>
+          <div class="rs-call-detail">
+            <div class="rs-call-detail-head"><span data-rs-call-heading>LOC-028 / RESERVATION</span><strong data-rs-call-status>POLICY CHECKED</strong></div>
+            <blockquote data-rs-call-transcript>“Can we move the table to 8:30 tonight?”</blockquote>
+            <div class="rs-call-route">
+              <span class="is-complete"><i data-lucide="audio-lines"></i><b>Listen</b><small>Intent captured</small></span><i></i>
+              <span class="is-complete"><i data-lucide="map-pinned"></i><b>Locate</b><small data-rs-call-location>Riverside</small></span><i></i>
+              <span class="is-active"><i data-lucide="workflow"></i><b>Route</b><small data-rs-call-route>reservation_book</small></span><i></i>
+              <span><i data-lucide="user-round-check"></i><b>Resolve</b><small data-rs-call-resolution>Change prepared</small></span>
+            </div>
+            <div class="rs-call-facts">
+              <div><span>Tenant</span><strong>RESTAURANT GROUP</strong></div>
+              <div><span>Location</span><strong data-rs-call-location-id>LOC-028</strong></div>
+              <div><span>Tool scope</span><strong data-rs-call-scope>BOOKING ADAPTER</strong></div>
+              <div><span>Handoff</span><strong>AVAILABLE</strong></div>
+            </div>
+            <p class="sr-only" aria-live="polite" aria-atomic="true" data-rs-call-announcement></p>
+          </div>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <section class="rs-architecture" id="architecture" aria-labelledby="architecture-title">
+    <div class="rs-shell">
+      <div class="rs-section-intro" data-rs-reveal>
+        <h2 id="architecture-title">A large restaurant line stays modular behind the conversation.</h2>
+        <p>Change a speech provider, booking system, or order adapter without rebuilding the voice experience for every location.</p>
+      </div>
+
+      <div class="rs-architecture-flow" data-rs-reveal data-rs-reveal-delay="100">
+        <article><span><i data-lucide="phone-call"></i><b>Channel</b></span><h3>Phone or browser</h3><p>Every location can enter through one channel contract.</p><code>VOICE.INPUT_STREAM</code></article>
+        <article><span><i data-lucide="map-pinned"></i><b>Context</b></span><h3>Tenant + location</h3><p>Resolve the operating unit before a workflow is selected.</p><code>LOCATION.RESOLVED</code></article>
+        <article><span><i data-lucide="brain-circuit"></i><b>Orchestrator</b></span><h3>Intent + policy</h3><p>Typed restaurant intent meets the approved tool boundary.</p><code>INTENT.ROUTED</code></article>
+        <article><span><i data-lucide="workflow"></i><b>Workflow</b></span><h3>Verify and act</h3><p>Registered keys only, with a contextual handoff path.</p><code>TOOL.SCOPE_CHECKED</code></article>
+        <article><span><i data-lucide="database-zap"></i><b>Systems</b></span><h3>Outcome + audit</h3><p>Business state and audit events remain reviewable.</p><code>OUTCOME.AUDITED</code></article>
+      </div>
+
+      <div class="rs-api-strip" data-rs-reveal>
+        <div><span>Restaurant request contract</span><code>POST /api/v1/tenants/{tenantId}/restaurants/requests</code></div>
+        <div><span><b>workflowKey</b> registered only</span><span><b>customerReference</b> tenant scoped</span><span><b>summary</b> redacted context</span></div>
+        <a class="rs-button rs-button--ink" href="/api-docs.html">Read the API surface <i data-lucide="arrow-up-right"></i></a>
+      </div>
+    </div>
+  </section>
+
+  <section class="rs-close" aria-labelledby="rs-close-title">
+    <div class="rs-shell rs-close-inner" data-rs-reveal>
+      <div>
+        <h2 id="rs-close-title">Start with one service line. Expand location by location.</h2>
+        <p>Bring the restaurant group, the first call journey, and the boundary your operators need. Holos turns it into a voice path your team can test and inspect.</p>
+      </div>
+      <div class="rs-actions"><a class="rs-button rs-button--signal" href="/voice/demo">Talk to an agent <i data-lucide="audio-lines"></i></a><a class="rs-button rs-button--glass" href="/#contact">Discuss a pilot <i data-lucide="arrow-up-right"></i></a></div>
+    </div>
+  </section>
+</main>
+
+<footer class="rs-footer">
+  <div class="rs-shell rs-footer-grid">
+    <div><a class="rs-brand" href="/"><span class="rs-brand-mark" aria-hidden="true"><i></i><i></i><i></i></span><span>Holos</span></a><p>AI voice agents for governed restaurant conversations across every location.</p></div>
+    <div><span>Restaurants</span><a href="#service-line">Service line</a><a href="#journeys">Workflows</a><a href="#operations">Operations</a></div>
+    <div><span>Product</span><a href="/voice/demo">Voice demo</a><a href="/admin/dashboard">Admin dashboard</a><a href="/api-docs.html">API surface</a></div>
+    <div><span>Contact</span><a href="mailto:hello@holos.co.in">hello@holos.co.in</a><b>holos.co.in</b></div>
+  </div>
+</footer>
+</body>
+</html>

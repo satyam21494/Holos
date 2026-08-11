@@ -1,0 +1,280 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="description" content="Holos AI voice agents for verified financial-service conversations, policy-scoped actions, and contextual human handoff.">
+  <meta name="theme-color" content="#080b10">
+  <link rel="canonical" href="https://holos.co.in/industries/financial-services">
+  <title>AI voice agents for financial services | Holos</title>
+  <link rel="preload" href="/assets/manrope-latin-variable.woff2" as="font" type="font/woff2" crossorigin>
+  <link rel="stylesheet" href="/assets/foundation.css?v=20260809m">
+  <link rel="stylesheet" href="/assets/financial-services.css?v=20260810c">
+  <script defer src="https://unpkg.com/lucide@0.468.0/dist/umd/lucide.min.js"></script>
+  <script defer src="/assets/site.js?v=20260809m"></script>
+  <script defer src="/assets/finance-vault.js?v=20260809m"></script>
+</head>
+<body class="finance-page">
+<a class="skip-link" href="#finance-main">Skip to content</a>
+<div class="finance-progress" aria-hidden="true"><span data-scroll-progress></span></div>
+
+<header class="finance-header" data-finance-header>
+  <nav class="finance-nav shell" aria-label="Primary navigation">
+    <a class="finance-brand" href="/" aria-label="Holos home">
+      <span class="finance-brand-mark" aria-hidden="true"><i></i><i></i><i></i></span>
+      <span>Holos</span>
+    </a>
+    <button class="finance-menu-toggle" type="button" aria-label="Open navigation" aria-expanded="false" aria-controls="finance-nav-links" data-finance-menu-toggle>
+      <i data-lucide="menu"></i>
+    </button>
+    <div class="finance-nav-links" id="finance-nav-links" data-finance-nav-links>
+      <a href="#journey">How it works</a>
+      <a href="#workflows">Workflows</a>
+      <a href="#operations">Operations</a>
+      <a href="#integration">Integrations</a>
+      <div class="finance-nav-mobile-actions">
+        <a class="finance-login" href="/admin/dashboard">Log in</a>
+        <a class="finance-button finance-button--signal finance-button--compact" href="/voice/demo">Talk to an agent <i data-lucide="audio-lines"></i></a>
+      </div>
+    </div>
+    <div class="finance-nav-actions">
+      <a class="finance-login" href="/admin/dashboard">Log in</a>
+      <a class="finance-button finance-button--signal finance-button--compact" href="/voice/demo">Talk to an agent <i data-lucide="audio-lines"></i></a>
+    </div>
+  </nav>
+</header>
+
+<main id="finance-main">
+  <section class="finance-hero" aria-labelledby="finance-hero-title">
+    <div class="vault-stage" aria-hidden="true">
+      <canvas id="vaultScene"></canvas>
+      <div class="vault-fallback">
+        <i></i><i></i><i></i><span></span>
+      </div>
+    </div>
+    <div class="finance-hero-grid" aria-hidden="true"></div>
+    <div class="shell finance-hero-inner">
+      <div class="finance-hero-copy" data-finance-reveal>
+        <h1 id="finance-hero-title">AI voice agents for financial services.</h1>
+        <p>Natural conversations at the front. Verified identity, policy-scoped tools, and a complete audit trail behind every sensitive outcome.</p>
+        <div class="finance-hero-actions">
+          <a class="finance-button finance-button--signal" href="/voice/demo">Hear a financial workflow <i data-lucide="audio-lines"></i></a>
+          <a class="finance-button finance-button--outline" href="#workflows">Explore workflows <i data-lucide="arrow-down"></i></a>
+        </div>
+        <div class="finance-assurance" aria-label="Financial service controls">
+          <span><i data-lucide="badge-check"></i> Step-up verification</span>
+          <span><i data-lucide="shield-check"></i> Policy-scoped actions</span>
+          <span><i data-lucide="file-clock"></i> Auditable outcomes</span>
+        </div>
+      </div>
+
+      <aside class="finance-live-trace" aria-label="Illustrative verified card-block conversation" data-finance-reveal data-finance-reveal-delay="140">
+        <div class="finance-live-head">
+          <span><i class="finance-status-dot"></i> Conversation trace</span>
+          <code>FS-8A31</code>
+        </div>
+        <blockquote>"My card is missing. Please make sure nobody can use it."</blockquote>
+        <div class="finance-live-intent">
+          <span>Intent</span>
+          <strong>Block card</strong>
+          <b>High urgency</b>
+        </div>
+        <ol class="finance-live-route">
+          <li class="is-complete"><i data-lucide="scan-face"></i><span><strong>Identity checked</strong><small>Step-up verification passed</small></span><i data-lucide="check"></i></li>
+          <li class="is-active"><i data-lucide="shield-check"></i><span><strong>Action constrained</strong><small>Card service / block only</small></span><i data-lucide="loader-circle"></i></li>
+          <li><i data-lucide="file-check-2"></i><span><strong>Outcome recorded</strong><small>Audit event and notification</small></span><i data-lucide="circle"></i></li>
+        </ol>
+        <div class="finance-live-foot"><span>Illustrative flow</span><span>Human handoff available</span></div>
+      </aside>
+    </div>
+    <a class="finance-scroll-cue" href="#trust-boundary" aria-label="Continue to financial service controls"><span>Inside the boundary</span><i data-lucide="arrow-down"></i></a>
+  </section>
+
+  <section class="finance-trust" id="trust-boundary" aria-label="Operational safeguards">
+    <div class="shell finance-trust-row">
+      <span>Identity before action</span><i></i>
+      <span>Minimum tool scope</span><i></i>
+      <span>Redacted transcripts</span><i></i>
+      <span>Contextual handoff</span><i></i>
+      <span>Immutable audit event</span>
+    </div>
+  </section>
+
+  <section class="finance-journey" id="journey" aria-labelledby="journey-title">
+    <div class="shell finance-section-intro" data-finance-reveal>
+      <h2 id="journey-title">Every decision leaves a trail.</h2>
+      <p>Holos separates natural language from sensitive execution. The customer hears one fluent conversation while each decision stays typed, bounded, and reviewable.</p>
+    </div>
+
+    <div class="shell finance-journey-layout">
+      <div class="finance-journey-stage" data-finance-journey-stage>
+        <div class="finance-stage-top">
+          <span><i class="finance-status-dot"></i> Live request boundary</span>
+          <code data-stage-event>VOICE.INPUT_COMMITTED</code>
+        </div>
+        <div class="finance-stage-number" data-stage-number>01</div>
+        <div class="finance-stage-copy">
+          <span data-stage-label>LISTEN</span>
+          <h3 data-stage-title>Let customers say it their way.</h3>
+          <p data-stage-copy>Streaming speech and interruption handling preserve the rhythm of a real conversation.</p>
+        </div>
+        <div class="finance-stage-signal" aria-hidden="true">
+          <span></span><span></span><span></span><span></span><span></span><span></span><span></span><span></span><span></span><span></span><span></span><span></span>
+        </div>
+        <div class="finance-stage-evidence">
+          <div><span>Input</span><strong data-stage-input>Live speech</strong></div>
+          <i data-lucide="arrow-right"></i>
+          <div><span>Boundary</span><strong data-stage-boundary>Turn committed</strong></div>
+          <i data-lucide="arrow-right"></i>
+          <div><span>Result</span><strong data-stage-result>Transcript ready</strong></div>
+        </div>
+        <div class="finance-stage-progress" aria-hidden="true"><i data-stage-progress></i></div>
+      </div>
+
+      <div class="finance-journey-steps" aria-label="Conversation operating path">
+        <article class="finance-journey-step is-active" data-journey-step="0" data-stage-label-value="LISTEN" data-stage-title-value="Let customers say it their way." data-stage-copy-value="Streaming speech and interruption handling preserve the rhythm of a real conversation." data-stage-event-value="VOICE.INPUT_COMMITTED" data-stage-input-value="Live speech" data-stage-boundary-value="Turn committed" data-stage-result-value="Transcript ready">
+          <span>01</span><div><h3>Listen without the menu maze.</h3><p>The customer can pause, correct, or interrupt without losing the thread.</p></div>
+        </article>
+        <article class="finance-journey-step" data-journey-step="1" data-stage-label-value="VERIFY" data-stage-title-value="Prove who can request the action." data-stage-copy-value="Identity and OTP state are resolved before a sensitive tool becomes available." data-stage-event-value="AUTH.STEP_UP_VERIFIED" data-stage-input-value="Customer claim" data-stage-boundary-value="Identity policy" data-stage-result-value="Verified session">
+          <span>02</span><div><h3>Verify before tools appear.</h3><p>Step-up authentication is part of the workflow, not a suggestion from the model.</p></div>
+        </article>
+        <article class="finance-journey-step" data-journey-step="2" data-stage-label-value="ACT" data-stage-title-value="Expose only the approved action." data-stage-copy-value="Typed tools limit the agent to the workflow, account, and operation permitted for this turn." data-stage-event-value="TOOL.SCOPE_CHECKED" data-stage-input-value="Verified intent" data-stage-boundary-value="Approved tool" data-stage-result-value="Action completed">
+          <span>03</span><div><h3>Give every action a narrow scope.</h3><p>Balance reads, card blocks, and loan inquiries remain separate system contracts.</p></div>
+        </article>
+        <article class="finance-journey-step" data-journey-step="3" data-stage-label-value="AUDIT" data-stage-title-value="Keep evidence after the call ends." data-stage-copy-value="The outcome, verification state, tool result, redacted transcript, and handoff context stay independently reviewable." data-stage-event-value="OUTCOME.AUDITED" data-stage-input-value="Tool result" data-stage-boundary-value="Audit policy" data-stage-result-value="Evidence retained">
+          <span>04</span><div><h3>Close with evidence, not ambiguity.</h3><p>Every outcome carries the trace an operator, auditor, or human agent needs next.</p></div>
+        </article>
+      </div>
+    </div>
+  </section>
+
+  <section class="finance-workflows" id="workflows" aria-labelledby="workflow-title">
+    <div class="shell">
+      <div class="finance-section-intro finance-section-intro--light" data-finance-reveal>
+        <h2 id="workflow-title">Three working journeys. One governed runtime.</h2>
+        <p>Explore the workflows already implemented in the Holos backend. Each one has its own verification path, bank adapter contract, audit event, and test coverage.</p>
+      </div>
+
+      <div class="finance-workflow-switcher" data-finance-reveal data-finance-reveal-delay="90">
+        <div class="finance-workflow-tabs" role="tablist" aria-label="Financial workflows">
+          <button id="workflow-tab-card" type="button" role="tab" aria-selected="true" aria-controls="workflow-panel" tabindex="0" data-workflow-tab="card"><i data-lucide="credit-card"></i><span>Block card</span><small>Sensitive action</small></button>
+          <button id="workflow-tab-balance" type="button" role="tab" aria-selected="false" aria-controls="workflow-panel" tabindex="-1" data-workflow-tab="balance"><i data-lucide="wallet-cards"></i><span>Balance inquiry</span><small>Verified read</small></button>
+          <button id="workflow-tab-loan" type="button" role="tab" aria-selected="false" aria-controls="workflow-panel" tabindex="-1" data-workflow-tab="loan"><i data-lucide="landmark"></i><span>Loan / EMI inquiry</span><small>Grounded answer</small></button>
+        </div>
+
+        <div class="finance-workflow-panel" id="workflow-panel" role="tabpanel" aria-labelledby="workflow-tab-card" tabindex="0">
+          <div class="finance-workflow-conversation">
+            <div class="finance-workflow-meta"><span>Sample conversation</span><code data-workflow-code>CARD.BLOCK</code></div>
+            <blockquote data-workflow-customer>"I cannot find my card. Block it now."</blockquote>
+            <div class="finance-agent-response"><span class="finance-agent-mark"><i data-lucide="audio-waveform"></i></span><p data-workflow-agent>"I can help with that. I will verify your identity before I block the card."</p></div>
+            <div class="finance-workflow-controls">
+              <button class="finance-button finance-button--ink" type="button" data-run-workflow><i data-lucide="play"></i> Run sample trace</button>
+              <a href="/voice/demo">Open voice demo <i data-lucide="arrow-up-right"></i></a>
+            </div>
+          </div>
+
+          <div class="finance-workflow-trace" aria-live="polite">
+            <div class="finance-workflow-trace-head"><span>Governed execution</span><strong data-workflow-state>Ready</strong></div>
+            <ol>
+              <li data-workflow-trace-step="0"><i data-lucide="scan-face"></i><div><span data-trace-one-title>Verify identity</span><small data-trace-one-copy>Step-up authentication required</small></div><b>01</b></li>
+              <li data-workflow-trace-step="1"><i data-lucide="workflow"></i><div><span data-trace-two-title>Call card adapter</span><small data-trace-two-copy>Scope: block card only</small></div><b>02</b></li>
+              <li data-workflow-trace-step="2"><i data-lucide="file-check-2"></i><div><span data-trace-three-title>Publish audit event</span><small data-trace-three-copy>CardBlocked outcome recorded</small></div><b>03</b></li>
+            </ol>
+            <div class="finance-workflow-result"><span>Result</span><strong data-workflow-result>No operation has run</strong><i data-lucide="shield-check"></i></div>
+          </div>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <section class="finance-operations" id="operations" aria-labelledby="operations-title">
+    <div class="shell finance-operations-grid">
+      <div class="finance-operations-copy" data-finance-reveal>
+        <h2 id="operations-title">Operators see the decision, not just the transcript.</h2>
+        <p>Intent, verification state, tool boundaries, outcome, and escalation context sit in one review surface. Sensitive information stays redacted by default.</p>
+        <a class="finance-text-link finance-text-link--dark" href="/admin/dashboard">Open the operator dashboard <i data-lucide="arrow-up-right"></i></a>
+      </div>
+
+      <div class="finance-observatory" data-finance-reveal data-finance-reveal-delay="100">
+        <div class="finance-observatory-bar">
+          <div><span class="finance-brand-mark finance-brand-mark--small" aria-hidden="true"><i></i><i></i><i></i></span><strong>Financial operations</strong></div>
+          <span><i class="finance-status-dot"></i> Runtime healthy</span>
+        </div>
+        <div class="finance-observatory-body">
+          <div class="finance-call-list">
+            <div class="finance-call-list-head"><span>Active traces</span><code>NOW</code></div>
+            <button type="button" class="is-selected"><i></i><span><strong>Card block</strong><small>Verification passed</small></span><b>Acting</b></button>
+            <button type="button"><i></i><span><strong>Balance inquiry</strong><small>Intent grounded</small></span><b>Reading</b></button>
+            <button type="button"><i></i><span><strong>Loan / EMI</strong><small>Adapter response</small></span><b>Resolving</b></button>
+            <button type="button"><i></i><span><strong>Policy exception</strong><small>Context prepared</small></span><b>Handoff</b></button>
+          </div>
+          <div class="finance-trace-detail">
+            <div class="finance-trace-detail-head"><span>FS-8A31 / CARD BLOCK</span><strong>CONFIDENCE 0.94</strong></div>
+            <div class="finance-trace-path" aria-label="Selected call path">
+              <span class="is-complete"><i data-lucide="audio-lines"></i><b>Listen</b><small>00:02.1</small></span>
+              <i></i>
+              <span class="is-complete"><i data-lucide="scan-face"></i><b>Verify</b><small>00:11.8</small></span>
+              <i></i>
+              <span class="is-active"><i data-lucide="shield-check"></i><b>Act</b><small>00:17.4</small></span>
+              <i></i>
+              <span><i data-lucide="file-check-2"></i><b>Audit</b><small>Pending</small></span>
+            </div>
+            <div class="finance-trace-facts">
+              <div><span>Authentication</span><strong>STEP-UP VERIFIED</strong></div>
+              <div><span>Tool scope</span><strong>CARD / BLOCK</strong></div>
+              <div><span>Transcript</span><strong>PII REDACTED</strong></div>
+              <div><span>Handoff</span><strong>AVAILABLE</strong></div>
+            </div>
+            <div class="finance-redacted-line"><span>Customer</span><p>My card ending in <b>****</b> is missing. Please block it.</p></div>
+          </div>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <section class="finance-integration" id="integration" aria-labelledby="integration-title">
+    <div class="shell">
+      <div class="finance-section-intro finance-section-intro--light" data-finance-reveal>
+        <h2 id="integration-title">Keep the bank behind a typed boundary.</h2>
+        <p>Change the speech provider, model, or bank adapter without rewriting the customer journey. Production credentials stay outside the conversation runtime.</p>
+      </div>
+
+      <div class="finance-boundary" data-finance-reveal data-finance-reveal-delay="90">
+        <div class="finance-boundary-line" aria-hidden="true"><span></span></div>
+        <article><span>01 / CHANNEL</span><i data-lucide="phone-call"></i><h3>Phone or browser</h3><p>Twilio, Exotel, or browser WebSocket sessions enter through one channel contract.</p><code>VOICE.INPUT_STREAM</code></article>
+        <article><span>02 / ORCHESTRATOR</span><i data-lucide="brain-circuit"></i><h3>Intent and policy</h3><p>Conversation context becomes a typed intent before any business action is considered.</p><code>INTENT.ROUTED</code></article>
+        <article><span>03 / WORKFLOW</span><i data-lucide="workflow"></i><h3>Verify and act</h3><p>Identity, approvals, and tool scope are enforced outside model reasoning.</p><code>TOOL.SCOPE_CHECKED</code></article>
+        <article><span>04 / BANK ADAPTER</span><i data-lucide="landmark"></i><h3>Provider boundary</h3><p>Mock data supports development until a bank approves certificates, keys, and allowlists.</p><code>BANK.ADAPTER_RESULT</code></article>
+        <article><span>05 / EVIDENCE</span><i data-lucide="database-zap"></i><h3>Outcome and audit</h3><p>Business result, redacted transcript, events, and handoff context remain reviewable.</p><code>OUTCOME.AUDITED</code></article>
+      </div>
+
+      <div class="finance-integration-foot">
+        <span>Spring Boot</span><span>WebSocket</span><span>Kafka</span><span>PostgreSQL</span><span>Redis</span><span>OCI</span>
+        <a class="finance-text-link" href="/api-docs.html">Read the API surface <i data-lucide="arrow-up-right"></i></a>
+      </div>
+    </div>
+  </section>
+
+  <section class="finance-close" aria-labelledby="finance-close-title">
+    <div class="finance-close-rings" aria-hidden="true"><i></i><i></i><i></i></div>
+    <div class="shell finance-close-inner" data-finance-reveal>
+      <h2 id="finance-close-title">Start with one high-value call.</h2>
+      <p>Bring the workflow, policy, and adapter contract. Holos turns them into a conversation your team can test, observe, and improve.</p>
+      <div class="finance-hero-actions">
+        <a class="finance-button finance-button--signal" href="/voice/demo">Talk to an agent <i data-lucide="audio-lines"></i></a>
+        <a class="finance-button finance-button--outline" href="/#contact">Discuss a pilot <i data-lucide="arrow-up-right"></i></a>
+      </div>
+    </div>
+  </section>
+</main>
+
+<footer class="finance-footer">
+  <div class="shell finance-footer-grid">
+    <div><a class="finance-brand" href="/"><span class="finance-brand-mark" aria-hidden="true"><i></i><i></i><i></i></span><span>Holos</span></a><p>AI voice agents for governed customer conversations.</p></div>
+    <div><span>Explore</span><a href="#journey">How it works</a><a href="#workflows">Financial workflows</a><a href="#integration">Integration boundary</a></div>
+    <div><span>Product</span><a href="/voice/demo">Voice demo</a><a href="/admin/dashboard">Operations</a><a href="/api-docs.html">API surface</a></div>
+    <div><span>Contact</span><a href="mailto:hello@holos.co.in">hello@holos.co.in</a><b>holos.co.in</b></div>
+  </div>
+</footer>
+</body>
+</html>

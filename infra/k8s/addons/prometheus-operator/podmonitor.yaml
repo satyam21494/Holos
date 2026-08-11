@@ -1,0 +1,17 @@
+apiVersion: monitoring.coreos.com/v1
+kind: PodMonitor
+metadata:
+  name: bank-voice-agent
+  namespace: bank-voice-agent
+  labels:
+    app.kubernetes.io/name: bank-voice-agent
+spec:
+  selector:
+    matchLabels:
+      app.kubernetes.io/name: bank-voice-agent
+      app.kubernetes.io/component: api
+  podMetricsEndpoints:
+    - port: http
+      path: /actuator/prometheus
+      interval: 30s
+      scrapeTimeout: 10s

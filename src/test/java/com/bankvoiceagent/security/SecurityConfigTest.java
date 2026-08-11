@@ -1,0 +1,149 @@
+package com.bankvoiceagent.security;
+
+import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.httpBasic;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
+
+import org.junit.jupiter.api.Test;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.boot.test.autoconfigure.web.servlet.AutoConfigureMockMvc;
+import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.http.MediaType;
+import org.springframework.test.web.servlet.MockMvc;
+
+@SpringBootTest(properties = {
+        "agent.security.enabled=true",
+        "agent.security.service-api-key=test-service-key",
+        "agent.security.users.admin.username=admin",
+        "agent.security.users.admin.password={noop}admin-pass",
+        "agent.security.users.support.username=support",
+        "agent.security.users.support.password={noop}support-pass",
+        "agent.security.users.operator.username=operator",
+        "agent.security.users.operator.password={noop}operator-pass",
+        "agent.security.users.auditor.username=auditor",
+        "agent.security.users.auditor.password={noop}auditor-pass"
+})
+@AutoConfigureMockMvc
+class SecurityConfigTest {
+
+    @Autowired
+    private MockMvc mockMvc;
+
+    @Test
+    void allowsPublicHealthAndProviderWebhooks() throws Exception {
+        mockMvc.perform(get("/health"))
+                .andExpect(status().isOk());
+
+        mockMvc.perform(post("/voice/twilio/inbound")
+                        .contentType(MediaType.APPLICATION_FORM_URLENCODED)
+                        .content("CallSid=security-test-call&From=%2B15551234567"))
+                .andExpect(status().isOk());
+    }
+
+    @Test
+    void allowsPublicWebsiteAssets() throws Exception {
+        mockMvc.perform(get("/assets/home.css"))
+                .andExpect(status().isOk());
+
+        mockMvc.perform(get("/assets/home.js"))
+                .andExpect(status().isOk());
+
+        mockMvc.perform(get("/financial-services.html"))
+                .andExpect(status().isOk());
+
+        mockMvc.perform(get("/consumer-services.html"))
+                .andExpect(status().isOk());
+
+        mockMvc.perform(get("/healthcare.html"))
+                .andExpect(status().isOk());
+
+        mockMvc.perform(get("/insurance.html"))
+                .andExpect(status().isOk());
+
+        mockMvc.perform(get("/retail.html"))
+                .andExpect(status().isOk());
+
+        mockMvc.perform(get("/utilities.html"))
+                .andExpect(status().isOk());
+
+        mockMvc.perform(get("/restaurants.html"))
+                .andExpect(status().isOk());
+    }
+
+    @Test
+    void protectsAdminDashboard() throws Exception {
+        mockMvc.perform(get("/admin/dashboard"))
+                .andExpect(status().isUnauthorized());
+
+        mockMvc.perform(get("/admin/dashboard")
+                        .with(httpBasic("operator", "operator-pass")))
+                .andExpect(status().is3xxRedirection());
+
+        mockMvc.perform(get("/admin/dashboard")
+                        .with(httpBasic("support", "support-pass")))
+                .andExpect(status().isForbidden());
+    }
+
+    @Test
+    void protectsAdminDashboardApi() throws Exception {
+        mockMvc.perform(get("/api/v1/admin/dashboard"))
+                .andExpect(status().isUnauthorized());
+
+        mockMvc.perform(get("/api/v1/admin/dashboard")
+                        .with(httpBasic("auditor", "auditor-pass")))
+                .andExpect(status().isOk());
+    }
+
+    @Test
+    void protectsWorkflowApisWithRoleOrServiceApiKey() throws Exception {
+        String body = """
+                {
+                  "customerId": "cust_1001",
+                  "authenticationSessionId": "",
+                  "callSessionId": "security-test-call",
+                  "accountType": "SAVINGS"
+                }
+                """;
+
+        mockMvc.perform(post("/api/v1/balance-inquiries")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(body))
+                .andExpect(status().isUnauthorized());
+
+        mockMvc.perform(post("/api/v1/balance-inquiries")
+                        .with(httpBasic("operator", "operator-pass"))
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(body))
+                .andExpect(status().isForbidden());
+
+        mockMvc.perform(post("/api/v1/balance-inquiries")
+                        .with(httpBasic("support", "support-pass"))
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(body))
+                .andExpect(status().isBadRequest());
+
+        mockMvc.perform(post("/api/v1/balance-inquiries")
+                        .header("X-Service-Api-Key", "test-service-key")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(body))
+                .andExpect(status().isBadRequest());
+    }
+
+    @Test
+    void restrictsSwaggerAndPrometheus() throws Exception {
+        mockMvc.perform(get("/api-docs"))
+                .andExpect(status().isUnauthorized());
+
+        mockMvc.perform(get("/api-docs")
+                        .with(httpBasic("admin", "admin-pass")))
+                .andExpect(status().isNotFound());
+
+        mockMvc.perform(get("/actuator/prometheus"))
+                .andExpect(status().isUnauthorized());
+
+        mockMvc.perform(get("/actuator/prometheus")
+                        .with(httpBasic("operator", "operator-pass")))
+                .andExpect(status().isNotFound());
+    }
+}

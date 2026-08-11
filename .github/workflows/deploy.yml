@@ -1,0 +1,116 @@
+name: Deploy to OCI
+
+on:
+  workflow_dispatch:
+    inputs:
+      environment:
+        description: GitHub deployment environment
+        required: true
+        default: prod
+        type: choice
+        options:
+          - staging
+          - prod
+      image:
+        description: Full container image reference
+        required: true
+        default: ghcr.io/holos/bank-voice-agent:latest
+
+permissions:
+  contents: read
+  packages: read
+
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    environment: ${{ inputs.environment }}
+    env:
+      OCI_CONFIG_FILE: ${{ runner.temp }}/oci/config
+      OCI_CLI_AUTH: api_key
+      OCI_REGION: ${{ vars.OCI_REGION }}
+      OCI_TENANCY_OCID: ${{ vars.OCI_TENANCY_OCID }}
+      OCI_USER_OCID: ${{ vars.OCI_USER_OCID }}
+      OCI_FINGERPRINT: ${{ vars.OCI_FINGERPRINT }}
+      OCI_KEY_FILE: ${{ runner.temp }}/oci/key.pem
+      OCI_COMPARTMENT_OCID: ${{ vars.OCI_COMPARTMENT_OCID }}
+      DATABASE_URL: ${{ vars.DATABASE_URL }}
+      DATABASE_USERNAME: ${{ vars.DATABASE_USERNAME }}
+      REDIS_HOST: ${{ vars.REDIS_HOST }}
+      REDIS_PORT: ${{ vars.REDIS_PORT }}
+      KAFKA_BOOTSTRAP_SERVERS: ${{ vars.KAFKA_BOOTSTRAP_SERVERS }}
+      PUBLIC_BASE_URL: ${{ vars.PUBLIC_BASE_URL }}
+      TWILIO_ACCOUNT_SID: ${{ vars.TWILIO_ACCOUNT_SID }}
+      TWILIO_FROM_NUMBER: ${{ vars.TWILIO_FROM_NUMBER }}
+      BANK_API_PROVIDER: ${{ vars.BANK_API_PROVIDER }}
+      BANK_API_BASE_URL: ${{ vars.BANK_API_BASE_URL }}
+      BANK_API_AUTH_TYPE: ${{ vars.BANK_API_AUTH_TYPE }}
+      BANK_API_OAUTH2_TOKEN_URL: ${{ vars.BANK_API_OAUTH2_TOKEN_URL }}
+      BANK_API_OAUTH2_CLIENT_ID: ${{ vars.BANK_API_OAUTH2_CLIENT_ID }}
+      CORS_ALLOWED_ORIGINS: ${{ vars.CORS_ALLOWED_ORIGINS }}
+      DATABASE_PASSWORD: ${{ secrets.DATABASE_PASSWORD }}
+      REDIS_PASSWORD: ${{ secrets.REDIS_PASSWORD }}
+      OPENAI_API_KEY: ${{ secrets.OPENAI_API_KEY }}
+      OPENAI_WEBHOOK_SECRET: ${{ secrets.OPENAI_WEBHOOK_SECRET }}
+      TWILIO_AUTH_TOKEN: ${{ secrets.TWILIO_AUTH_TOKEN }}
+      EXOTEL_TOKEN: ${{ secrets.EXOTEL_TOKEN }}
+      SERVICE_API_KEY: ${{ secrets.SERVICE_API_KEY }}
+      ADMIN_PASSWORD: ${{ secrets.ADMIN_PASSWORD }}
+      SUPPORT_PASSWORD: ${{ secrets.SUPPORT_PASSWORD }}
+      OPERATOR_PASSWORD: ${{ secrets.OPERATOR_PASSWORD }}
+      AUDITOR_PASSWORD: ${{ secrets.AUDITOR_PASSWORD }}
+      BANK_API_BEARER_TOKEN: ${{ secrets.BANK_API_BEARER_TOKEN }}
+      BANK_API_API_KEY: ${{ secrets.BANK_API_API_KEY }}
+      BANK_API_OAUTH2_CLIENT_SECRET: ${{ secrets.BANK_API_OAUTH2_CLIENT_SECRET }}
+      BANK_API_KEY_STORE_PASSWORD: ${{ secrets.BANK_API_KEY_STORE_PASSWORD }}
+      BANK_API_TRUST_STORE_PASSWORD: ${{ secrets.BANK_API_TRUST_STORE_PASSWORD }}
+      TRANSCRIPT_ENCRYPTION_KEY: ${{ secrets.TRANSCRIPT_ENCRYPTION_KEY }}
+      TLS_CERTIFICATE: ${{ secrets.TLS_CERTIFICATE }}
+      TLS_PRIVATE_KEY: ${{ secrets.TLS_PRIVATE_KEY }}
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Set up OCI CLI
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Configure OCI credentials
+        env:
+          OCI_PRIVATE_KEY_CONTENT: ${{ secrets.OCI_PRIVATE_KEY_CONTENT }}
+        run: |
+          mkdir -p "${{ runner.temp }}/oci"
+          printf '%s\n' '[DEFAULT]' "user=${OCI_USER_OCID}" "fingerprint=${OCI_FINGERPRINT}" "tenancy=${OCI_TENANCY_OCID}" "region=${OCI_REGION}" "key_file=${OCI_KEY_FILE}" > "${OCI_CONFIG_FILE}"
+          printf '%s' "${OCI_PRIVATE_KEY_CONTENT}" > "${OCI_KEY_FILE}"
+          chmod 600 "${OCI_CONFIG_FILE}" "${OCI_KEY_FILE}"
+          python -m pip install --quiet oci-cli
+          oci --version
+
+      - name: Set up Terraform
+        uses: hashicorp/setup-terraform@v3
+        with:
+          terraform_version: 1.12.2
+
+      - name: Terraform init
+        run: terraform -chdir=infra/oci/terraform init -backend=false
+
+      - name: Terraform apply OCI foundation
+        run: |
+          terraform -chdir=infra/oci/terraform apply -auto-approve \
+            -var="tenancy_ocid=${OCI_TENANCY_OCID}" \
+            -var="compartment_id=${OCI_COMPARTMENT_OCID}" \
+            -var="region=${OCI_REGION}" \
+            -var="kubernetes_version=${{ vars.OKE_KUBERNETES_VERSION }}" \
+            -var="node_image_id=${{ vars.OCI_NODE_IMAGE_ID }}" \
+            -var="node_shape=${{ vars.OKE_NODE_SHAPE }}" \
+            -var="node_ocpus=${{ vars.OKE_NODE_OCPUS }}" \
+            -var="node_memory_in_gbs=${{ vars.OKE_NODE_MEMORY_GB }}" \
+            -var="node_pool_size=${{ vars.OKE_NODE_DESIRED_SIZE }}" \
+            -var="cluster_endpoint_public=${{ vars.OKE_CLUSTER_ENDPOINT_PUBLIC }}"
+          echo "OCI_CLUSTER_ID=$(terraform -chdir=infra/oci/terraform output -raw oke_cluster_id)" >> "$GITHUB_ENV"
+
+      - name: Deploy Holos to OKE
+        env:
+          IMAGE: ${{ inputs.image }}
+        run: infra/oci/deploy.sh

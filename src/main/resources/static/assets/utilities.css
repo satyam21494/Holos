@@ -1,0 +1,119 @@
+/* Holos Utilities shares the product runtime but uses a service-control material:
+   a quiet network operations room, verified signals, and a restrained amber field-action cue. */
+
+.utilities-page {
+  --mn-signal: #d8f34a;
+  --mn-cyan: #5ee5ff;
+  --mn-green: #8fe06b;
+  --mn-coral: #ffba76;
+  --mn-amber: #ffd16a;
+}
+
+.utilities-page .mn-hero {
+  background:
+    linear-gradient(90deg, rgba(2, 8, 14, .97) 0%, rgba(2, 8, 14, .91) 39%, rgba(2, 8, 14, .66) 64%, rgba(6, 10, 15, .39) 100%),
+    url("/assets/utilities-service-hero.jpg") center / cover no-repeat,
+    #070c13;
+}
+
+.utilities-page .mn-hero::before {
+  background:
+    linear-gradient(118deg, rgba(94, 229, 255, .11), transparent 37%),
+    linear-gradient(310deg, rgba(255, 186, 118, .12), transparent 44%),
+    linear-gradient(90deg, rgba(2, 8, 14, .42), transparent 66%);
+}
+
+.utilities-page .mn-stage-grid {
+  display: none;
+}
+
+.utilities-page .mn-stage-glow {
+  inset: 4% -10% -19%;
+  background: linear-gradient(132deg, rgba(143, 224, 107, .16), rgba(94, 229, 255, .1), transparent 72%);
+  filter: blur(28px);
+}
+
+.utilities-page .mn-stage-window {
+  background: linear-gradient(133deg, rgba(8, 29, 34, .9), rgba(6, 12, 19, .79));
+  border-color: rgba(182, 243, 209, .28);
+  box-shadow: 0 38px 100px rgba(0, 0, 0, .54), inset 0 1px 0 rgba(229, 255, 237, .16);
+}
+
+.utilities-page .mn-stage-window::before {
+  background: linear-gradient(110deg, transparent 28%, rgba(143, 224, 107, .14) 47%, rgba(94, 229, 255, .12) 56%, transparent 67%);
+}
+
+.utilities-page .mn-stage-signal p {
+  max-width: 22ch;
+}
+
+.utilities-page .mn-stage-label,
+.utilities-page .mn-obs-detail-head strong,
+.utilities-page .mn-kicker,
+.utilities-page .mn-tag {
+  color: var(--mn-cyan);
+}
+
+.utilities-page .mn-stage-route span:first-child { background: linear-gradient(90deg, var(--mn-green), var(--mn-cyan)); }
+.utilities-page .mn-stage-route span:nth-child(2) { background: linear-gradient(90deg, var(--mn-cyan), var(--mn-amber)); }
+.utilities-page .mn-stage-route span:nth-child(3) { background: linear-gradient(90deg, var(--mn-amber), var(--mn-coral)); }
+
+.utilities-page .mn-section--tint::before {
+  background:
+    linear-gradient(112deg, rgba(143, 224, 107, .07), transparent 45%),
+    linear-gradient(298deg, rgba(94, 229, 255, .06), transparent 50%),
+    #0a0f15;
+}
+
+.utilities-page .mn-index-row:hover {
+  background: rgba(143, 224, 107, .055);
+}
+
+.utilities-page .mn-index-row:hover .mn-index-num {
+  color: var(--mn-amber);
+}
+
+.utilities-page .mn-wf-agent-mark {
+  color: var(--mn-cyan);
+}
+
+.utilities-page .mn-wf-steps li.is-running {
+  color: var(--mn-cyan);
+}
+
+.utilities-page .mn-wf-steps li.is-complete {
+  color: var(--mn-green);
+}
+
+.utilities-page .mn-wf-steps li.is-complete .mn-dot {
+  background: var(--mn-green);
+}
+
+.utilities-page .mn-wf-result.is-complete strong {
+  color: var(--mn-green);
+}
+
+.utilities-page .mn-live-dot {
+  background: var(--mn-green);
+  box-shadow: 0 0 12px rgba(143, 224, 107, .5);
+}
+
+@media (max-width: 860px) {
+  .utilities-page .mn-hero {
+    background-position: 63% center;
+  }
+
+  .utilities-page .mn-hero::before {
+    background: linear-gradient(180deg, rgba(2, 8, 14, .91), rgba(2, 8, 14, .46) 56%, rgba(2, 8, 14, .92));
+  }
+}
+
+@media (max-width: 560px) {
+  .utilities-page .mn-hero {
+    background-position: 67% center;
+  }
+
+  .utilities-page .mn-stage-window {
+    border-radius: 12px;
+  }
+}

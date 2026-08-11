@@ -1,0 +1,388 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="description" content="Holos AI voice agents for telecom support: live network signal, scoped account actions, and a clean diagnostic trail for every call.">
+  <meta name="theme-color" content="#050607">
+  <link rel="canonical" href="https://holos.co.in/industries/telecom">
+  <title>AI voice agents for telecom | Holos</title>
+  <link rel="preload" href="/assets/manrope-latin-variable.woff2" as="font" type="font/woff2" crossorigin>
+  <link rel="stylesheet" href="/assets/foundation.css?v=20260810a">
+  <link rel="stylesheet" href="/assets/telecom.css?v=20260812c">
+  <script defer src="https://unpkg.com/lucide@0.468.0/dist/umd/lucide.min.js"></script>
+  <script defer src="/assets/telecom-network.js?v=20260812c"></script>
+</head>
+<body class="tc-page">
+<a class="skip-link" href="#tc-main">Skip to content</a>
+<div class="tc-progress" aria-hidden="true"><span data-tc-progress></span></div>
+
+<header class="tc-header" data-tc-header>
+  <nav class="tc-nav" aria-label="Primary navigation">
+    <a class="tc-brand" href="/" aria-label="Holos home">
+      <span class="tc-mark" aria-hidden="true"><i></i><i></i><i></i></span>
+      <span class="tc-brand-word">Holos</span>
+    </a>
+
+    <div class="tc-nav-links" id="tc-nav-links" data-tc-nav-links>
+      <a href="#path">How it works</a>
+      <a href="#workflows">Workflows</a>
+      <a href="#operations">Operations</a>
+      <a href="#boundary">Integrations</a>
+      <div class="tc-nav-drawer-actions">
+        <a class="tc-login" href="/admin/dashboard">Log in</a>
+        <a class="tc-btn tc-btn--glow" href="/voice/demo">Talk to an agent</a>
+      </div>
+    </div>
+
+    <div class="tc-nav-actions">
+      <a class="tc-login" href="/admin/dashboard">Log in</a>
+      <a class="tc-btn tc-btn--glow tc-btn--sm" href="/voice/demo">Talk to an agent</a>
+    </div>
+
+    <button class="tc-menu-toggle" type="button" aria-label="Open navigation" aria-expanded="false" aria-controls="tc-nav-links" data-tc-menu-toggle>
+      <i data-lucide="menu"></i>
+    </button>
+  </nav>
+</header>
+
+<main id="tc-main">
+
+  <!-- ── 01 HERO ─────────────────────────────────────────────── -->
+  <section class="tc-hero" data-tc-hero aria-labelledby="tc-hero-title">
+    <div class="tc-hero-canvas" aria-hidden="true" data-tc-canvas-stage>
+      <canvas id="tcGlobe"></canvas>
+    </div>
+
+    <div class="tc-hero-inner">
+      <div class="tc-hero-copy">
+        <h1 id="tc-hero-title" class="tc-display" data-tc-reveal>
+          <span class="tc-display-a">Technical support,</span>
+          <span class="tc-display-b"><em>made legible.</em></span>
+        </h1>
+
+        <div class="tc-hero-side" data-tc-reveal data-tc-reveal-delay="120">
+          <p>Grounded in live network signal</p>
+          <p>Bounded by typed tool scope</p>
+          <p>Answerable to a complete audit trail</p>
+        </div>
+
+        <p class="tc-axis" data-tc-reveal data-tc-reveal-delay="200">
+          <span>Signal</span><i></i><span>Scope</span><i></i><span>Evidence</span>
+        </p>
+
+        <div class="tc-hero-actions" data-tc-reveal data-tc-reveal-delay="280">
+          <a class="tc-btn tc-btn--signal" href="/voice/demo">Hear a support call <i data-lucide="arrow-right"></i></a>
+          <a class="tc-btn tc-btn--ghost" href="#workflows">Explore workflows <i data-lucide="arrow-right"></i></a>
+        </div>
+      </div>
+    </div>
+
+    <a class="tc-scroll-cue" href="#principles" aria-label="Continue to operating principles">
+      <span>Scroll to explore</span><i></i>
+    </a>
+  </section>
+
+  <!-- ── 02 PRINCIPLES BAND ──────────────────────────────────── -->
+  <section class="tc-band" id="principles" aria-label="Operating safeguards">
+    <p class="tc-band-line" data-tc-reveal>
+      Signal before speculation. Minimum tool scope. Redacted account details.
+      Contextual handoff. An immutable audit event behind every outcome.
+    </p>
+  </section>
+
+  <!-- ── 03 OPERATING PATH (numbered) ────────────────────────── -->
+  <section class="tc-section" id="path" aria-labelledby="path-title">
+    <header class="tc-section-head" data-tc-reveal>
+      <p class="tc-kicker">Operating path</p>
+      <h2 id="path-title" class="tc-h2">Every signal leaves a <em>trail</em>.</h2>
+      <p class="tc-lede">Holos turns a vague complaint into a structured path. The customer hears one fluent
+        conversation while diagnostics, actions, and escalation stay typed and reviewable.</p>
+    </header>
+
+    <ol class="tc-index" aria-label="Conversation operating path">
+      <li class="tc-index-row" data-tc-reveal>
+        <span class="tc-index-num">01</span>
+        <div class="tc-index-body">
+          <h3>Listen without the menu maze.</h3>
+          <p>The customer can describe the symptom in their own words, without pressing 1 for anything.</p>
+        </div>
+        <div class="tc-index-meta">
+          <span class="tc-tag">Listen</span>
+          <code>VOICE.INPUT_COMMITTED</code>
+        </div>
+      </li>
+      <li class="tc-index-row" data-tc-reveal data-tc-reveal-delay="60">
+        <span class="tc-index-num">02</span>
+        <div class="tc-index-body">
+          <h3>Ground the symptom in a real signal.</h3>
+          <p>Known incidents and line health are checked before the agent commits to a next step.</p>
+        </div>
+        <div class="tc-index-meta">
+          <span class="tc-tag">Diagnose</span>
+          <code>DIAGNOSTIC.SIGNAL_CHECKED</code>
+        </div>
+      </li>
+      <li class="tc-index-row" data-tc-reveal data-tc-reveal-delay="120">
+        <span class="tc-index-num">03</span>
+        <div class="tc-index-body">
+          <h3>Give every action a narrow scope.</h3>
+          <p>Diagnostics, plan changes, and credits remain separate system contracts, each with its own boundary.</p>
+        </div>
+        <div class="tc-index-meta">
+          <span class="tc-tag">Act</span>
+          <code>TOOL.SCOPE_CHECKED</code>
+        </div>
+      </li>
+      <li class="tc-index-row" data-tc-reveal data-tc-reveal-delay="180">
+        <span class="tc-index-num">04</span>
+        <div class="tc-index-body">
+          <h3>Close with a trail, not a cold transfer.</h3>
+          <p>Every escalation carries the diagnostic history a field engineer or agent needs next.</p>
+        </div>
+        <div class="tc-index-meta">
+          <span class="tc-tag">Escalate</span>
+          <code>HANDOFF.CONTEXT_ATTACHED</code>
+        </div>
+      </li>
+    </ol>
+  </section>
+
+  <!-- ── 04 WORKFLOWS ────────────────────────────────────────── -->
+  <section class="tc-section" id="workflows" aria-labelledby="workflows-title">
+    <header class="tc-section-head" data-tc-reveal>
+      <p class="tc-kicker">Workflows</p>
+      <h2 id="workflows-title" class="tc-h2">Three working journeys. One <em>governed</em> runtime.</h2>
+      <p class="tc-lede">Explore the workflows already implemented in the Holos backend. Each one has its own
+        diagnostic path, adapter contract, audit event, and test coverage.</p>
+    </header>
+
+    <div class="tc-wf" data-tc-reveal>
+      <div class="tc-wf-tabs" role="tablist" aria-label="Telecom workflows">
+        <button id="wf-tab-outage" type="button" role="tab" aria-selected="true" aria-controls="tc-wf-panel" tabindex="0" data-tc-wf-tab="outage">
+          <span class="tc-wf-tab-num">01</span>
+          <span class="tc-wf-tab-name">Outage support</span>
+          <small>Signal check</small>
+        </button>
+        <button id="wf-tab-troubleshoot" type="button" role="tab" aria-selected="false" aria-controls="tc-wf-panel" tabindex="-1" data-tc-wf-tab="troubleshoot">
+          <span class="tc-wf-tab-num">02</span>
+          <span class="tc-wf-tab-name">Troubleshooting</span>
+          <small>Guided diagnostic</small>
+        </button>
+        <button id="wf-tab-change" type="button" role="tab" aria-selected="false" aria-controls="tc-wf-panel" tabindex="-1" data-tc-wf-tab="change">
+          <span class="tc-wf-tab-num">03</span>
+          <span class="tc-wf-tab-name">Service change</span>
+          <small>Approved update</small>
+        </button>
+      </div>
+
+      <div class="tc-wf-panel" id="tc-wf-panel" role="tabpanel" aria-labelledby="wf-tab-outage" tabindex="0">
+        <div class="tc-wf-convo">
+          <div class="tc-wf-meta">
+            <span>Sample conversation</span>
+            <code data-wf-code>OUTAGE.SUPPORT</code>
+          </div>
+          <blockquote data-wf-customer>“My internet has been down since this morning. Is this a known issue?”</blockquote>
+          <div class="tc-wf-agent">
+            <span class="tc-wf-agent-mark" aria-hidden="true"><i data-lucide="audio-waveform"></i></span>
+            <p data-wf-agent>“Let me check the network signal for your area before anything else.”</p>
+          </div>
+          <div class="tc-wf-controls">
+            <button class="tc-btn tc-btn--ghost" type="button" data-tc-run-wf>Run sample trace <i data-lucide="play"></i></button>
+            <a class="tc-link" href="/voice/demo">Open voice demo <i data-lucide="arrow-up-right"></i></a>
+          </div>
+        </div>
+
+        <div class="tc-wf-trace" aria-live="polite">
+          <div class="tc-wf-trace-head">
+            <span>Governed execution</span>
+            <strong data-wf-state>Ready</strong>
+          </div>
+          <ol class="tc-wf-steps">
+            <li data-tc-trace-step="0">
+              <b>01</b>
+              <div><span data-trace-title>Check network signal</span><small data-trace-copy>Area-level incident lookup</small></div>
+              <i class="tc-dot" aria-hidden="true"></i>
+            </li>
+            <li data-tc-trace-step="1">
+              <b>02</b>
+              <div><span data-trace-title>Call diagnostics adapter</span><small data-trace-copy>Scope: outage status only</small></div>
+              <i class="tc-dot" aria-hidden="true"></i>
+            </li>
+            <li data-tc-trace-step="2">
+              <b>03</b>
+              <div><span data-trace-title>Publish audit event</span><small data-trace-copy>OutageStatusShared outcome recorded</small></div>
+              <i class="tc-dot" aria-hidden="true"></i>
+            </li>
+          </ol>
+          <div class="tc-wf-result" data-wf-result-box>
+            <span>Result</span>
+            <strong data-wf-result>No operation has run</strong>
+          </div>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- ── 05 OPERATIONS ───────────────────────────────────────── -->
+  <section class="tc-section" id="operations" aria-labelledby="operations-title">
+    <header class="tc-section-head" data-tc-reveal>
+      <p class="tc-kicker">Operations</p>
+      <h2 id="operations-title" class="tc-h2">Operators see the <em>signal</em>, not just the transcript.</h2>
+      <p class="tc-lede">Intent, diagnostic state, tool boundaries, outcome, and escalation context sit in one
+        review surface. Sensitive account details stay redacted by default.</p>
+    </header>
+
+    <div class="tc-obs" data-tc-reveal>
+      <div class="tc-obs-bar">
+        <div><span class="tc-mark tc-mark--sm" aria-hidden="true"><i></i><i></i><i></i></span><strong>Network operations</strong></div>
+        <span class="tc-live"><i class="tc-live-dot" aria-hidden="true"></i> Runtime healthy</span>
+      </div>
+
+      <div class="tc-obs-body">
+        <div class="tc-obs-list">
+          <div class="tc-obs-list-head"><span>Active traces</span><code>NOW</code></div>
+          <button type="button" class="is-selected" data-tc-call>
+            <span class="tc-obs-name">Outage check</span><small>Signal checked</small><b>Acting</b>
+          </button>
+          <button type="button" data-tc-call>
+            <span class="tc-obs-name">Line diagnostic</span><small>Line verified</small><b>Diagnosing</b>
+          </button>
+          <button type="button" data-tc-call>
+            <span class="tc-obs-name">Plan change</span><small>Eligibility checked</small><b>Resolving</b>
+          </button>
+        </div>
+
+        <div class="tc-obs-detail">
+          <div class="tc-obs-detail-head">
+            <span data-tc-call-heading>TC-4F21 / OUTAGE</span>
+            <strong>CONFIDENCE 0.93</strong>
+          </div>
+
+          <ol class="tc-obs-path" aria-label="Selected call path">
+            <li class="is-complete"><b>Listen</b><small>00:02.4</small></li>
+            <li class="is-complete"><b>Diagnose</b><small>00:09.6</small></li>
+            <li class="is-active"><b>Act</b><small>00:14.1</small></li>
+            <li><b>Escalate</b><small>Pending</small></li>
+          </ol>
+
+          <dl class="tc-obs-facts">
+            <div><dt>Signal</dt><dd data-tc-call-status>SIGNAL CHECKED</dd></div>
+            <div><dt>Tool scope</dt><dd data-tc-call-scope>NETWORK STATUS</dd></div>
+            <div><dt>Resolution</dt><dd data-tc-call-resolution>Update shared</dd></div>
+            <div><dt>Handoff</dt><dd>AVAILABLE</dd></div>
+          </dl>
+
+          <p class="tc-obs-quote"><span>Customer</span> <q data-tc-call-transcript>Is there an outage in my area right now?</q></p>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- ── 06 BOUNDARY ─────────────────────────────────────────── -->
+  <section class="tc-section" id="boundary" aria-labelledby="boundary-title">
+    <header class="tc-section-head" data-tc-reveal>
+      <p class="tc-kicker">Integration boundary</p>
+      <h2 id="boundary-title" class="tc-h2">Keep the network behind a <em>typed</em> boundary.</h2>
+      <p class="tc-lede">Change the speech provider, model, or network/billing adapter without rewriting the
+        customer journey. Production credentials stay outside the conversation runtime.</p>
+    </header>
+
+    <ol class="tc-index tc-index--tight" aria-label="Integration boundary">
+      <li class="tc-index-row" data-tc-reveal>
+        <span class="tc-index-num">01</span>
+        <div class="tc-index-body"><h3>Phone or browser</h3>
+          <p>Twilio, Exotel, or browser WebSocket sessions enter through one channel contract.</p></div>
+        <div class="tc-index-meta"><span class="tc-tag">Channel</span><code>VOICE.INPUT_STREAM</code></div>
+      </li>
+      <li class="tc-index-row" data-tc-reveal data-tc-reveal-delay="50">
+        <span class="tc-index-num">02</span>
+        <div class="tc-index-body"><h3>Intent and policy</h3>
+          <p>Conversation context becomes a typed intent before any diagnostic or account action is considered.</p></div>
+        <div class="tc-index-meta"><span class="tc-tag">Orchestrator</span><code>INTENT.ROUTED</code></div>
+      </li>
+      <li class="tc-index-row" data-tc-reveal data-tc-reveal-delay="100">
+        <span class="tc-index-num">03</span>
+        <div class="tc-index-body"><h3>Diagnose and act</h3>
+          <p>Signal checks, approvals, and tool scope are enforced outside model reasoning.</p></div>
+        <div class="tc-index-meta"><span class="tc-tag">Workflow</span><code>TOOL.SCOPE_CHECKED</code></div>
+      </li>
+      <li class="tc-index-row" data-tc-reveal data-tc-reveal-delay="150">
+        <span class="tc-index-num">04</span>
+        <div class="tc-index-body"><h3>Provider boundary</h3>
+          <p>Mock data supports development until a carrier approves certificates, keys, and allowlists.</p></div>
+        <div class="tc-index-meta"><span class="tc-tag">Network adapter</span><code>NETWORK.ADAPTER_RESULT</code></div>
+      </li>
+      <li class="tc-index-row" data-tc-reveal data-tc-reveal-delay="200">
+        <span class="tc-index-num">05</span>
+        <div class="tc-index-body"><h3>Outcome and audit</h3>
+          <p>Diagnostic result, redacted transcript, events, and handoff context remain reviewable.</p></div>
+        <div class="tc-index-meta"><span class="tc-tag">Evidence</span><code>OUTCOME.AUDITED</code></div>
+      </li>
+    </ol>
+
+    <div class="tc-triad" data-tc-reveal>
+      <div>
+        <p class="tc-kicker">Typed contracts</p>
+        <p>REST endpoints, typed intents, and versioned adapter definitions.</p>
+      </div>
+      <div>
+        <p class="tc-kicker">Redaction</p>
+        <p>Account details stay minimised in transcripts and audit events.</p>
+      </div>
+      <div>
+        <p class="tc-kicker">Modular runtime</p>
+        <p>Swap speech, model, or carrier adapter without touching the journey.</p>
+      </div>
+    </div>
+
+    <div class="tc-stack" data-tc-reveal>
+      <span>Spring Boot</span><span>WebSocket</span><span>Kafka</span><span>PostgreSQL</span><span>Redis</span><span>OCI</span>
+      <a class="tc-link" href="/api-docs.html">Read the API surface <i data-lucide="arrow-up-right"></i></a>
+    </div>
+  </section>
+
+  <!-- ── 07 CLOSE ────────────────────────────────────────────── -->
+  <section class="tc-close" aria-labelledby="close-title">
+    <div class="tc-close-inner" data-tc-reveal>
+      <h2 id="close-title" class="tc-display tc-display--sm">
+        <span class="tc-display-a">Start with one</span>
+        <span class="tc-display-b"><em>high-signal call.</em></span>
+      </h2>
+      <p class="tc-lede">Bring the workflow, policy, and network adapter contract. Holos turns them into a
+        conversation your team can test, observe, and improve.</p>
+      <div class="tc-hero-actions">
+        <a class="tc-btn tc-btn--signal" href="/voice/demo">Talk to an agent <i data-lucide="arrow-right"></i></a>
+        <a class="tc-btn tc-btn--ghost" href="/#contact">Discuss a pilot <i data-lucide="arrow-right"></i></a>
+      </div>
+    </div>
+  </section>
+</main>
+
+<footer class="tc-footer">
+  <div class="tc-footer-grid">
+    <div class="tc-footer-brand">
+      <a class="tc-brand" href="/"><span class="tc-mark" aria-hidden="true"><i></i><i></i><i></i></span><span class="tc-brand-word">Holos</span></a>
+      <p>AI voice agents for governed customer conversations.</p>
+    </div>
+    <nav aria-label="Explore">
+      <p class="tc-kicker">Explore</p>
+      <a href="#path">How it works</a><a href="#workflows">Telecom workflows</a><a href="#boundary">Integration boundary</a>
+    </nav>
+    <nav aria-label="Product">
+      <p class="tc-kicker">Product</p>
+      <a href="/voice/demo">Voice demo</a><a href="/admin/dashboard">Operations</a><a href="/api-docs.html">API surface</a>
+    </nav>
+    <div>
+      <p class="tc-kicker">Contact</p>
+      <a href="mailto:hello@holos.co.in">hello@holos.co.in</a>
+      <span class="tc-footer-domain">holos.co.in</span>
+    </div>
+  </div>
+  <div class="tc-footer-legal">
+    <span>© 2026 Holos</span>
+    <span>Illustrative product surfaces — no live customer data shown</span>
+  </div>
+</footer>
+</body>
+</html>

@@ -1,0 +1,119 @@
+/* Holos Retail reuses the established runtime with a commerce-resolution material:
+   an after-hours fulfilment desk, cyan system state, and a warm coral exception signal. */
+
+.retail-page {
+  --mn-signal: #d8f34a;
+  --mn-cyan: #55ddff;
+  --mn-green: #60e6ad;
+  --mn-coral: #ff8b72;
+  --mn-amber: #ffc86b;
+}
+
+.retail-page .mn-hero {
+  background:
+    linear-gradient(90deg, rgba(3, 8, 14, .96) 0%, rgba(3, 8, 14, .9) 38%, rgba(3, 8, 14, .64) 63%, rgba(6, 8, 12, .46) 100%),
+    url("/assets/retail-operations-hero.jpg") center / cover no-repeat,
+    #070b11;
+}
+
+.retail-page .mn-hero::before {
+  background:
+    linear-gradient(115deg, rgba(85, 221, 255, .11), transparent 35%),
+    linear-gradient(300deg, rgba(255, 139, 114, .11), transparent 43%),
+    linear-gradient(90deg, rgba(3, 8, 14, .42), transparent 64%);
+}
+
+.retail-page .mn-stage-grid {
+  display: none;
+}
+
+.retail-page .mn-stage-glow {
+  inset: 5% -10% -18%;
+  background: linear-gradient(132deg, rgba(85, 221, 255, .16), rgba(255, 139, 114, .1), transparent 72%);
+  filter: blur(28px);
+}
+
+.retail-page .mn-stage-window {
+  background: linear-gradient(133deg, rgba(12, 28, 38, .89), rgba(8, 13, 20, .76));
+  border-color: rgba(166, 231, 255, .27);
+  box-shadow: 0 38px 100px rgba(0, 0, 0, .52), inset 0 1px 0 rgba(220, 247, 255, .17);
+}
+
+.retail-page .mn-stage-window::before {
+  background: linear-gradient(110deg, transparent 28%, rgba(85, 221, 255, .16) 47%, rgba(255, 139, 114, .09) 56%, transparent 66%);
+}
+
+.retail-page .mn-stage-signal p {
+  max-width: 23ch;
+}
+
+.retail-page .mn-stage-label,
+.retail-page .mn-obs-detail-head strong,
+.retail-page .mn-kicker,
+.retail-page .mn-tag {
+  color: var(--mn-cyan);
+}
+
+.retail-page .mn-stage-route span:first-child { background: linear-gradient(90deg, var(--mn-green), var(--mn-cyan)); }
+.retail-page .mn-stage-route span:nth-child(2) { background: linear-gradient(90deg, var(--mn-cyan), var(--mn-coral)); }
+.retail-page .mn-stage-route span:nth-child(3) { background: linear-gradient(90deg, var(--mn-coral), var(--mn-amber)); }
+
+.retail-page .mn-section--tint::before {
+  background:
+    linear-gradient(112deg, rgba(85, 221, 255, .075), transparent 45%),
+    linear-gradient(298deg, rgba(255, 139, 114, .065), transparent 50%),
+    #0a0e14;
+}
+
+.retail-page .mn-index-row:hover {
+  background: rgba(85, 221, 255, .055);
+}
+
+.retail-page .mn-index-row:hover .mn-index-num {
+  color: var(--mn-coral);
+}
+
+.retail-page .mn-wf-agent-mark {
+  color: var(--mn-cyan);
+}
+
+.retail-page .mn-wf-steps li.is-running {
+  color: var(--mn-cyan);
+}
+
+.retail-page .mn-wf-steps li.is-complete {
+  color: var(--mn-green);
+}
+
+.retail-page .mn-wf-steps li.is-complete .mn-dot {
+  background: var(--mn-green);
+}
+
+.retail-page .mn-wf-result.is-complete strong {
+  color: var(--mn-green);
+}
+
+.retail-page .mn-live-dot {
+  background: var(--mn-green);
+  box-shadow: 0 0 12px rgba(96, 230, 173, .5);
+}
+
+@media (max-width: 860px) {
+  .retail-page .mn-hero {
+    background-position: 61% center;
+  }
+
+  .retail-page .mn-hero::before {
+    background: linear-gradient(180deg, rgba(3, 8, 14, .9), rgba(3, 8, 14, .47) 55%, rgba(3, 8, 14, .9));
+  }
+}
+
+@media (max-width: 560px) {
+  .retail-page .mn-hero {
+    background-position: 66% center;
+  }
+
+  .retail-page .mn-stage-window {
+    border-radius: 12px;
+  }
+}

@@ -1,0 +1,11 @@
+spring:
+  data:
+    redis:
+      repositories:
+        enabled: false
+  jpa:
+    open-in-view: false
+
+agent:
+  security:
+    enabled: false

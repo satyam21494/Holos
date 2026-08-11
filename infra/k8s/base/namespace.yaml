@@ -1,0 +1,7 @@
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: bank-voice-agent
+  labels:
+    app.kubernetes.io/name: bank-voice-agent
+    app.kubernetes.io/part-of: ai-voice-agent-platform

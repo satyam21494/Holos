@@ -1,0 +1,137 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="description" content="Holos API reference for voice sessions, banking workflows, operations, and audit events.">
+  <meta name="theme-color" content="#080a0c">
+  <title>Holos API Reference</title>
+  <link rel="stylesheet" href="/assets/foundation.css?v=20260809g">
+  <link rel="stylesheet" href="/assets/api-docs.css?v=20260809g">
+  <script defer src="https://unpkg.com/lucide@0.468.0/dist/umd/lucide.min.js"></script>
+  <script defer src="/assets/site.js?v=20260809g"></script>
+</head>
+<body class="api-reference-page">
+<a class="skip-link" href="#api-content">Skip to API reference</a>
+
+<header class="api-header">
+  <a class="api-brand" href="/" aria-label="Holos home">
+    <span class="brand-symbol" aria-hidden="true"><i></i><i></i><i></i></span>
+    <span>Holos</span>
+    <small>API</small>
+  </a>
+  <nav aria-label="API reference navigation">
+    <a href="/voice/demo"><i data-lucide="audio-lines"></i> Voice lab</a>
+    <a href="/admin/dashboard"><i data-lucide="layout-dashboard"></i> Operations</a>
+    <a href="/"><i data-lucide="arrow-up-right"></i> Platform</a>
+  </nav>
+</header>
+
+<div class="api-layout">
+  <aside class="api-sidebar" aria-label="API sections">
+    <p>Reference</p>
+    <nav>
+      <a class="is-active" href="#overview">Overview</a>
+      <a href="#authentication">Authentication</a>
+      <a href="#voice">Voice runtime</a>
+      <a href="#workflows">Banking workflows</a>
+      <a href="#operations">Operations</a>
+      <a href="#events">Audit events</a>
+    </nav>
+    <div class="api-sidebar-status"><i></i><span>Contract version<br><strong>2026.08 / v1</strong></span></div>
+  </aside>
+
+  <main class="api-main" id="api-content">
+    <section class="api-intro" id="overview">
+      <p class="api-eyebrow">HTTP + WebSocket / v1</p>
+      <h1>Build against the conversation runtime.</h1>
+      <p>Start a voice session, submit secure verification, execute scoped banking workflows, and inspect the operational trail through stable service boundaries.</p>
+      <div class="api-base-url">
+        <span>Base URL</span>
+        <code>https://holos.co.in</code>
+        <strong>UAT contracts pending</strong>
+      </div>
+    </section>
+
+    <section class="api-section" id="authentication">
+      <div class="api-section-copy">
+        <p class="api-eyebrow">01 / Security boundary</p>
+        <h2>Authenticate before account data or action.</h2>
+        <p>Service clients use an API key or bearer token. Customer verification is a separate step-up flow with secure OTP events kept out of ordinary transcript memory.</p>
+      </div>
+      <div class="api-code-surface">
+        <div><span>Header</span><code>X-Service-Api-Key: &lt;secret&gt;</code></div>
+        <div><span>Alternative</span><code>Authorization: Bearer &lt;token&gt;</code></div>
+        <pre><code>POST /api/v1/auth/sessions
+Content-Type: application/json
+
+{
+  "callSessionId": "call-8f31",
+  "callerPhoneNumber": "+919876543210",
+  "deviceId": "voice-edge-01",
+  "channel": "VOICE"
+}</code></pre>
+      </div>
+    </section>
+
+    <section class="api-section" id="voice">
+      <div class="api-section-copy">
+        <p class="api-eyebrow">02 / Realtime interface</p>
+        <h2>One session path for browser and phone calls.</h2>
+        <p>The browser lab uses the same orchestration boundary as telephony. Production phone providers connect through signed webhooks and a bidirectional media stream.</p>
+      </div>
+      <div class="endpoint-list" aria-label="Voice endpoints">
+        <article><span class="method get">WS</span><code>/media-stream</code><p>Bidirectional browser or provider audio events.</p></article>
+        <article><span class="method post">POST</span><code>/voice/twilio/inbound</code><p>Signed Twilio inbound-call webhook.</p></article>
+        <article><span class="method post">POST</span><code>/voice/exotel/inbound</code><p>Signed Exotel inbound-call webhook.</p></article>
+        <article><span class="method post">POST</span><code>/openai/realtime/incoming</code><p>Realtime provider callback boundary.</p></article>
+      </div>
+    </section>
+
+    <section class="api-section" id="workflows">
+      <div class="api-section-copy">
+        <p class="api-eyebrow">03 / Governed tools</p>
+        <h2>Execute only approved workflow contracts.</h2>
+        <p>Each workflow owns validation, verification checks, a bank adapter, persistence, and an audit event. Mock adapters remain the default until bank UAT access is complete.</p>
+      </div>
+      <div class="endpoint-list" aria-label="Banking workflow endpoints">
+        <article><span class="method post">POST</span><code>/api/v1/card-block-requests</code><p>Block a verified customer's card and create a case.</p></article>
+        <article><span class="method post">POST</span><code>/api/v1/balance-inquiries</code><p>Return masked account and balance information.</p></article>
+        <article><span class="method post">POST</span><code>/api/v1/loan-emi-inquiries</code><p>Return product, principal, EMI, and due-date data.</p></article>
+        <article><span class="method post">POST</span><code>/api/v1/ai/sessions/{id}/secure-otp</code><p>Submit OTP outside ordinary transcript content.</p></article>
+      </div>
+    </section>
+
+    <section class="api-section" id="operations">
+      <div class="api-section-copy">
+        <p class="api-eyebrow">04 / Operating surface</p>
+        <h2>Observe calls, outcomes, and service health.</h2>
+        <p>Operational endpoints are role-restricted. The dashboard aggregates active and completed calls, intents, handoffs, blocked-card cases, and audit history.</p>
+      </div>
+      <div class="endpoint-list" aria-label="Operations endpoints">
+        <article><span class="method get">GET</span><code>/api/v1/admin/dashboard</code><p>Operational summary for approved roles.</p></article>
+        <article><span class="method get">GET</span><code>/actuator/health</code><p>Readiness and liveness health groups.</p></article>
+        <article><span class="method get">GET</span><code>/actuator/prometheus</code><p>Prometheus metrics for the runtime.</p></article>
+      </div>
+    </section>
+
+    <section class="api-section api-section--final" id="events">
+      <div class="api-section-copy">
+        <p class="api-eyebrow">05 / Event trail</p>
+        <h2>Keep the outcome explainable.</h2>
+        <p>Domain events flow through the outbox and can be relayed to Kafka. Payloads are minimized and redacted before retention.</p>
+      </div>
+      <div class="event-stream" aria-label="Representative audit events">
+        <span>CustomerAuthenticationStarted</span>
+        <span>OtpChallengeCreated</span>
+        <span>CustomerAuthenticated</span>
+        <span>CardBlocked</span>
+        <span>BalanceInquiryCompleted</span>
+        <span>LoanEmiInquiryCompleted</span>
+        <span>AgentTransferred</span>
+      </div>
+    </section>
+  </main>
+</div>
+</body>
+</html>

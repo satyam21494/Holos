@@ -1,0 +1,887 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="description" content="Holos is an enterprise AI voice-agent platform for natural customer conversations, governed workflows, and human handoff.">
+  <meta name="theme-color" content="#050608">
+  <link rel="canonical" href="https://holos.co.in/">
+  <meta property="og:title" content="Holos | AI Voice Agents for Every Conversation">
+  <meta property="og:description" content="Real-time AI voice agents that understand intent, complete governed workflows, and hand off with context.">
+  <meta property="og:type" content="website">
+  <meta property="og:url" content="https://holos.co.in/">
+  <title>Holos | AI Voice Agents for Every Conversation</title>
+  <link rel="preload" href="/assets/manrope-latin-variable.woff2" as="font" type="font/woff2" crossorigin>
+  <link rel="stylesheet" href="/assets/foundation.css?v=20260809i">
+  <link rel="stylesheet" href="/assets/motion-system.css?v=20260809i">
+  <script defer src="https://unpkg.com/lucide@0.468.0/dist/umd/lucide.min.js"></script>
+  <script defer src="/assets/site.js?v=20260809i"></script>
+  <script defer src="/assets/home.js?v=20260809i"></script>
+  <script defer src="/assets/architecture-scene.js?v=20260809i"></script>
+  <script defer src="/assets/home-motion.js?v=20260809i"></script>
+</head>
+<body class="home-page">
+<!--
+THESIS: Holos makes a live customer conversation visible as a governed signal, refusing the generic AI card grid.
+OWN-WORLD: Near-black stages, ice-white editorial bands, cyan, coral, and amber signal light, Manrope type, and bounded liquid-glass instruments.
+STORY: Understand what Holos is, watch a conversation become an approved action, see where it works, then start a focused pilot.
+FIRST VIEWPORT: A quiet three-part nav frames a centered 88px offer above an interactive glass voice horizon; the demo action sits directly beneath the promise and the next band remains visible.
+FORM: Liquid Signal Observatory, grounded direction 7; seed e6a93ae8.
+FINISH: unreviewed and undocumented is unfinished; this build ends with the finish review, the verdict, and DESIGN.md
+-->
+<a class="skip-link" href="#main-content">Skip to content</a>
+<div class="page-progress" aria-hidden="true"><span></span></div>
+
+<header class="experience-header" data-experience-header>
+  <nav class="experience-nav shell" aria-label="Primary navigation">
+    <a class="brand-lockup brand-lockup--holos" href="/" aria-label="Holos home">
+      <span class="brand-symbol" aria-hidden="true"><i></i><i></i><i></i></span>
+      <span>Holos</span>
+    </a>
+
+    <button class="nav-toggle" type="button" data-nav-toggle aria-expanded="false" aria-controls="primary-links" aria-label="Open navigation">
+      <i data-lucide="menu"></i>
+    </button>
+
+    <div class="nav-links nav-links--capsule" id="primary-links" data-nav-links>
+      <div class="nav-menu" data-nav-menu>
+        <button class="nav-menu-trigger" type="button" aria-expanded="false" aria-controls="platform-menu" data-nav-menu-trigger>
+          Platform <i data-lucide="chevron-down"></i>
+        </button>
+        <div class="nav-menu-panel" id="platform-menu" data-nav-menu-panel>
+          <a href="#platform"><span class="menu-icon"><i data-lucide="audio-waveform"></i></span><span><strong>Conversation runtime</strong><small>Listen, reason, act, and explain in real time.</small></span></a>
+          <a href="#workflows"><span class="menu-icon"><i data-lucide="waypoints"></i></span><span><strong>Workflow engine</strong><small>Route every intent through approved business tools.</small></span></a>
+          <a href="#operations"><span class="menu-icon"><i data-lucide="chart-no-axes-combined"></i></span><span><strong>Operations</strong><small>Review quality, handoff, outcomes, and audit history.</small></span></a>
+        </div>
+      </div>
+
+      <div class="nav-menu" data-nav-menu>
+        <button class="nav-menu-trigger" type="button" aria-expanded="false" aria-controls="solutions-menu" data-nav-menu-trigger>
+          Solutions <i data-lucide="chevron-down"></i>
+        </button>
+        <div class="nav-menu-panel" id="solutions-menu" data-nav-menu-panel>
+          <a href="/industries/financial-services"><span class="menu-icon"><i data-lucide="landmark"></i></span><span><strong>Financial services</strong><small>Secure service journeys and verified actions.</small></span></a>
+          <a href="/industries/consumer-services"><span class="menu-icon"><i data-lucide="house-plug"></i></span><span><strong>Consumer services</strong><small>Book, dispatch, pay, and resolve without a missed call.</small></span></a>
+          <a href="/industries/healthcare"><span class="menu-icon"><i data-lucide="heart-pulse"></i></span><span><strong>Healthcare</strong><small>Access, scheduling, and care navigation.</small></span></a>
+          <a href="/industries/hotels"><span class="menu-icon"><i data-lucide="hotel"></i></span><span><strong>Hotels</strong><small>Reservations, guest services, and stay support.</small></span></a>
+          <a href="/industries/insurance"><span class="menu-icon"><i data-lucide="file-shield"></i></span><span><strong>Insurance</strong><small>Claims, coverage, policy service, and renewal.</small></span></a>
+          <a href="/industries/restaurants"><span class="menu-icon"><i data-lucide="utensils-crossed"></i></span><span><strong>Restaurants</strong><small>Reservations, ordering, delivery, and guest care.</small></span></a>
+          <a href="/industries/retail"><span class="menu-icon"><i data-lucide="shopping-bag"></i></span><span><strong>Retail</strong><small>Orders, returns, delivery, and product support.</small></span></a>
+          <a href="/industries/telecom"><span class="menu-icon"><i data-lucide="radio-tower"></i></span><span><strong>Telecom</strong><small>Plans, outages, billing, and technical support.</small></span></a>
+          <a href="/industries/utilities"><span class="menu-icon"><i data-lucide="zap"></i></span><span><strong>Utilities</strong><small>Service requests, billing, outages, and field work.</small></span></a>
+        </div>
+      </div>
+
+      <a href="#architecture">Developers</a>
+      <a href="#trust">Trust</a>
+    </div>
+
+    <div class="nav-actions">
+      <a class="nav-login" href="/admin/dashboard">Log in</a>
+      <a class="btn nav-demo" href="#contact">Book a demo <i data-lucide="arrow-up-right"></i></a>
+    </div>
+  </nav>
+</header>
+
+<main id="main-content">
+  <section class="signal-hero" aria-labelledby="hero-title" data-scroll-scene>
+    <canvas class="voice-field" id="voiceField" aria-hidden="true"></canvas>
+
+    <div class="hero-copy shell">
+      <h1 id="hero-title">
+        <span>Holos AI voice agents.</span>
+        <span>Every customer heard.</span>
+      </h1>
+      <p>Natural conversations that understand intent, complete governed workflows, and bring in a person exactly when judgment matters.</p>
+      <div class="hero-actions">
+        <a class="btn btn-signal" href="/voice/demo">Talk to an agent <i data-lucide="audio-lines"></i></a>
+        <a class="btn btn-quiet" href="#platform">See how it works <i data-lucide="arrow-down"></i></a>
+      </div>
+    </div>
+
+    <div class="hero-console-wrap shell" data-liquid-stage>
+      <div class="hero-console liquid-panel" aria-label="Illustrative Holos conversation operations console">
+        <div class="hero-console-brand">
+          <span class="brand-symbol" aria-hidden="true"><i></i><i></i><i></i></span>
+          <strong>HOLOS</strong>
+        </div>
+        <div class="hero-console-topbar">
+          <strong><i data-lucide="sparkles"></i> Conversation operations</strong>
+          <span class="console-search"><i data-lucide="search"></i> Search conversations</span>
+          <span class="console-language"><i data-lucide="languages"></i> EN</span>
+          <span class="console-operator"><i data-lucide="user-round"></i><b>Holos operator</b><small>Live review</small></span>
+        </div>
+        <aside class="hero-console-rail">
+          <div class="console-mode" aria-label="Console preview mode"><span class="is-active">Live</span><span>Review</span></div>
+          <nav aria-label="Console preview navigation">
+            <span class="is-active"><i data-lucide="layout-dashboard"></i> Overview</span>
+            <span><i data-lucide="phone-call"></i> Calls</span>
+            <span><i data-lucide="waypoints"></i> Workflows</span>
+            <span><i data-lucide="shield-check"></i> Policy</span>
+            <span><i data-lucide="settings-2"></i> Settings</span>
+          </nav>
+          <small><i class="status-dot"></i> Runtime connected</small>
+        </aside>
+        <div class="hero-console-main">
+          <div class="console-summary">
+            <div class="console-title"><span>Illustrative environment</span><strong>Today's conversations</strong><small>Live service summary</small></div>
+            <div class="console-metrics">
+              <div><i data-lucide="phone-call"></i><strong>128</strong><span>Calls observed</span><small>Across active journeys</small></div>
+              <div><i data-lucide="route"></i><strong>14</strong><span>Active intents</span><small>Routed with context</small></div>
+              <div><i data-lucide="user-round-check"></i><strong>7</strong><span>Handoffs</span><small>Context attached</small></div>
+              <div><i data-lucide="shield-check"></i><strong>436</strong><span>Audit events</span><small>Policy trace complete</small></div>
+            </div>
+          </div>
+          <div class="console-insight">
+            <div class="console-title"><span>Signal</span><strong>Resolution confidence</strong><small>Last 12 intervals</small></div>
+            <svg viewBox="0 0 420 180" role="img" aria-label="Illustrative resolution-confidence trend">
+              <path class="chart-grid" d="M18 38H402M18 78H402M18 118H402M18 158H402"/>
+              <path d="M18 134 C52 68 88 68 120 102 S184 138 220 82 S290 46 326 70 S370 110 402 54" fill="none" stroke="currentColor" stroke-width="4"/>
+              <path d="M18 112 C56 138 92 143 126 96 S192 50 232 74 S300 132 338 100 S376 72 402 86" fill="none" stroke="currentColor" stroke-width="2" opacity=".58"/>
+              <circle cx="326" cy="70" r="5" fill="currentColor"/>
+            </svg>
+            <div class="chart-legend"><span><i></i>Resolved</span><span><i></i>Assisted</span></div>
+          </div>
+          <div class="console-calls">
+            <div class="console-title"><span>Now</span><strong>Live calls</strong><small>Observed states</small></div>
+            <div><span><i class="status-dot"></i> 8F31</span><b>Travel rebook</b><em>Resolving</em></div>
+            <div><span><i class="status-dot"></i> 2C17</span><b>Balance inquiry</b><em>Verifying</em></div>
+            <div><span><i class="status-dot"></i> 9D22</span><b>Expert request</b><em>Handoff</em></div>
+            <div><span><i class="status-dot"></i> 4A08</span><b>Payment status</b><em>Listening</em></div>
+          </div>
+          <div class="console-route-map">
+            <div class="console-title"><span>Route</span><strong>Intent topology</strong><small>Governed path</small></div>
+            <div class="route-map" aria-label="Illustrative intent route">
+              <span><i data-lucide="audio-lines"></i>Listen</span>
+              <span><i data-lucide="brain-circuit"></i>Reason</span>
+              <span><i data-lucide="shield-check"></i>Verify</span>
+              <span><i data-lucide="waypoints"></i>Act</span>
+              <svg viewBox="0 0 300 130" aria-hidden="true"><path d="M40 66C86 18 112 112 154 66S224 18 264 66"/><path d="M40 66C90 112 116 18 154 66S222 112 264 66"/></svg>
+            </div>
+          </div>
+          <div class="console-load">
+            <div class="console-title"><span>Quality</span><strong>Service level</strong><small>Runtime state</small></div>
+            <div><span>Listen</span><i style="--load: 92%"></i><b>92</b></div>
+            <div><span>Understand</span><i style="--load: 81%"></i><b>81</b></div>
+            <div><span>Act</span><i style="--load: 68%"></i><b>68</b></div>
+            <div><span>Resolve</span><i style="--load: 87%"></i><b>87</b></div>
+          </div>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <section class="signal-strip" aria-label="Holos conversation coverage">
+    <p>One runtime across the conversations that run your business.</p>
+    <div class="signal-marquee" aria-hidden="true">
+      <span>Service</span><i></i><span>Sales</span><i></i><span>Bookings</span><i></i><span>Payments</span><i></i><span>Operations</span><i></i><span>Support</span>
+      <span>Service</span><i></i><span>Sales</span><i></i><span>Bookings</span><i></i><span>Payments</span><i></i><span>Operations</span><i></i><span>Support</span>
+    </div>
+  </section>
+
+  <section class="operator-story" id="manifesto" aria-labelledby="operator-story-heading" data-operator-story data-scroll-scene>
+    <div class="operator-story-sticky">
+      <canvas class="operator-signal-field" id="operatorSignalField" aria-hidden="true"></canvas>
+      <div class="operator-story-head shell">
+        <h2 id="operator-story-heading">One operator surface. Every conversation in reach.</h2>
+        <p>Move from live signal to resolved outcome without losing the customer, the policy boundary, or the reason behind an action.</p>
+      </div>
+
+      <div class="operator-story-layout shell">
+        <div class="operator-steps" role="tablist" aria-label="Operator workflow stages">
+          <button class="operator-step is-active" type="button" role="tab" id="operator-step-one" aria-selected="true" aria-controls="operator-screen-one" data-operator-step="0">
+            <span class="operator-step-index">01</span>
+            <span class="operator-step-copy"><strong>See the live queue</strong><small>Calls surface with intent, state, and the signal that needs attention.</small></span>
+            <span class="operator-step-meter" aria-hidden="true"><i></i></span>
+          </button>
+          <button class="operator-step" type="button" role="tab" id="operator-step-two" aria-selected="false" aria-controls="operator-screen-two" tabindex="-1" data-operator-step="1">
+            <span class="operator-step-index">02</span>
+            <span class="operator-step-copy"><strong>Inspect the decision</strong><small>Confidence, verification, and allowed tools stay visible beside the call.</small></span>
+            <span class="operator-step-meter" aria-hidden="true"><i></i></span>
+          </button>
+          <button class="operator-step" type="button" role="tab" id="operator-step-three" aria-selected="false" aria-controls="operator-screen-three" tabindex="-1" data-operator-step="2">
+            <span class="operator-step-index">03</span>
+            <span class="operator-step-copy"><strong>Bring in a person</strong><small>The specialist receives the reason, verified context, and next best step.</small></span>
+            <span class="operator-step-meter" aria-hidden="true"><i></i></span>
+          </button>
+          <button class="operator-step" type="button" role="tab" id="operator-step-four" aria-selected="false" aria-controls="operator-screen-four" tabindex="-1" data-operator-step="3">
+            <span class="operator-step-index">04</span>
+            <span class="operator-step-copy"><strong>Review the outcome</strong><small>Resolution, handling time, transcript safety, and audit events close the loop.</small></span>
+            <span class="operator-step-meter" aria-hidden="true"><i></i></span>
+          </button>
+        </div>
+
+        <div class="operator-device-stage">
+          <div class="operator-phone" data-operator-phone aria-label="Illustrative Holos mobile operator dashboard">
+            <i class="phone-button phone-button--top" aria-hidden="true"></i>
+            <i class="phone-button phone-button--middle" aria-hidden="true"></i>
+            <div class="operator-phone-frame">
+              <div class="phone-statusbar" aria-hidden="true"><span>9:41</span><i></i><b>5G</b><strong></strong></div>
+              <div class="phone-island" aria-hidden="true"></div>
+              <div class="phone-appbar"><span class="brand-symbol" aria-hidden="true"><i></i><i></i><i></i></span><strong>Holos Ops</strong><span class="phone-live"><i class="status-dot"></i> Live</span></div>
+
+              <div class="operator-phone-screens">
+                <article class="operator-screen is-active" id="operator-screen-one" role="tabpanel" aria-labelledby="operator-step-one" data-operator-screen="0">
+                  <div class="phone-screen-head"><span>Conversation queue</span><strong>3 need attention</strong><small>12 active now</small></div>
+                  <div class="phone-queue-summary"><span><b>92%</b><small>Within policy</small></span><span><b>1m 36s</b><small>Avg handling</small></span></div>
+                  <div class="phone-call-list">
+                    <div class="is-priority"><span><i class="status-dot"></i> 8F31</span><strong>Travel rebook</strong><small>Resolving</small><em>97%</em></div>
+                    <div><span><i class="status-dot"></i> 2C17</span><strong>Balance inquiry</strong><small>Verifying</small><em>94%</em></div>
+                    <div><span><i class="status-dot"></i> 9D22</span><strong>Expert request</strong><small>Handoff</small><em>81%</em></div>
+                    <div><span><i class="status-dot"></i> 4A08</span><strong>Payment status</strong><small>Listening</small><em>89%</em></div>
+                  </div>
+                </article>
+
+                <article class="operator-screen" id="operator-screen-two" role="tabpanel" aria-labelledby="operator-step-two" aria-hidden="true" data-operator-screen="1">
+                  <div class="phone-screen-head"><span>Call 8F31</span><strong>Travel rebook</strong><small>00:42 / customer speaking</small></div>
+                  <div class="phone-wave" aria-label="Illustrative live voice waveform"><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i></div>
+                  <div class="phone-intent"><span>Detected intent</span><strong>TRAVEL_REBOOK</strong><b>0.97</b></div>
+                  <div class="phone-policy-list">
+                    <div><i data-lucide="fingerprint"></i><span><strong>Identity</strong><small>Verified on this call</small></span><b>PASS</b></div>
+                    <div><i data-lucide="shield-check"></i><span><strong>Policy</strong><small>Search and quote only</small></span><b>SCOPED</b></div>
+                    <div><i data-lucide="waypoints"></i><span><strong>Next tool</strong><small>Find eligible alternatives</small></span><b>READY</b></div>
+                  </div>
+                </article>
+
+                <article class="operator-screen" id="operator-screen-three" role="tabpanel" aria-labelledby="operator-step-three" aria-hidden="true" data-operator-screen="2">
+                  <div class="phone-screen-head"><span>Human handoff</span><strong>Context arrives first</strong><small>Customer stays on the line</small></div>
+                  <div class="phone-handoff-person"><span><i data-lucide="headphones"></i></span><div><strong>Service specialist 17</strong><small>Travel desk / available</small></div><b>JOINED</b></div>
+                  <div class="phone-context-block"><span>Why now</span><p>Customer requested an exception after two eligible options were declined.</p></div>
+                  <div class="phone-context-grid"><span><small>Identity</small><b>Verified</b></span><span><small>Intent</small><b>Rebook</b></span><span><small>Options</small><b>2 reviewed</b></span><span><small>Sentiment</small><b>Concerned</b></span></div>
+                  <div class="phone-handoff-state"><i class="status-dot"></i><span><strong>Conversation bridged</strong><small>Summary and tool history attached</small></span></div>
+                </article>
+
+                <article class="operator-screen" id="operator-screen-four" role="tabpanel" aria-labelledby="operator-step-four" aria-hidden="true" data-operator-screen="3">
+                  <div class="phone-screen-head"><span>Outcome review</span><strong>Resolved with context</strong><small>Call 8F31 / complete</small></div>
+                  <div class="phone-resolution-mark"><i data-lucide="check"></i><span><strong>Flight rebooked</strong><small>Customer confirmation sent</small></span></div>
+                  <div class="phone-outcome-metrics"><span><b>1m 48s</b><small>Handling</small></span><span><b>01</b><small>Handoff</small></span><span><b>06</b><small>Audit events</small></span></div>
+                  <div class="phone-audit-list">
+                    <div><i></i><span><strong>Intent routed</strong><small>TRAVEL_REBOOK / 0.97</small></span><b>00:03</b></div>
+                    <div><i></i><span><strong>Identity verified</strong><small>STEP_UP / PASS</small></span><b>00:18</b></div>
+                    <div><i></i><span><strong>Human joined</strong><small>CONTEXT_ATTACHED</small></span><b>00:51</b></div>
+                    <div><i></i><span><strong>Outcome audited</strong><small>TRACE_COMPLETE</small></span><b>01:48</b></div>
+                  </div>
+                </article>
+              </div>
+
+              <div class="phone-home-indicator" aria-hidden="true"></div>
+            </div>
+          </div>
+          <div class="operator-stage-status"><span><i class="status-dot"></i> Illustrative operator data</span><b data-operator-count>01 / 04</b></div>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <section class="differentiators-band" aria-labelledby="differentiators-heading" data-scroll-scene>
+    <div class="section-split-head shell">
+      <h2 id="differentiators-heading">What sets Holos apart.</h2>
+      <p>Natural for customers. Explicit for the teams responsible for every outcome.</p>
+    </div>
+    <div class="differentiator-grid shell">
+      <article class="differentiator-card liquid-panel">
+        <div class="speed-visual" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i><i></i><i></i></div>
+        <div><h3>Realtime</h3><p>Streaming turns and interruption handling keep the experience moving at conversational speed.</p></div>
+      </article>
+      <article class="differentiator-card liquid-panel">
+        <div class="depth-visual" aria-hidden="true"><span></span><span></span><span></span><i data-lucide="brain-circuit"></i></div>
+        <div><h3>Deep context</h3><p>Intent, memory, policy, and business state combine without exposing sensitive transcript data.</p></div>
+      </article>
+      <article class="differentiator-card liquid-panel">
+        <div class="control-visual" aria-hidden="true"><i></i><i></i><i></i><b></b><b></b><b></b></div>
+        <div><h3>Control</h3><p>Verification and guardrails decide what may happen before any approved tool executes.</p></div>
+      </article>
+      <article class="differentiator-card liquid-panel">
+        <div class="flex-visual" aria-hidden="true"><span><i data-lucide="phone-call"></i></span><span><i data-lucide="database"></i></span><span><i data-lucide="cloud"></i></span><span><i data-lucide="messages-square"></i></span></div>
+        <div><h3>Flexibility</h3><p>Swap channels, providers, models, and business tools without replacing the conversation core.</p></div>
+      </article>
+      <aside class="differentiator-cta">
+        <h3>Ready to test a real journey?</h3>
+        <p>Start with the call customers repeat most.</p>
+        <a class="btn btn-signal" href="/voice/demo">Open the voice lab <i data-lucide="arrow-up-right"></i></a>
+        <a href="#contact">Plan a pilot <i data-lucide="arrow-right"></i></a>
+      </aside>
+    </div>
+  </section>
+
+  <section class="runtime-band" id="platform" aria-labelledby="platform-heading" data-scroll-scene>
+    <div class="runtime-heading shell">
+      <h2 id="platform-heading">A conversation is happening. Holos is doing the work between every word.</h2>
+      <p>Scroll through one service journey. The runtime keeps the conversation natural while every decision remains bounded by identity, policy, and confidence.</p>
+    </div>
+
+    <div class="runtime-story shell">
+      <div class="runtime-stage liquid-panel" data-conversation-stage>
+        <div class="runtime-topline">
+          <span><i class="status-dot"></i> SESSION LIVE</span>
+          <span class="mono" data-stage-clock>00:02.1</span>
+          <span class="mono">CALL / 8F31</span>
+        </div>
+        <div class="runtime-signal" aria-hidden="true">
+          <span class="signal-axis"></span>
+          <div class="runtime-wave">
+            <i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i>
+          </div>
+        </div>
+        <div class="runtime-transcript">
+          <span data-stage-speaker>Customer / phone</span>
+          <p data-stage-transcript>“My flight was cancelled. Can you help me get home tonight?”</p>
+        </div>
+        <div class="runtime-facts">
+          <div><span>Intent</span><strong data-stage-intent>Listening...</strong></div>
+          <div><span>Policy</span><strong data-stage-policy>Consent active</strong></div>
+          <div><span>Confidence</span><strong data-stage-confidence>0.00</strong></div>
+        </div>
+        <div class="runtime-route" aria-label="Current workflow route">
+          <span class="is-active" data-route-node="listen"><i data-lucide="audio-lines"></i><b>Listen</b></span>
+          <i class="route-line"></i>
+          <span data-route-node="understand"><i data-lucide="scan-text"></i><b>Understand</b></span>
+          <i class="route-line"></i>
+          <span data-route-node="act"><i data-lucide="waypoints"></i><b>Act</b></span>
+          <i class="route-line"></i>
+          <span data-route-node="resolve"><i data-lucide="badge-check"></i><b>Resolve</b></span>
+        </div>
+        <div class="runtime-outcome">
+          <span class="mono" data-stage-event>VOICE.INPUT_STREAM</span>
+          <strong data-stage-action>Listening without interrupting</strong>
+          <span data-stage-state>ACTIVE</span>
+        </div>
+      </div>
+
+      <div class="runtime-steps" aria-label="Conversation lifecycle">
+        <div class="runtime-progress" aria-hidden="true"><i></i></div>
+        <article class="runtime-step is-active" data-story-step data-step="listen"
+                 data-clock="00:02.1" data-speaker="Customer / phone"
+                 data-transcript="&ldquo;My flight was cancelled. Can you help me get home tonight?&rdquo;"
+                 data-intent="Listening..." data-policy="Consent active" data-confidence="0.00"
+                 data-event="VOICE.INPUT_STREAM" data-action="Listening without interrupting" data-state="ACTIVE">
+          <span class="mono">LISTEN</span>
+          <h3>Natural from the first word.</h3>
+          <p>Streaming speech, interruption awareness, and turn detection keep the exchange fluid without forcing the customer through a menu.</p>
+        </article>
+        <article class="runtime-step" data-story-step data-step="understand"
+                 data-clock="00:03.4" data-speaker="Holos / reasoning boundary"
+                 data-transcript="Travel disruption detected. Customer wants same-day rebooking to the original destination."
+                 data-intent="TRAVEL_REBOOK" data-policy="Identity check required" data-confidence="0.97"
+                 data-event="INTENT.ROUTED" data-action="Collecting minimum verification" data-state="ROUTED">
+          <span class="mono">UNDERSTAND</span>
+          <h3>Context becomes a precise intent.</h3>
+          <p>Conversation memory and intent detection preserve what the customer means while redaction protects what the transcript should not retain.</p>
+        </article>
+        <article class="runtime-step" data-story-step data-step="act"
+                 data-clock="00:08.7" data-speaker="Holos / approved tool call"
+                 data-transcript="Identity verified. Searching approved same-day routes and fare rules now."
+                 data-intent="TRAVEL_REBOOK" data-policy="Tool call approved" data-confidence="0.98"
+                 data-event="WORKFLOW.TOOL_CALLED" data-action="Searching available alternatives" data-state="EXECUTING">
+          <span class="mono">ACT</span>
+          <h3>Business systems do the real work.</h3>
+          <p>The workflow engine calls only approved tools, enforces verification boundaries, and keeps side effects outside the language model.</p>
+        </article>
+        <article class="runtime-step" data-story-step data-step="resolve"
+                 data-clock="00:12.6" data-speaker="Holos / customer response"
+                 data-transcript="I found two options tonight. The first arrives at 9:40 PM. Would you like me to hold it?"
+                 data-intent="TRAVEL_REBOOK" data-policy="Outcome explainable" data-confidence="0.99"
+                 data-event="OUTCOME.PRESENTED" data-action="Waiting for customer confirmation" data-state="RESOLVED">
+          <span class="mono">RESOLVE</span>
+          <h3>Resolved, explained, and ready for review.</h3>
+          <p>Every outcome carries context, confidence, and an audit trail. When judgment is needed, the same context follows the call to a person.</p>
+        </article>
+      </div>
+    </div>
+  </section>
+
+  <section class="workflow-band" id="workflows" aria-labelledby="workflows-heading" data-scroll-scene>
+    <div class="workflow-shell shell">
+      <div class="workflow-intro">
+        <h2 id="workflows-heading">One platform boundary. Three systems working as one.</h2>
+        <p>Switch layers to see what Holos contributes to the live call, the governed decision, and the operating team.</p>
+      </div>
+
+      <div class="layer-tabs" role="tablist" aria-label="Holos platform layers">
+        <button type="button" role="tab" id="voice-tab" aria-selected="true" aria-controls="voice-panel" data-platform-tab><i data-lucide="mic-2"></i> Voice</button>
+        <button type="button" role="tab" id="reason-tab" aria-selected="false" aria-controls="reason-panel" tabindex="-1" data-platform-tab><i data-lucide="brain-circuit"></i> Reasoning</button>
+        <button type="button" role="tab" id="operate-tab" aria-selected="false" aria-controls="operate-panel" tabindex="-1" data-platform-tab><i data-lucide="panels-top-left"></i> Operations</button>
+      </div>
+
+      <div class="layer-panels">
+        <article class="layer-panel" id="voice-panel" role="tabpanel" aria-labelledby="voice-tab" data-platform-panel>
+          <div class="layer-copy">
+            <span class="mono">VOICE / REALTIME</span>
+            <h3>A call that feels like a conversation, not an interface.</h3>
+            <p>Streaming speech, barge-in handling, multilingual turns, and provider adapters keep latency low and channel details out of the core.</p>
+            <a href="/voice/demo">Open the voice lab <i data-lucide="arrow-up-right"></i></a>
+          </div>
+          <div class="layer-visual voice-orbit" aria-hidden="true">
+            <span class="orbit-ring"></span><span class="orbit-ring"></span><span class="orbit-ring"></span>
+            <div class="orbit-core"><i data-lucide="audio-waveform"></i></div>
+            <b>Phone</b><b>WebSocket</b><b>Realtime</b>
+          </div>
+        </article>
+
+        <article class="layer-panel" id="reason-panel" role="tabpanel" aria-labelledby="reason-tab" data-platform-panel hidden>
+          <div class="layer-copy">
+            <span class="mono">POLICY / ORCHESTRATION</span>
+            <h3>Reason inside the boundary. Act only through approved tools.</h3>
+            <p>Intent routing, prompt policy, memory, transcript redaction, and human handoff rules turn language into controlled workflow state.</p>
+            <a href="#architecture">Inspect the architecture <i data-lucide="arrow-right"></i></a>
+          </div>
+          <div class="layer-visual decision-map" aria-label="Illustrative policy route">
+            <div><span>Intent</span><strong>ACCOUNT_ACTION</strong></div>
+            <i data-lucide="arrow-down"></i>
+            <div><span>Guardrail</span><strong>STEP_UP_AUTH</strong></div>
+            <i data-lucide="arrow-down"></i>
+            <div><span>Tool</span><strong>APPROVED</strong></div>
+          </div>
+        </article>
+
+        <article class="layer-panel" id="operate-panel" role="tabpanel" aria-labelledby="operate-tab" data-platform-panel hidden>
+          <div class="layer-copy">
+            <span class="mono">OBSERVE / IMPROVE</span>
+            <h3>See the conversation your automation is actually having.</h3>
+            <p>Calls, intents, escalations, handling time, workflow outcomes, and audit events stay reviewable in one operations surface.</p>
+            <a href="/admin/dashboard">Open operations <i data-lucide="arrow-up-right"></i></a>
+          </div>
+          <div class="layer-visual metric-field" aria-label="Illustrative operational metrics">
+            <div><span>Resolution</span><strong>LIVE</strong><i style="--meter: 82%"></i></div>
+            <div><span>Handoff</span><strong>READY</strong><i style="--meter: 34%"></i></div>
+            <div><span>Audit</span><strong>COMPLETE</strong><i style="--meter: 96%"></i></div>
+          </div>
+        </article>
+      </div>
+    </div>
+  </section>
+
+  <section class="solutions-band" id="solutions" aria-labelledby="solutions-heading" data-scroll-scene>
+    <div class="solutions-head shell">
+      <h2 id="solutions-heading">Built for any industry where the conversation cannot wait.</h2>
+      <p>The workflow and policy core stays constant. The language, tools, verification, and handoff boundaries adapt to each operating environment.</p>
+    </div>
+    <div class="industry-list shell">
+      <article class="industry-row is-featured">
+        <span class="industry-symbol"><i data-lucide="landmark"></i></span>
+        <h3>Financial services</h3>
+        <p>Account support, card actions, balance and loan inquiries, verification, and fraud-aware handoff.</p>
+        <span class="industry-proof">Workflow foundation</span>
+        <a href="/industries/financial-services" aria-label="Explore financial services voice agents"><i data-lucide="arrow-up-right"></i></a>
+      </article>
+      <article class="industry-row industry-row--consumer">
+        <span class="industry-symbol"><i data-lucide="house-plug"></i></span>
+        <h3>Consumer services</h3>
+        <p>Book jobs, dispatch help, answer service questions, take payment links, and keep customers moving.</p>
+        <span class="industry-proof">Dedicated experience</span>
+        <a href="/industries/consumer-services" aria-label="Explore consumer services voice agents"><i data-lucide="arrow-up-right"></i></a>
+      </article>
+      <article class="industry-row">
+        <span class="industry-symbol"><i data-lucide="heart-pulse"></i></span>
+        <h3>Healthcare</h3>
+        <p>Access, scheduling, care navigation, reminders, and policy-aware escalation.</p>
+        <span class="industry-proof">Configurable journey</span>
+        <a href="/industries/healthcare" aria-label="Explore healthcare voice agents"><i data-lucide="arrow-up-right"></i></a>
+      </article>
+      <article class="industry-row">
+        <span class="industry-symbol"><i data-lucide="hotel"></i></span>
+        <h3>Hotels</h3>
+        <p>Reservations, guest requests, billing questions, and stay support across every property.</p>
+        <span class="industry-proof">Configurable journey</span>
+        <a href="/industries/hotels" aria-label="Explore hotel voice agents"><i data-lucide="arrow-up-right"></i></a>
+      </article>
+      <article class="industry-row">
+        <span class="industry-symbol industry-symbol--insurance"><img src="/assets/insurance-mark.svg" alt="" aria-hidden="true"></span>
+        <h3>Insurance</h3>
+        <p>Claims intake, coverage questions, policy changes, renewals, and clear next steps.</p>
+        <span class="industry-proof">Configurable journey</span>
+        <a href="/industries/insurance" aria-label="Explore insurance voice agents"><i data-lucide="arrow-up-right"></i></a>
+      </article>
+      <article class="industry-row">
+        <span class="industry-symbol"><i data-lucide="utensils-crossed"></i></span>
+        <h3>Restaurants</h3>
+        <p>Reservations, ordering, delivery questions, cancellations, and guest support during the rush.</p>
+        <span class="industry-proof">Configurable journey</span>
+        <a href="/industries/restaurants" aria-label="Explore restaurant voice agents"><i data-lucide="arrow-up-right"></i></a>
+      </article>
+      <article class="industry-row">
+        <span class="industry-symbol"><i data-lucide="shopping-bag"></i></span>
+        <h3>Retail</h3>
+        <p>Orders, returns, delivery, product support, payments, and assisted purchase.</p>
+        <span class="industry-proof">Configurable journey</span>
+        <a href="/industries/retail" aria-label="Explore retail voice agents"><i data-lucide="arrow-up-right"></i></a>
+      </article>
+      <article class="industry-row">
+        <span class="industry-symbol"><i data-lucide="radio-tower"></i></span>
+        <h3>Telecom</h3>
+        <p>Plans, billing, service changes, outage updates, troubleshooting, and retention.</p>
+        <span class="industry-proof">Configurable journey</span>
+        <a href="/industries/telecom" aria-label="Explore telecom voice agents"><i data-lucide="arrow-up-right"></i></a>
+      </article>
+      <article class="industry-row">
+        <span class="industry-symbol"><i data-lucide="zap"></i></span>
+        <h3>Utilities</h3>
+        <p>Billing, move-in and move-out requests, outages, payments, and field-service coordination.</p>
+        <span class="industry-proof">Configurable journey</span>
+        <a href="/industries/utilities" aria-label="Explore utility voice agents"><i data-lucide="arrow-up-right"></i></a>
+      </article>
+    </div>
+  </section>
+
+  <section class="journey-band" id="journey" aria-labelledby="journey-heading" data-scroll-scene>
+    <div class="section-split-head shell">
+      <h2 id="journey-heading">Three steps from a real call to a measurable pilot.</h2>
+      <p>Use the workflow your team already knows. Holos makes the conversation layer visible around it.</p>
+    </div>
+    <div class="journey-progress shell" role="tablist" aria-label="Pilot journey steps">
+      <button type="button" role="tab" aria-selected="true" aria-controls="journey-one" data-journey-tab="0"><span>01</span> Choose the journey</button>
+      <button type="button" role="tab" aria-selected="false" aria-controls="journey-two" data-journey-tab="1"><span>02</span> Connect the workflow</button>
+      <button type="button" role="tab" aria-selected="false" aria-controls="journey-three" data-journey-tab="2"><span>03</span> Prove the outcome</button>
+    </div>
+    <div class="journey-stack shell">
+      <article class="journey-card is-active" id="journey-one" role="tabpanel" data-journey-panel="0">
+        <div class="journey-copy">
+          <span class="mono">STEP 01 / DISCOVER</span>
+          <h3>Choose one conversation customers cannot afford to repeat.</h3>
+          <p>Define the intent, required context, success state, verification boundary, and exact point where a person should take over.</p>
+          <ul><li>Use a real service journey</li><li>Map policy before prompts</li><li>Agree on measurable outcomes</li></ul>
+        </div>
+        <div class="journey-visual journey-visual--choose" aria-label="Illustrative journey selection">
+          <span class="is-active"><i data-lucide="credit-card"></i> Block a lost card</span>
+          <span><i data-lucide="wallet-cards"></i> Check an account</span>
+          <span><i data-lucide="calendar-clock"></i> Change a booking</span>
+          <button type="button" tabindex="-1">Activate <i class="status-dot"></i></button>
+        </div>
+      </article>
+      <article class="journey-card" id="journey-two" role="tabpanel" data-journey-panel="1" aria-hidden="true">
+        <div class="journey-copy">
+          <span class="mono">STEP 02 / CONNECT</span>
+          <h3>Connect speech, identity, tools, and events at clear boundaries.</h3>
+          <p>Provider adapters keep telephony separate from orchestration while approved tool contracts keep side effects outside model reasoning.</p>
+          <ul><li>Configure channel adapters</li><li>Register approved tools</li><li>Set confidence and handoff rules</li></ul>
+        </div>
+        <div class="journey-visual journey-visual--connect" aria-label="Illustrative workflow configuration">
+          <div><i data-lucide="phone-call"></i><span>Voice gateway</span><strong>CONNECTED</strong></div>
+          <i data-lucide="arrow-down"></i>
+          <div><i data-lucide="shield-check"></i><span>Policy boundary</span><strong>ENFORCED</strong></div>
+          <i data-lucide="arrow-down"></i>
+          <div><i data-lucide="waypoints"></i><span>Business tools</span><strong>SCOPED</strong></div>
+        </div>
+      </article>
+      <article class="journey-card" id="journey-three" role="tabpanel" data-journey-panel="2" aria-hidden="true">
+        <div class="journey-copy">
+          <span class="mono">STEP 03 / OPERATE</span>
+          <h3>Review every outcome, then improve the system with evidence.</h3>
+          <p>Observe transcripts, redaction, intent confidence, tool events, handling time, and escalation context before expanding the pilot.</p>
+          <ul><li>Replay the decision path</li><li>Inspect failures and handoffs</li><li>Scale only after value is clear</li></ul>
+        </div>
+        <div class="journey-visual journey-visual--prove" aria-label="Illustrative pilot evidence">
+          <div><span>Intent route</span><strong>PASS</strong></div>
+          <div><span>Policy check</span><strong>PASS</strong></div>
+          <div><span>Tool outcome</span><strong>REVIEWED</strong></div>
+          <div><span>Audit trail</span><strong>COMPLETE</strong></div>
+        </div>
+      </article>
+    </div>
+  </section>
+
+  <section class="architecture-band" id="architecture" aria-labelledby="architecture-heading" data-architecture-experience data-scroll-scene>
+    <div class="architecture-intro shell">
+      <h2 id="architecture-heading">Voice is the interface. The architecture keeps it dependable.</h2>
+      <p>Each concern has a clear boundary, so teams can change a speech provider, business API, or model without rebuilding the whole product.</p>
+    </div>
+
+    <div class="architecture-stage">
+      <canvas class="architecture-scene" id="architectureScene" aria-hidden="true"></canvas>
+      <div class="architecture-laptop-fallback" data-architecture-fallback aria-hidden="true">
+        <div class="fallback-screen"><span>HOLOS / REQUEST TRACE</span><i></i><i></i><i></i><i></i><i></i></div>
+        <div class="fallback-base"></div>
+      </div>
+
+      <div class="architecture-scene-copy shell">
+        <article class="architecture-copy-panel is-active" id="architecture-panel-one" role="tabpanel" aria-labelledby="architecture-control-one" data-architecture-copy="0">
+          <span>VOICE.INPUT_STREAM</span><h3>Phone or browser</h3><p>Telephony and browser sessions enter through one channel contract.</p>
+        </article>
+        <article class="architecture-copy-panel" id="architecture-panel-two" role="tabpanel" aria-labelledby="architecture-control-two" aria-hidden="true" data-architecture-copy="1">
+          <span>TURN.COMMITTED</span><h3>Stream and turn</h3><p>Speech, interruption, and turn boundaries stay provider-independent.</p>
+        </article>
+        <article class="architecture-copy-panel" id="architecture-panel-three" role="tabpanel" aria-labelledby="architecture-control-three" aria-hidden="true" data-architecture-copy="2">
+          <span>INTENT.ROUTED</span><h3>Intent and policy</h3><p>Context becomes a typed intent before any business action is considered.</p>
+        </article>
+        <article class="architecture-copy-panel" id="architecture-panel-four" role="tabpanel" aria-labelledby="architecture-control-four" aria-hidden="true" data-architecture-copy="3">
+          <span>TOOL.SCOPE_CHECKED</span><h3>Verify and act</h3><p>Identity, approval, and tool scope are enforced outside model reasoning.</p>
+        </article>
+        <article class="architecture-copy-panel" id="architecture-panel-five" role="tabpanel" aria-labelledby="architecture-control-five" aria-hidden="true" data-architecture-copy="4">
+          <span>OUTCOME.AUDITED</span><h3>Outcome and audit</h3><p>Business results, events, and handoff context remain independently reviewable.</p>
+        </article>
+      </div>
+
+      <div class="architecture-controls" role="tablist" aria-label="Inspect architecture stage">
+        <button class="is-active" type="button" role="tab" id="architecture-control-one" aria-selected="true" aria-controls="architecture-panel-one" data-architecture-control="0" title="Channel"><i data-lucide="phone-call"></i><span>Channel</span></button>
+        <button type="button" role="tab" id="architecture-control-two" aria-selected="false" aria-controls="architecture-panel-two" tabindex="-1" data-architecture-control="1" title="Voice gateway"><i data-lucide="audio-lines"></i><span>Voice</span></button>
+        <button type="button" role="tab" id="architecture-control-three" aria-selected="false" aria-controls="architecture-panel-three" tabindex="-1" data-architecture-control="2" title="Orchestrator"><i data-lucide="brain-circuit"></i><span>Reason</span></button>
+        <button type="button" role="tab" id="architecture-control-four" aria-selected="false" aria-controls="architecture-panel-four" tabindex="-1" data-architecture-control="3" title="Workflow"><i data-lucide="waypoints"></i><span>Act</span></button>
+        <button type="button" role="tab" id="architecture-control-five" aria-selected="false" aria-controls="architecture-panel-five" tabindex="-1" data-architecture-control="4" title="Systems"><i data-lucide="database-zap"></i><span>Audit</span></button>
+      </div>
+
+      <div class="architecture-stage-status shell"><span><i class="status-dot"></i> Interactive system model</span><b data-architecture-count>01 / 05</b></div>
+    </div>
+
+    <div class="developer-row shell">
+      <p><span class="mono">SPRING BOOT</span><span class="mono">WEBSOCKET</span><span class="mono">KAFKA</span><span class="mono">POSTGRESQL</span><span class="mono">REDIS</span><span class="mono">OCI</span></p>
+      <a class="btn btn-dark" href="/api-docs.html">Read the API <i data-lucide="code-2"></i></a>
+    </div>
+  </section>
+
+  <section class="trust-band" id="trust" aria-labelledby="trust-heading" data-scroll-scene>
+    <div class="trust-layout shell">
+      <div class="trust-copy">
+        <h2 id="trust-heading">The controls are part of the conversation, not an afterthought.</h2>
+        <p>Holos keeps model reasoning away from irreversible side effects. Identity, policy, tools, transcript handling, and escalation stay explicit.</p>
+        <div class="trust-principles">
+          <div><i data-lucide="shield-check"></i><span><strong>Verify before action</strong><small>Sensitive journeys stop at the authentication boundary.</small></span></div>
+          <div><i data-lucide="file-key-2"></i><span><strong>Redact before retention</strong><small>Private data is removed before memory or audit storage.</small></span></div>
+          <div><i data-lucide="user-round-check"></i><span><strong>Handoff with context</strong><small>People receive the reason, transcript summary, and next step.</small></span></div>
+        </div>
+      </div>
+
+      <div class="policy-console liquid-panel" aria-label="Illustrative policy decision log">
+        <div class="policy-topbar"><span>POLICY STREAM</span><span><i class="status-dot"></i> ACTIVE</span></div>
+        <div class="policy-row is-current"><span class="mono">00:03.44</span><strong>INTENT_CLASSIFIED</strong><em>TRAVEL_REBOOK / 0.97</em></div>
+        <div class="policy-row"><span class="mono">00:04.08</span><strong>IDENTITY_REQUIRED</strong><em>STEP_UP / OTP</em></div>
+        <div class="policy-row"><span class="mono">00:07.52</span><strong>TOOL_SCOPE_CHECKED</strong><em>SEARCH_ONLY / PASS</em></div>
+        <div class="policy-row"><span class="mono">00:08.71</span><strong>TOOL_EXECUTED</strong><em>RESULTS / 2</em></div>
+        <div class="policy-row"><span class="mono">00:12.60</span><strong>AUDIT_EMITTED</strong><em>TRACE / COMPLETE</em></div>
+        <div class="policy-footer"><span>Prompt policy v1</span><span>Human fallback ready</span></div>
+      </div>
+    </div>
+  </section>
+
+  <section class="evidence-reel" id="evidence" aria-labelledby="evidence-heading" data-evidence-reel data-scroll-scene>
+    <h2 class="sr-only" id="evidence-heading">Three inspectable Holos product surfaces</h2>
+    <div class="evidence-reel-sticky">
+      <canvas class="evidence-field" id="evidenceField" aria-hidden="true"></canvas>
+
+      <div class="evidence-reel-chrome">
+        <a href="#evidence" aria-label="Holos product evidence">
+          <span class="brand-symbol" aria-hidden="true"><i></i><i></i><i></i></span>
+          <span>HOLOS / PRODUCT FIELD</span>
+        </a>
+        <span><i class="status-dot"></i> SIGNAL CANVAS / LIVE</span>
+      </div>
+
+      <div class="evidence-reel-stage" aria-live="polite">
+        <article class="evidence-chapter is-active evidence-chapter--right" data-evidence-chapter data-accent="#55ddff" aria-hidden="false">
+          <div class="evidence-chapter-copy">
+            <span class="mono">// 01&nbsp;&nbsp;VOICE / REALTIME</span>
+            <h3>Voice you can interrupt.</h3>
+            <p>Speak to the browser demo, interrupt naturally, and watch transcript, intent, workflow, and response state remain in sync.</p>
+            <a href="/voice/demo">Open the voice lab <i data-lucide="arrow-up-right"></i></a>
+          </div>
+        </article>
+
+        <article class="evidence-chapter evidence-chapter--left" data-evidence-chapter data-accent="#ff7594" aria-hidden="true">
+          <div class="evidence-chapter-copy">
+            <span class="mono">// 02&nbsp;&nbsp;WORKFLOWS / GOVERNED</span>
+            <h3>Actions with a visible boundary.</h3>
+            <p>Block card, balance inquiry, and loan or EMI journeys include REST contracts, service boundaries, adapters, audit events, and automated tests.</p>
+            <a href="#architecture">Trace the system <i data-lucide="arrow-down-right"></i></a>
+          </div>
+        </article>
+
+        <article class="evidence-chapter evidence-chapter--right" data-evidence-chapter data-accent="#ffb340" aria-hidden="true">
+          <div class="evidence-chapter-copy">
+            <span class="mono">// 03&nbsp;&nbsp;PRODUCTION / OCI</span>
+            <h3>A production path you can inspect.</h3>
+            <p>Containers, Kubernetes, Terraform, Kafka, PostgreSQL, observability, CI/CD, security notes, and cost analysis live beside the application.</p>
+            <a href="/api-docs.html">Review the API <i data-lucide="arrow-up-right"></i></a>
+          </div>
+        </article>
+      </div>
+
+      <nav class="evidence-reel-nav" aria-label="Product evidence chapters">
+        <button class="is-active" type="button" data-evidence-reel-nav="0" aria-label="Show voice evidence" aria-current="step"><span>Voice</span></button>
+        <button type="button" data-evidence-reel-nav="1" aria-label="Show workflow evidence"><span>Workflows</span></button>
+        <button type="button" data-evidence-reel-nav="2" aria-label="Show production evidence"><span>Production</span></button>
+      </nav>
+
+      <div class="evidence-reel-footer">
+        <span class="mono" data-evidence-stack>WEBSOCKET / REALTIME / BARGE-IN / TRANSCRIPT</span>
+        <span class="evidence-reel-progress" aria-hidden="true"><i></i></span>
+        <span class="mono" data-evidence-count>01 / 03</span>
+      </div>
+    </div>
+  </section>
+
+  <section class="operations-band" id="operations" aria-labelledby="operations-heading" data-scroll-scene>
+    <div class="operations-head shell">
+      <h2 id="operations-heading">Operate the system you can actually see.</h2>
+      <p>Track call state, intent, escalation, handling time, workflow outcomes, and audit events from a purpose-built console.</p>
+    </div>
+    <div class="operations-window shell" aria-label="Holos operations dashboard preview">
+      <div class="operations-rail">
+        <span class="brand-symbol" aria-hidden="true"><i></i><i></i><i></i></span>
+        <i data-lucide="layout-dashboard"></i><i data-lucide="phone-call"></i><i data-lucide="route"></i><i data-lucide="shield-check"></i>
+      </div>
+      <div class="operations-main">
+        <div class="operations-toolbar"><strong>Conversation operations</strong><span><i class="status-dot"></i> Live environment</span></div>
+        <div class="metric-row">
+          <div><span>Calls observed</span><strong data-count="128">0</strong><small>Illustrative demo</small></div>
+          <div><span>Active intents</span><strong data-count="14">0</strong><small>Illustrative demo</small></div>
+          <div><span>Escalations</span><strong data-count="7">0</strong><small>Illustrative demo</small></div>
+          <div><span>Audit events</span><strong data-count="436">0</strong><small>Illustrative demo</small></div>
+        </div>
+        <div class="operations-grid">
+          <div class="call-table">
+            <div class="table-head"><span>Live calls</span><span>Intent</span><span>State</span></div>
+            <div><span><i class="status-dot"></i> Call 8F31</span><span>Travel rebook</span><strong>Resolving</strong></div>
+            <div><span><i class="status-dot"></i> Call 2C17</span><span>Balance inquiry</span><strong>Verifying</strong></div>
+            <div><span><i class="status-dot"></i> Call 1A04</span><span>Order status</span><strong>Complete</strong></div>
+            <div><span><i class="status-dot"></i> Call 9D22</span><span>Expert request</span><strong>Handoff</strong></div>
+          </div>
+          <div class="quality-plot" aria-label="Illustrative conversation quality chart">
+            <span>Conversation quality</span>
+            <svg viewBox="0 0 360 180" role="img" aria-label="Illustrative quality trend">
+              <path d="M0 145 C42 137 52 76 94 92 S154 142 190 84 S257 48 292 63 S335 100 360 31" fill="none" stroke="currentColor" stroke-width="3"/>
+              <path d="M0 156 C38 161 56 117 94 126 S158 155 196 121 S265 83 302 100 S338 120 360 79" fill="none" stroke="currentColor" stroke-width="1.5" opacity=".45"/>
+            </svg>
+            <div><span><i></i> Resolution confidence</span><span><i></i> Handoff readiness</span></div>
+          </div>
+        </div>
+      </div>
+    </div>
+    <div class="operations-action shell"><a class="btn btn-signal" href="/admin/dashboard">Open the dashboard <i data-lucide="arrow-up-right"></i></a></div>
+  </section>
+
+  <section class="plans-band" id="plans" aria-labelledby="plans-heading" data-scroll-scene>
+    <div class="section-split-head shell">
+      <h2 id="plans-heading">A path for every stage of the voice program.</h2>
+      <p>Commercial terms depend on call volume, providers, integrations, and support requirements. Start with the operating shape that fits.</p>
+    </div>
+    <div class="plan-mode shell" role="group" aria-label="Engagement view">
+      <button type="button" class="is-active" data-plan-mode="build">Build</button>
+      <button type="button" data-plan-mode="operate">Operate</button>
+      <span data-plan-mode-note>From first journey to live pilot</span>
+    </div>
+    <div class="plan-grid shell">
+      <article class="plan-card">
+        <span class="mono">PILOT</span>
+        <h3>Prove one journey.</h3>
+        <p>Define one high-value conversation and validate the full path from speech to outcome.</p>
+        <a class="btn btn-outline" href="#contact">Plan a pilot <i data-lucide="arrow-right"></i></a>
+        <ul><li>One conversation journey</li><li>Browser voice experience</li><li>Mock or sandbox tools</li><li>Review dashboard</li><li>Architecture and cost review</li></ul>
+        <small data-plan-detail="build">Best for product discovery</small>
+      </article>
+      <article class="plan-card plan-card--featured">
+        <span class="mono">SCALE</span>
+        <h3>Operate across a team.</h3>
+        <p>Connect approved providers and business systems, then harden the service around real operating constraints.</p>
+        <a class="btn btn-signal" href="#contact">Design the rollout <i data-lucide="arrow-up-right"></i></a>
+        <ul><li>Multiple workflows</li><li>Telephony integration</li><li>Authentication and handoff</li><li>Metrics and audit events</li><li>OCI deployment path</li></ul>
+        <small data-plan-detail="build">Best for a controlled UAT</small>
+      </article>
+      <article class="plan-card">
+        <span class="mono">ENTERPRISE</span>
+        <h3>Govern every interaction.</h3>
+        <p>Extend the runtime across teams, regions, channels, and high-trust workflow boundaries.</p>
+        <a class="btn btn-outline" href="#contact">Discuss architecture <i data-lucide="arrow-right"></i></a>
+        <ul><li>Custom policy boundaries</li><li>Provider and model routing</li><li>Multi-region readiness</li><li>Security and compliance review</li><li>Operational support design</li></ul>
+        <small data-plan-detail="build">Best for platform teams</small>
+      </article>
+    </div>
+  </section>
+
+  <section class="faq-band" id="faq" aria-labelledby="faq-heading" data-scroll-scene>
+    <div class="section-split-head shell">
+      <h2 id="faq-heading">Questions serious teams ask first.</h2>
+      <p>Clear answers about the current product, its boundaries, and what changes when a pilot becomes production.</p>
+    </div>
+    <div class="faq-grid shell">
+      <div>
+        <details name="holos-faq" open>
+          <summary>What is Holos?</summary>
+          <p>Holos is an enterprise AI voice-agent platform that turns natural customer conversations into governed workflow outcomes with observable intent, tools, audit events, and human handoff.</p>
+        </details>
+        <details name="holos-faq">
+          <summary>How is this different from an IVR?</summary>
+          <p>An IVR routes keypad choices through a fixed menu. Holos understands natural speech, preserves conversational context, and invokes approved workflows while keeping policy boundaries explicit.</p>
+        </details>
+        <details name="holos-faq">
+          <summary>Can Holos connect to existing systems?</summary>
+          <p>Yes. Provider and business-system integrations sit behind adapters, so the conversation core can use approved REST APIs, events, databases, and telephony services without coupling to one vendor.</p>
+        </details>
+        <details name="holos-faq">
+          <summary>What is implemented today?</summary>
+          <p>The repository includes a browser voice demo, AI orchestration, conversation memory, redaction, handoff rules, three banking workflows, audit events, an admin dashboard, tests, and infrastructure code.</p>
+        </details>
+      </div>
+      <div>
+        <details name="holos-faq">
+          <summary>Can the agent take sensitive actions?</summary>
+          <p>Only through an approved workflow. Sensitive actions require the configured verification and policy checks before a scoped tool can run.</p>
+        </details>
+        <details name="holos-faq">
+          <summary>Does Holos replace human agents?</summary>
+          <p>Holos automates suitable journeys and escalates when confidence, policy, customer preference, or judgment calls for a person. Handoff includes the conversation context.</p>
+        </details>
+        <details name="holos-faq">
+          <summary>Is the public demo production-ready?</summary>
+          <p>The codebase has a production-readiness foundation, but live provider credentials, certificates, allowlisting, sandbox contracts, and security review are still required for a real bank UAT.</p>
+        </details>
+        <details name="holos-faq">
+          <summary>How quickly can a pilot start?</summary>
+          <p>The fastest path is one browser-based workflow with mock tools, followed by a controlled provider and sandbox integration once external access is available.</p>
+        </details>
+      </div>
+    </div>
+  </section>
+
+  <section class="integrations-band" id="integrations" aria-labelledby="integrations-heading" data-scroll-scene>
+    <canvas class="integration-field" id="integrationField" aria-hidden="true"></canvas>
+    <div class="integrations-layout shell">
+      <div>
+        <h2 id="integrations-heading">Bring the systems behind the conversation.</h2>
+        <p>Use custom or provider adapters for voice, models, identity, business tools, events, and storage. The platform boundary stays the same.</p>
+        <a class="btn btn-dark" href="#architecture">See the integration path <i data-lucide="plug-zap"></i></a>
+      </div>
+      <div class="connector-matrix" aria-label="Supported integration categories">
+        <span><i data-lucide="phone-call"></i><b>Telephony</b><small>Twilio / Exotel</small></span>
+        <span><i data-lucide="audio-waveform"></i><b>Realtime AI</b><small>Streaming providers</small></span>
+        <span><i data-lucide="fingerprint"></i><b>Identity</b><small>OTP / biometrics</small></span>
+        <span><i data-lucide="database-zap"></i><b>Business APIs</b><small>REST / events</small></span>
+        <span><i data-lucide="messages-square"></i><b>Messaging</b><small>Kafka workflows</small></span>
+        <span><i data-lucide="cloud"></i><b>Infrastructure</b><small>OCI / Kubernetes</small></span>
+      </div>
+    </div>
+  </section>
+
+  <section class="contact-band" id="contact" aria-labelledby="contact-heading" data-scroll-scene>
+    <canvas class="contact-field" id="contactField" aria-hidden="true"></canvas>
+    <div class="contact-content shell">
+      <h2 id="contact-heading">Start with one conversation worth getting right.</h2>
+      <p>Choose a high-value journey. Holos will make the voice experience, workflow boundary, operational evidence, and path to production visible.</p>
+      <div class="contact-actions">
+        <a class="btn btn-signal" href="/voice/demo">Experience the voice lab <i data-lucide="audio-lines"></i></a>
+        <a class="btn btn-quiet" href="#architecture">Review the system <i data-lucide="arrow-up"></i></a>
+      </div>
+    </div>
+  </section>
+</main>
+
+<footer class="site-footer site-footer--experience">
+  <div class="footer-statement shell">
+    <h2>Step into a better customer conversation.</h2>
+    <p>One platform for listening, reasoning, acting, reviewing, and handing off.</p>
+    <a class="btn btn-signal" href="/voice/demo">Talk to Holos <i data-lucide="audio-lines"></i></a>
+  </div>
+  <div class="footer-word" aria-hidden="true">HOLOS</div>
+  <div class="footer-grid shell">
+    <div class="footer-brand">
+      <a class="brand-lockup brand-lockup--holos" href="/" aria-label="Holos home">
+        <span class="brand-symbol" aria-hidden="true"><i></i><i></i><i></i></span><span>Holos</span>
+      </a>
+      <p>Enterprise AI voice agents for conversations that need to end in a real outcome.</p>
+      <span class="mono">HOLOS.CO.IN / <span data-year></span></span>
+    </div>
+    <div><h2>Platform</h2><a href="#platform">Runtime</a><a href="#workflows">Workflow engine</a><a href="#operations">Operations</a></div>
+    <div><h2>Build</h2><a href="/voice/demo">Voice lab</a><a href="/api-docs.html">API documentation</a><a href="#architecture">Architecture</a></div>
+    <div><h2>Explore</h2><a href="#solutions">Solutions</a><a href="#trust">Trust</a><a href="#contact">Start a pilot</a></div>
+  </div>
+</footer>
+</body>
+</html>

@@ -1,0 +1,427 @@
+package com.bankvoiceagent.config;
+
+import jakarta.validation.constraints.NotBlank;
+import java.util.List;
+import org.springframework.boot.context.properties.ConfigurationProperties;
+import org.springframework.validation.annotation.Validated;
+
+@Validated
+@ConfigurationProperties(prefix = "agent")
+public class AgentProperties {
+
+    @NotBlank
+    private String publicBaseUrl = "http://localhost:8080";
+
+    @NotBlank
+    private String bankName = "Holos";
+
+    private final Realtime realtime = new Realtime();
+    private final Voice voice = new Voice();
+    private final Security security = new Security();
+
+    public String getPublicBaseUrl() {
+        return publicBaseUrl;
+    }
+
+    public void setPublicBaseUrl(String publicBaseUrl) {
+        this.publicBaseUrl = publicBaseUrl;
+    }
+
+    public String getBankName() {
+        return bankName;
+    }
+
+    public void setBankName(String bankName) {
+        this.bankName = bankName;
+    }
+
+    public Realtime getRealtime() {
+        return realtime;
+    }
+
+    public Voice getVoice() {
+        return voice;
+    }
+
+    public Security getSecurity() {
+        return security;
+    }
+
+    public static class Realtime {
+        @NotBlank
+        private String provider = "mock";
+
+        @NotBlank
+        private String openaiModel = "gpt-realtime-1.5";
+
+        private String openaiApiKey = "";
+        private String openaiUrl = "wss://api.openai.com/v1/realtime";
+        private String openaiVoice = "cedar";
+        private String inputAudioFormat = "pcm16";
+        private String outputAudioFormat = "pcm16";
+
+        public String getProvider() {
+            return provider;
+        }
+
+        public void setProvider(String provider) {
+            this.provider = provider;
+        }
+
+        public String getOpenaiModel() {
+            return openaiModel;
+        }
+
+        public void setOpenaiModel(String openaiModel) {
+            this.openaiModel = openaiModel;
+        }
+
+        public String getOpenaiApiKey() {
+            return openaiApiKey;
+        }
+
+        public void setOpenaiApiKey(String openaiApiKey) {
+            this.openaiApiKey = openaiApiKey;
+        }
+
+        public String getOpenaiUrl() {
+            return openaiUrl;
+        }
+
+        public void setOpenaiUrl(String openaiUrl) {
+            this.openaiUrl = openaiUrl;
+        }
+
+        public String getOpenaiVoice() {
+            return openaiVoice;
+        }
+
+        public void setOpenaiVoice(String openaiVoice) {
+            this.openaiVoice = openaiVoice;
+        }
+
+        public String getInputAudioFormat() {
+            return inputAudioFormat;
+        }
+
+        public void setInputAudioFormat(String inputAudioFormat) {
+            this.inputAudioFormat = inputAudioFormat;
+        }
+
+        public String getOutputAudioFormat() {
+            return outputAudioFormat;
+        }
+
+        public void setOutputAudioFormat(String outputAudioFormat) {
+            this.outputAudioFormat = outputAudioFormat;
+        }
+    }
+
+    public static class Voice {
+        private boolean browserDemoEnabled = true;
+        private final Twilio twilio = new Twilio();
+        private final Exotel exotel = new Exotel();
+        private final OpenAi openai = new OpenAi();
+
+        public boolean isBrowserDemoEnabled() {
+            return browserDemoEnabled;
+        }
+
+        public void setBrowserDemoEnabled(boolean browserDemoEnabled) {
+            this.browserDemoEnabled = browserDemoEnabled;
+        }
+
+        public Twilio getTwilio() {
+            return twilio;
+        }
+
+        public Exotel getExotel() {
+            return exotel;
+        }
+
+        public OpenAi getOpenai() {
+            return openai;
+        }
+    }
+
+    public static class Twilio {
+        private boolean validateSignature = false;
+        private String accountSid = "";
+        private String authToken = "";
+        private String fromNumber = "";
+        private String demoToNumber = "";
+        private String inboundPath = "/voice/twilio/inbound";
+        private String statusCallbackPath = "/voice/twilio/status";
+
+        public boolean isValidateSignature() {
+            return validateSignature;
+        }
+
+        public void setValidateSignature(boolean validateSignature) {
+            this.validateSignature = validateSignature;
+        }
+
+        public String getAccountSid() {
+            return accountSid;
+        }
+
+        public void setAccountSid(String accountSid) {
+            this.accountSid = accountSid;
+        }
+
+        public String getAuthToken() {
+            return authToken;
+        }
+
+        public void setAuthToken(String authToken) {
+            this.authToken = authToken;
+        }
+
+        public String getFromNumber() {
+            return fromNumber;
+        }
+
+        public void setFromNumber(String fromNumber) {
+            this.fromNumber = fromNumber;
+        }
+
+        public String getDemoToNumber() {
+            return demoToNumber;
+        }
+
+        public void setDemoToNumber(String demoToNumber) {
+            this.demoToNumber = demoToNumber;
+        }
+
+        public String getInboundPath() {
+            return inboundPath;
+        }
+
+        public void setInboundPath(String inboundPath) {
+            this.inboundPath = inboundPath;
+        }
+
+        public String getStatusCallbackPath() {
+            return statusCallbackPath;
+        }
+
+        public void setStatusCallbackPath(String statusCallbackPath) {
+            this.statusCallbackPath = statusCallbackPath;
+        }
+    }
+
+    public static class Exotel {
+        private boolean validateSignature = false;
+        private String token = "";
+        private String inboundPath = "/voice/exotel/inbound";
+        private String statusCallbackPath = "/voice/exotel/status";
+
+        public boolean isValidateSignature() {
+            return validateSignature;
+        }
+
+        public void setValidateSignature(boolean validateSignature) {
+            this.validateSignature = validateSignature;
+        }
+
+        public String getToken() {
+            return token;
+        }
+
+        public void setToken(String token) {
+            this.token = token;
+        }
+
+        public String getInboundPath() {
+            return inboundPath;
+        }
+
+        public void setInboundPath(String inboundPath) {
+            this.inboundPath = inboundPath;
+        }
+
+        public String getStatusCallbackPath() {
+            return statusCallbackPath;
+        }
+
+        public void setStatusCallbackPath(String statusCallbackPath) {
+            this.statusCallbackPath = statusCallbackPath;
+        }
+    }
+
+    public static class OpenAi {
+        private boolean validateWebhook = false;
+        private String webhookSecret = "";
+        private String incomingPath = "/openai/realtime/incoming";
+
+        public boolean isValidateWebhook() {
+            return validateWebhook;
+        }
+
+        public void setValidateWebhook(boolean validateWebhook) {
+            this.validateWebhook = validateWebhook;
+        }
+
+        public String getWebhookSecret() {
+            return webhookSecret;
+        }
+
+        public void setWebhookSecret(String webhookSecret) {
+            this.webhookSecret = webhookSecret;
+        }
+
+        public String getIncomingPath() {
+            return incomingPath;
+        }
+
+        public void setIncomingPath(String incomingPath) {
+            this.incomingPath = incomingPath;
+        }
+    }
+
+    public static class Security {
+        private boolean enabled = true;
+        private boolean requireVerifiedCustomerForAccountData = true;
+        private boolean recordPiiInLogs = false;
+        private String serviceApiKeyHeader = "X-Service-Api-Key";
+        private String serviceApiKey = "";
+        private List<String> corsAllowedOrigins = List.of("http://localhost:8080");
+        private final Oauth2 oauth2 = new Oauth2();
+        private final Users users = new Users();
+
+        public boolean isEnabled() {
+            return enabled;
+        }
+
+        public void setEnabled(boolean enabled) {
+            this.enabled = enabled;
+        }
+
+        public boolean isRequireVerifiedCustomerForAccountData() {
+            return requireVerifiedCustomerForAccountData;
+        }
+
+        public void setRequireVerifiedCustomerForAccountData(boolean requireVerifiedCustomerForAccountData) {
+            this.requireVerifiedCustomerForAccountData = requireVerifiedCustomerForAccountData;
+        }
+
+        public boolean isRecordPiiInLogs() {
+            return recordPiiInLogs;
+        }
+
+        public void setRecordPiiInLogs(boolean recordPiiInLogs) {
+            this.recordPiiInLogs = recordPiiInLogs;
+        }
+
+        public String getServiceApiKeyHeader() {
+            return serviceApiKeyHeader;
+        }
+
+        public void setServiceApiKeyHeader(String serviceApiKeyHeader) {
+            this.serviceApiKeyHeader = serviceApiKeyHeader;
+        }
+
+        public String getServiceApiKey() {
+            return serviceApiKey;
+        }
+
+        public void setServiceApiKey(String serviceApiKey) {
+            this.serviceApiKey = serviceApiKey;
+        }
+
+        public List<String> getCorsAllowedOrigins() {
+            return corsAllowedOrigins;
+        }
+
+        public void setCorsAllowedOrigins(List<String> corsAllowedOrigins) {
+            this.corsAllowedOrigins = corsAllowedOrigins;
+        }
+
+        public Oauth2 getOauth2() {
+            return oauth2;
+        }
+
+        public Users getUsers() {
+            return users;
+        }
+    }
+
+    public static class Oauth2 {
+        private String issuerUri = "";
+        private String jwkSetUri = "";
+        private String audience = "bank-voice-agent";
+
+        public String getIssuerUri() {
+            return issuerUri;
+        }
+
+        public void setIssuerUri(String issuerUri) {
+            this.issuerUri = issuerUri;
+        }
+
+        public String getJwkSetUri() {
+            return jwkSetUri;
+        }
+
+        public void setJwkSetUri(String jwkSetUri) {
+            this.jwkSetUri = jwkSetUri;
+        }
+
+        public String getAudience() {
+            return audience;
+        }
+
+        public void setAudience(String audience) {
+            this.audience = audience;
+        }
+    }
+
+    public static class Users {
+        private final User admin = new User("admin", "{noop}admin");
+        private final User support = new User("support", "{noop}support");
+        private final User operator = new User("operator", "{noop}operator");
+        private final User auditor = new User("auditor", "{noop}auditor");
+
+        public User getAdmin() {
+            return admin;
+        }
+
+        public User getSupport() {
+            return support;
+        }
+
+        public User getOperator() {
+            return operator;
+        }
+
+        public User getAuditor() {
+            return auditor;
+        }
+    }
+
+    public static class User {
+        private String username;
+        private String password;
+
+        public User(String username, String password) {
+            this.username = username;
+            this.password = password;
+        }
+
+        public String getUsername() {
+            return username;
+        }
+
+        public void setUsername(String username) {
+            this.username = username;
+        }
+
+        public String getPassword() {
+            return password;
+        }
+
+        public void setPassword(String password) {
+            this.password = password;
+        }
+    }
+}

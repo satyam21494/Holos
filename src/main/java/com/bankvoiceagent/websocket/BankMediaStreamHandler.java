@@ -1,0 +1,358 @@
+package com.bankvoiceagent.websocket;
+
+import com.bankvoiceagent.domain.AgentTurn;
+import com.bankvoiceagent.realtime.RealtimeSessionClient;
+import com.bankvoiceagent.service.BankingVoiceAgentService;
+import com.bankvoiceagent.voice.VoiceProvider;
+import com.bankvoiceagent.voice.VoiceStreamResponse;
+import com.bankvoiceagent.domain.CallSession;
+import com.bankvoiceagent.tenant.TenantOnboardingService;
+import com.fasterxml.jackson.core.JsonProcessingException;
+import com.fasterxml.jackson.databind.JsonNode;
+import com.fasterxml.jackson.databind.ObjectMapper;
+import java.io.IOException;
+import java.net.URI;
+import java.util.Map;
+import java.util.UUID;
+import org.springframework.stereotype.Component;
+import org.springframework.web.socket.CloseStatus;
+import org.springframework.web.socket.TextMessage;
+import org.springframework.web.socket.WebSocketSession;
+import org.springframework.web.socket.handler.TextWebSocketHandler;
+import org.springframework.web.util.UriComponentsBuilder;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
+
+@Component
+public class BankMediaStreamHandler extends TextWebSocketHandler {
+
+    private static final Logger log = LoggerFactory.getLogger(BankMediaStreamHandler.class);
+
+    private final BankingVoiceAgentService bankingVoiceAgentService;
+    private final RealtimeSessionClient realtimeSessionClient;
+    private final ObjectMapper objectMapper;
+    private final TenantOnboardingService tenantOnboardingService;
+
+    public BankMediaStreamHandler(
+            BankingVoiceAgentService bankingVoiceAgentService,
+            RealtimeSessionClient realtimeSessionClient,
+            ObjectMapper objectMapper,
+            TenantOnboardingService tenantOnboardingService
+    ) {
+        this.bankingVoiceAgentService = bankingVoiceAgentService;
+        this.realtimeSessionClient = realtimeSessionClient;
+        this.objectMapper = objectMapper;
+        this.tenantOnboardingService = tenantOnboardingService;
+    }
+
+    @Override
+    public void afterConnectionEstablished(WebSocketSession session) {
+        String sessionId = queryParam(session, "sessionId", session.getId());
+        String caller = queryParam(session, "caller", "unknown");
+        String deviceId = queryParam(session, "deviceId", "");
+        String tenantId = queryParam(session, "tenantId", CallSession.DEFAULT_TENANT_ID);
+        VoiceProvider provider = provider(queryParam(session, "provider", VoiceProvider.BROWSER.name()));
+        session.getAttributes().put("bankSessionId", sessionId);
+        session.getAttributes().put("caller", caller);
+        session.getAttributes().put("deviceId", deviceId);
+        session.getAttributes().put("tenantId", tenantId);
+        session.getAttributes().put("voiceProvider", provider);
+        if (provider == VoiceProvider.BROWSER) {
+            startSessionIfNeeded(session, sessionId, caller, deviceId, provider, tenantId);
+            sendJson(session, VoiceStreamResponse.sessionStarted(sessionId, provider));
+        }
+    }
+
+    @Override
+    protected void handleTextMessage(WebSocketSession session, TextMessage message) throws IOException {
+        JsonNode json = readJson(message.getPayload());
+        String event = json.path("event").asText("utterance");
+
+        if ("stop".equals(event)) {
+            session.close(CloseStatus.NORMAL);
+            return;
+        }
+
+        String sessionId = String.valueOf(session.getAttributes().getOrDefault("bankSessionId", session.getId()));
+        VoiceProvider provider = (VoiceProvider) session.getAttributes()
+                .getOrDefault("voiceProvider", VoiceProvider.BROWSER);
+        if ("start".equals(event)) {
+            String streamSid = json.path("start").path("streamSid").asText(UUID.randomUUID().toString());
+            session.getAttributes().put("streamSid", streamSid);
+            JsonNode customParameters = json.path("start").path("customParameters");
+            String caller = String.valueOf(session.getAttributes().getOrDefault("caller", "unknown"));
+            String deviceId = String.valueOf(session.getAttributes().getOrDefault("deviceId", ""));
+            String tenantId = String.valueOf(session.getAttributes().getOrDefault("tenantId", CallSession.DEFAULT_TENANT_ID));
+            if (customParameters.hasNonNull("provider")) {
+                provider = provider(customParameters.path("provider").asText(provider.name()));
+                session.getAttributes().put("voiceProvider", provider);
+            }
+            if (customParameters.hasNonNull("sessionId")) {
+                sessionId = customParameters.path("sessionId").asText(sessionId);
+                session.getAttributes().put("bankSessionId", sessionId);
+            } else if (json.path("start").hasNonNull("callSid")) {
+                sessionId = json.path("start").path("callSid").asText(sessionId);
+                session.getAttributes().put("bankSessionId", sessionId);
+            }
+            if (customParameters.hasNonNull("caller")) {
+                caller = customParameters.path("caller").asText(caller);
+                session.getAttributes().put("caller", caller);
+            }
+            if (customParameters.hasNonNull("deviceId")) {
+                deviceId = customParameters.path("deviceId").asText(deviceId);
+                session.getAttributes().put("deviceId", deviceId);
+            }
+            if (customParameters.hasNonNull("tenantId")) {
+                tenantId = customParameters.path("tenantId").asText(tenantId);
+                session.getAttributes().put("tenantId", tenantId);
+            }
+            startSessionIfNeeded(session, sessionId, caller, deviceId, provider, tenantId);
+            if (provider == VoiceProvider.BROWSER) {
+                sendJson(session, VoiceStreamResponse.streamStarted(sessionId, streamSid, provider));
+            } else {
+                log.info("Voice media stream started session={} provider={} streamSid={}",
+                        sessionId, provider, streamSid);
+                sendStreamGreetingIfNeeded(session, sessionId);
+            }
+            return;
+        }
+
+        if ("media".equals(event) || json.has("media")) {
+            String streamSid = String.valueOf(session.getAttributes().getOrDefault("streamSid", ""));
+            String payload = json.path("media").path("payload").asText("");
+            if (!payload.isBlank()) {
+                if (provider == VoiceProvider.TWILIO && session.getAttributes().putIfAbsent("firstInboundAudioLogged", true) == null) {
+                    log.info("Received first Twilio audio frame session={} streamSid={} payloadBytesBase64={}",
+                            sessionId, streamSid, payload.length());
+                }
+                realtimeSessionClient.sendAudio(sessionId, payload);
+            }
+            if (provider == VoiceProvider.BROWSER && payload.isBlank()) {
+                sendJson(session, VoiceStreamResponse.mediaFrameAccepted(sessionId, streamSid, provider));
+            }
+            return;
+        }
+
+        if ("secure.otp".equals(event)) {
+            String otpCode = json.path("otpCode").asText("");
+            if (!otpCode.matches("\\d{6}")) {
+                sendJson(session, Map.of(
+                        "event", "ignored",
+                        "sessionId", sessionId,
+                        "reason", "Enter exactly six OTP digits using the secure field."
+                ));
+                return;
+            }
+            AgentTurn turn = bankingVoiceAgentService.handleSecureOtp(
+                    sessionId,
+                    otpCode
+            );
+            if (provider == VoiceProvider.BROWSER) {
+                sendJson(session, VoiceStreamResponse.agentTurn(sessionId, turn));
+            }
+            return;
+        }
+
+        if ("voice.biometric".equals(event)) {
+            String assertionToken = json.path("assertionToken").asText("");
+            if (assertionToken.isBlank()) {
+                sendJson(session, Map.of(
+                        "event", "ignored",
+                        "sessionId", sessionId,
+                        "reason", "A voice biometric assertion is required."
+                ));
+                return;
+            }
+            AgentTurn turn = bankingVoiceAgentService.handleVoiceBiometricAssertion(
+                    sessionId,
+                    assertionToken
+            );
+            if (provider == VoiceProvider.BROWSER) {
+                sendJson(session, VoiceStreamResponse.agentTurn(sessionId, turn));
+            }
+            return;
+        }
+
+        if ("dtmf".equals(event)) {
+            handleDtmf(session, sessionId, provider, json.path("dtmf").path("digit").asText(""));
+            return;
+        }
+
+        String text = json.path("text").asText("");
+        if (text.isBlank()) {
+            text = json.path("transcript").asText("");
+        }
+        if (text.isBlank()) {
+            sendJson(session, Map.of(
+                    "event", "ignored",
+                    "sessionId", sessionId,
+                    "reason", "No transcript text found. Send an utterance or transcript event with text."
+            ));
+            return;
+        }
+        AgentTurn turn = bankingVoiceAgentService.handleCustomerUtterance(sessionId, text);
+        if (provider == VoiceProvider.BROWSER) {
+            sendJson(session, VoiceStreamResponse.agentTurn(sessionId, turn));
+        }
+    }
+
+    @Override
+    public void afterConnectionClosed(WebSocketSession session, CloseStatus status) {
+        String sessionId = String.valueOf(session.getAttributes().getOrDefault("bankSessionId", session.getId()));
+        realtimeSessionClient.unbindOutput(sessionId);
+        bankingVoiceAgentService.endSession(sessionId);
+    }
+
+    private void sendRealtimeEvent(
+            WebSocketSession session,
+            VoiceProvider provider,
+            com.bankvoiceagent.realtime.RealtimeOutputEvent event
+    ) {
+        if (!session.isOpen()) {
+            return;
+        }
+        if ("audio".equals(event.type()) && provider == VoiceProvider.TWILIO) {
+            String streamSid = String.valueOf(session.getAttributes().getOrDefault("streamSid", ""));
+            if (streamSid.isBlank()) {
+                log.warn("Cannot send OpenAI audio to Twilio before streamSid is known");
+                return;
+            }
+            if (session.getAttributes().putIfAbsent("firstOutboundAudioLogged", true) == null) {
+                log.info("Sending first OpenAI audio frame to Twilio stream session={} streamSid={} payloadBytesBase64={}",
+                        session.getAttributes().getOrDefault("bankSessionId", session.getId()),
+                        streamSid,
+                        event.data().length());
+            }
+            sendJson(session, Map.of(
+                    "event", "media",
+                    "streamSid", streamSid,
+                    "media", Map.of("payload", event.data())
+            ));
+            return;
+        }
+        sendJson(session, Map.of(
+                "event", event.type(),
+                "data", event.data()
+        ));
+    }
+
+    private void handleDtmf(
+            WebSocketSession socketSession,
+            String sessionId,
+            VoiceProvider provider,
+            String digit
+    ) {
+        if (digit.isBlank()) {
+            return;
+        }
+        StringBuilder digits = (StringBuilder) socketSession.getAttributes()
+                .computeIfAbsent("secureOtpDigits", ignored -> new StringBuilder());
+        if ("#".equals(digit)) {
+            if (digits.length() == 6) {
+                verifyDtmfOtp(socketSession, sessionId, provider, digits.toString());
+            }
+            digits.setLength(0);
+            return;
+        }
+        if (digit.matches("\\d") && digits.length() < 6) {
+            digits.append(digit);
+        }
+        if (digits.length() == 6) {
+            verifyDtmfOtp(socketSession, sessionId, provider, digits.toString());
+            digits.setLength(0);
+        }
+    }
+
+    private void verifyDtmfOtp(
+            WebSocketSession socketSession,
+            String sessionId,
+            VoiceProvider provider,
+            String otpCode
+    ) {
+        AgentTurn turn = bankingVoiceAgentService.handleSecureOtp(sessionId, otpCode);
+        if (provider == VoiceProvider.BROWSER) {
+            sendJson(socketSession, VoiceStreamResponse.agentTurn(sessionId, turn));
+        }
+    }
+
+    private void startSessionIfNeeded(
+            WebSocketSession socketSession,
+            String sessionId,
+            String caller,
+            String deviceId,
+            VoiceProvider provider,
+            String tenantId
+    ) {
+        String startedSessionId = (String) socketSession.getAttributes().get("startedBankSessionId");
+        if (sessionId.equals(startedSessionId)) {
+            return;
+        }
+        if (startedSessionId != null) {
+            realtimeSessionClient.unbindOutput(startedSessionId);
+            bankingVoiceAgentService.endSession(startedSessionId);
+        }
+        socketSession.getAttributes().put("bankSessionId", sessionId);
+        socketSession.getAttributes().put("caller", caller);
+        socketSession.getAttributes().put("deviceId", deviceId);
+        socketSession.getAttributes().put("tenantId", tenantId);
+        socketSession.getAttributes().put("voiceProvider", provider);
+        socketSession.getAttributes().put("startedBankSessionId", sessionId);
+        if (!CallSession.DEFAULT_TENANT_ID.equals(tenantId)) {
+            tenantOnboardingService.requireActive(tenantId);
+        }
+        bankingVoiceAgentService.startSession(sessionId, caller, deviceId, provider.name(), tenantId);
+        realtimeSessionClient.bindOutput(sessionId, event -> sendRealtimeEvent(
+                socketSession,
+                (VoiceProvider) socketSession.getAttributes().getOrDefault("voiceProvider", provider),
+                event
+        ));
+    }
+
+    private void sendStreamGreetingIfNeeded(WebSocketSession socketSession, String sessionId) {
+        if (socketSession.getAttributes().putIfAbsent("streamGreetingSent", true) != null) {
+            return;
+        }
+        bankingVoiceAgentService.findSession(sessionId)
+                .ifPresent(callSession -> realtimeSessionClient.sendAgentText(
+                        callSession,
+                        "Welcome to Holos. I can help with balances, cards, loans, and safe handoff to a specialist."
+                ));
+    }
+
+    private JsonNode readJson(String payload) throws JsonProcessingException {
+        if (payload == null || payload.isBlank()) {
+            return objectMapper.createObjectNode();
+        }
+        return objectMapper.readTree(payload);
+    }
+
+    private void sendJson(WebSocketSession session, Map<String, Object> payload) {
+        try {
+            if (session.isOpen()) {
+                session.sendMessage(new TextMessage(objectMapper.writeValueAsString(payload)));
+            }
+        } catch (IOException ex) {
+            throw new IllegalStateException("Unable to send voice stream response", ex);
+        }
+    }
+
+    private VoiceProvider provider(String value) {
+        if (value == null || value.isBlank()) {
+            return VoiceProvider.BROWSER;
+        }
+        try {
+            return VoiceProvider.valueOf(value.trim().toUpperCase());
+        } catch (IllegalArgumentException ex) {
+            return VoiceProvider.BROWSER;
+        }
+    }
+
+    private String queryParam(WebSocketSession session, String name, String fallback) {
+        URI uri = session.getUri();
+        if (uri == null) {
+            return fallback;
+        }
+        String value = UriComponentsBuilder.fromUri(uri).build().getQueryParams().getFirst(name);
+        return value == null || value.isBlank() ? fallback : value;
+    }
+}

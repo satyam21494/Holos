@@ -1,0 +1,12 @@
+apiVersion: cert-manager.io/v1
+kind: Certificate
+metadata:
+  name: bank-voice-agent
+  namespace: bank-voice-agent
+spec:
+  secretName: bank-voice-agent-tls
+  issuerRef:
+    name: letsencrypt-production
+    kind: ClusterIssuer
+  dnsNames:
+    - holos.co.in

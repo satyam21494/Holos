@@ -1,0 +1,8 @@
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: bank-voice-agent-config
+  namespace: bank-voice-agent
+data:
+  APP_ENV: staging
+  REALTIME_PROVIDER: mock

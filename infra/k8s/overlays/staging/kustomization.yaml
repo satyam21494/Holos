@@ -1,0 +1,11 @@
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+resources:
+  - ../../base
+  - ../../addons/prometheus-operator
+patches:
+  - path: configmap-patch.yaml
+images:
+  - name: ghcr.io/holos/bank-voice-agent
+    newName: ghcr.io/holos/bank-voice-agent
+    newTag: staging

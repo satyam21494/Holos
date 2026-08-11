@@ -1,0 +1,151 @@
+### Health
+GET https://holos.co.in/health
+
+### OpenAPI
+GET https://holos.co.in/api-docs
+
+### Prometheus metrics
+GET https://holos.co.in/actuator/prometheus
+
+### 1. Start IAM/KYC and risk assessment
+POST https://holos.co.in/api/v1/customer-auth/sessions
+Content-Type: application/json
+
+{
+  "callSessionId": "intellij-auth-call",
+  "callerPhoneNumber": "+919876543210",
+  "deviceId": "intellij-device-1001",
+  "channel": "INTELLIJ"
+}
+
+> {%
+    client.global.set("authenticationId", response.body.authenticationId);
+    client.global.set("customerId", response.body.customerId);
+%}
+
+### 2. Request local OTP challenge
+POST https://holos.co.in/api/v1/customer-auth/sessions/{{authenticationId}}/otp/challenges
+Content-Type: application/json
+
+{
+  "purpose": "ACCOUNT_ACCESS"
+}
+
+### 3. Verify OTP through the secure endpoint
+POST https://holos.co.in/api/v1/customer-auth/sessions/{{authenticationId}}/otp/verifications
+Content-Type: application/json
+
+{
+  "otpCode": "654321"
+}
+
+### 4. Block card with the verified authentication proof
+POST https://holos.co.in/api/v1/card-block-requests
+X-Correlation-Id: intellij-card-block
+Content-Type: application/json
+
+{
+  "customerId": "{{customerId}}",
+  "authenticationSessionId": "{{authenticationId}}",
+  "callSessionId": "intellij-auth-call",
+  "reason": "Customer reported stolen card"
+}
+
+### 5. Balance inquiry with the same proof
+POST https://holos.co.in/api/v1/balance-inquiries
+X-Correlation-Id: intellij-balance
+Content-Type: application/json
+
+{
+  "customerId": "{{customerId}}",
+  "authenticationSessionId": "{{authenticationId}}",
+  "callSessionId": "intellij-auth-call",
+  "accountType": "SAVINGS"
+}
+
+### 6. Loan EMI inquiry with the same proof
+POST https://holos.co.in/api/v1/loan-emi-inquiries
+X-Correlation-Id: intellij-loan
+Content-Type: application/json
+
+{
+  "customerId": "{{customerId}}",
+  "authenticationSessionId": "{{authenticationId}}",
+  "callSessionId": "intellij-auth-call",
+  "loanType": "HOME_LOAN"
+}
+
+### Start AI orchestrator session
+POST https://holos.co.in/api/v1/ai/sessions
+Content-Type: application/json
+
+{
+  "sessionId": "demo-ai-call",
+  "callerPhoneNumber": "+15551234567",
+  "deviceId": "browser-device-1001"
+}
+
+### Ask for a protected workflow
+POST https://holos.co.in/api/v1/ai/sessions/demo-ai-call/turns
+Content-Type: application/json
+
+{
+  "text": "What is my savings balance?"
+}
+
+### Submit OTP outside transcript/model context
+POST https://holos.co.in/api/v1/ai/sessions/demo-ai-call/secure-otp
+Content-Type: application/json
+
+{
+  "otpCode": "654321"
+}
+
+### AI memory
+GET https://holos.co.in/api/v1/ai/sessions/demo-ai-call/memory
+
+### AI prompt policy
+GET https://holos.co.in/api/v1/ai/sessions/demo-ai-call/prompt-policy
+
+### Admin dashboard API
+GET https://holos.co.in/api/v1/admin/dashboard
+Accept: application/json
+
+### Admin dashboard page
+GET https://holos.co.in/admin/dashboard
+
+### Browser voice demo
+GET https://holos.co.in/voice/demo
+
+### Twilio inbound webhook
+POST https://holos.co.in/voice/twilio/inbound
+Content-Type: application/x-www-form-urlencoded
+
+CallSid=demo-twilio-call&From=%2B15551234567
+
+### Twilio status callback
+POST https://holos.co.in/voice/twilio/status
+Content-Type: application/x-www-form-urlencoded
+
+CallSid=demo-twilio-call&CallStatus=completed
+
+### Exotel inbound webhook
+POST https://holos.co.in/voice/exotel/inbound
+Content-Type: application/x-www-form-urlencoded
+
+CallUUID=demo-exotel-call&FromNumber=%2B919999999999
+
+### Exotel status callback
+POST https://holos.co.in/voice/exotel/status
+Content-Type: application/x-www-form-urlencoded
+
+CallUUID=demo-exotel-call&Status=completed
+
+### OpenAI Realtime incoming phone-call webhook
+POST https://holos.co.in/openai/realtime/incoming
+Content-Type: application/json
+
+{
+  "id": "demo-openai-call",
+  "type": "realtime.call.incoming"
+}

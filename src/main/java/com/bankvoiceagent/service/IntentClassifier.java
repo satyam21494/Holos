@@ -1,0 +1,41 @@
+package com.bankvoiceagent.service;
+
+import com.bankvoiceagent.domain.CallIntent;
+import java.util.Locale;
+import org.springframework.stereotype.Component;
+
+@Component
+public class IntentClassifier {
+
+    public CallIntent classify(String utterance) {
+        return detect(utterance).intent();
+    }
+
+    public IntentDetection detect(String utterance) {
+        String text = utterance == null ? "" : utterance.toLowerCase(Locale.ROOT);
+
+        if (text.contains("human") || text.contains("agent") || text.contains("representative")) {
+            return new IntentDetection(CallIntent.HUMAN_ESCALATION, 0.98, "Customer asked for a person");
+        }
+        if (text.contains("fraud")
+                || text.contains("unauthorized")
+                || text.contains("dispute")
+                || text.contains("stolen")
+                || text.contains("not me")) {
+            return new IntentDetection(CallIntent.FRAUD_REPORT, 0.97, "Fraud or dispute language detected");
+        }
+        if ((text.contains("block") || text.contains("freeze") || text.contains("lost")) && text.contains("card")) {
+            return new IntentDetection(CallIntent.CARD_BLOCK, 0.94, "Card block keywords detected");
+        }
+        if (text.contains("balance") || text.contains("statement") || text.contains("available amount")) {
+            return new IntentDetection(CallIntent.BALANCE_INQUIRY, 0.93, "Balance inquiry keywords detected");
+        }
+        if (text.contains("loan") || text.contains("emi") || text.contains("due date") || text.contains("outstanding")) {
+            return new IntentDetection(CallIntent.LOAN_STATUS, 0.92, "Loan or EMI keywords detected");
+        }
+        if (text.contains("branch") || text.contains("atm")) {
+            return new IntentDetection(CallIntent.BRANCH_OR_ATM, 0.86, "Branch or ATM keywords detected");
+        }
+        return new IntentDetection(CallIntent.GENERAL_SUPPORT, 0.45, "No workflow-specific phrase matched");
+    }
+}

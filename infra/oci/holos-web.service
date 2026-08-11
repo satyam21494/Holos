@@ -1,0 +1,15 @@
+[Unit]
+Description=Holos public website
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=notify
+ExecStart=/usr/local/bin/caddy run --config /srv/holos/Caddyfile --adapter caddyfile
+ExecReload=/usr/local/bin/caddy reload --config /srv/holos/Caddyfile --adapter caddyfile
+Restart=on-failure
+RestartSec=5s
+LimitNOFILE=1048576
+
+[Install]
+WantedBy=multi-user.target

@@ -1,0 +1,119 @@
+/* Holos Insurance inherits the established Holos runtime and changes the material
+   to a calm claims control room: deep blue hour, precise cyan signal, restrained coral review state. */
+
+.insurance-page {
+  --mn-signal: #d8f34a;
+  --mn-cyan: #55ddff;
+  --mn-green: #60e6ad;
+  --mn-coral: #ff7594;
+  --mn-amber: #ffc86b;
+}
+
+.insurance-page .mn-hero {
+  background:
+    linear-gradient(90deg, rgba(2, 8, 16, .96) 0%, rgba(2, 8, 16, .9) 38%, rgba(2, 8, 16, .64) 63%, rgba(4, 9, 15, .45) 100%),
+    url("/assets/insurance-claims-hero.jpg") center / cover no-repeat,
+    #070b11;
+}
+
+.insurance-page .mn-hero::before {
+  background:
+    linear-gradient(117deg, rgba(85, 221, 255, .12), transparent 35%),
+    linear-gradient(300deg, rgba(255, 117, 148, .1), transparent 42%),
+    linear-gradient(90deg, rgba(2, 7, 14, .4), transparent 63%);
+}
+
+.insurance-page .mn-stage-grid {
+  display: none;
+}
+
+.insurance-page .mn-stage-glow {
+  inset: 4% -9% -18%;
+  background: linear-gradient(135deg, rgba(85, 221, 255, .18), rgba(255, 117, 148, .09), transparent 72%);
+  filter: blur(28px);
+}
+
+.insurance-page .mn-stage-window {
+  background: linear-gradient(133deg, rgba(11, 29, 43, .88), rgba(8, 13, 22, .76));
+  border-color: rgba(166, 231, 255, .28);
+  box-shadow: 0 38px 100px rgba(0, 0, 0, .5), inset 0 1px 0 rgba(220, 247, 255, .18);
+}
+
+.insurance-page .mn-stage-window::before {
+  background: linear-gradient(110deg, transparent 28%, rgba(85, 221, 255, .17) 48%, rgba(255, 117, 148, .08) 56%, transparent 66%);
+}
+
+.insurance-page .mn-stage-signal p {
+  max-width: 23ch;
+}
+
+.insurance-page .mn-stage-label,
+.insurance-page .mn-obs-detail-head strong,
+.insurance-page .mn-kicker,
+.insurance-page .mn-tag {
+  color: var(--mn-cyan);
+}
+
+.insurance-page .mn-stage-route span:first-child { background: linear-gradient(90deg, var(--mn-green), var(--mn-cyan)); }
+.insurance-page .mn-stage-route span:nth-child(2) { background: linear-gradient(90deg, var(--mn-cyan), var(--mn-coral)); }
+.insurance-page .mn-stage-route span:nth-child(3) { background: linear-gradient(90deg, var(--mn-coral), var(--mn-amber)); }
+
+.insurance-page .mn-section--tint::before {
+  background:
+    linear-gradient(112deg, rgba(85, 221, 255, .08), transparent 45%),
+    linear-gradient(298deg, rgba(255, 117, 148, .065), transparent 50%),
+    #0a0e14;
+}
+
+.insurance-page .mn-index-row:hover {
+  background: rgba(85, 221, 255, .055);
+}
+
+.insurance-page .mn-index-row:hover .mn-index-num {
+  color: var(--mn-coral);
+}
+
+.insurance-page .mn-wf-agent-mark {
+  color: var(--mn-cyan);
+}
+
+.insurance-page .mn-wf-steps li.is-running {
+  color: var(--mn-cyan);
+}
+
+.insurance-page .mn-wf-steps li.is-complete {
+  color: var(--mn-green);
+}
+
+.insurance-page .mn-wf-steps li.is-complete .mn-dot {
+  background: var(--mn-green);
+}
+
+.insurance-page .mn-wf-result.is-complete strong {
+  color: var(--mn-green);
+}
+
+.insurance-page .mn-live-dot {
+  background: var(--mn-green);
+  box-shadow: 0 0 12px rgba(96, 230, 173, .5);
+}
+
+@media (max-width: 860px) {
+  .insurance-page .mn-hero {
+    background-position: 61% center;
+  }
+
+  .insurance-page .mn-hero::before {
+    background: linear-gradient(180deg, rgba(2, 7, 14, .88), rgba(2, 7, 14, .46) 55%, rgba(2, 7, 14, .9));
+  }
+}
+
+@media (max-width: 560px) {
+  .insurance-page .mn-hero {
+    background-position: 66% center;
+  }
+
+  .insurance-page .mn-stage-window {
+    border-radius: 12px;
+  }
+}

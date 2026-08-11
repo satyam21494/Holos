@@ -1,0 +1,56 @@
+agent:
+  customer-auth:
+    provider: ${CUSTOMER_AUTH_PROVIDER:mock}
+  bank-api:
+    provider: ${BANK_API_PROVIDER:http}
+    vendor: icici
+    base-url: ${BANK_API_BASE_URL:https://apigwuat.icicibank.com:8443}
+    auth:
+      type: none
+      api-key: ${BANK_API_API_KEY:}
+      api-key-header: ${BANK_API_API_KEY_HEADER:apikey}
+    endpoints:
+      balance-path: ${ICICI_BALANCE_PATH:/api/v0/checkbalance}
+      card-block-path: ${ICICI_CARD_BLOCK_PATH:/api/v0/blockcard}
+      loan-emi-path: ${ICICI_LOAN_DETAILS_PATH:/api/v0/getLoanAccountDetails}
+    icici:
+      crypto:
+        enabled: ${ICICI_ENCRYPTION_ENABLED:true}
+        allow-plaintext-response: ${ICICI_ALLOW_PLAINTEXT_RESPONSE:false}
+        bank-public-certificate-path: ${ICICI_BANK_PUBLIC_CERTIFICATE_PATH:}
+        client-key-store-path: ${ICICI_CLIENT_KEY_STORE_PATH:}
+        client-key-store-password: ${ICICI_CLIENT_KEY_STORE_PASSWORD:}
+        client-key-password: ${ICICI_CLIENT_KEY_PASSWORD:}
+        client-key-store-type: ${ICICI_CLIENT_KEY_STORE_TYPE:PKCS12}
+        client-key-alias: ${ICICI_CLIENT_KEY_ALIAS:}
+        client-info: ${ICICI_CLIENT_INFO:}
+      services:
+        balance: ${ICICI_BALANCE_SERVICE:CheckBalance}
+        card-block: ${ICICI_CARD_BLOCK_SERVICE:BlockCard}
+        loan-details: ${ICICI_LOAN_DETAILS_SERVICE:GetLoanAccountDetails}
+      defaults:
+        currency: ${ICICI_CURRENCY:INR}
+        debit-account-type: ${ICICI_DEBIT_ACCOUNT_TYPE:DC}
+        card-block-mode: ${ICICI_CARD_BLOCK_MODE:Permanent}
+      response-mapping:
+        card:
+          success: ${ICICI_CARD_SUCCESS_POINTER:/Success}
+          code: ${ICICI_CARD_CODE_POINTER:/Code}
+          message: ${ICICI_CARD_MESSAGE_POINTER:/Message}
+        balance:
+          available-balance: ${ICICI_BALANCE_POINTER:/Balance}
+        loan:
+          product-name: ${ICICI_LOAN_PRODUCT_POINTER:/LoanDetails/0/ProductName}
+          outstanding-principal: ${ICICI_LOAN_OUTSTANDING_POINTER:/LoanDetails/0/OutstandingPrincipal}
+          next-emi-amount: ${ICICI_LOAN_NEXT_EMI_POINTER:/LoanDetails/0/NextEmiAmount}
+          next-due-date: ${ICICI_LOAN_NEXT_DUE_DATE_POINTER:/LoanDetails/0/NextDueDate}
+          next-due-date-format: ${ICICI_LOAN_NEXT_DUE_DATE_FORMAT:yyyyMMdd}
+      sandbox-customer:
+        customer-id: ${ICICI_SANDBOX_CUSTOMER_ID:}
+        mobile-number: ${ICICI_SANDBOX_MOBILE_NUMBER:}
+        account-number: ${ICICI_SANDBOX_ACCOUNT_NUMBER:}
+        card-number: ${ICICI_SANDBOX_CARD_NUMBER:}
+        card-type: ${ICICI_SANDBOX_CARD_TYPE:DB}
+        loan-type: ${ICICI_SANDBOX_LOAN_TYPE:HOME_LOAN}
+        loan-fsid: ${ICICI_SANDBOX_LOAN_FSID:22}
+        loan-number: ${ICICI_SANDBOX_LOAN_NUMBER:}

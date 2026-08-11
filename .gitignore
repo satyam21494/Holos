@@ -1,0 +1,25 @@
+target/
+.idea/
+*.iml
+.DS_Store
+**/.DS_Store
+.env
+infra/aws/production.env
+infra/k8s/overlays/aws-prod/generated/
+*.tfvars
+!*.tfvars.example
+infra/terraform/backend.generated.tf
+.terraform/
+node_modules/
+npm-debug.log*
+
+# Private certificate material must never be committed or uploaded.
+output/icici-onboarding/private/
+*.p12
+*.pfx
+
+# Local deployment identities and generated onboarding/QA artifacts must stay local.
+infra/oci/holos-website
+infra/oci/holos-website.pub
+output/
+tmp/

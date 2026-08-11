@@ -1,0 +1,23 @@
+holos.co.in, www.holos.co.in {
+    root * /srv/holos
+    encode gzip
+
+    @voice_demo path /voice/demo
+    rewrite @voice_demo /voice-demo.html
+
+    @operations_dashboard path /admin/dashboard
+    rewrite @operations_dashboard /dashboard.html
+
+    @api_reference path /api-docs /api-docs/
+    rewrite @api_reference /api-docs.html
+
+    try_files {path} /index.html
+    file_server
+
+    header {
+        Cache-Control "no-cache"
+        X-Content-Type-Options nosniff
+        Referrer-Policy strict-origin-when-cross-origin
+        X-Frame-Options DENY
+    }
+}

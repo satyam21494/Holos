@@ -1,0 +1,197 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="description" content="Browser voice lab for testing Holos conversations, verification, workflows, and human handoff.">
+  <meta name="theme-color" content="#050608">
+  <title>Holos Voice Demo</title>
+  <link rel="stylesheet" href="/assets/foundation.css?v=20260809j">
+  <link rel="stylesheet" href="/assets/product-shell.css?v=20260809j">
+  <link rel="stylesheet" href="/assets/voice.css?v=20260809j">
+  <script defer src="https://unpkg.com/lucide@0.468.0/dist/umd/lucide.min.js"></script>
+  <script defer src="/assets/site.js?v=20260809j"></script>
+  <script defer src="/assets/product-motion.js?v=20260809j"></script>
+  <script defer src="/assets/voice-demo.js?v=20260809j"></script>
+</head>
+<body class="product-page voice-page" data-media-endpoint="/media-stream" data-voice-state="disconnected">
+<a class="skip-link" href="#voice-workspace">Skip to voice lab</a>
+
+<header class="product-header">
+  <div class="product-header-inner">
+    <a class="product-brand" href="/" aria-label="Holos home">
+      <span class="brand-symbol" aria-hidden="true"><i></i><i></i><i></i></span>
+      <span>Holos</span>
+      <small>Voice lab</small>
+    </a>
+    <nav class="product-nav" aria-label="Product navigation">
+      <a href="/"><i data-lucide="panels-top-left"></i><span>Platform</span></a>
+      <a href="/admin/dashboard"><i data-lucide="layout-dashboard"></i><span>Operations</span></a>
+      <a href="/voice/demo" aria-current="page"><i data-lucide="audio-lines"></i><span>Voice lab</span></a>
+      <a href="/api-docs.html"><i data-lucide="braces"></i><span>API</span></a>
+    </nav>
+    <div class="product-header-meta">
+      <span class="product-live"><i class="product-status-dot"></i> Browser channel</span>
+      <span class="product-user"><i><i data-lucide="headphones"></i></i><span>Demo operator<small>UAT workspace</small></span></span>
+    </div>
+  </div>
+</header>
+
+<main class="voice-app" id="voice-workspace">
+  <aside class="voice-session-rail product-panel" aria-label="Conversation route" data-product-reveal>
+    <div class="session-rail-head">
+      <span class="product-kicker">Session route</span>
+      <strong>Governed runtime</strong>
+      <p>Every turn moves through explicit boundaries before a tool can act.</p>
+    </div>
+
+    <div class="session-signal" aria-hidden="true">
+      <span class="brand-symbol"><i></i><i></i><i></i></span>
+      <div class="session-signal-rings"><i></i><i></i><i></i></div>
+      <small>READY</small>
+    </div>
+
+    <ol class="voice-route" aria-label="Voice orchestration stages">
+      <li class="is-active" data-voice-stage="listen"><i data-lucide="audio-lines"></i><span><strong>Listen</strong><small>Stream and detect turns</small></span><b>01</b></li>
+      <li data-voice-stage="understand"><i data-lucide="scan-text"></i><span><strong>Understand</strong><small>Intent and context</small></span><b>02</b></li>
+      <li data-voice-stage="verify"><i data-lucide="shield-check"></i><span><strong>Verify</strong><small>Identity and policy</small></span><b>03</b></li>
+      <li data-voice-stage="act"><i data-lucide="waypoints"></i><span><strong>Act</strong><small>Scoped business tool</small></span><b>04</b></li>
+    </ol>
+
+    <div class="session-rail-foot">
+      <span><i data-lucide="lock-keyhole"></i> Transcript redaction</span>
+      <strong>ENFORCED</strong>
+    </div>
+  </aside>
+
+  <section class="voice-workspace product-panel" aria-labelledby="voice-demo-heading" data-product-reveal>
+    <div class="voice-commandbar">
+      <div class="voice-title">
+        <span class="product-kicker">Realtime conversation surface</span>
+        <h1 id="voice-demo-heading">Holos Voice Demo</h1>
+        <p>Browser speech / WebSocket runtime</p>
+      </div>
+      <div class="voice-controls">
+        <div class="connection-state" aria-live="polite">
+          <i class="status-dot" id="voiceStatusDot"></i>
+          <span id="status">Disconnected</span>
+        </div>
+        <button class="product-button product-button--signal" id="connect" type="button">Connect <i data-lucide="plug-zap"></i></button>
+        <button class="product-icon-button" id="listen" type="button" disabled aria-label="Start voice input" title="Start voice input">
+          <i data-lucide="mic"></i>
+        </button>
+        <button class="product-icon-button danger" id="stop" type="button" disabled aria-label="End voice session" title="End voice session">
+          <i data-lucide="phone-off"></i>
+        </button>
+      </div>
+    </div>
+
+    <div class="voice-mobile-route" aria-label="Current voice workflow stage">
+      <span class="is-active" data-mobile-voice-stage="listen">Listen</span>
+      <i></i><span data-mobile-voice-stage="understand">Understand</span>
+      <i></i><span data-mobile-voice-stage="verify">Verify</span>
+      <i></i><span data-mobile-voice-stage="act">Act</span>
+    </div>
+
+    <div class="transcript-stage">
+      <div class="signal-rail" aria-label="Voice signal">
+        <span class="signal-rail-label"><i class="product-status-dot"></i> Live audio signal</span>
+        <div class="voice-wave" id="voiceWave" aria-hidden="true"></div>
+        <span class="signal-rail-label trailing">16 kHz / mono</span>
+      </div>
+
+      <div class="transcript" id="transcript" aria-live="polite">
+        <div class="transcript-empty" id="transcriptEmpty">
+          <div class="transcript-empty-inner">
+            <div class="agent-presence" aria-hidden="true">
+              <span class="brand-symbol"><i></i><i></i><i></i></span>
+              <i></i><i></i><i></i>
+            </div>
+            <span class="product-kicker">Ready for a test conversation</span>
+            <strong>Speak naturally. Watch the governed route respond.</strong>
+            <p>Connect the runtime, use your microphone or type a request, then inspect verification, tool execution, and human handoff as they happen.</p>
+            <div class="empty-capabilities"><span>Interruption aware</span><span>Policy bounded</span><span>Human ready</span></div>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <div class="composer">
+      <label class="sr-only" for="text">Message to voice agent</label>
+      <div class="composer-box">
+        <textarea id="text" rows="2" placeholder="Ask about a balance, lost card, loan EMI, or human banker..."></textarea>
+        <div class="composer-actions">
+          <button class="product-icon-button" id="clear" type="button" aria-label="Clear transcript" title="Clear transcript">
+            <i data-lucide="trash-2"></i>
+          </button>
+          <button class="product-button product-button--signal" id="send" type="button" disabled>Send <i data-lucide="arrow-up"></i></button>
+        </div>
+      </div>
+      <div class="composer-note">
+        <span><i data-lucide="git-merge"></i> Voice and text share one orchestration path</span>
+        <span>Ctrl / Cmd + Enter to send</span>
+      </div>
+    </div>
+  </section>
+
+  <aside class="voice-settings product-panel" aria-label="Voice session settings" data-product-reveal>
+    <div class="settings-head">
+      <div><span class="product-kicker">Control surface</span><h2>Session setup</h2></div>
+      <span class="settings-mode"><i class="product-status-dot"></i> UAT</span>
+    </div>
+
+    <section class="settings-section">
+      <h3><span>01</span> Session configuration</h3>
+      <div class="field">
+        <label for="sessionId">Session ID <small>Mutable</small></label>
+        <input id="sessionId" value="browser-demo-call" autocomplete="off">
+      </div>
+      <div class="field">
+        <label for="caller">Caller <small>Demo identity</small></label>
+        <input id="caller" value="+15551234567" autocomplete="tel">
+      </div>
+    </section>
+
+    <section class="settings-section">
+      <h3><span>02</span> Secure verification</h3>
+      <div class="field">
+        <label for="otp">One-time password <small>Mock: 654321</small></label>
+        <div class="otp-row">
+          <input id="otp" type="password" inputmode="numeric" autocomplete="one-time-code" maxlength="6" placeholder="6 digits">
+          <button class="product-icon-button" id="verifyOtp" type="button" disabled aria-label="Verify secure OTP" title="Verify secure OTP">
+            <i data-lucide="shield-check"></i>
+          </button>
+        </div>
+      </div>
+      <div class="secure-note">
+        <i data-lucide="lock-keyhole"></i>
+        <span><strong>Private channel</strong> OTP is never added to ordinary transcript memory.</span>
+      </div>
+    </section>
+
+    <section class="settings-section settings-section--prompts">
+      <h3><span>03</span> Test banking intents</h3>
+      <div class="quick-prompts">
+        <button class="prompt-button" type="button" data-prompt="What is my savings account balance?">
+          <i data-lucide="landmark"></i><span><strong>Check savings balance</strong><small>BALANCE_INQUIRY</small></span><i data-lucide="arrow-up-right"></i>
+        </button>
+        <button class="prompt-button" type="button" data-prompt="Please block my lost card.">
+          <i data-lucide="credit-card"></i><span><strong>Block a lost card</strong><small>CARD_BLOCK</small></span><i data-lucide="arrow-up-right"></i>
+        </button>
+        <button class="prompt-button" type="button" data-prompt="What is my home loan EMI amount and due date?">
+          <i data-lucide="calendar-clock"></i><span><strong>Ask about loan EMI</strong><small>LOAN_EMI_INQUIRY</small></span><i data-lucide="arrow-up-right"></i>
+        </button>
+        <button class="prompt-button" type="button" data-prompt="There is fraud on my account. I need a human banker.">
+          <i data-lucide="headphones"></i><span><strong>Trigger human handoff</strong><small>HUMAN_ESCALATION</small></span><i data-lucide="arrow-up-right"></i>
+        </button>
+      </div>
+    </section>
+
+    <div class="settings-foot">
+      <span><i data-lucide="shield-check"></i> Policy trace enabled</span>
+      <a href="/admin/dashboard">Open operations <i data-lucide="arrow-right"></i></a>
+    </div>
+  </aside>
+</main>
+</body>
+</html>

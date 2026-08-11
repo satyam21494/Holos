@@ -1,0 +1,52 @@
+#!/usr/bin/env bash
+set -euo pipefail
+
+: "${OCI_CLUSTER_ID:?OCI_CLUSTER_ID is required}"
+: "${OCI_REGION:?OCI_REGION is required}"
+: "${OCI_CONFIG_FILE:?OCI_CONFIG_FILE is required}"
+: "${OCI_KEY_FILE:?OCI_KEY_FILE is required}"
+: "${TLS_CERTIFICATE:?TLS_CERTIFICATE is required}"
+: "${TLS_PRIVATE_KEY:?TLS_PRIVATE_KEY is required}"
+: "${IMAGE:?IMAGE is required}"
+
+runtime_dir="${RUNNER_TEMP:-/tmp}/holos-oci"
+mkdir -p "$runtime_dir"
+
+oci ce cluster create-kubeconfig \
+  --cluster-id "$OCI_CLUSTER_ID" \
+  --file "$runtime_dir/kubeconfig" \
+  --region "$OCI_REGION" \
+  --token-version 2.0.0 \
+  --kube-endpoint PUBLIC_ENDPOINT
+chmod 600 "$runtime_dir/kubeconfig"
+export KUBECONFIG="$runtime_dir/kubeconfig"
+
+kubectl create namespace bank-voice-agent --dry-run=client -o yaml | kubectl apply -f -
+
+printf '%s' "$TLS_CERTIFICATE" > "$runtime_dir/tls.crt"
+printf '%s' "$TLS_PRIVATE_KEY" > "$runtime_dir/tls.key"
+kubectl -n bank-voice-agent create secret tls bank-voice-agent-tls \
+  --cert="$runtime_dir/tls.crt" \
+  --key="$runtime_dir/tls.key" \
+  --dry-run=client -o yaml | kubectl apply -f -
+
+runtime_env="$runtime_dir/runtime.env"
+: > "$runtime_env"
+for name in \
+  DATABASE_URL DATABASE_USERNAME DATABASE_PASSWORD REDIS_HOST REDIS_PORT REDIS_PASSWORD \
+  KAFKA_BOOTSTRAP_SERVERS PUBLIC_BASE_URL OPENAI_API_KEY OPENAI_WEBHOOK_SECRET \
+  TWILIO_ACCOUNT_SID TWILIO_AUTH_TOKEN TWILIO_FROM_NUMBER EXOTEL_TOKEN SERVICE_API_KEY \
+  ADMIN_PASSWORD SUPPORT_PASSWORD OPERATOR_PASSWORD AUDITOR_PASSWORD \
+  BANK_API_PROVIDER BANK_API_BASE_URL BANK_API_AUTH_TYPE BANK_API_BEARER_TOKEN BANK_API_API_KEY \
+  BANK_API_OAUTH2_TOKEN_URL BANK_API_OAUTH2_CLIENT_ID BANK_API_OAUTH2_CLIENT_SECRET \
+  BANK_API_KEY_STORE_PASSWORD BANK_API_TRUST_STORE_PASSWORD TRANSCRIPT_ENCRYPTION_KEY; do
+  printf '%s=%s\n' "$name" "${!name:-}" >> "$runtime_env"
+done
+
+kubectl -n bank-voice-agent create secret generic bank-voice-agent-secrets \
+  --from-env-file="$runtime_env" \
+  --dry-run=client -o yaml | kubectl apply -f -
+
+kubectl apply -k "$PWD/infra/k8s/overlays/oci-prod"
+kubectl -n bank-voice-agent set image deployment/bank-voice-agent app="$IMAGE"
+kubectl -n bank-voice-agent rollout status deployment/bank-voice-agent --timeout=10m
