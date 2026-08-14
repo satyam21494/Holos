@@ -6,6 +6,7 @@ import com.bankvoiceagent.service.BankingVoiceAgentService;
 import com.bankvoiceagent.voice.VoiceProvider;
 import com.bankvoiceagent.voice.VoiceStreamResponse;
 import com.bankvoiceagent.domain.CallSession;
+import com.bankvoiceagent.conversation.TurnCoordinator;
 import com.bankvoiceagent.tenant.TenantOnboardingService;
 import com.fasterxml.jackson.core.JsonProcessingException;
 import com.fasterxml.jackson.databind.JsonNode;
@@ -32,17 +33,20 @@ public class BankMediaStreamHandler extends TextWebSocketHandler {
     private final RealtimeSessionClient realtimeSessionClient;
     private final ObjectMapper objectMapper;
     private final TenantOnboardingService tenantOnboardingService;
+    private final TurnCoordinator turnCoordinator;
 
     public BankMediaStreamHandler(
             BankingVoiceAgentService bankingVoiceAgentService,
             RealtimeSessionClient realtimeSessionClient,
             ObjectMapper objectMapper,
-            TenantOnboardingService tenantOnboardingService
+            TenantOnboardingService tenantOnboardingService,
+            TurnCoordinator turnCoordinator
     ) {
         this.bankingVoiceAgentService = bankingVoiceAgentService;
         this.realtimeSessionClient = realtimeSessionClient;
         this.objectMapper = objectMapper;
         this.tenantOnboardingService = tenantOnboardingService;
+        this.turnCoordinator = turnCoordinator;
     }
 
     @Override
@@ -173,6 +177,21 @@ public class BankMediaStreamHandler extends TextWebSocketHandler {
             return;
         }
 
+        if ("speech.started".equals(event) || "speech.activity".equals(event)) {
+            long speechMillis = json.path("durationMillis").asLong(400);
+            String speechSessionId = sessionId;
+            turnCoordinator.onCustomerSpeech(speechSessionId, speechMillis)
+                    .ifPresent(interrupted -> log.debug(
+                            "Customer barge-in cancelled agent turn {} session={}",
+                            interrupted.turnNumber(), speechSessionId));
+            return;
+        }
+
+        if ("speech.stopped".equals(event)) {
+            turnCoordinator.onCustomerSilence(sessionId);
+            return;
+        }
+
         if ("dtmf".equals(event)) {
             handleDtmf(session, sessionId, provider, json.path("dtmf").path("digit").asText(""));
             return;
@@ -191,6 +210,8 @@ public class BankMediaStreamHandler extends TextWebSocketHandler {
             return;
         }
         AgentTurn turn = bankingVoiceAgentService.handleCustomerUtterance(sessionId, text);
+        // The agent now holds the floor; this also clears any prior barge-in suppression.
+        turnCoordinator.beginAgentTurn(sessionId);
         if (provider == VoiceProvider.BROWSER) {
             sendJson(session, VoiceStreamResponse.agentTurn(sessionId, turn));
         }
@@ -200,6 +221,7 @@ public class BankMediaStreamHandler extends TextWebSocketHandler {
     public void afterConnectionClosed(WebSocketSession session, CloseStatus status) {
         String sessionId = String.valueOf(session.getAttributes().getOrDefault("bankSessionId", session.getId()));
         realtimeSessionClient.unbindOutput(sessionId);
+        turnCoordinator.release(sessionId);
         bankingVoiceAgentService.endSession(sessionId);
     }
 
@@ -209,6 +231,13 @@ public class BankMediaStreamHandler extends TextWebSocketHandler {
             com.bankvoiceagent.realtime.RealtimeOutputEvent event
     ) {
         if (!session.isOpen()) {
+            return;
+        }
+        String turnSessionId = String.valueOf(
+                session.getAttributes().getOrDefault("bankSessionId", session.getId()));
+        if ("audio".equals(event.type()) && !turnCoordinator.isAgentAudioAllowed(turnSessionId)) {
+            // The customer has the floor. Audio buffered from the interrupted turn is dropped
+            // rather than played over them.
             return;
         }
         if ("audio".equals(event.type()) && provider == VoiceProvider.TWILIO) {
@@ -301,6 +330,7 @@ public class BankMediaStreamHandler extends TextWebSocketHandler {
             tenantOnboardingService.requireActive(tenantId);
         }
         bankingVoiceAgentService.startSession(sessionId, caller, deviceId, provider.name(), tenantId);
+        turnCoordinator.register(sessionId);
         realtimeSessionClient.bindOutput(sessionId, event -> sendRealtimeEvent(
                 socketSession,
                 (VoiceProvider) socketSession.getAttributes().getOrDefault("voiceProvider", provider),
