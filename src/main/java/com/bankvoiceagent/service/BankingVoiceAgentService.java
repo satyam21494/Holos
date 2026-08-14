@@ -12,10 +12,13 @@ import com.bankvoiceagent.domain.ConversationMemory;
 import com.bankvoiceagent.domain.CustomerVerification;
 import com.bankvoiceagent.domain.EscalationReason;
 import com.bankvoiceagent.observability.OperationalMetrics;
+import com.bankvoiceagent.config.AgentProperties;
 import com.bankvoiceagent.orchestration.LanguageDetector;
 import com.bankvoiceagent.orchestration.OrchestrationDecision;
 import com.bankvoiceagent.orchestration.OrchestrationPipeline;
 import com.bankvoiceagent.orchestration.SentimentAnalyzer;
+import com.bankvoiceagent.orchestration.inference.DisabledIntentInferencePort;
+import com.bankvoiceagent.orchestration.inference.IntentInferenceGateway;
 import com.bankvoiceagent.realtime.RealtimeSessionClient;
 import com.bankvoiceagent.sessions.CallSessionPersistence;
 import java.time.Instant;
@@ -72,7 +75,11 @@ public class BankingVoiceAgentService {
                         intentClassifier,
                         policyGuardrailService,
                         new LanguageDetector(),
-                        new SentimentAnalyzer()
+                        new SentimentAnalyzer(),
+                        new IntentInferenceGateway(
+                                new DisabledIntentInferencePort(),
+                                new AgentProperties()
+                        )
                 )
         );
     }

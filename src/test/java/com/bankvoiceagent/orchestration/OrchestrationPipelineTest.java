@@ -2,9 +2,12 @@ package com.bankvoiceagent.orchestration;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
+import com.bankvoiceagent.config.AgentProperties;
 import com.bankvoiceagent.domain.CallIntent;
 import com.bankvoiceagent.domain.CallSession;
 import com.bankvoiceagent.domain.EscalationReason;
+import com.bankvoiceagent.orchestration.inference.DisabledIntentInferencePort;
+import com.bankvoiceagent.orchestration.inference.IntentInferenceGateway;
 import com.bankvoiceagent.service.IntentClassifier;
 import com.bankvoiceagent.service.PolicyGuardrailService;
 import com.bankvoiceagent.service.SafetyHazardCategory;
@@ -23,7 +26,11 @@ class OrchestrationPipelineTest {
                 new IntentClassifier(),
                 new PolicyGuardrailService(),
                 new LanguageDetector(),
-                new SentimentAnalyzer()
+                new SentimentAnalyzer(),
+                new IntentInferenceGateway(
+                        new DisabledIntentInferencePort(),
+                        new AgentProperties()
+                )
         );
     }
 

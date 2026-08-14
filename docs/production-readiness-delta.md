@@ -177,15 +177,43 @@ matching is weak, and nothing else.
 Proved by `OrchestrationPipelineTest` (7 tests), including that a gas-leak report inside an
 otherwise-routable utterance does not survive as a routable intent.
 
-Suite: 118 tests, all green.
+### Slice 5 — schema-constrained intent inference port (capability C)
+
+A model may now be consulted for intent, through a boundary built so that it can only ever *narrow*
+what the deterministic pipeline already decided.
+
+- `IntentInferencePort` returns a closed-vocabulary `IntentProposal` (a known `CallIntent` plus a
+  confidence), never free text. Implementations must degrade to `Optional.empty()` on failure or
+  timeout rather than throw, because both are ordinary outcomes on a live call.
+- `DisabledIntentInferencePort` is the shipped default — with no configuration, no model is ever
+  consulted and the platform stays fully deterministic.
+- `IntentInferenceGateway` is the single enforcement point. Every property below has a test:
+  opt-in only; consulted only when deterministic confidence is below a floor; at most one call per
+  turn with no retry loop; utterance truncated before it leaves the process; hard timeout with
+  fallback; out-of-vocabulary proposals discarded; **`CARD_BLOCK`, `BILL_PAYMENT`, and `FRAUD_REPORT`
+  are excluded from the vocabulary sent to the provider and refused if proposed anyway**; reported
+  confidence clamped to a ceiling; any exception degrades to the deterministic answer.
+
+The privileged-intent exclusion is the important one: a model can never be the reason a
+money-moving or card-blocking workflow is selected. Those must come from deterministic matching,
+and still pass the tool-registry gate and spoken confirmation on top.
+
+No real provider adapter ships here. Writing an untested HTTP client against an API this
+environment cannot call would be guesswork; the port and its contract are in place for one to be
+added against real documentation.
+
+Proved by `IntentInferenceGatewayTest` (11 tests).
+
+Suite: 129 tests, all green.
 
 ## Implementation order
 
 Foundational first, because everything downstream depends on tenant context being trustworthy:
 
-Slices 1–4 are done (above). Remaining work, in the order I would take it:
+Slices 1–5 are done (above). Remaining work, in the order I would take it:
 
-5. **Schema-constrained LLM port** (C). Deterministic matching stays first; the model becomes a
+5b. **A real inference adapter** behind `IntentInferencePort`, written against published provider
+   documentation, plus a contract test with recorded fixtures. Deterministic matching stays first; the model becomes a
    fallback behind a port with bounded context, timeout, low-variance structured output, and an
    evaluation trace. One call per voice turn.
 6. **Conversation event model** (B). Provider-neutral events, event dedup, reconnect handling,
