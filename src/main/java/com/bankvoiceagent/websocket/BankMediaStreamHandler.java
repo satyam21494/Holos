@@ -235,6 +235,22 @@ public class BankMediaStreamHandler extends TextWebSocketHandler {
         }
         String turnSessionId = String.valueOf(
                 session.getAttributes().getOrDefault("bankSessionId", session.getId()));
+
+        if ("interrupted".equals(event.type())) {
+            // The customer barged in. Twilio buffers outbound media and plays it in order, so the
+            // buffer must be emptied explicitly or they hear the tail of the response they cut off.
+            // https://www.twilio.com/docs/voice/media-streams/websocket-messages
+            if (provider == VoiceProvider.TWILIO) {
+                String streamSid = String.valueOf(session.getAttributes().getOrDefault("streamSid", ""));
+                if (!streamSid.isBlank()) {
+                    sendJson(session, Map.of("event", "clear", "streamSid", streamSid));
+                }
+            } else {
+                sendJson(session, Map.of("event", "interrupted", "sessionId", turnSessionId));
+            }
+            return;
+        }
+
         if ("audio".equals(event.type()) && !turnCoordinator.isAgentAudioAllowed(turnSessionId)) {
             // The customer has the floor. Audio buffered from the interrupted turn is dropped
             // rather than played over them.

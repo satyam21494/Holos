@@ -22,6 +22,7 @@ public class AgentProperties {
     private final Voice voice = new Voice();
     private final Security security = new Security();
     private final Orchestration orchestration = new Orchestration();
+    private final Handoff handoff = new Handoff();
 
     public String getPublicBaseUrl() {
         return publicBaseUrl;
@@ -53,6 +54,46 @@ public class AgentProperties {
 
     public Orchestration getOrchestration() {
         return orchestration;
+    }
+
+    public Handoff getHandoff() {
+        return handoff;
+    }
+
+    /** Where escalated conversations are sent. */
+    public static class Handoff {
+        /** Provider id; "logging" (the default) records the handoff without placing a transfer. */
+        private String provider = "logging";
+
+        /** PSTN, SIP, CCAAS, or CALLBACK_QUEUE. */
+        private String channel = "CALLBACK_QUEUE";
+
+        /** Destination for the chosen channel: a number, SIP URI, or queue id. */
+        private String destination = "";
+
+        public String getProvider() {
+            return provider;
+        }
+
+        public void setProvider(String provider) {
+            this.provider = provider;
+        }
+
+        public String getChannel() {
+            return channel;
+        }
+
+        public void setChannel(String channel) {
+            this.channel = channel;
+        }
+
+        public String getDestination() {
+            return destination;
+        }
+
+        public void setDestination(String destination) {
+            this.destination = destination;
+        }
     }
 
     public static class Orchestration {

@@ -119,6 +119,34 @@ public class TurnCoordinator {
         return Optional.of(interrupted);
     }
 
+    /**
+     * Reports a speech onset that a provider's own voice-activity detector has already confirmed
+     * (OpenAI Realtime's {@code input_audio_buffer.speech_started}, for example).
+     *
+     * <p>Unlike {@link #onCustomerSpeech}, this does not re-apply the sustained-speech threshold:
+     * the provider has already filtered noise with a model tuned for it, and double-thresholding
+     * would only delay a barge-in the provider is already confident about.
+     *
+     * @return the cancelled turn when the agent was speaking, otherwise empty
+     */
+    public synchronized Optional<AgentTurnHandle> onProviderDetectedSpeechStart(String sessionId) {
+        SessionTurnState state = sessions.get(sessionId);
+        if (state == null || state.phase != TurnPhase.AGENT_SPEAKING || state.active == null) {
+            return Optional.empty();
+        }
+        AgentTurnHandle interrupted = state.active;
+        if (!interrupted.cancel()) {
+            return Optional.empty();
+        }
+        state.active = null;
+        state.phase = TurnPhase.LISTENING;
+        state.sustainedSpeechMillis = 0;
+        state.floorHeldByCustomer = true;
+        log.debug("Provider VAD barge-in cancelled agent turn {} on session {}",
+                interrupted.turnNumber(), sessionId);
+        return Optional.of(interrupted);
+    }
+
     /** Called on a silence gap; resets the sustained-speech accumulator. */
     public synchronized void onCustomerSilence(String sessionId) {
         SessionTurnState state = sessions.get(sessionId);

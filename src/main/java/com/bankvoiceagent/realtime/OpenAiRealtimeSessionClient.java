@@ -5,6 +5,7 @@ import com.bankvoiceagent.auth.AuthenticationStatus;
 import com.bankvoiceagent.auth.CustomerAuthenticationException;
 import com.bankvoiceagent.auth.CustomerAuthenticationView;
 import com.bankvoiceagent.config.AgentProperties;
+import com.bankvoiceagent.conversation.TurnCoordinator;
 import com.bankvoiceagent.domain.CallIntent;
 import com.bankvoiceagent.domain.CallSession;
 import com.bankvoiceagent.domain.EscalationReason;
@@ -30,6 +31,7 @@ import java.util.concurrent.CompletionStage;
 import java.util.function.Consumer;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.stereotype.Component;
 
@@ -48,6 +50,7 @@ public class OpenAiRealtimeSessionClient implements RealtimeSessionClient {
     private final ConcurrentMap<String, WebSocket> sockets = new ConcurrentHashMap<>();
     private final ConcurrentMap<String, CallSession> sessions = new ConcurrentHashMap<>();
     private final ConcurrentMap<String, Consumer<RealtimeOutputEvent>> outputSinks = new ConcurrentHashMap<>();
+    private final TurnCoordinator turnCoordinator;
     private final ConcurrentMap<String, Queue<JsonNode>> pendingEvents = new ConcurrentHashMap<>();
 
     public OpenAiRealtimeSessionClient(
@@ -56,21 +59,25 @@ public class OpenAiRealtimeSessionClient implements RealtimeSessionClient {
             WorkflowToolRouter workflowToolRouter,
             CustomerAuthService customerAuthService
     ) {
-        this(properties, objectMapper, workflowToolRouter, customerAuthService, null);
+        this(properties, objectMapper, workflowToolRouter, customerAuthService, null, null);
     }
+
+    @Autowired
 
     public OpenAiRealtimeSessionClient(
             AgentProperties properties,
             ObjectMapper objectMapper,
             WorkflowToolRouter workflowToolRouter,
             CustomerAuthService customerAuthService,
-            OperationalMetrics operationalMetrics
+            OperationalMetrics operationalMetrics,
+            TurnCoordinator turnCoordinator
     ) {
         this.properties = properties;
         this.objectMapper = objectMapper;
         this.workflowToolRouter = workflowToolRouter;
         this.customerAuthService = customerAuthService;
         this.operationalMetrics = operationalMetrics;
+        this.turnCoordinator = turnCoordinator;
         this.httpClient = HttpClient.newBuilder()
                 .connectTimeout(Duration.ofSeconds(10))
                 .build();
@@ -283,6 +290,12 @@ public class OpenAiRealtimeSessionClient implements RealtimeSessionClient {
                         "conversation.item.input_audio_transcription.completed" ->
                         emit(sessionId, new RealtimeOutputEvent("transcript",
                                 event.path("delta").asText(event.path("transcript").asText())));
+                case "input_audio_buffer.speech_started" -> handleCustomerSpeechStart(sessionId);
+                case "input_audio_buffer.speech_stopped" -> {
+                    if (turnCoordinator != null) {
+                        turnCoordinator.onCustomerSilence(sessionId);
+                    }
+                }
                 case "response.function_call_arguments.done" -> handleToolCall(sessionId, event);
                 case "error" -> {
                     recordProvider(InstantSample.start(), "provider_error");
@@ -295,6 +308,26 @@ public class OpenAiRealtimeSessionClient implements RealtimeSessionClient {
             recordProvider(InstantSample.start(), "malformed_event");
             log.warn("Ignoring malformed OpenAI Realtime event session={}", sessionId, ex);
         }
+    }
+
+    /**
+     * The customer started speaking over the agent. Server VAD has already confirmed this is real
+     * speech, so the turn is cancelled immediately, the model is told to stop generating, and the
+     * transport is told to discard whatever it has already buffered.
+     */
+    private void handleCustomerSpeechStart(String sessionId) {
+        if (turnCoordinator == null) {
+            return;
+        }
+        turnCoordinator.onProviderDetectedSpeechStart(sessionId).ifPresent(interrupted -> {
+            log.debug("Barge-in on session={} cancelled agent turn {}", sessionId, interrupted.turnNumber());
+            ObjectNode cancel = objectMapper.createObjectNode();
+            cancel.put("type", "response.cancel");
+            send(sessionId, cancel);
+            // Anything already handed to the transport must be dropped, or the customer hears the
+            // tail of a response they interrupted.
+            emit(sessionId, new RealtimeOutputEvent("interrupted", sessionId));
+        });
     }
 
     private void handleToolCall(String sessionId, JsonNode event) {

@@ -269,7 +269,39 @@ call down and that a rejected transfer is recorded as failed rather than complet
 message without calling this service, and no CRM, ticketing, scheduling, or notification ports exist.
 Both are follow-ups below.
 
-Suite: 155 tests, all green.
+### Slice 8 — adapter wiring: barge-in and handoff now actually fire (6b, 7b partial)
+
+Slices 6 and 7 built machinery nothing called. This connects it.
+
+**CI was red and had never passed.** Every run since the repo's first push failed at *Set up job* on
+`aquasecurity/trivy-action@0.24.0`, which no longer resolves. Because it failed during setup,
+`mvn test` never executed — so CI had given zero signal on any prior PR. Repinned to `v0.35.0`.
+
+**Barge-in on real calls (6b).** `OpenAiRealtimeSessionClient` already enabled `server_vad` but
+ignored the resulting events. It now handles `input_audio_buffer.speech_started` / `speech_stopped`,
+cancels the in-flight turn, sends `response.cancel` so the model stops generating, and signals the
+transport. `TurnCoordinator.onProviderDetectedSpeechStart(...)` treats provider VAD as definitive
+rather than re-applying the sustained-speech threshold — the provider has already filtered noise
+with a model tuned for it, and double-thresholding would only add delay.
+
+Twilio audio flows through OpenAI Realtime, so this covers phone calls too. Twilio buffers outbound
+media and plays it in order, so on interruption the handler now sends
+`{"event":"clear","streamSid":...}` to empty the buffer — otherwise the customer hears the tail of
+the response they cut off. Confirmed against Twilio's Media Streams WebSocket message reference.
+
+**Escalation now hands over (7b).** `BankingVoiceAgentService.escalateToHuman(...)` calls
+`HumanHandoffService` at the five turn-level escalation points; the two `startSession` policy blocks
+stay metrics-only since there is nothing yet to hand over. A handoff provider that throws is caught
+and logged: transfer bookkeeping must never break the customer-facing turn.
+
+**A latent startup bug fixed in passing.** `OpenAiRealtimeSessionClient` had two constructors and no
+`@Autowired`, so Spring would have failed with "No default constructor found" under
+`agent.realtime.provider=openai`. Never caught because no test runs that profile.
+
+Proved by `ProviderBargeInTest` (4 tests) and `EscalationHandoffWiringTest` (4 tests), including
+that the handoff summary carries the redacted transcript rather than a raw card number.
+
+Suite: 163 tests, all green.
 
 ## Implementation order
 
