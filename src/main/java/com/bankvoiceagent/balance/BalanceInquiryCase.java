@@ -26,6 +26,9 @@ public class BalanceInquiryCase {
     @Column(nullable = false, unique = true, updatable = false, length = 80)
     private String inquiryId;
 
+    @Column(name = "tenant_id", nullable = false, updatable = false, length = 80)
+    private String tenantId;
+
     @Column(nullable = false, length = 120)
     private String customerId;
 
@@ -95,6 +98,19 @@ public class BalanceInquiryCase {
 
     public String getInquiryId() {
         return inquiryId;
+    }
+
+    public String getTenantId() {
+        return tenantId;
+    }
+
+    /**
+     * Assigned by the workflow service from trusted tenant context before the row is persisted.
+     * The column is NOT NULL, so a workflow that forgets to assign a tenant fails loudly rather
+     * than writing an unattributed row.
+     */
+    public void assignTenant(String tenantId) {
+        this.tenantId = tenantId;
     }
 
     public String getCustomerId() {

@@ -12,6 +12,10 @@ import com.bankvoiceagent.domain.ConversationMemory;
 import com.bankvoiceagent.domain.CustomerVerification;
 import com.bankvoiceagent.domain.EscalationReason;
 import com.bankvoiceagent.observability.OperationalMetrics;
+import com.bankvoiceagent.orchestration.LanguageDetector;
+import com.bankvoiceagent.orchestration.OrchestrationDecision;
+import com.bankvoiceagent.orchestration.OrchestrationPipeline;
+import com.bankvoiceagent.orchestration.SentimentAnalyzer;
 import com.bankvoiceagent.realtime.RealtimeSessionClient;
 import com.bankvoiceagent.sessions.CallSessionPersistence;
 import java.time.Instant;
@@ -39,7 +43,8 @@ public class BankingVoiceAgentService {
     private final RealtimeSessionClient realtimeSessionClient;
     private final CallSessionPersistence callSessionPersistence;
     private final OperationalMetrics operationalMetrics;
-    private final SafetyHazardDetector safetyHazardDetector = new SafetyHazardDetector();
+    private final ConfirmationInterpreter confirmationInterpreter = new ConfirmationInterpreter();
+    private final OrchestrationPipeline orchestrationPipeline;
     private final Map<String, CallSession> sessions = new ConcurrentHashMap<>();
     private final Deque<CallSessionSnapshot> completedSessions = new ConcurrentLinkedDeque<>();
 
@@ -61,7 +66,14 @@ public class BankingVoiceAgentService {
                 workflowToolRouter,
                 realtimeSessionClient,
                 CallSessionPersistence.noop(),
-                null
+                null,
+                new OrchestrationPipeline(
+                        new SafetyHazardDetector(),
+                        intentClassifier,
+                        policyGuardrailService,
+                        new LanguageDetector(),
+                        new SentimentAnalyzer()
+                )
         );
     }
 
@@ -75,7 +87,8 @@ public class BankingVoiceAgentService {
             WorkflowToolRouter workflowToolRouter,
             RealtimeSessionClient realtimeSessionClient,
             CallSessionPersistence callSessionPersistence,
-            OperationalMetrics operationalMetrics
+            OperationalMetrics operationalMetrics,
+            OrchestrationPipeline orchestrationPipeline
     ) {
         this.customerAuthService = customerAuthService;
         this.intentClassifier = intentClassifier;
@@ -86,6 +99,7 @@ public class BankingVoiceAgentService {
         this.realtimeSessionClient = realtimeSessionClient;
         this.callSessionPersistence = callSessionPersistence;
         this.operationalMetrics = operationalMetrics;
+        this.orchestrationPipeline = orchestrationPipeline;
     }
 
     public CallSession startSession(String sessionId, String callerPhoneNumber) {
@@ -137,23 +151,27 @@ public class BankingVoiceAgentService {
         String redactedUtterance = transcriptRedactor.redact(utterance);
         session.appendRedactedTranscript("customer", redactedUtterance);
 
-        Optional<SafetyHazardMatch> hazard = safetyHazardDetector.detect(redactedUtterance);
-        if (hazard.isPresent()) {
-            return handleSafetyHazard(session, hazard.get());
+        // One typed decision per turn. Safety hazards short-circuit inside the pipeline, so this
+        // stays ahead of any pending confirmation: an emergency overrides whatever we were doing.
+        // TODO: tenant default language should be resolved once at session start rather than being
+        // left null here; the same applies to WorkflowToolRouter.industryForSession.
+        OrchestrationDecision decision = orchestrationPipeline.decide(session, redactedUtterance, null);
+
+        if (decision.isSafetyHazard()) {
+            return handleSafetyHazard(session, decision.safetyHazard());
         }
 
-        IntentDetection detection = intentClassifier.detect(redactedUtterance);
-        CallIntent intent = intentForTurn(session, detection);
+        if (session.getPendingConfirmationIntent() != null) {
+            return handleConfirmationReply(session, redactedUtterance);
+        }
+
+        CallIntent intent = decision.intent();
         session.setCurrentIntent(intent);
         if (operationalMetrics != null) {
-            operationalMetrics.recordIntent(intent, detection.confidence());
+            operationalMetrics.recordIntent(intent, decision.confidence());
         }
 
-        EscalationReason reason = policyGuardrailService.escalationReason(
-                session,
-                new IntentDetection(intent, detection.confidence(), detection.rationale()),
-                redactedUtterance
-        );
+        EscalationReason reason = decision.escalationReason();
         if (reason != null) {
             session.requireEscalation(reason);
             recordEscalation(reason);
@@ -164,13 +182,13 @@ public class BankingVoiceAgentService {
             return new AgentTurn(message, session.getCurrentIntent(), true, reason, "human_handoff", null, session.memorySummary());
         }
 
-        if (policyGuardrailService.requiresVerifiedCustomer(intent)
+        if (decision.verificationRequired()
                 && session.getVerification() != CustomerVerification.VERIFIED) {
             session.rememberPendingWorkflowInput(redactedUtterance);
             return authenticationRequiredTurn(session, intent);
         }
 
-        if (policyGuardrailService.requiresVerifiedCustomer(intent)) {
+        if (decision.verificationRequired()) {
             return executeWorkflow(session, intent, redactedUtterance);
         }
 
@@ -398,10 +416,22 @@ public class BankingVoiceAgentService {
         if (intent == CallIntent.CARD_BLOCK && operationalMetrics != null) {
             operationalMetrics.recordCardBlock(result.success());
         }
+        if (result.isConfirmationRequired()) {
+            // Authorized, but the customer has not consented yet. Ask and wait: nothing executes
+            // on this turn.
+            session.awaitConfirmation(intent, redactedUtterance);
+            String prompt = result.userMessage();
+            session.appendRedactedTranscript("agent", prompt);
+            callSessionPersistence.saveActive(session);
+            realtimeSessionClient.sendAgentText(session, prompt);
+            return new AgentTurn(prompt, intent, false, null, null, null, session.memorySummary());
+        }
+
         String message = result.userMessage();
         if (result.executed()) {
             session.recordToolResult(result.toolName(), result.referenceId());
             session.clearPendingWorkflowInput();
+            session.clearPendingConfirmation();
         }
         session.appendRedactedTranscript("agent", message);
         callSessionPersistence.saveActive(session);
@@ -437,6 +467,50 @@ public class BankingVoiceAgentService {
                 null,
                 session.memorySummary()
         );
+    }
+
+    /**
+     * Reads the customer's reply to a confirmation prompt. Only an unambiguous affirmative unlocks
+     * the action; anything unclear re-asks once and then hands to a human rather than assuming
+     * consent.
+     */
+    private AgentTurn handleConfirmationReply(CallSession session, String redactedUtterance) {
+        CallIntent intent = session.getPendingConfirmationIntent();
+        String replayInput = session.getPendingConfirmationInput();
+
+        return switch (confirmationInterpreter.interpret(redactedUtterance)) {
+            case AFFIRMATIVE -> {
+                session.confirmPendingAction();
+                yield executeWorkflow(session, intent, replayInput);
+            }
+            case NEGATIVE -> {
+                session.clearPendingConfirmation();
+                session.clearPendingWorkflowInput();
+                String message = "No problem, I have not made that change. Is there anything else I can help with?";
+                session.appendRedactedTranscript("agent", message);
+                callSessionPersistence.saveActive(session);
+                realtimeSessionClient.sendAgentText(session, message);
+                yield new AgentTurn(message, intent, false, null, null, null, session.memorySummary());
+            }
+            case UNCLEAR -> {
+                session.clearPendingConfirmation();
+                session.requireEscalation(EscalationReason.LOW_CONFIDENCE);
+                recordEscalation(EscalationReason.LOW_CONFIDENCE);
+                String message = escalationMessage(EscalationReason.LOW_CONFIDENCE);
+                session.appendRedactedTranscript("agent", message);
+                callSessionPersistence.saveActive(session);
+                realtimeSessionClient.sendAgentText(session, message);
+                yield new AgentTurn(
+                        message,
+                        CallIntent.HUMAN_ESCALATION,
+                        true,
+                        EscalationReason.LOW_CONFIDENCE,
+                        "human_handoff",
+                        null,
+                        session.memorySummary()
+                );
+            }
+        };
     }
 
     private AgentTurn handleSafetyHazard(CallSession session, SafetyHazardMatch hazard) {

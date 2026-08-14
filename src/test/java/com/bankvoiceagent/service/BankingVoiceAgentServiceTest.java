@@ -66,6 +66,39 @@ class BankingVoiceAgentServiceTest {
     }
 
     @Test
+    void refusedConfirmationDoesNotExecuteTheAction() {
+        WorkflowToolRouter router = mock(WorkflowToolRouter.class);
+        when(router.route(any(CallSession.class), eq(CallIntent.CARD_BLOCK), any(String.class)))
+                .thenReturn(ToolCallResult.confirmationRequired("block_card", "Should I go ahead?"));
+        BankingVoiceAgentService service = service(router);
+        service.startSession("call-1", "+15551234567");
+        service.handleCustomerUtterance("call-1", "Please block my lost card");
+        service.handleSecureOtp("call-1", "654321");
+
+        AgentTurn refused = service.handleCustomerUtterance("call-1", "No, cancel that");
+
+        assertThat(refused.text()).contains("have not made that change");
+        assertThat(refused.toolName()).isNull();
+    }
+
+    @Test
+    void ambiguousConfirmationEscalatesRatherThanAssumingConsent() {
+        WorkflowToolRouter router = mock(WorkflowToolRouter.class);
+        when(router.route(any(CallSession.class), eq(CallIntent.CARD_BLOCK), any(String.class)))
+                .thenReturn(ToolCallResult.confirmationRequired("block_card", "Should I go ahead?"));
+        BankingVoiceAgentService service = service(router);
+        service.startSession("call-1", "+15551234567");
+        service.handleCustomerUtterance("call-1", "Please block my lost card");
+        service.handleSecureOtp("call-1", "654321");
+
+        AgentTurn unclear = service.handleCustomerUtterance("call-1", "hmm what does that mean");
+
+        assertThat(unclear.escalationRequired()).isTrue();
+        assertThat(unclear.escalationReason()).isEqualTo(EscalationReason.LOW_CONFIDENCE);
+        assertThat(unclear.toolName()).isEqualTo("human_handoff");
+    }
+
+    @Test
     void asksForVerificationBeforeProtectedWorkflow() {
         BankingVoiceAgentService service = service(mock(WorkflowToolRouter.class));
         service.startSession("call-1", "+15551234567");

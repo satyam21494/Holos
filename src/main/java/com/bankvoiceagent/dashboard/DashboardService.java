@@ -11,6 +11,7 @@ import java.util.Map;
 import java.util.TreeMap;
 import java.util.stream.Collectors;
 import java.util.stream.Stream;
+import org.springframework.data.domain.PageRequest;
 import org.springframework.data.domain.Sort;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -36,11 +37,29 @@ public class DashboardService {
         this.outboxEventRepository = outboxEventRepository;
     }
 
+    /**
+     * Platform-wide operations view spanning every tenant. Reachable only through
+     * {@code /api/v1/admin/**}, which is restricted to platform operations roles. Tenant users must
+     * use {@link #summaryFor(String)} instead.
+     */
     @Transactional(readOnly = true)
     public DashboardSummary summary() {
+        return build(null);
+    }
+
+    /**
+     * Tenant-scoped operations view. Every row is filtered to the supplied tenant; the caller's
+     * entitlement to that tenant is enforced upstream by the tenant context interceptor.
+     */
+    @Transactional(readOnly = true)
+    public DashboardSummary summaryFor(String tenantId) {
+        return build(tenantId);
+    }
+
+    private DashboardSummary build(String tenantId) {
         Instant now = Instant.now();
-        List<CallSessionSnapshot> active = bankingVoiceAgentService.activeSessionSnapshots();
-        List<CallSessionSnapshot> completed = bankingVoiceAgentService.completedSessionSnapshots();
+        List<CallSessionSnapshot> active = filterByTenant(bankingVoiceAgentService.activeSessionSnapshots(), tenantId);
+        List<CallSessionSnapshot> completed = filterByTenant(bankingVoiceAgentService.completedSessionSnapshots(), tenantId);
         List<CallDashboardRow> callRows = Stream.concat(
                         active.stream().map(session -> CallDashboardRow.from(session, "ACTIVE", now)),
                         completed.stream().map(session -> CallDashboardRow.from(session, "COMPLETED", now))
@@ -49,13 +68,19 @@ public class DashboardService {
                 .limit(MAX_CALL_ROWS)
                 .toList();
 
-        List<CardBlockDashboardRow> blockedCards = cardBlockRepository.findAll(Sort.by(Sort.Direction.DESC, "createdAt"))
+        List<CardBlockDashboardRow> blockedCards = (tenantId == null
+                ? cardBlockRepository.findAll(Sort.by(Sort.Direction.DESC, "createdAt"))
+                : cardBlockRepository.findByTenantIdOrderByCreatedAtDesc(
+                        tenantId, PageRequest.of(0, MAX_BLOCKED_CARD_ROWS)))
                 .stream()
                 .limit(MAX_BLOCKED_CARD_ROWS)
                 .map(CardBlockDashboardRow::from)
                 .toList();
 
-        List<AuditLogRow> auditLogs = outboxEventRepository.findAll(Sort.by(Sort.Direction.DESC, "createdAt"))
+        List<AuditLogRow> auditLogs = (tenantId == null
+                ? outboxEventRepository.findAll(Sort.by(Sort.Direction.DESC, "createdAt"))
+                : outboxEventRepository.findByTenantIdOrderByCreatedAtDesc(
+                        tenantId, PageRequest.of(0, MAX_AUDIT_ROWS)))
                 .stream()
                 .limit(MAX_AUDIT_ROWS)
                 .map(AuditLogRow::from)
@@ -79,13 +104,22 @@ public class DashboardService {
                 completed.size(),
                 active.size() + completed.size(),
                 escalations,
-                cardBlockRepository.count(),
+                tenantId == null ? cardBlockRepository.count() : cardBlockRepository.countByTenantId(tenantId),
                 averageHandlingTimeSeconds,
                 intentCounts(active, completed),
                 callRows,
                 blockedCards,
                 auditLogs
         );
+    }
+
+    private List<CallSessionSnapshot> filterByTenant(List<CallSessionSnapshot> sessions, String tenantId) {
+        if (tenantId == null) {
+            return sessions;
+        }
+        return sessions.stream()
+                .filter(session -> tenantId.equals(session.tenantId()))
+                .toList();
     }
 
     private Map<String, Long> intentCounts(List<CallSessionSnapshot> active, List<CallSessionSnapshot> completed) {

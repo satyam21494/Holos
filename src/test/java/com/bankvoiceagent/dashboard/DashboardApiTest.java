@@ -100,6 +100,16 @@ class DashboardApiTest {
                                 """))
                 .andExpect(status().isOk());
 
+        // Card block now requires explicit confirmation before it executes.
+        mockMvc.perform(post("/api/v1/ai/sessions/" + sessionId + "/turns")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("""
+                                {
+                                  "text": "Yes, go ahead"
+                                }
+                                """))
+                .andExpect(status().isOk());
+
         bankingVoiceAgentService.endSession(sessionId);
 
         String body = mockMvc.perform(get("/api/v1/admin/dashboard"))

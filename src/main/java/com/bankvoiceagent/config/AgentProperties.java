@@ -1,7 +1,9 @@
 package com.bankvoiceagent.config;
 
 import jakarta.validation.constraints.NotBlank;
+import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Map;
 import org.springframework.boot.context.properties.ConfigurationProperties;
 import org.springframework.validation.annotation.Validated;
 
@@ -286,8 +288,28 @@ public class AgentProperties {
         private String serviceApiKeyHeader = "X-Service-Api-Key";
         private String serviceApiKey = "";
         private List<String> corsAllowedOrigins = List.of("http://localhost:8080");
+        /** JWT claim holding the tenant ids a principal may operate on. */
+        private String jwtTenantClaim = "tenants";
+        /** Tenant-bound integration credentials, keyed by tenant id. Supply via secret references only. */
+        private Map<String, String> tenantApiKeys = new LinkedHashMap<>();
         private final Oauth2 oauth2 = new Oauth2();
         private final Users users = new Users();
+
+        public String getJwtTenantClaim() {
+            return jwtTenantClaim;
+        }
+
+        public void setJwtTenantClaim(String jwtTenantClaim) {
+            this.jwtTenantClaim = jwtTenantClaim;
+        }
+
+        public Map<String, String> getTenantApiKeys() {
+            return tenantApiKeys;
+        }
+
+        public void setTenantApiKeys(Map<String, String> tenantApiKeys) {
+            this.tenantApiKeys = tenantApiKeys == null ? new LinkedHashMap<>() : tenantApiKeys;
+        }
 
         public boolean isEnabled() {
             return enabled;

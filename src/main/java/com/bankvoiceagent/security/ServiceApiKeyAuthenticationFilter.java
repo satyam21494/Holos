@@ -6,7 +6,10 @@ import jakarta.servlet.ServletException;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 import java.io.IOException;
+import java.nio.charset.StandardCharsets;
+import java.security.MessageDigest;
 import java.util.List;
+import java.util.Map;
 import org.springframework.security.authentication.UsernamePasswordAuthenticationToken;
 import org.springframework.security.core.authority.SimpleGrantedAuthority;
 import org.springframework.security.core.context.SecurityContextHolder;
@@ -26,21 +29,53 @@ public class ServiceApiKeyAuthenticationFilter extends OncePerRequestFilter {
             HttpServletResponse response,
             FilterChain filterChain
     ) throws ServletException, IOException {
-        String configuredKey = security.getServiceApiKey();
-        if (configuredKey == null || configuredKey.isBlank()) {
+        String providedKey = request.getHeader(security.getServiceApiKeyHeader());
+        if (providedKey == null || providedKey.isBlank()
+                || SecurityContextHolder.getContext().getAuthentication() != null) {
             filterChain.doFilter(request, response);
             return;
         }
 
-        String providedKey = request.getHeader(security.getServiceApiKeyHeader());
-        if (configuredKey.equals(providedKey) && SecurityContextHolder.getContext().getAuthentication() == null) {
-            UsernamePasswordAuthenticationToken authentication = new UsernamePasswordAuthenticationToken(
+        String boundTenantId = matchTenantBoundKey(providedKey);
+        if (boundTenantId != null) {
+            // Tenant-bound integration credential: the tenant is derived from the credential itself.
+            SecurityContextHolder.getContext().setAuthentication(new UsernamePasswordAuthenticationToken(
+                    new TenantApiKeyPrincipal(boundTenantId),
+                    null,
+                    List.of(
+                            new SimpleGrantedAuthority("ROLE_INTEGRATION_SERVICE"),
+                            new SimpleGrantedAuthority("ROLE_SERVICE")
+                    )
+            ));
+            filterChain.doFilter(request, response);
+            return;
+        }
+
+        String configuredKey = security.getServiceApiKey();
+        if (configuredKey != null && !configuredKey.isBlank() && constantTimeEquals(configuredKey, providedKey)) {
+            SecurityContextHolder.getContext().setAuthentication(new UsernamePasswordAuthenticationToken(
                     "service-api-key",
                     null,
                     List.of(new SimpleGrantedAuthority("ROLE_SERVICE"))
-            );
-            SecurityContextHolder.getContext().setAuthentication(authentication);
+            ));
         }
         filterChain.doFilter(request, response);
+    }
+
+    private String matchTenantBoundKey(String providedKey) {
+        for (Map.Entry<String, String> entry : security.getTenantApiKeys().entrySet()) {
+            String configured = entry.getValue();
+            if (configured != null && !configured.isBlank() && constantTimeEquals(configured, providedKey)) {
+                return entry.getKey();
+            }
+        }
+        return null;
+    }
+
+    private boolean constantTimeEquals(String expected, String provided) {
+        return MessageDigest.isEqual(
+                expected.getBytes(StandardCharsets.UTF_8),
+                provided.getBytes(StandardCharsets.UTF_8)
+        );
     }
 }

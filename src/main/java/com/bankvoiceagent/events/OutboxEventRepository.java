@@ -13,6 +13,8 @@ public interface OutboxEventRepository extends JpaRepository<OutboxEvent, Long> 
 
     List<OutboxEvent> findByStatusOrderByCreatedAtAsc(OutboxEventStatus status, Pageable pageable);
 
+    List<OutboxEvent> findByTenantIdOrderByCreatedAtDesc(String tenantId, Pageable pageable);
+
     long countByStatus(OutboxEventStatus status);
 
     long countByImmutableHashIsNotNull();

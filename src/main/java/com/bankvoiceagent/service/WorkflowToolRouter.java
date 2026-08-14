@@ -12,6 +12,10 @@ import com.bankvoiceagent.card.CardBlockResponse;
 import com.bankvoiceagent.card.CardBlockWorkflowService;
 import com.bankvoiceagent.domain.CallIntent;
 import com.bankvoiceagent.domain.CallSession;
+import com.bankvoiceagent.industry.IndustryType;
+import com.bankvoiceagent.tenant.TenantOnboardingService;
+import com.bankvoiceagent.tools.ToolAuthorizationDecision;
+import com.bankvoiceagent.tools.ToolAuthorizationService;
 import com.bankvoiceagent.loan.LoanEmiInquiryRequest;
 import com.bankvoiceagent.loan.LoanEmiInquiryResponse;
 import com.bankvoiceagent.loan.LoanEmiInquiryWorkflowService;
@@ -29,6 +33,8 @@ public class WorkflowToolRouter {
     private final BalanceInquiryWorkflowService balanceInquiryWorkflowService;
     private final LoanEmiInquiryWorkflowService loanEmiInquiryWorkflowService;
     private final BillPaymentWorkflowService billPaymentWorkflowService;
+    private final ToolAuthorizationService toolAuthorizationService;
+    private final TenantOnboardingService tenantOnboardingService;
     private final ObjectMapper objectMapper;
 
     public WorkflowToolRouter(
@@ -36,12 +42,16 @@ public class WorkflowToolRouter {
             BalanceInquiryWorkflowService balanceInquiryWorkflowService,
             LoanEmiInquiryWorkflowService loanEmiInquiryWorkflowService,
             BillPaymentWorkflowService billPaymentWorkflowService,
+            ToolAuthorizationService toolAuthorizationService,
+            TenantOnboardingService tenantOnboardingService,
             ObjectMapper objectMapper
     ) {
         this.cardBlockWorkflowService = cardBlockWorkflowService;
         this.balanceInquiryWorkflowService = balanceInquiryWorkflowService;
         this.loanEmiInquiryWorkflowService = loanEmiInquiryWorkflowService;
         this.billPaymentWorkflowService = billPaymentWorkflowService;
+        this.toolAuthorizationService = toolAuthorizationService;
+        this.tenantOnboardingService = tenantOnboardingService;
         this.objectMapper = objectMapper;
     }
 
@@ -49,6 +59,23 @@ public class WorkflowToolRouter {
         String authenticationSessionId = session.getAuthenticationSessionId();
         if (authenticationSessionId == null || authenticationSessionId.isBlank()) {
             return ToolCallResult.notExecuted("Verification is required before routing this workflow.");
+        }
+
+        // Every privileged action passes the registry gate before any adapter is touched.
+        String toolName = toolNameFor(intent);
+        if (toolName != null) {
+            ToolAuthorizationDecision decision = toolAuthorizationService.authorize(
+                    toolName,
+                    session,
+                    industryForSession(session),
+                    session.isPendingActionConfirmed()
+            );
+            if (!decision.allowed()) {
+                return ToolCallResult.notExecuted(decision.denialReason());
+            }
+            if (decision.confirmationRequired()) {
+                return ToolCallResult.confirmationRequired(toolName, confirmationPrompt(toolName));
+            }
         }
 
         return switch (intent) {
@@ -142,6 +169,42 @@ public class WorkflowToolRouter {
                         "currency", response.currency()
                 )
         );
+    }
+
+    /** Maps a classified intent to the registered tool that fulfils it, or null for non-tool intents. */
+    private String toolNameFor(CallIntent intent) {
+        return switch (intent) {
+            case CARD_BLOCK -> "block_card";
+            case BALANCE_INQUIRY -> "balance_inquiry";
+            case LOAN_STATUS -> "loan_emi_inquiry";
+            case BILL_PAYMENT -> "bill_payment";
+            default -> null;
+        };
+    }
+
+    /**
+     * Industry the session's tenant is configured for, which decides which tools are on offer.
+     * The browser demo tenant is not an onboarded tenant record, so it resolves to financial
+     * services — the vertical the banking demo workflows belong to.
+     */
+    private IndustryType industryForSession(CallSession session) {
+        String tenantId = session.getTenantId();
+        if (tenantId == null || tenantId.isBlank() || CallSession.DEFAULT_TENANT_ID.equals(tenantId)) {
+            return IndustryType.FINANCIAL_SERVICES;
+        }
+        try {
+            return tenantOnboardingService.requireActive(tenantId).getIndustry();
+        } catch (RuntimeException exception) {
+            return IndustryType.FINANCIAL_SERVICES;
+        }
+    }
+
+    private String confirmationPrompt(String toolName) {
+        return switch (toolName) {
+            case "block_card" -> "Just to confirm: you want me to block your card. Should I go ahead?";
+            case "bill_payment" -> "Just to confirm: you want me to pay this bill now. Should I go ahead?";
+            default -> "Just to confirm: should I go ahead with this?";
+        };
     }
 
     private ToolCallResult payBill(
