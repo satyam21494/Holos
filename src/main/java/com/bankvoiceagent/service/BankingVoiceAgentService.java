@@ -189,7 +189,7 @@ public class BankingVoiceAgentService {
         CallIntent intent = decision.intent();
         session.setCurrentIntent(intent);
         if (operationalMetrics != null) {
-            operationalMetrics.recordIntent(intent, decision.confidence());
+            operationalMetrics.recordIntent(session.getTenantId(), intent, decision.confidence());
         }
 
         EscalationReason reason = decision.escalationReason();
@@ -347,6 +347,7 @@ public class BankingVoiceAgentService {
             callSessionPersistence.complete(session, endedAt);
             if (operationalMetrics != null) {
                 operationalMetrics.recordHandlingTime(
+                        session.getTenantId(),
                         session.getStartedAt(),
                         endedAt,
                         session.getCurrentIntent(),
@@ -435,7 +436,7 @@ public class BankingVoiceAgentService {
             return bankServiceUnavailable(session);
         }
         if (intent == CallIntent.CARD_BLOCK && operationalMetrics != null) {
-            operationalMetrics.recordCardBlock(result.success());
+            operationalMetrics.recordCardBlock(session.getTenantId(), result.success());
         }
         if (result.isConfirmationRequired()) {
             // Authorized, but the customer has not consented yet. Ask and wait: nothing executes
@@ -597,7 +598,9 @@ public class BankingVoiceAgentService {
      * session start where there is nothing yet to hand over.
      */
     private void escalateToHuman(CallSession session, EscalationReason reason) {
-        recordEscalation(reason);
+        if (operationalMetrics != null) {
+            operationalMetrics.recordEscalation(session.getTenantId(), reason);
+        }
         if (humanHandoffService == null) {
             return;
         }

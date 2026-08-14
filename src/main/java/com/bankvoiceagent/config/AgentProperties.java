@@ -23,6 +23,7 @@ public class AgentProperties {
     private final Security security = new Security();
     private final Orchestration orchestration = new Orchestration();
     private final Handoff handoff = new Handoff();
+    private final Observability observability = new Observability();
 
     public String getPublicBaseUrl() {
         return publicBaseUrl;
@@ -58,6 +59,28 @@ public class AgentProperties {
 
     public Handoff getHandoff() {
         return handoff;
+    }
+
+    public Observability getObservability() {
+        return observability;
+    }
+
+    public static class Observability {
+        /**
+         * Adds a tenant label to conversation metrics so one tenant's traffic can be read
+         * independently. Every distinct tenant multiplies the series count for each labelled metric,
+         * so an operator running many small tenants can turn this off and rely on the audit trail
+         * for per-tenant analysis instead.
+         */
+        private boolean tenantMetricLabel = true;
+
+        public boolean isTenantMetricLabel() {
+            return tenantMetricLabel;
+        }
+
+        public void setTenantMetricLabel(boolean tenantMetricLabel) {
+            this.tenantMetricLabel = tenantMetricLabel;
+        }
     }
 
     /** Where escalated conversations are sent. */
