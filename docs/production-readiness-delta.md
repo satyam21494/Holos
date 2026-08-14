@@ -393,6 +393,57 @@ which need a real provider adapter to measure against.
 
 Suite: 186 tests, all green.
 
+### Slice 11 — workflow lifecycle, proven on Utilities (capability E)
+
+~456 of the 460 registered workflow keys were intake shells. This adds the shared lifecycle they can
+be promoted onto, and promotes three Utilities workflows onto it as the proof.
+
+**The split is the point.** A workflow supplies the steps; `WorkflowExecutor` supplies the
+sequencing. An author never writes the ordering, so a new vertical cannot act before it verifies.
+The executor guarantees: missing input is asked for first; identity is proven before lookup or
+action; validation runs before any external system is touched, so a typo never becomes a provider
+call; confirmation is obtained before `act`, never assumed; an audit event is emitted for every
+terminal outcome including rejections and handoffs, because the runs that did *not* complete are the
+ones a reviewer needs most; and an exception becomes a handoff rather than a stack trace at the
+customer.
+
+`WorkflowExecutorTest` (9 tests) asserts each guarantee, including that no external system is
+consulted for an unverified caller and that slot values never reach the audit payload.
+
+**Utilities, built on it:**
+
+- `meter_reading_submission` — verified + confirmed. The validation is the substance: a reading that
+  goes backwards is refused (meters only count up, so it was misheard) and an implausible jump is
+  refused (the classic voice failure is an extra digit on the end). An accepted bad reading produces
+  a wrong bill, so this is the difference between a demo and something billable.
+- `outage_status_by_address` — read-only, finishes at LOOKUP. Requires only an identified caller,
+  not step-up: during an outage callers arrive in volume and often cannot complete an OTP because
+  their phone is the only thing still working. Requiring verification would deny people information
+  during exactly the event it exists for. It also stays vague when the provider has given no
+  restoration estimate rather than inventing one.
+- `outage_report` — no confirmation step, deliberately. The customer is standing in the dark on a
+  limited battery; making them agree twice to report a fault adds friction to an urgent, reversible
+  action, and under-reporting a real outage costs far more than a wasted dispatch check. A second
+  report returns the existing case rather than raising a duplicate.
+
+A gas leak or downed line is *not* `outage_report` — those are caught upstream by the safety
+short-circuit and never reach a workflow.
+
+`UtilityAccountClient` is modelled on the shape a real CIS/OMS exposes (account, service point,
+meter, reading, outage) rather than one vendor's API, so an Oracle CC&B, SAP IS-U, or CIM-shaped
+adapter can implement it without the workflows changing. `MockUtilityAccountClient` behaves like a
+real system where it matters for testing: submitted readings persist and become the next baseline,
+and outage state is per service address.
+
+Proved by `UtilitiesWorkflowTest` (13 tests).
+
+**Not yet wired to the conversation.** These run through `WorkflowExecutor` and are covered by
+tests, but `WorkflowToolRouter` does not route to them and no `CallIntent` maps to them, so a caller
+cannot reach them by speaking yet. Slot collection across turns is also not implemented — the
+executor asks for a missing slot but nothing yet captures the answer into context.
+
+Suite: 208 tests, all green.
+
 ## Implementation order
 
 Foundational first, because everything downstream depends on tenant context being trustworthy:
