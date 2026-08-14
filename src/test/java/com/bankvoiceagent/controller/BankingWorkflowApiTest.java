@@ -196,6 +196,69 @@ class BankingWorkflowApiTest {
     }
 
     @Test
+    void aiOrchestratorRoutesVerifiedBillPaymentThroughTheSpokenPath() throws Exception {
+        // Regression: BILL_PAYMENT was missing from PolicyGuardrailService.requiresVerifiedCustomer,
+        // so the spoken flow never reached executeWorkflow and only ever replied with the generic
+        // "needs a verified banking workflow" line. The REST endpoints were unaffected.
+        mockMvc.perform(post("/api/v1/ai/sessions")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("""
+                                {
+                                  "sessionId": "ai_bill_1001",
+                                  "callerPhoneNumber": "+15550003333"
+                                }
+                                """))
+                .andExpect(status().isOk());
+
+        String verificationPrompt = mockMvc.perform(post("/api/v1/ai/sessions/ai_bill_1001/turns")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("""
+                                {
+                                  "text": "I want to pay my electricity bill"
+                                }
+                                """))
+                .andExpect(status().isOk())
+                .andReturn()
+                .getResponse()
+                .getContentAsString();
+
+        assertThat(verificationPrompt)
+                .contains("\"intent\":\"BILL_PAYMENT\"")
+                .doesNotContain("needs a verified banking workflow");
+
+        // Paying a bill moves money, so it is gated on confirmation as well as verification.
+        String confirmationPrompt = mockMvc.perform(post("/api/v1/ai/sessions/ai_bill_1001/secure-otp")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("""
+                                {
+                                  "otpCode": "654321"
+                                }
+                                """))
+                .andExpect(status().isOk())
+                .andReturn()
+                .getResponse()
+                .getContentAsString();
+
+        assertThat(confirmationPrompt).contains("Should I go ahead?");
+
+        String body = mockMvc.perform(post("/api/v1/ai/sessions/ai_bill_1001/turns")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("""
+                                {
+                                  "text": "Yes, go ahead"
+                                }
+                                """))
+                .andExpect(status().isOk())
+                .andReturn()
+                .getResponse()
+                .getContentAsString();
+
+        assertThat(body)
+                .contains("\"toolName\":\"bill_payment\"")
+                .contains("Paid");
+    }
+
+    @Test
     void aiOrchestratorRoutesVerifiedCardBlock() throws Exception {
         mockMvc.perform(post("/api/v1/ai/sessions")
                         .contentType(MediaType.APPLICATION_JSON)
@@ -216,11 +279,29 @@ class BankingWorkflowApiTest {
                                 """))
                 .andExpect(status().isOk());
 
-        String body = mockMvc.perform(post("/api/v1/ai/sessions/ai_card_1001/secure-otp")
+        // Blocking a card is a consequential action, so once the customer is verified the agent
+        // asks for explicit confirmation before it executes anything.
+        String confirmationPrompt = mockMvc.perform(post("/api/v1/ai/sessions/ai_card_1001/secure-otp")
                         .contentType(MediaType.APPLICATION_JSON)
                         .content("""
                                 {
                                   "otpCode": "654321"
+                                }
+                                """))
+                .andExpect(status().isOk())
+                .andReturn()
+                .getResponse()
+                .getContentAsString();
+
+        assertThat(confirmationPrompt)
+                .contains("Should I go ahead?")
+                .doesNotContain("has been blocked");
+
+        String body = mockMvc.perform(post("/api/v1/ai/sessions/ai_card_1001/turns")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("""
+                                {
+                                  "text": "Yes, go ahead"
                                 }
                                 """))
                 .andExpect(status().isOk())

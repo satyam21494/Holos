@@ -3,6 +3,7 @@ package com.bankvoiceagent.balance;
 import com.bankvoiceagent.events.DomainEvent;
 import com.bankvoiceagent.events.EventPublisher;
 import com.bankvoiceagent.service.CustomerAuthService;
+import com.bankvoiceagent.tenant.context.WorkflowTenantResolver;
 import jakarta.persistence.EntityNotFoundException;
 import java.util.Map;
 import org.springframework.stereotype.Service;
@@ -15,27 +16,32 @@ public class BalanceInquiryWorkflowService {
     private final CustomerAuthService customerAuthService;
     private final BankAccountClient bankAccountClient;
     private final EventPublisher eventPublisher;
+    private final WorkflowTenantResolver workflowTenantResolver;
 
     public BalanceInquiryWorkflowService(
             BalanceInquiryRepository repository,
             CustomerAuthService customerAuthService,
             BankAccountClient bankAccountClient,
-            EventPublisher eventPublisher
+            EventPublisher eventPublisher,
+            WorkflowTenantResolver workflowTenantResolver
     ) {
         this.repository = repository;
         this.customerAuthService = customerAuthService;
         this.bankAccountClient = bankAccountClient;
         this.eventPublisher = eventPublisher;
+        this.workflowTenantResolver = workflowTenantResolver;
     }
 
     @Transactional
     public BalanceInquiryResponse inquire(BalanceInquiryRequest request) {
-        BalanceInquiryCase inquiryCase = repository.save(new BalanceInquiryCase(
+        BalanceInquiryCase inquiryCase = new BalanceInquiryCase(
                 request.customerId(),
                 request.callSessionId(),
                 request.authenticationSessionId(),
                 request.accountType()
-        ));
+        );
+        inquiryCase.assignTenant(workflowTenantResolver.resolve(request.callSessionId()));
+        repository.save(inquiryCase);
 
         if (!customerAuthService.isVerified(
                 request.authenticationSessionId(),
@@ -67,9 +73,10 @@ public class BalanceInquiryWorkflowService {
     }
 
     private void publish(String type, BalanceInquiryCase inquiryCase) {
-        eventPublisher.publish(DomainEvent.now(
+        eventPublisher.publish(DomainEvent.forTenant(
                 type,
                 inquiryCase.getInquiryId(),
+                inquiryCase.getTenantId(),
                 Map.of(
                         "customerId", inquiryCase.getCustomerId(),
                         "accountType", inquiryCase.getAccountType(),

@@ -3,6 +3,7 @@ package com.bankvoiceagent.billpay;
 import com.bankvoiceagent.events.DomainEvent;
 import com.bankvoiceagent.events.EventPublisher;
 import com.bankvoiceagent.service.CustomerAuthService;
+import com.bankvoiceagent.tenant.context.WorkflowTenantResolver;
 import jakarta.persistence.EntityNotFoundException;
 import java.util.List;
 import java.util.Map;
@@ -16,29 +17,34 @@ public class BillPaymentWorkflowService {
     private final CustomerAuthService customerAuthService;
     private final BillerClient billerClient;
     private final EventPublisher eventPublisher;
+    private final WorkflowTenantResolver workflowTenantResolver;
 
     public BillPaymentWorkflowService(
             BillPaymentRepository repository,
             CustomerAuthService customerAuthService,
             BillerClient billerClient,
-            EventPublisher eventPublisher
+            EventPublisher eventPublisher,
+            WorkflowTenantResolver workflowTenantResolver
     ) {
         this.repository = repository;
         this.customerAuthService = customerAuthService;
         this.billerClient = billerClient;
         this.eventPublisher = eventPublisher;
+        this.workflowTenantResolver = workflowTenantResolver;
     }
 
     @Transactional
     public BillPaymentResponse fetchBill(BillPaymentRequest request) {
         BillerCategory category = BillerCategory.from(request.category());
-        BillPaymentCase billPaymentCase = repository.save(new BillPaymentCase(
+        BillPaymentCase billPaymentCase = new BillPaymentCase(
                 request.customerId(),
                 request.callSessionId(),
                 request.authenticationSessionId(),
                 category,
                 blankToNull(request.consumerReference())
-        ));
+        );
+        billPaymentCase.assignTenant(workflowTenantResolver.resolve(request.callSessionId()));
+        repository.save(billPaymentCase);
 
         if (!verified(request)) {
             billPaymentCase.markVerificationFailed();
@@ -59,13 +65,15 @@ public class BillPaymentWorkflowService {
     @Transactional
     public BillPaymentResponse payBill(BillPaymentRequest request) {
         BillerCategory category = BillerCategory.from(request.category());
-        BillPaymentCase billPaymentCase = repository.save(new BillPaymentCase(
+        BillPaymentCase billPaymentCase = new BillPaymentCase(
                 request.customerId(),
                 request.callSessionId(),
                 request.authenticationSessionId(),
                 category,
                 blankToNull(request.consumerReference())
-        ));
+        );
+        billPaymentCase.assignTenant(workflowTenantResolver.resolve(request.callSessionId()));
+        repository.save(billPaymentCase);
 
         if (!verified(request)) {
             billPaymentCase.markVerificationFailed();
@@ -109,9 +117,10 @@ public class BillPaymentWorkflowService {
     }
 
     private void publish(String type, BillPaymentCase billPaymentCase) {
-        eventPublisher.publish(DomainEvent.now(
+        eventPublisher.publish(DomainEvent.forTenant(
                 type,
                 billPaymentCase.getCaseId(),
+                billPaymentCase.getTenantId(),
                 Map.of(
                         "customerId", billPaymentCase.getCustomerId(),
                         "category", billPaymentCase.getCategory().name(),

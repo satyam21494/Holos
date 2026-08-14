@@ -59,6 +59,9 @@ public class OutboxEvent {
     @Column(length = 1000)
     private String failureReason;
 
+    @Column(name = "tenant_id", updatable = false, length = 80)
+    private String tenantId;
+
     @Column(nullable = false, updatable = false, length = 64)
     private String immutableHash;
 
@@ -66,9 +69,20 @@ public class OutboxEvent {
     }
 
     public OutboxEvent(String type, String aggregateId, Instant occurredAt, String payloadJson) {
+        this(type, aggregateId, null, occurredAt, payloadJson);
+    }
+
+    public OutboxEvent(
+            String type,
+            String aggregateId,
+            String tenantId,
+            Instant occurredAt,
+            String payloadJson
+    ) {
         this.eventId = "evt_" + UUID.randomUUID();
         this.type = Objects.requireNonNull(type);
         this.aggregateId = Objects.requireNonNull(aggregateId);
+        this.tenantId = tenantId;
         this.occurredAt = Objects.requireNonNull(occurredAt);
         this.payloadJson = Objects.requireNonNull(payloadJson);
         this.status = OutboxEventStatus.PENDING;
@@ -77,7 +91,12 @@ public class OutboxEvent {
     @PrePersist
     void prePersist() {
         this.createdAt = Instant.now();
-        this.immutableHash = sha256(eventId + "|" + type + "|" + aggregateId + "|" + occurredAt + "|" + payloadJson);
+        // Tenant is part of the tamper-evident hash so an audit record cannot be re-attributed
+        // to a different tenant without detection.
+        this.immutableHash = sha256(
+                eventId + "|" + type + "|" + aggregateId + "|" + tenantId
+                        + "|" + occurredAt + "|" + payloadJson
+        );
     }
 
     public Long getId() {
@@ -94,6 +113,10 @@ public class OutboxEvent {
 
     public String getAggregateId() {
         return aggregateId;
+    }
+
+    public String getTenantId() {
+        return tenantId;
     }
 
     public String getPayloadJson() {

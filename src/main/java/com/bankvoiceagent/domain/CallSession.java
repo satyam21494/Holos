@@ -28,6 +28,17 @@ public class CallSession {
     private EscalationReason escalationReason;
     private int verificationAttempts;
     private String pendingWorkflowInput;
+
+    /**
+     * Set when the customer has explicitly confirmed a consequential action this turn. Deliberately
+     * in-memory only: a confirmation must be given during the live conversation and must not
+     * survive a session reload.
+     */
+    private boolean pendingActionConfirmed;
+
+    /** Intent awaiting an explicit spoken confirmation, and the input to replay once confirmed. */
+    private CallIntent pendingConfirmationIntent;
+    private String pendingConfirmationInput;
     private String lastToolName;
     private String lastToolReference;
     private final List<String> redactedTranscript;
@@ -212,6 +223,38 @@ public class CallSession {
 
     public String getPendingWorkflowInput() {
         return pendingWorkflowInput;
+    }
+
+    public boolean isPendingActionConfirmed() {
+        return pendingActionConfirmed;
+    }
+
+    public void awaitConfirmation(CallIntent intent, String replayInput) {
+        this.pendingConfirmationIntent = intent;
+        this.pendingConfirmationInput = replayInput;
+        this.pendingActionConfirmed = false;
+    }
+
+    public CallIntent getPendingConfirmationIntent() {
+        return pendingConfirmationIntent;
+    }
+
+    public String getPendingConfirmationInput() {
+        return pendingConfirmationInput;
+    }
+
+    public void clearPendingConfirmation() {
+        this.pendingConfirmationIntent = null;
+        this.pendingConfirmationInput = null;
+        this.pendingActionConfirmed = false;
+    }
+
+    public void confirmPendingAction() {
+        this.pendingActionConfirmed = true;
+    }
+
+    public void clearPendingActionConfirmation() {
+        this.pendingActionConfirmed = false;
     }
 
     public void clearPendingWorkflowInput() {

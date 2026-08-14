@@ -3,6 +3,7 @@ package com.bankvoiceagent.card;
 import com.bankvoiceagent.events.DomainEvent;
 import com.bankvoiceagent.events.EventPublisher;
 import com.bankvoiceagent.service.CustomerAuthService;
+import com.bankvoiceagent.tenant.context.WorkflowTenantResolver;
 import jakarta.persistence.EntityNotFoundException;
 import java.util.Map;
 import org.springframework.stereotype.Service;
@@ -15,27 +16,32 @@ public class CardBlockWorkflowService {
     private final CustomerAuthService customerAuthService;
     private final BankCardClient bankCardClient;
     private final EventPublisher eventPublisher;
+    private final WorkflowTenantResolver workflowTenantResolver;
 
     public CardBlockWorkflowService(
             CardBlockRepository repository,
             CustomerAuthService customerAuthService,
             BankCardClient bankCardClient,
-            EventPublisher eventPublisher
+            EventPublisher eventPublisher,
+            WorkflowTenantResolver workflowTenantResolver
     ) {
         this.repository = repository;
         this.customerAuthService = customerAuthService;
         this.bankCardClient = bankCardClient;
         this.eventPublisher = eventPublisher;
+        this.workflowTenantResolver = workflowTenantResolver;
     }
 
     @Transactional
     public CardBlockResponse blockCard(CardBlockRequest request) {
-        CardBlockCase cardBlockCase = repository.save(new CardBlockCase(
+        CardBlockCase cardBlockCase = new CardBlockCase(
                 request.customerId(),
                 request.callSessionId(),
                 request.authenticationSessionId(),
                 request.reason()
-        ));
+        );
+        cardBlockCase.assignTenant(workflowTenantResolver.resolve(request.callSessionId()));
+        repository.save(cardBlockCase);
 
         if (!customerAuthService.isVerified(
                 request.authenticationSessionId(),
@@ -67,9 +73,10 @@ public class CardBlockWorkflowService {
     }
 
     private void publish(String type, CardBlockCase cardBlockCase) {
-        eventPublisher.publish(DomainEvent.now(
+        eventPublisher.publish(DomainEvent.forTenant(
                 type,
                 cardBlockCase.getCaseId(),
+                cardBlockCase.getTenantId(),
                 Map.of(
                         "customerId", cardBlockCase.getCustomerId(),
                         "status", cardBlockCase.getStatus().name()

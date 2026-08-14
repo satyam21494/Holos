@@ -43,6 +43,7 @@ public class PolicyGuardrailService {
     public boolean requiresVerifiedCustomer(CallIntent intent) {
         return intent == CallIntent.BALANCE_INQUIRY
                 || intent == CallIntent.CARD_BLOCK
-                || intent == CallIntent.LOAN_STATUS;
+                || intent == CallIntent.LOAN_STATUS
+                || intent == CallIntent.BILL_PAYMENT;
     }
 }

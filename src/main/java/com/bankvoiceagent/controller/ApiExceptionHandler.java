@@ -2,6 +2,7 @@ package com.bankvoiceagent.controller;
 
 import com.bankvoiceagent.bankapi.BankApiException;
 import com.bankvoiceagent.auth.CustomerAuthenticationException;
+import com.bankvoiceagent.tenant.context.TenantAccessDeniedException;
 import jakarta.persistence.EntityNotFoundException;
 import jakarta.validation.ConstraintViolationException;
 import java.net.URI;
@@ -68,6 +69,16 @@ public class ApiExceptionHandler {
                 "HTTP method is not supported for this endpoint."
         );
         problem.setProperty(HttpHeaders.ALLOW, exception.getSupportedHttpMethods());
+        decorate(problem);
+        return problem;
+    }
+
+    @ExceptionHandler(TenantAccessDeniedException.class)
+    ProblemDetail handleTenantAccessDenied(TenantAccessDeniedException exception) {
+        // Deliberately does not echo the requested tenant id, so this cannot be used to probe
+        // which tenants exist on the platform.
+        ProblemDetail problem = ProblemDetail.forStatusAndDetail(HttpStatus.FORBIDDEN, exception.getMessage());
+        problem.setTitle("Tenant access denied");
         decorate(problem);
         return problem;
     }

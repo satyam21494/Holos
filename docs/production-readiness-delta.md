@@ -1,0 +1,224 @@
+# Holos Production Readiness Delta
+
+Audit of the current implementation against the production master prompt (capabilities A–F).
+Written before implementation; updated as slices land.
+
+## Method
+
+Read `README.md`, `docs/`, all of `src/main/java` (196 files), `src/test` (30 test classes),
+Flyway migrations V1–V8, `infra/`, `application.yml`, and `docs/api/`.
+
+## Verdict
+
+The baseline is a genuinely working single-tenant-shaped voice agent with strong bones:
+durable sessions, redaction, risk-based auth, outbox audit, provider ports for banking, and
+9 registered industry modules. The gap to the master prompt is not "missing features on top of
+a good core" — it is that **tenant isolation, the load-bearing requirement of the whole product,
+is not actually enforced anywhere**, and the orchestration/agent layers are untyped and unversioned.
+
+---
+
+## Findings: tenant isolation (non-negotiable rule 5)
+
+### F1 — CRITICAL: cross-tenant read/write via caller-supplied path variable
+
+Every tenant-scoped route takes `@PathVariable String tenantId` and passes it straight to the
+service with no check that the authenticated principal is entitled to that tenant.
+
+`ConsumerServicesController`, `HealthcareWorkflowController`, `HotelsWorkflowController`,
+`InsuranceWorkflowController`, `RestaurantsWorkflowController`, `RetailWorkflowController`,
+`TelecomWorkflowController`, `UtilitiesWorkflowController`, `TenantPlatformController`.
+
+Any principal holding `ROLE_SERVICE`, `ROLE_ADMIN`, or `ROLE_OPERATOR` reads or writes **any**
+tenant's data by editing the URL. `IndustryWorkflowService.validateTenantIndustry` only checks
+that the tenant's *industry* matches the route — not that the caller owns the tenant.
+
+Master prompt A: tenant context must resolve from "validated JWT/API-key claims, signed provider
+metadata, or explicit trusted routing configuration, **never caller-provided untrusted fields alone**."
+Current state is exactly the prohibited case.
+
+### F2 — CRITICAL: silent global tenant fallback
+
+`CallSession:46` — `this.tenantId = tenantId == null || tenantId.isBlank() ? DEFAULT_TENANT_ID : tenantId;`
+`CallSession:14` — `public static final String DEFAULT_TENANT_ID = "platform-demo";`
+`AiOrchestratorController:42-46` — blank tenant silently becomes `platform-demo`, and that value
+alone skips the `requireActive` tenant check.
+
+Rule 5: "No cross-tenant fallback or global default for production requests." A dropped or omitted
+tenant claim currently lands production traffic in a shared demo tenant instead of failing closed.
+
+### F3 — HIGH: financial workflow tables carry no tenant at all
+
+`card_block_cases`, `balance_inquiry_cases`, `loan_emi_inquiry_cases`, `bill_payment_cases` have
+no `tenant_id` column (V2, V8). Their services and repositories have no tenant parameter.
+The highest-risk data in the platform is the least isolated.
+
+### F4 — HIGH: dashboard aggregates across all tenants
+
+`DashboardService` uses `cardBlockRepository.findAll(...)` and `outboxEventRepository.findAll(...)`
+with no tenant predicate. Any dashboard-authorized user sees every tenant's cases and audit log.
+
+### F5 — MEDIUM: no tenant dimension on cache keys, metrics labels, or websocket sessions
+
+`agent.sessions.redis-key-prefix` is global; `OperationalMetrics` tags carry no tenant label;
+`BankMediaStreamHandler` sessions are keyed by session id only.
+
+---
+
+## Findings: capability gaps
+
+| Capability | State | Gap |
+| --- | --- | --- |
+| A. Control plane | Tenant CRUD only (id, name, industry, tz, language, owner email) | No RBAC roles per prompt, no agent versioning/publish/rollback/canary, no channel/provider/retention/business-hours config, no feature flags |
+| B. Conversation runtime | Durable sessions, mock+OpenAI realtime, Twilio/Exotel signature validation | No provider-neutral event model, no barge-in/turn-taking as runtime state, no outbound campaigns/consent/quiet hours/opt-out, no reconnect or event dedup |
+| C. Orchestration | `IntentClassifier -> PolicyGuardrailService -> WorkflowToolRouter` works, keyword-based | Returns bare `CallIntent`, not a typed decision; no tool registry; no schema-constrained LLM port; no confirmation gate; no agent-to-agent routing |
+| D. Knowledge & evaluation | None | No KB pipeline, no retrieval port, no scenario/simulation/regression framework |
+| E. Industry workflows | 9 modules registered; ~460 workflow keys accepted; only card/balance/loan/billpay have real logic | No shared typed lifecycle (intake→identity→validation→lookup→confirmation→action→audit→handoff); most keys are intake-only shells |
+| F. Human ops & integrations | `EscalationReason` + `SAFETY_HAZARD` short-circuit; escalation returns a message | No handoff contract/payload, no PSTN/SIP/CCaaS transfer port, no CRM/ticketing/scheduling/notification ports |
+
+---
+
+## Landed so far
+
+### Slice 1 — tenant context and entitlement (closes F1, F2)
+
+- `TenantContext` / `TenantContextHolder` / `TenantAccessSource`: per-request tenant with the
+  entitlement source recorded. `require()` fails closed; there is no default-tenant getter.
+- `TenantAccessResolver`: the requested tenant id is only ever used to *select among entitlements
+  the principal already holds* — a validated JWT claim, a tenant-bound API credential, or an
+  explicit platform-admin grant. Unresolvable requests throw `TenantAccessDeniedException` → 403
+  that deliberately does not echo the tenant id, so it cannot be used to enumerate tenants.
+- `TenantContextInterceptor` registered on `/api/**` enforces this for *every* route with a
+  `{tenantId}` path variable, so a new tenant-scoped controller cannot forget the check.
+- `ServiceApiKeyAuthenticationFilter` now supports tenant-bound credentials
+  (`agent.security.tenant-api-keys.<tenantId>`), authenticating as `TenantApiKeyPrincipal` with
+  `ROLE_INTEGRATION_SERVICE`. Key comparison is constant-time.
+- `AiOrchestratorController` no longer silently falls back to `platform-demo`: with security
+  enabled an omitted tenant is a 403. The demo tenant remains available only with security disabled.
+
+Proved by `TenantIsolationApiTest` (6 tests, security enabled): a tenant credential reaches its own
+tenant, is refused read *and* write on another tenant, platform-admin spans tenants, an
+authenticated-but-unentitled principal is refused, and an unauthenticated request is 401.
+
+### Slice 2 — tenant isolation for financial workflows and audit (closes F3, F4)
+
+- `V9__tenant_isolation_for_financial_workflows.sql` adds `tenant_id` (NOT NULL, indexed) to
+  `card_block_cases`, `balance_inquiry_cases`, `loan_emi_inquiry_cases`, `bill_payment_cases`, and a
+  nullable indexed `tenant_id` to `outbox_events`.
+- `WorkflowTenantResolver` resolves the owning tenant trusted-first (bound request context, then the
+  originating call session). It never reads a tenant from the request body. NOT NULL means a
+  workflow that fails to assign a tenant fails loudly instead of writing an unattributed row.
+- `DomainEvent` carries `tenantId`; `OutboxEvent` includes it in the tamper-evident hash so an audit
+  record cannot be re-attributed to another tenant undetected.
+- `DashboardService.summaryFor(tenantId)` plus `GET /api/v1/tenants/{tenantId}/dashboard`. The
+  existing platform-wide `/api/v1/admin/dashboard` is retained and documented as a cross-tenant
+  operations view.
+
+Proved by `FinancialWorkflowTenantIsolationTest` (3 tests).
+
+### Slice 3 — tool registry and confirmation gate (capability C, partial)
+
+- `RegisteredTool` declares industry eligibility, workflow key, auth level, PII class, idempotency,
+  confirmation requirement, timeout, max attempts, audit event, and handoff-on-failure. Two
+  invariants are enforced at construction: a non-idempotent tool may not be configured to
+  auto-retry, and a state-changing tool may not declare `ToolAuthLevel.NONE`.
+- `ToolRegistry` is an allowlist. Only the four tools with real implementations are registered;
+  intake-only workflow keys are deliberately absent so the registry never implies a capability the
+  platform does not have.
+- `ToolAuthorizationService` is the single deterministic gate. `WorkflowToolRouter` now calls it
+  before touching any adapter, so a model can name a tool but never authorize one.
+- Confirmation is a real conversation turn: `ToolCallResult.confirmationRequired(...)` →
+  `CallSession.awaitConfirmation(...)` → `ConfirmationInterpreter` reads the reply with plain keyword
+  matching. Only an unambiguous affirmative executes; a refusal cancels; **anything ambiguous
+  escalates to a human rather than assuming consent**. A reply carrying both signals ("yes, but
+  wait") is treated as refusal.
+
+Proved by `ToolAuthorizationServiceTest` (9 tests) and two new agent-service tests covering the
+refusal and ambiguity branches.
+
+**Behavior change:** `block_card` and `bill_payment` now require spoken confirmation. The existing
+card-block demo flow therefore has one extra turn; `BankingWorkflowApiTest` and `DashboardApiTest`
+were updated to assert the confirmation prompt and then confirm.
+
+### Defect found and fixed: bill payment was unreachable by voice
+
+Introducing `CallIntent.BILL_PAYMENT` wired the enum, `WorkflowToolRouter`, and `responseFor(...)`,
+but missed `PolicyGuardrailService.requiresVerifiedCustomer(...)`. With that predicate false,
+`handleCustomerUtterance` skipped both the authentication branch and `executeWorkflow`, falling
+through to the generic "This request needs a verified banking workflow." line. **The spoken
+bill-payment flow could never complete**; the REST endpoints were unaffected, which is why the
+existing tests missed it.
+
+Fixed by adding `BILL_PAYMENT` to the predicate, and covered by an end-to-end regression test
+(`aiOrchestratorRoutesVerifiedBillPaymentThroughTheSpokenPath`) that drives the full spoken path:
+intent → verification → OTP → confirmation prompt → "yes" → paid.
+
+### Slice 4 — typed orchestration decision (capability C)
+
+`OrchestrationPipeline.decide(...)` now produces one `OrchestrationDecision` per turn carrying
+intent, confidence, language, sentiment, risk, verification requirement, tool candidate, escalation
+reason, safety hazard, and a rationale string for operator/evaluation traces.
+
+- Ordering is the safety contract and is enforced inside the pipeline: safety hazards short-circuit
+  before intent is considered, so an emergency mid-workflow still wins.
+- `SentimentAnalyzer` (keyword-based) can *raise* an escalation — distress routes to a person — but
+  the pipeline never lets sentiment clear an escalation policy already raised.
+- `LanguageDetector` is coarse script detection with an explicit tenant-default fallback. It cannot
+  separate languages sharing a script (Hindi vs. Marathi in Devanagari) and is documented as a
+  routing hint, not a fact about the speaker.
+- `ConversationRisk` is derived deterministically from intent, verification state, and sentiment.
+- `BankingVoiceAgentService` now consumes the decision instead of running the steps inline. The
+  refactor is behavior-preserving; all pre-existing tests passed unchanged.
+
+The model still plays no part in this decision. The intended place for a schema-constrained LLM
+fallback is documented in the pipeline's class comment: it may propose `intent` when deterministic
+matching is weak, and nothing else.
+
+Proved by `OrchestrationPipelineTest` (7 tests), including that a gas-leak report inside an
+otherwise-routable utterance does not survive as a routable intent.
+
+Suite: 118 tests, all green.
+
+## Implementation order
+
+Foundational first, because everything downstream depends on tenant context being trustworthy:
+
+Slices 1–4 are done (above). Remaining work, in the order I would take it:
+
+5. **Schema-constrained LLM port** (C). Deterministic matching stays first; the model becomes a
+   fallback behind a port with bounded context, timeout, low-variance structured output, and an
+   evaluation trace. One call per voice turn.
+6. **Conversation event model** (B). Provider-neutral events, event dedup, reconnect handling,
+   barge-in as runtime state with cancellation of stale model audio and in-flight tool work.
+7. **Human handoff contract and integration ports** (F). Handoff payload (verification state,
+   intent, workflow progress, tool outcomes, reason), then CRM/ticketing/scheduling/notification
+   ports with fakes.
+8. **Workflow lifecycle** (E). One typed lifecycle (intake → identity/consent → validation → lookup
+   → confirmation → action → audit → follow-up/handoff) that the ~460 registered workflow keys can
+   be promoted onto a vertical at a time.
+9. **Knowledge and evaluation** (D). KB pipeline behind a port with a local fake, then the scenario
+   /regression framework — which should be built before promoting many more workflows, so each new
+   vertical lands with assertions rather than hope.
+
+### Known gaps deliberately left open
+
+- **F5 is not closed.** Redis cache keys, metric labels, and websocket sessions still carry no
+  tenant dimension.
+- **RBAC is partial.** `PLATFORM_ADMIN` exists and is enforced; `TENANT_ADMIN` / `AGENT_DESIGNER`
+  are declared in the authorization rules but no tenant-scoped role assignment store exists yet —
+  today they can only arrive via JWT claims.
+- **Agent versioning does not exist.** No draft/validated/published/archived lifecycle, no rollback,
+  no canary, and no agent version id recorded on calls or workflow outcomes.
+- **`ToolRegistry` declares input/output schemas only implicitly.** The prompt asks for declared
+  JSON schemas per tool; the record carries the governance metadata but not yet the schemas.
+- **`WorkflowToolRouter.industryForSession`** does a tenant lookup per turn and falls back to
+  financial services for the demo tenant. It should read an industry resolved once at session start.
+- **The biller integration is still a mock.** `MockBillerClient` invents amounts; no BBPS or utility
+  CIS/OMS adapter exists. Bill payment must not be pointed at a real payment rail as it stands.
+- **Safety-hazard guidance text is unreviewed.** `SafetyHazardDetector` short-circuits correctly,
+  but its scripted instructions are placeholder wording, English-only, and need legal/safety review
+  and localization before any production call.
+
+Backward compatibility: the browser demo and existing mock providers keep working. The
+`platform-demo` tenant remains valid as an *explicitly configured* demo tenant, not as a
+silent fallback.

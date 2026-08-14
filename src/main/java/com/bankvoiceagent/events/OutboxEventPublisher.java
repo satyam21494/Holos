@@ -24,6 +24,7 @@ public class OutboxEventPublisher implements EventPublisher {
         OutboxEvent outboxEvent = repository.save(new OutboxEvent(
                 event.type(),
                 event.aggregateId(),
+                event.tenantId(),
                 event.occurredAt(),
                 payloadJson(event)
         ));

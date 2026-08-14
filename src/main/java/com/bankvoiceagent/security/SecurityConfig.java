@@ -94,8 +94,13 @@ public class SecurityConfig {
                         .hasAnyRole("ADMIN", "SUPPORT_AGENT", "SERVICE")
                         .requestMatchers("/api/v1/ai/**", "/api/v1/auth/**")
                         .hasAnyRole("ADMIN", "SUPPORT_AGENT", "SERVICE")
-                        .requestMatchers("/api/v1/platform/**", "/api/v1/tenants/**")
-                        .hasAnyRole("ADMIN", "OPERATOR", "SERVICE")
+                        // Tenant-scoped routes additionally pass through TenantContextInterceptor,
+                        // which verifies the principal is entitled to the specific tenant in the path.
+                        .requestMatchers("/api/v1/platform/**")
+                        .hasAnyRole("PLATFORM_ADMIN", "ADMIN", "OPERATOR", "SERVICE")
+                        .requestMatchers("/api/v1/tenants/**")
+                        .hasAnyRole("PLATFORM_ADMIN", "TENANT_ADMIN", "AGENT_DESIGNER", "ADMIN", "OPERATOR",
+                                "SUPPORT_AGENT", "INTEGRATION_SERVICE", "SERVICE")
                         .anyRequest().authenticated()
                 );
 
@@ -109,10 +114,13 @@ public class SecurityConfig {
     @Bean
     UserDetailsService userDetailsService() {
         AgentProperties.Users users = properties.getSecurity().getUsers();
+        // The built-in admin is the platform operator for local and demo use. Tenant-scoped roles
+        // (TENANT_ADMIN, AGENT_DESIGNER) are granted through JWT claims in a real deployment; they
+        // are declared here so authorization rules can reference them consistently.
         return new InMemoryUserDetailsManager(
                 User.withUsername(users.getAdmin().getUsername())
                         .password(users.getAdmin().getPassword())
-                        .roles("ADMIN", "OPERATOR", "SUPPORT_AGENT", "AUDITOR")
+                        .roles("PLATFORM_ADMIN", "ADMIN", "OPERATOR", "SUPPORT_AGENT", "AUDITOR")
                         .build(),
                 User.withUsername(users.getSupport().getUsername())
                         .password(users.getSupport().getPassword())

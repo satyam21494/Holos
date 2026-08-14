@@ -3,6 +3,7 @@ package com.bankvoiceagent.loan;
 import com.bankvoiceagent.events.DomainEvent;
 import com.bankvoiceagent.events.EventPublisher;
 import com.bankvoiceagent.service.CustomerAuthService;
+import com.bankvoiceagent.tenant.context.WorkflowTenantResolver;
 import jakarta.persistence.EntityNotFoundException;
 import java.util.Map;
 import org.springframework.stereotype.Service;
@@ -15,27 +16,32 @@ public class LoanEmiInquiryWorkflowService {
     private final CustomerAuthService customerAuthService;
     private final BankLoanClient bankLoanClient;
     private final EventPublisher eventPublisher;
+    private final WorkflowTenantResolver workflowTenantResolver;
 
     public LoanEmiInquiryWorkflowService(
             LoanEmiInquiryRepository repository,
             CustomerAuthService customerAuthService,
             BankLoanClient bankLoanClient,
-            EventPublisher eventPublisher
+            EventPublisher eventPublisher,
+            WorkflowTenantResolver workflowTenantResolver
     ) {
         this.repository = repository;
         this.customerAuthService = customerAuthService;
         this.bankLoanClient = bankLoanClient;
         this.eventPublisher = eventPublisher;
+        this.workflowTenantResolver = workflowTenantResolver;
     }
 
     @Transactional
     public LoanEmiInquiryResponse inquire(LoanEmiInquiryRequest request) {
-        LoanEmiInquiryCase inquiryCase = repository.save(new LoanEmiInquiryCase(
+        LoanEmiInquiryCase inquiryCase = new LoanEmiInquiryCase(
                 request.customerId(),
                 request.callSessionId(),
                 request.authenticationSessionId(),
                 request.loanType()
-        ));
+        );
+        inquiryCase.assignTenant(workflowTenantResolver.resolve(request.callSessionId()));
+        repository.save(inquiryCase);
 
         if (!customerAuthService.isVerified(
                 request.authenticationSessionId(),
@@ -67,9 +73,10 @@ public class LoanEmiInquiryWorkflowService {
     }
 
     private void publish(String type, LoanEmiInquiryCase inquiryCase) {
-        eventPublisher.publish(DomainEvent.now(
+        eventPublisher.publish(DomainEvent.forTenant(
                 type,
                 inquiryCase.getInquiryId(),
+                inquiryCase.getTenantId(),
                 Map.of(
                         "customerId", inquiryCase.getCustomerId(),
                         "loanType", inquiryCase.getLoanType(),
