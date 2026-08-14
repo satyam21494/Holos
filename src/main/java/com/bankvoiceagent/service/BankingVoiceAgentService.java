@@ -39,6 +39,7 @@ public class BankingVoiceAgentService {
     private final RealtimeSessionClient realtimeSessionClient;
     private final CallSessionPersistence callSessionPersistence;
     private final OperationalMetrics operationalMetrics;
+    private final SafetyHazardDetector safetyHazardDetector = new SafetyHazardDetector();
     private final Map<String, CallSession> sessions = new ConcurrentHashMap<>();
     private final Deque<CallSessionSnapshot> completedSessions = new ConcurrentLinkedDeque<>();
 
@@ -135,6 +136,11 @@ public class BankingVoiceAgentService {
         CallSession session = sessionOrStart(sessionId);
         String redactedUtterance = transcriptRedactor.redact(utterance);
         session.appendRedactedTranscript("customer", redactedUtterance);
+
+        Optional<SafetyHazardMatch> hazard = safetyHazardDetector.detect(redactedUtterance);
+        if (hazard.isPresent()) {
+            return handleSafetyHazard(session, hazard.get());
+        }
 
         IntentDetection detection = intentClassifier.detect(redactedUtterance);
         CallIntent intent = intentForTurn(session, detection);
@@ -328,7 +334,7 @@ public class BankingVoiceAgentService {
         return switch (intent) {
             case BRANCH_OR_ATM -> "I can help find a nearby branch or ATM using your city or postal code.";
             case GENERAL_SUPPORT -> "I can help with balances, cards, loans, branch information, and safe escalation to a banker.";
-            case BALANCE_INQUIRY, CARD_BLOCK, LOAN_STATUS -> "This request needs a verified banking workflow.";
+            case BALANCE_INQUIRY, CARD_BLOCK, LOAN_STATUS, BILL_PAYMENT -> "This request needs a verified banking workflow.";
             case FRAUD_REPORT, HUMAN_ESCALATION -> escalationMessage(EscalationReason.FRAUD_OR_DISPUTE);
         };
     }
@@ -433,6 +439,25 @@ public class BankingVoiceAgentService {
         );
     }
 
+    private AgentTurn handleSafetyHazard(CallSession session, SafetyHazardMatch hazard) {
+        session.setCurrentIntent(CallIntent.HUMAN_ESCALATION);
+        session.requireEscalation(EscalationReason.SAFETY_HAZARD);
+        recordEscalation(EscalationReason.SAFETY_HAZARD);
+        String message = hazard.scriptedGuidance();
+        session.appendRedactedTranscript("agent", message);
+        callSessionPersistence.saveActive(session);
+        realtimeSessionClient.sendAgentText(session, message);
+        return new AgentTurn(
+                message,
+                CallIntent.HUMAN_ESCALATION,
+                true,
+                EscalationReason.SAFETY_HAZARD,
+                "safety_escalation",
+                hazard.category().name(),
+                session.memorySummary()
+        );
+    }
+
     private String escalationMessage(EscalationReason reason) {
         return switch (reason) {
             case CUSTOMER_REQUESTED_AGENT -> "I will connect you with a customer care specialist now.";
@@ -441,6 +466,7 @@ public class BankingVoiceAgentService {
             case FRAUD_OR_DISPUTE -> "I am routing you to the fraud support team now. Please stay on the line.";
             case POLICY_BLOCKED -> "I cannot complete that request in an automated call. I will connect you with a specialist.";
             case LOW_CONFIDENCE -> "I want to make sure this is handled correctly, so I will connect you with a specialist.";
+            case SAFETY_HAZARD -> "I am connecting you to a live specialist immediately for your safety.";
         };
     }
 

@@ -6,6 +6,7 @@ public enum CallIntent {
     LOAN_STATUS,
     FRAUD_REPORT,
     BRANCH_OR_ATM,
+    BILL_PAYMENT,
     GENERAL_SUPPORT,
     HUMAN_ESCALATION
 }

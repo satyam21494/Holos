@@ -3,6 +3,10 @@ package com.bankvoiceagent.service;
 import com.bankvoiceagent.balance.BalanceInquiryRequest;
 import com.bankvoiceagent.balance.BalanceInquiryResponse;
 import com.bankvoiceagent.balance.BalanceInquiryWorkflowService;
+import com.bankvoiceagent.billpay.BillPaymentRequest;
+import com.bankvoiceagent.billpay.BillPaymentResponse;
+import com.bankvoiceagent.billpay.BillPaymentWorkflowService;
+import com.bankvoiceagent.billpay.BillerCategory;
 import com.bankvoiceagent.card.CardBlockRequest;
 import com.bankvoiceagent.card.CardBlockResponse;
 import com.bankvoiceagent.card.CardBlockWorkflowService;
@@ -24,17 +28,20 @@ public class WorkflowToolRouter {
     private final CardBlockWorkflowService cardBlockWorkflowService;
     private final BalanceInquiryWorkflowService balanceInquiryWorkflowService;
     private final LoanEmiInquiryWorkflowService loanEmiInquiryWorkflowService;
+    private final BillPaymentWorkflowService billPaymentWorkflowService;
     private final ObjectMapper objectMapper;
 
     public WorkflowToolRouter(
             CardBlockWorkflowService cardBlockWorkflowService,
             BalanceInquiryWorkflowService balanceInquiryWorkflowService,
             LoanEmiInquiryWorkflowService loanEmiInquiryWorkflowService,
+            BillPaymentWorkflowService billPaymentWorkflowService,
             ObjectMapper objectMapper
     ) {
         this.cardBlockWorkflowService = cardBlockWorkflowService;
         this.balanceInquiryWorkflowService = balanceInquiryWorkflowService;
         this.loanEmiInquiryWorkflowService = loanEmiInquiryWorkflowService;
+        this.billPaymentWorkflowService = billPaymentWorkflowService;
         this.objectMapper = objectMapper;
     }
 
@@ -48,6 +55,7 @@ public class WorkflowToolRouter {
             case CARD_BLOCK -> blockCard(session, authenticationSessionId, redactedUtterance);
             case BALANCE_INQUIRY -> inquireBalance(session, authenticationSessionId, redactedUtterance);
             case LOAN_STATUS -> inquireLoan(session, authenticationSessionId, redactedUtterance);
+            case BILL_PAYMENT -> payBill(session, authenticationSessionId, redactedUtterance);
             default -> ToolCallResult.notExecuted("No banking workflow tool is mapped for this intent.");
         };
     }
@@ -134,6 +142,84 @@ public class WorkflowToolRouter {
                         "currency", response.currency()
                 )
         );
+    }
+
+    private ToolCallResult payBill(
+            CallSession session,
+            String authenticationSessionId,
+            String redactedUtterance
+    ) {
+        String utterance = fieldOrFallback(redactedUtterance, "utterance", redactedUtterance);
+        BillPaymentResponse response = billPaymentWorkflowService.payBill(new BillPaymentRequest(
+                session.getCustomerId(),
+                authenticationSessionId,
+                session.getSessionId(),
+                billerCategory(utterance).name(),
+                fieldOrFallback(redactedUtterance, "consumer_reference", null)
+        ));
+        return new ToolCallResult(
+                "bill_payment",
+                true,
+                response.status().name().equals("PAID"),
+                response.caseId(),
+                response.message(),
+                Map.of(
+                        "caseId", response.caseId(),
+                        "status", response.status().name(),
+                        "category", response.category().name(),
+                        "billerName", valueOrBlank(response.billerName()),
+                        "amount", response.amount() == null ? "" : response.amount().toString(),
+                        "currency", valueOrBlank(response.currency()),
+                        "paymentReference", valueOrBlank(response.paymentReference())
+                )
+        );
+    }
+
+    private BillerCategory billerCategory(String redactedUtterance) {
+        String text = normalize(redactedUtterance);
+        if (text.contains("electricity") || text.contains("power")) {
+            return BillerCategory.ELECTRICITY;
+        }
+        if (text.contains("water")) {
+            return BillerCategory.WATER;
+        }
+        if (text.contains("cylinder") || text.contains("lpg")) {
+            return BillerCategory.LPG_CYLINDER;
+        }
+        if (text.contains("piped gas") || text.contains("gas")) {
+            return BillerCategory.PIPED_GAS;
+        }
+        if (text.contains("broadband") || text.contains("landline") || text.contains("internet")) {
+            return BillerCategory.BROADBAND_LANDLINE;
+        }
+        if (text.contains("fastag")) {
+            return BillerCategory.FASTAG;
+        }
+        if (text.contains("dth") || text.contains("streaming") || text.contains("subscription")) {
+            return BillerCategory.DTH_SUBSCRIPTION;
+        }
+        if (text.contains("recharge") || text.contains("prepaid") || text.contains("postpaid") || text.contains("mobile")) {
+            return BillerCategory.MOBILE_RECHARGE;
+        }
+        if (text.contains("municipal") || text.contains("property tax")) {
+            return BillerCategory.MUNICIPAL_TAX;
+        }
+        if (text.contains("credit card")) {
+            return BillerCategory.CREDIT_CARD_BILL;
+        }
+        if (text.contains("insurance") || text.contains("premium")) {
+            return BillerCategory.INSURANCE_PREMIUM;
+        }
+        if (text.contains("tuition") || text.contains("school fee") || text.contains("college fee")) {
+            return BillerCategory.EDUCATION_FEE;
+        }
+        if (text.contains("rent") || text.contains("maintenance")) {
+            return BillerCategory.RENT;
+        }
+        if (text.contains("loan")) {
+            return BillerCategory.LOAN_REPAYMENT;
+        }
+        return BillerCategory.ELECTRICITY;
     }
 
     private String accountType(String redactedUtterance) {

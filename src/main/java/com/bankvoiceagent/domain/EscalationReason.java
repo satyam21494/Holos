@@ -6,5 +6,6 @@ public enum EscalationReason {
     VERIFICATION_FAILED,
     FRAUD_OR_DISPUTE,
     POLICY_BLOCKED,
-    LOW_CONFIDENCE
+    LOW_CONFIDENCE,
+    SAFETY_HAZARD
 }

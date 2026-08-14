@@ -30,6 +30,9 @@ public class IntentClassifier {
         if (text.contains("balance") || text.contains("statement") || text.contains("available amount")) {
             return new IntentDetection(CallIntent.BALANCE_INQUIRY, 0.93, "Balance inquiry keywords detected");
         }
+        if (isBillPaymentUtterance(text)) {
+            return new IntentDetection(CallIntent.BILL_PAYMENT, 0.9, "Bill payment or recharge keywords detected");
+        }
         if (text.contains("loan") || text.contains("emi") || text.contains("due date") || text.contains("outstanding")) {
             return new IntentDetection(CallIntent.LOAN_STATUS, 0.92, "Loan or EMI keywords detected");
         }
@@ -37,5 +40,34 @@ public class IntentClassifier {
             return new IntentDetection(CallIntent.BRANCH_OR_ATM, 0.86, "Branch or ATM keywords detected");
         }
         return new IntentDetection(CallIntent.GENERAL_SUPPORT, 0.45, "No workflow-specific phrase matched");
+    }
+
+    private boolean isBillPaymentUtterance(String text) {
+        boolean mentionsBillerCategory = text.contains("electricity")
+                || text.contains("power bill")
+                || text.contains("water bill")
+                || text.contains("piped gas")
+                || text.contains("gas bill")
+                || text.contains("cylinder")
+                || text.contains("lpg")
+                || text.contains("broadband")
+                || text.contains("landline")
+                || text.contains("fastag")
+                || text.contains("dth")
+                || text.contains("recharge")
+                || text.contains("municipal tax")
+                || text.contains("property tax")
+                || text.contains("credit card bill")
+                || text.contains("insurance premium")
+                || text.contains("tuition")
+                || text.contains("school fee")
+                || text.contains("college fee")
+                || text.contains("rent")
+                || text.contains("loan repayment")
+                || text.contains("repay my loan");
+        if (!mentionsBillerCategory) {
+            return false;
+        }
+        return text.contains("pay") || text.contains("bill") || text.contains("recharge") || text.contains("due");
     }
 }

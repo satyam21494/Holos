@@ -39,6 +39,33 @@ class BankingVoiceAgentServiceTest {
     }
 
     @Test
+    void safetyHazardShortCircuitsBeforeIntentClassificationOrVerification() {
+        BankingVoiceAgentService service = service();
+        service.startSession("call-1", "+15551234567");
+
+        AgentTurn turn = service.handleCustomerUtterance("call-1", "I smell gas in my kitchen, what should I do?");
+
+        assertThat(turn.escalationRequired()).isTrue();
+        assertThat(turn.intent()).isEqualTo(CallIntent.HUMAN_ESCALATION);
+        assertThat(turn.escalationReason()).isEqualTo(EscalationReason.SAFETY_HAZARD);
+        assertThat(turn.toolName()).isEqualTo("safety_escalation");
+        assertThat(turn.toolReference()).isEqualTo("GAS_LEAK");
+        assertThat(turn.text()).contains("gas emergency number");
+    }
+
+    @Test
+    void safetyHazardEscalatesEvenWithoutAnyVerification() {
+        BankingVoiceAgentService service = service();
+        service.startSession("call-1", "+15551234567");
+
+        AgentTurn turn = service.handleCustomerUtterance("call-1", "There is a downed power line in my yard");
+
+        assertThat(turn.escalationRequired()).isTrue();
+        assertThat(turn.escalationReason()).isEqualTo(EscalationReason.SAFETY_HAZARD);
+        assertThat(turn.toolReference()).isEqualTo("ELECTRICAL_HAZARD");
+    }
+
+    @Test
     void asksForVerificationBeforeProtectedWorkflow() {
         BankingVoiceAgentService service = service(mock(WorkflowToolRouter.class));
         service.startSession("call-1", "+15551234567");
