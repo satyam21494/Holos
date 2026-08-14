@@ -238,7 +238,38 @@ Proved by `TurnCoordinatorTest` (12 tests) and `ConversationEventDeduplicatorTes
 does not yet fire on a real phone call. `ConversationEvent` is likewise defined and deduplicated but
 not yet emitted from the provider adapters.
 
-Suite: 147 tests, all green.
+### Slice 7 — human handoff contract (capability F)
+
+Escalation previously produced a spoken sentence and nothing else: no payload, no transfer, and
+nothing for a receiving human to work from.
+
+- `HumanHandoffPort` is the provider boundary, with `HandoffChannel` covering PSTN, SIP, CCaaS, and
+  a callback queue. Implementations report a failed transfer as a rejected `HandoffResult` rather
+  than throwing, because a transfer that cannot be placed is an ordinary outcome.
+- `LoggingHumanHandoffAdapter` is the default so the platform runs end-to-end with no telephony or
+  CCaaS integration configured. It logs identifiers and state only, never the summary body.
+- `HumanHandoffService` builds the summary and performs the transfer.
+
+**What the summary does and does not carry.** The customer should not have to start over, so
+verification state, detected intent, workflow progress (including any pending confirmation), a
+redacted transcript tail, and the memory summary all travel with them. But a human picking up a call
+is not entitled to more than the agent legitimately held, so the caller number is masked to its last
+four digits, the transcript is the already-redacted one capped at 12 lines, a verified method is
+reported only when verification actually succeeded, and there is no field capable of holding an OTP,
+PIN, CVV, or card number.
+
+Audit events carry tenant, verification state, intent, reason, and provider reference — but
+deliberately **not** the transcript, because those events fan out to Kafka and other consumers with
+different retention and access rules than the session store.
+
+Proved by `HumanHandoffServiceTest` (8 tests), including that a throwing provider does not take the
+call down and that a rejected transfer is recorded as failed rather than completed.
+
+**Not wired into the escalation path yet.** `BankingVoiceAgentService` still speaks its escalation
+message without calling this service, and no CRM, ticketing, scheduling, or notification ports exist.
+Both are follow-ups below.
+
+Suite: 155 tests, all green.
 
 ## Implementation order
 
@@ -254,9 +285,9 @@ Slices 1–5 are done (above). Remaining work, in the order I would take it:
    voice-activity events into `TurnCoordinator.onCustomerSpeech(...)`, and emit `ConversationEvent`
    from each adapter through the deduplicator. Until this lands, barge-in works only on the
    browser path.
-7. **Human handoff contract and integration ports** (F). Handoff payload (verification state,
-   intent, workflow progress, tool outcomes, reason), then CRM/ticketing/scheduling/notification
-   ports with fakes.
+7b. **Wire handoff into the escalation path and add the remaining integration ports** (F). Have
+   `BankingVoiceAgentService` call `HumanHandoffService` when it escalates instead of only speaking,
+   then add CRM, ticketing, scheduling, and notification ports with fakes.
 8. **Workflow lifecycle** (E). One typed lifecycle (intake → identity/consent → validation → lookup
    → confirmation → action → audit → follow-up/handoff) that the ~460 registered workflow keys can
    be promoted onto a vertical at a time.
