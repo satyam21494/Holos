@@ -64,6 +64,7 @@ public class AiOrchestratorController {
             @PathVariable String sessionId,
             @Valid @RequestBody AiTurnRequest request
     ) {
+        requireSessionAccess(sessionId);
         return bankingVoiceAgentService.handleCustomerUtterance(sessionId, request.text());
     }
 
@@ -72,6 +73,7 @@ public class AiOrchestratorController {
             @PathVariable String sessionId,
             @Valid @RequestBody SecureOtpRequest request
     ) {
+        requireSessionAccess(sessionId);
         return bankingVoiceAgentService.handleSecureOtp(sessionId, request.otpCode());
     }
 
@@ -80,6 +82,7 @@ public class AiOrchestratorController {
             @PathVariable String sessionId,
             @Valid @RequestBody VoiceBiometricAssertionRequest request
     ) {
+        requireSessionAccess(sessionId);
         return bankingVoiceAgentService.handleVoiceBiometricAssertion(
                 sessionId,
                 request.assertionToken()
@@ -88,13 +91,29 @@ public class AiOrchestratorController {
 
     @GetMapping("/{sessionId}/memory")
     public ConversationMemory memory(@PathVariable String sessionId) {
+        requireSessionAccess(sessionId);
         return bankingVoiceAgentService.findMemory(sessionId)
                 .orElseThrow(() -> new EntityNotFoundException("AI session not found: " + sessionId));
     }
 
     @GetMapping("/{sessionId}/prompt-policy")
     public PromptPolicy promptPolicy(@PathVariable String sessionId) {
+        requireSessionAccess(sessionId);
         return bankingVoiceAgentService.promptPolicy(sessionId);
+    }
+
+    /**
+     * Session ids are caller-supplied and these routes carry no {@code tenantId} path variable, so
+     * {@code TenantContextInterceptor} cannot protect them. Without this check a principal entitled
+     * to one tenant could drive another tenant's live call, submit an OTP into it, or read its
+     * conversation memory, simply by naming its session id.
+     *
+     * <p>Resolving against the session's own tenant reuses the same entitlement rules as every other
+     * tenant-scoped route: a tenant credential must match, and platform-admin may cross tenants.
+     */
+    private void requireSessionAccess(String sessionId) {
+        bankingVoiceAgentService.findSession(sessionId)
+                .ifPresent(session -> tenantAccessResolver.resolve(session.getTenantId()));
     }
 
     /**

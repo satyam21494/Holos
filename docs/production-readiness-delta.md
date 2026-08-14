@@ -59,6 +59,7 @@ The highest-risk data in the platform is the least isolated.
 with no tenant predicate. Any dashboard-authorized user sees every tenant's cases and audit log.
 
 ### F5 — MEDIUM: no tenant dimension on cache keys, metrics labels, or websocket sessions
+### F6 — CRITICAL (found later): cross-tenant session hijack via caller-supplied session id — see Slice 9
 
 `agent.sessions.redis-key-prefix` is global; `OperationalMetrics` tags carry no tenant label;
 `BankMediaStreamHandler` sessions are keyed by session id only.
@@ -269,7 +270,93 @@ call down and that a rejected transfer is recorded as failed rather than complet
 message without calling this service, and no CRM, ticketing, scheduling, or notification ports exist.
 Both are follow-ups below.
 
-Suite: 155 tests, all green.
+### Slice 8 — adapter wiring: barge-in and handoff now actually fire (6b, 7b partial)
+
+Slices 6 and 7 built machinery nothing called. This connects it.
+
+**CI was red and had never passed.** Every run since the repo's first push failed at *Set up job* on
+`aquasecurity/trivy-action@0.24.0`, which no longer resolves. Because it failed during setup,
+`mvn test` never executed — so CI had given zero signal on any prior PR. Repinned to `v0.35.0`.
+
+**Barge-in on real calls (6b).** `OpenAiRealtimeSessionClient` already enabled `server_vad` but
+ignored the resulting events. It now handles `input_audio_buffer.speech_started` / `speech_stopped`,
+cancels the in-flight turn, sends `response.cancel` so the model stops generating, and signals the
+transport. `TurnCoordinator.onProviderDetectedSpeechStart(...)` treats provider VAD as definitive
+rather than re-applying the sustained-speech threshold — the provider has already filtered noise
+with a model tuned for it, and double-thresholding would only add delay.
+
+Twilio audio flows through OpenAI Realtime, so this covers phone calls too. Twilio buffers outbound
+media and plays it in order, so on interruption the handler now sends
+`{"event":"clear","streamSid":...}` to empty the buffer — otherwise the customer hears the tail of
+the response they cut off. Confirmed against Twilio's Media Streams WebSocket message reference.
+
+**Escalation now hands over (7b).** `BankingVoiceAgentService.escalateToHuman(...)` calls
+`HumanHandoffService` at the five turn-level escalation points; the two `startSession` policy blocks
+stay metrics-only since there is nothing yet to hand over. A handoff provider that throws is caught
+and logged: transfer bookkeeping must never break the customer-facing turn.
+
+**A latent startup bug fixed in passing.** `OpenAiRealtimeSessionClient` had two constructors and no
+`@Autowired`, so Spring would have failed with "No default constructor found" under
+`agent.realtime.provider=openai`. Never caught because no test runs that profile.
+
+Proved by `ProviderBargeInTest` (4 tests) and `EscalationHandoffWiringTest` (4 tests), including
+that the handoff summary carries the redacted transcript rather than a raw card number.
+
+Suite: 163 tests, all green.
+
+### Slice 9 — session tenant isolation and integration ports (F5, 7b remainder)
+
+#### F6 — CRITICAL, found while working on F5: cross-tenant session hijack
+
+F5 was written up as "cache keys and metric labels carry no tenant". Investigating the Redis key
+turned up something worse.
+
+Session ids are **caller-supplied** (`AiSessionRequest.sessionId`, and the media-stream query
+parameter), and the AI session routes carry no `{tenantId}` path variable, so
+`TenantContextInterceptor` never fired on them. `sessionOrStart(...)` then looked the id up in a
+global map with no tenant check. Any principal holding `ROLE_SERVICE` could therefore name another
+tenant's session id and:
+
+- drive that tenant's live call (`POST /{sessionId}/turns`),
+- submit an OTP into it (`POST /{sessionId}/secure-otp`),
+- submit a biometric assertion (`POST /{sessionId}/voice-biometric-assertions`),
+- **read its conversation memory** (`GET /{sessionId}/memory`) — direct disclosure of conversation
+  content,
+- read its prompt policy.
+
+Slice 1 widened this: tenant-bound API keys were given `ROLE_SERVICE` for backward compatibility,
+which is exactly the role these routes accept.
+
+Fixed with `requireSessionAccess(...)` on all five routes, which resolves the *session's own* tenant
+through `TenantAccessResolver` — reusing the same entitlement rules as every other tenant-scoped
+route, so a tenant credential must match and platform-admin may still cross tenants. Proved by
+`SessionTenantIsolationApiTest` (5 tests, security enabled).
+
+#### F5 proper
+
+- Conversation metrics (`intent_count`, `ai_confidence`, `escalations_total`,
+  `average_handling_time`, `card_block_total`) now carry a `tenant` label. Every distinct tenant
+  multiplies series count, so `agent.observability.tenant-metric-label` can turn it off and fall back
+  to the audit trail for per-tenant analysis.
+- **The Redis session key is deliberately unchanged.** `WorkflowTenantResolver` calls
+  `findActive(sessionId)` precisely to *discover* a session's tenant, so requiring a tenant to read
+  the key would be circular. With the hijack above closed at the API boundary, the shared key
+  namespace no longer grants cross-tenant access. Namespacing it properly needs a session→tenant
+  index, which is a persistence-API change rather than a patch.
+
+#### Integration ports
+
+`CrmPort`, `TicketingPort`, `SchedulingPort`, and `NotificationPort`, each with an in-memory or
+logging default so the platform runs with no vendor configured. Two deliberate constraints:
+`NotificationPort` takes a template id and named parameters rather than free text, so a model can
+never compose the body of a message that leaves the platform; and `CrmContact` excludes payment
+instruments, government identifiers, and health data.
+
+The fakes are themselves tenant-safe — a fake that leaked across tenants would mask a real bug in
+tests — and `IntegrationPortFakesTest` (7 tests) asserts that, including that one tenant cannot
+cancel another's appointment.
+
+Suite: 175 tests, all green.
 
 ## Implementation order
 
@@ -297,8 +384,10 @@ Slices 1–5 are done (above). Remaining work, in the order I would take it:
 
 ### Known gaps deliberately left open
 
-- **F5 is not closed.** Redis cache keys, metric labels, and websocket sessions still carry no
-  tenant dimension.
+- **F5 is partly closed.** Metric labels now carry tenant (Slice 9). The Redis session key stays
+  shared by design — see Slice 9 for why namespacing it is circular today.
+- **The integration ports have fakes only.** No vendor adapter exists for CRM, ticketing,
+  scheduling, or notification, and nothing calls them from a workflow yet.
 - **RBAC is partial.** `PLATFORM_ADMIN` exists and is enforced; `TENANT_ADMIN` / `AGENT_DESIGNER`
   are declared in the authorization rules but no tenant-scoped role assignment store exists yet —
   today they can only arrive via JWT claims.

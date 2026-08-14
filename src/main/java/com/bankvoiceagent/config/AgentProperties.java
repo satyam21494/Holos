@@ -22,6 +22,8 @@ public class AgentProperties {
     private final Voice voice = new Voice();
     private final Security security = new Security();
     private final Orchestration orchestration = new Orchestration();
+    private final Handoff handoff = new Handoff();
+    private final Observability observability = new Observability();
 
     public String getPublicBaseUrl() {
         return publicBaseUrl;
@@ -53,6 +55,68 @@ public class AgentProperties {
 
     public Orchestration getOrchestration() {
         return orchestration;
+    }
+
+    public Handoff getHandoff() {
+        return handoff;
+    }
+
+    public Observability getObservability() {
+        return observability;
+    }
+
+    public static class Observability {
+        /**
+         * Adds a tenant label to conversation metrics so one tenant's traffic can be read
+         * independently. Every distinct tenant multiplies the series count for each labelled metric,
+         * so an operator running many small tenants can turn this off and rely on the audit trail
+         * for per-tenant analysis instead.
+         */
+        private boolean tenantMetricLabel = true;
+
+        public boolean isTenantMetricLabel() {
+            return tenantMetricLabel;
+        }
+
+        public void setTenantMetricLabel(boolean tenantMetricLabel) {
+            this.tenantMetricLabel = tenantMetricLabel;
+        }
+    }
+
+    /** Where escalated conversations are sent. */
+    public static class Handoff {
+        /** Provider id; "logging" (the default) records the handoff without placing a transfer. */
+        private String provider = "logging";
+
+        /** PSTN, SIP, CCAAS, or CALLBACK_QUEUE. */
+        private String channel = "CALLBACK_QUEUE";
+
+        /** Destination for the chosen channel: a number, SIP URI, or queue id. */
+        private String destination = "";
+
+        public String getProvider() {
+            return provider;
+        }
+
+        public void setProvider(String provider) {
+            this.provider = provider;
+        }
+
+        public String getChannel() {
+            return channel;
+        }
+
+        public void setChannel(String channel) {
+            this.channel = channel;
+        }
+
+        public String getDestination() {
+            return destination;
+        }
+
+        public void setDestination(String destination) {
+            this.destination = destination;
+        }
     }
 
     public static class Orchestration {

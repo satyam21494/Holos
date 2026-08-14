@@ -11,6 +11,8 @@ import com.bankvoiceagent.domain.CallSessionSnapshot;
 import com.bankvoiceagent.domain.ConversationMemory;
 import com.bankvoiceagent.domain.CustomerVerification;
 import com.bankvoiceagent.domain.EscalationReason;
+import com.bankvoiceagent.handoff.HandoffChannel;
+import com.bankvoiceagent.handoff.HumanHandoffService;
 import com.bankvoiceagent.observability.OperationalMetrics;
 import com.bankvoiceagent.config.AgentProperties;
 import com.bankvoiceagent.orchestration.LanguageDetector;
@@ -29,11 +31,15 @@ import java.util.Map;
 import java.util.Optional;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.ConcurrentLinkedDeque;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 import org.springframework.stereotype.Service;
 import org.springframework.beans.factory.annotation.Autowired;
 
 @Service
 public class BankingVoiceAgentService {
+
+    private static final Logger log = LoggerFactory.getLogger(BankingVoiceAgentService.class);
 
     private static final int COMPLETED_SESSION_HISTORY_LIMIT = 200;
 
@@ -48,6 +54,8 @@ public class BankingVoiceAgentService {
     private final OperationalMetrics operationalMetrics;
     private final ConfirmationInterpreter confirmationInterpreter = new ConfirmationInterpreter();
     private final OrchestrationPipeline orchestrationPipeline;
+    private final HumanHandoffService humanHandoffService;
+    private final AgentProperties agentProperties;
     private final Map<String, CallSession> sessions = new ConcurrentHashMap<>();
     private final Deque<CallSessionSnapshot> completedSessions = new ConcurrentLinkedDeque<>();
 
@@ -80,7 +88,9 @@ public class BankingVoiceAgentService {
                                 new DisabledIntentInferencePort(),
                                 new AgentProperties()
                         )
-                )
+                ),
+                null,
+                new AgentProperties()
         );
     }
 
@@ -95,7 +105,9 @@ public class BankingVoiceAgentService {
             RealtimeSessionClient realtimeSessionClient,
             CallSessionPersistence callSessionPersistence,
             OperationalMetrics operationalMetrics,
-            OrchestrationPipeline orchestrationPipeline
+            OrchestrationPipeline orchestrationPipeline,
+            HumanHandoffService humanHandoffService,
+            AgentProperties agentProperties
     ) {
         this.customerAuthService = customerAuthService;
         this.intentClassifier = intentClassifier;
@@ -107,6 +119,8 @@ public class BankingVoiceAgentService {
         this.callSessionPersistence = callSessionPersistence;
         this.operationalMetrics = operationalMetrics;
         this.orchestrationPipeline = orchestrationPipeline;
+        this.humanHandoffService = humanHandoffService;
+        this.agentProperties = agentProperties;
     }
 
     public CallSession startSession(String sessionId, String callerPhoneNumber) {
@@ -175,13 +189,13 @@ public class BankingVoiceAgentService {
         CallIntent intent = decision.intent();
         session.setCurrentIntent(intent);
         if (operationalMetrics != null) {
-            operationalMetrics.recordIntent(intent, decision.confidence());
+            operationalMetrics.recordIntent(session.getTenantId(), intent, decision.confidence());
         }
 
         EscalationReason reason = decision.escalationReason();
         if (reason != null) {
             session.requireEscalation(reason);
-            recordEscalation(reason);
+            escalateToHuman(session, reason);
             String message = escalationMessage(reason);
             session.appendRedactedTranscript("agent", message);
             callSessionPersistence.saveActive(session);
@@ -333,6 +347,7 @@ public class BankingVoiceAgentService {
             callSessionPersistence.complete(session, endedAt);
             if (operationalMetrics != null) {
                 operationalMetrics.recordHandlingTime(
+                        session.getTenantId(),
                         session.getStartedAt(),
                         endedAt,
                         session.getCurrentIntent(),
@@ -421,7 +436,7 @@ public class BankingVoiceAgentService {
             return bankServiceUnavailable(session);
         }
         if (intent == CallIntent.CARD_BLOCK && operationalMetrics != null) {
-            operationalMetrics.recordCardBlock(result.success());
+            operationalMetrics.recordCardBlock(session.getTenantId(), result.success());
         }
         if (result.isConfirmationRequired()) {
             // Authorized, but the customer has not consented yet. Ask and wait: nothing executes
@@ -456,7 +471,7 @@ public class BankingVoiceAgentService {
 
     private AgentTurn authenticationFailedTurn(CallSession session) {
         session.requireEscalation(EscalationReason.VERIFICATION_FAILED);
-        recordEscalation(EscalationReason.VERIFICATION_FAILED);
+        escalateToHuman(session, EscalationReason.VERIFICATION_FAILED);
         if (operationalMetrics != null) {
             operationalMetrics.recordVerificationFailure("step_up", "handoff");
         }
@@ -502,7 +517,7 @@ public class BankingVoiceAgentService {
             case UNCLEAR -> {
                 session.clearPendingConfirmation();
                 session.requireEscalation(EscalationReason.LOW_CONFIDENCE);
-                recordEscalation(EscalationReason.LOW_CONFIDENCE);
+                escalateToHuman(session, EscalationReason.LOW_CONFIDENCE);
                 String message = escalationMessage(EscalationReason.LOW_CONFIDENCE);
                 session.appendRedactedTranscript("agent", message);
                 callSessionPersistence.saveActive(session);
@@ -523,7 +538,7 @@ public class BankingVoiceAgentService {
     private AgentTurn handleSafetyHazard(CallSession session, SafetyHazardMatch hazard) {
         session.setCurrentIntent(CallIntent.HUMAN_ESCALATION);
         session.requireEscalation(EscalationReason.SAFETY_HAZARD);
-        recordEscalation(EscalationReason.SAFETY_HAZARD);
+        escalateToHuman(session, EscalationReason.SAFETY_HAZARD);
         String message = hazard.scriptedGuidance();
         session.appendRedactedTranscript("agent", message);
         callSessionPersistence.saveActive(session);
@@ -553,7 +568,7 @@ public class BankingVoiceAgentService {
 
     private AgentTurn bankServiceUnavailable(CallSession session) {
         session.requireEscalation(EscalationReason.POLICY_BLOCKED);
-        recordEscalation(EscalationReason.POLICY_BLOCKED);
+        escalateToHuman(session, EscalationReason.POLICY_BLOCKED);
         String message = "The banking service is temporarily unavailable. "
                 + "I will connect you with a customer care specialist.";
         session.appendRedactedTranscript("agent", message);
@@ -574,6 +589,35 @@ public class BankingVoiceAgentService {
         completedSessions.addFirst(CallSessionSnapshot.completed(session, Instant.now()));
         while (completedSessions.size() > COMPLETED_SESSION_HISTORY_LIMIT) {
             completedSessions.removeLast();
+        }
+    }
+
+    /**
+     * Records the escalation and actually hands the conversation to a person. Used at the points
+     * where the customer is being transferred, as opposed to pre-conversation policy blocks during
+     * session start where there is nothing yet to hand over.
+     */
+    private void escalateToHuman(CallSession session, EscalationReason reason) {
+        if (operationalMetrics != null) {
+            operationalMetrics.recordEscalation(session.getTenantId(), reason);
+        }
+        if (humanHandoffService == null) {
+            return;
+        }
+        AgentProperties.Handoff config = agentProperties.getHandoff();
+        try {
+            humanHandoffService.handOff(session, handoffChannel(config.getChannel()), config.getDestination());
+        } catch (RuntimeException exception) {
+            // Handoff bookkeeping must never break the customer-facing turn.
+            log.warn("Human handoff could not be raised for session {}", session.getSessionId(), exception);
+        }
+    }
+
+    private HandoffChannel handoffChannel(String configured) {
+        try {
+            return HandoffChannel.valueOf(configured.trim().toUpperCase(java.util.Locale.ROOT));
+        } catch (RuntimeException exception) {
+            return HandoffChannel.CALLBACK_QUEUE;
         }
     }
 

@@ -1,5 +1,6 @@
 package com.bankvoiceagent.observability;
 
+import com.bankvoiceagent.config.AgentProperties;
 import com.bankvoiceagent.domain.CallIntent;
 import com.bankvoiceagent.domain.EscalationReason;
 import com.bankvoiceagent.events.OutboxEventRepository;
@@ -18,8 +19,14 @@ import org.springframework.stereotype.Component;
 public class OperationalMetrics {
 
     private final MeterRegistry registry;
+    private final AgentProperties properties;
 
-    public OperationalMetrics(MeterRegistry registry, OutboxEventRepository outboxEventRepository) {
+    public OperationalMetrics(
+            MeterRegistry registry,
+            OutboxEventRepository outboxEventRepository,
+            AgentProperties properties
+    ) {
+        this.properties = properties;
         this.registry = registry;
         Gauge.builder(
                         "bank_voice_agent_kafka_outbox_backlog",
@@ -30,15 +37,29 @@ public class OperationalMetrics {
                 .register(registry);
     }
 
+    /** Label value for tenant-scoped metrics; "aggregate" when the label is disabled. */
+    private String tenantTag(String tenantId) {
+        if (!properties.getObservability().isTenantMetricLabel()) {
+            return "aggregate";
+        }
+        return tenantId == null || tenantId.isBlank() ? "unknown" : tenantId;
+    }
+
     public void recordIntent(CallIntent intent, double confidence) {
+        recordIntent(null, intent, confidence);
+    }
+
+    public void recordIntent(String tenantId, CallIntent intent, double confidence) {
         Counter.builder("bank_voice_agent_intent_count")
                 .description("Detected customer intent count.")
+                .tag("tenant", tenantTag(tenantId))
                 .tag("intent", tag(intent))
                 .register(registry)
                 .increment();
         DistributionSummary.builder("bank_voice_agent_ai_confidence")
                 .description("AI or rules-based intent confidence score.")
                 .baseUnit("ratio")
+                .tag("tenant", tenantTag(tenantId))
                 .tag("intent", tag(intent))
                 .publishPercentileHistogram()
                 .register(registry)
@@ -46,8 +67,13 @@ public class OperationalMetrics {
     }
 
     public void recordEscalation(EscalationReason reason) {
+        recordEscalation(null, reason);
+    }
+
+    public void recordEscalation(String tenantId, EscalationReason reason) {
         Counter.builder("bank_voice_agent_escalations_total")
                 .description("Human handoff/escalation count.")
+                .tag("tenant", tenantTag(tenantId))
                 .tag("reason", tag(reason))
                 .register(registry)
                 .increment();
@@ -63,11 +89,22 @@ public class OperationalMetrics {
     }
 
     public void recordHandlingTime(Instant startedAt, Instant endedAt, CallIntent intent, boolean escalated) {
+        recordHandlingTime(null, startedAt, endedAt, intent, escalated);
+    }
+
+    public void recordHandlingTime(
+            String tenantId,
+            Instant startedAt,
+            Instant endedAt,
+            CallIntent intent,
+            boolean escalated
+    ) {
         if (startedAt == null || endedAt == null || endedAt.isBefore(startedAt)) {
             return;
         }
         Timer.builder("bank_voice_agent_average_handling_time")
                 .description("Completed call handling duration.")
+                .tag("tenant", tenantTag(tenantId))
                 .tag("intent", tag(intent))
                 .tag("escalated", Boolean.toString(escalated))
                 .publishPercentileHistogram()
@@ -76,8 +113,13 @@ public class OperationalMetrics {
     }
 
     public void recordCardBlock(boolean successful) {
+        recordCardBlock(null, successful);
+    }
+
+    public void recordCardBlock(String tenantId, boolean successful) {
         Counter.builder("bank_voice_agent_card_block_total")
                 .description("Card block workflow outcomes.")
+                .tag("tenant", tenantTag(tenantId))
                 .tag("outcome", successful ? "success" : "failure")
                 .register(registry)
                 .increment();
