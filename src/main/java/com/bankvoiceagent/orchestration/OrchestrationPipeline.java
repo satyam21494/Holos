@@ -8,7 +8,9 @@ import com.bankvoiceagent.service.IntentClassifier;
 import com.bankvoiceagent.service.IntentDetection;
 import com.bankvoiceagent.service.PolicyGuardrailService;
 import com.bankvoiceagent.service.SafetyHazardDetector;
+import com.bankvoiceagent.orchestration.inference.IntentInferenceGateway;
 import com.bankvoiceagent.service.SafetyHazardMatch;
+import java.util.List;
 import java.util.Optional;
 import org.springframework.stereotype.Service;
 
@@ -18,8 +20,9 @@ import org.springframework.stereotype.Service;
  * <p>Ordering is deliberate and is the safety contract of the runtime:
  * <ol>
  *   <li>Safety hazards short-circuit everything, before intent is even considered.</li>
- *   <li>Deterministic intent classification runs next. (A schema-constrained model fallback belongs
- *       here, behind a port, when deterministic matching is weak — not yet implemented.)</li>
+ *   <li>Deterministic intent classification runs next. A schema-constrained model may then be
+ *       consulted through {@link com.bankvoiceagent.orchestration.inference.IntentInferenceGateway},
+ *       but only when keyword matching is weak, and it can never introduce a privileged intent.</li>
  *   <li>Policy decides escalation.</li>
  *   <li>Sentiment can raise escalation but can never lower it.</li>
  * </ol>
@@ -35,19 +38,22 @@ public class OrchestrationPipeline {
     private final PolicyGuardrailService policyGuardrailService;
     private final LanguageDetector languageDetector;
     private final SentimentAnalyzer sentimentAnalyzer;
+    private final IntentInferenceGateway intentInferenceGateway;
 
     public OrchestrationPipeline(
             SafetyHazardDetector safetyHazardDetector,
             IntentClassifier intentClassifier,
             PolicyGuardrailService policyGuardrailService,
             LanguageDetector languageDetector,
-            SentimentAnalyzer sentimentAnalyzer
+            SentimentAnalyzer sentimentAnalyzer,
+            IntentInferenceGateway intentInferenceGateway
     ) {
         this.safetyHazardDetector = safetyHazardDetector;
         this.intentClassifier = intentClassifier;
         this.policyGuardrailService = policyGuardrailService;
         this.languageDetector = languageDetector;
         this.sentimentAnalyzer = sentimentAnalyzer;
+        this.intentInferenceGateway = intentInferenceGateway;
     }
 
     public OrchestrationDecision decide(
@@ -74,7 +80,14 @@ public class OrchestrationPipeline {
             );
         }
 
-        IntentDetection detection = intentClassifier.detect(redactedUtterance);
+        // Deterministic first, always. The gateway consults a model only when this is genuinely
+        // weak, and can never introduce a privileged intent or outrank a confident keyword match.
+        IntentDetection detection = intentInferenceGateway.refine(
+                intentClassifier.detect(redactedUtterance),
+                redactedUtterance,
+                session.getCurrentIntent() == null ? List.of() : List.of(session.getCurrentIntent()),
+                language
+        );
         CallIntent intent = detection.intent();
         boolean verificationRequired = policyGuardrailService.requiresVerifiedCustomer(intent);
         String toolCandidate = toolCandidateFor(intent);

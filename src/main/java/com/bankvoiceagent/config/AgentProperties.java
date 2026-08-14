@@ -1,6 +1,7 @@
 package com.bankvoiceagent.config;
 
 import jakarta.validation.constraints.NotBlank;
+import java.time.Duration;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
@@ -20,6 +21,7 @@ public class AgentProperties {
     private final Realtime realtime = new Realtime();
     private final Voice voice = new Voice();
     private final Security security = new Security();
+    private final Orchestration orchestration = new Orchestration();
 
     public String getPublicBaseUrl() {
         return publicBaseUrl;
@@ -47,6 +49,85 @@ public class AgentProperties {
 
     public Security getSecurity() {
         return security;
+    }
+
+    public Orchestration getOrchestration() {
+        return orchestration;
+    }
+
+    public static class Orchestration {
+        private final IntentInference intentInference = new IntentInference();
+
+        public IntentInference getIntentInference() {
+            return intentInference;
+        }
+    }
+
+    /**
+     * Budget and safety limits for the optional model-backed intent proposal. Defaults are chosen so
+     * that leaving this untouched keeps the platform fully deterministic.
+     */
+    public static class IntentInference {
+        /** Provider id; "disabled" (the default) means no model is ever consulted. */
+        private String provider = "disabled";
+
+        /** Hard per-turn budget. A voice turn cannot afford to wait on a slow provider. */
+        private Duration timeout = Duration.ofMillis(400);
+
+        /** Utterance characters sent to the provider; longer input is truncated. */
+        private int maxUtteranceCharacters = 400;
+
+        /**
+         * Only consult the model when deterministic confidence is below this. Above it, keyword
+         * matching already has a clear answer and a model call would add latency for nothing.
+         */
+        private double deterministicConfidenceFloor = 0.6;
+
+        /**
+         * Ceiling applied to any model-reported confidence. Keeps a confident-sounding proposal from
+         * outranking deterministic matches or clearing the low-confidence escalation threshold.
+         */
+        private double maxProposalConfidence = 0.75;
+
+        public String getProvider() {
+            return provider;
+        }
+
+        public void setProvider(String provider) {
+            this.provider = provider;
+        }
+
+        public Duration getTimeout() {
+            return timeout;
+        }
+
+        public void setTimeout(Duration timeout) {
+            this.timeout = timeout;
+        }
+
+        public int getMaxUtteranceCharacters() {
+            return maxUtteranceCharacters;
+        }
+
+        public void setMaxUtteranceCharacters(int maxUtteranceCharacters) {
+            this.maxUtteranceCharacters = maxUtteranceCharacters;
+        }
+
+        public double getDeterministicConfidenceFloor() {
+            return deterministicConfidenceFloor;
+        }
+
+        public void setDeterministicConfidenceFloor(double deterministicConfidenceFloor) {
+            this.deterministicConfidenceFloor = deterministicConfidenceFloor;
+        }
+
+        public double getMaxProposalConfidence() {
+            return maxProposalConfidence;
+        }
+
+        public void setMaxProposalConfidence(double maxProposalConfidence) {
+            this.maxProposalConfidence = maxProposalConfidence;
+        }
     }
 
     public static class Realtime {
