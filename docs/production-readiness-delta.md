@@ -444,6 +444,50 @@ executor asks for a missing slot but nothing yet captures the answer into contex
 
 Suite: 208 tests, all green.
 
+### Slice 12 — four more verticals, modelled on real industry systems
+
+Rather than invent a domain model per vertical, each port is shaped on the standard or platform that
+vertical actually runs on, so an adapter can be written later without redesigning the workflows.
+
+| Vertical | Reference | What it gave us |
+| --- | --- | --- |
+| Healthcare | HL7 **FHIR** `MedicationRequest` | Real `status` vocabulary (active, on-hold, stopped, …) instead of an invented one |
+| Telecom | TM Forum **TMF621** Trouble Ticket | Real ticket status vocabulary and the ticket/severity/expected-resolution shape |
+| Retail | **Shopify** Admin API `Order` | Payment and fulfilment as two *independent* statuses |
+| Insurance | Claims FNOL practice | Notice-then-coverage-decision separation |
+
+**The Shopify split earned its keep immediately.** Payment and fulfilment being separate is why
+`order_status` distinguishes "waiting on payment" from "on its way" — an unpaid order is not late, it
+never started, and saying otherwise would be false.
+
+**FHIR corrected something I had already built.** `PrescriptionSummary` originally carried an
+invented shape; it now uses FHIR's `MedicationRequest.status`, and the refill workflow refuses a
+prescription that is not `ACTIVE`.
+
+Domain refusals, each encoding a rule that would otherwise be a customer-facing mistake:
+
+- **Healthcare** — controlled substances are never refilled by an automated agent; a prescription
+  needing prescriber review goes to a person; no refills left is treated as *renewal*, not a dead
+  end, because the patient still needs the medication.
+- **Insurance** — anything mentioning injury goes straight to a human. A lapsed-looking policy still
+  gets its notice recorded, because coverage is a decision for a person and refusing to record would
+  leave the customer with no evidence of when they reported it.
+- **Retail** — a return is refused on something that has not arrived, and a closed return window goes
+  to a person, since exceptions are common and not the agent's to grant.
+- **Telecom** — a fault report checks for a known area outage first. During a mass outage that is the
+  difference between one ticket and ten thousand.
+
+`AppointmentBookingWorkflow` is implemented once and parameterised for healthcare, hotels, consumer
+services, and telecom installation, because four near-copies would drift — and the copy that drifts
+is the one that forgets to confirm before booking.
+
+Proved by `PromotedVerticalsTest` (17 tests).
+
+**Still not reachable by voice**, same as Utilities: nothing routes to these and slot collection
+across turns does not exist. Hotels, restaurants, and consumer services are not yet promoted.
+
+Suite: 225 tests, all green.
+
 ## Implementation order
 
 Foundational first, because everything downstream depends on tenant context being trustworthy:
