@@ -204,7 +204,41 @@ added against real documentation.
 
 Proved by `IntentInferenceGatewayTest` (11 tests).
 
-Suite: 129 tests, all green.
+### Slice 6 — conversation event model and barge-in as runtime state (capability B)
+
+Before this, the platform had no turn state at all: agent audio streamed to the transport with
+nothing able to stop it, so a customer talking over the agent was simply talked over.
+
+- `ConversationEventType` / `ConversationEvent` define the provider-neutral event vocabulary
+  (call, media, transcript, interruption, tool lifecycle, response lifecycle, transfer, consent,
+  end, post-call). Normalising at the adapter edge means the runtime, audit trail, and any future
+  replay tooling see one stream regardless of Twilio, Exotel, OpenAI Realtime, SIP, or browser.
+- `ConversationEventDeduplicator` drops redelivered provider event ids and any event whose sequence
+  is at or below the highest already seen, so a replay burst after a reconnect cannot walk
+  conversation state backwards. Bounded per session.
+- `TurnCoordinator` holds turn-taking and interruption as real state. Barge-in is honoured only
+  after speech is sustained past a configured threshold (default 300ms), so a cough or a door does
+  not cut the agent off; silence resets the accumulator so scattered noise never adds up. A valid
+  barge-in cancels the in-flight `AgentTurnHandle` and hands the floor to the customer.
+- `BankMediaStreamHandler` now consults `isAgentAudioAllowed(...)` before writing agent audio, so
+  audio buffered from an interrupted turn is dropped rather than played over the customer.
+
+**A bug worth recording.** The audio gate was first written as "allow only while a turn is
+explicitly active", which would have silenced every stream whose response start was not observed —
+including the whole Twilio path. It now defaults to allow and suppresses only after an actual
+barge-in. `agentAudioFlowsByDefault` and `audioIsAllowedForASessionWithNoTurnStateAtAll` exist
+specifically to keep it that way.
+
+Proved by `TurnCoordinatorTest` (12 tests) and `ConversationEventDeduplicatorTest` (6 tests).
+
+**Wired, but only for the browser path.** The coordinator is driven by `speech.started` /
+`speech.stopped` websocket events. Provider voice-activity events — OpenAI Realtime's
+`input_audio_buffer.speech_started`, Twilio marks — should be translated into the same
+`onCustomerSpeech(...)` calls at their adapters; that translation is not written yet, so barge-in
+does not yet fire on a real phone call. `ConversationEvent` is likewise defined and deduplicated but
+not yet emitted from the provider adapters.
+
+Suite: 147 tests, all green.
 
 ## Implementation order
 
@@ -216,8 +250,10 @@ Slices 1–5 are done (above). Remaining work, in the order I would take it:
    documentation, plus a contract test with recorded fixtures. Deterministic matching stays first; the model becomes a
    fallback behind a port with bounded context, timeout, low-variance structured output, and an
    evaluation trace. One call per voice turn.
-6. **Conversation event model** (B). Provider-neutral events, event dedup, reconnect handling,
-   barge-in as runtime state with cancellation of stale model audio and in-flight tool work.
+6b. **Provider adapter wiring for events and barge-in** (B). Translate OpenAI Realtime and Twilio
+   voice-activity events into `TurnCoordinator.onCustomerSpeech(...)`, and emit `ConversationEvent`
+   from each adapter through the deduplicator. Until this lands, barge-in works only on the
+   browser path.
 7. **Human handoff contract and integration ports** (F). Handoff payload (verification state,
    intent, workflow progress, tool outcomes, reason), then CRM/ticketing/scheduling/notification
    ports with fakes.

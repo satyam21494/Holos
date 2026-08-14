@@ -57,9 +57,31 @@ public class AgentProperties {
 
     public static class Orchestration {
         private final IntentInference intentInference = new IntentInference();
+        private final TurnTaking turnTaking = new TurnTaking();
 
         public IntentInference getIntentInference() {
             return intentInference;
+        }
+
+        public TurnTaking getTurnTaking() {
+            return turnTaking;
+        }
+    }
+
+    /** Turn-taking and interruption limits. */
+    public static class TurnTaking {
+        /**
+         * Sustained customer speech required before the agent is interrupted. Short enough to feel
+         * responsive, long enough that a cough or a door does not cut the agent off mid-sentence.
+         */
+        private Duration bargeInThreshold = Duration.ofMillis(300);
+
+        public Duration getBargeInThreshold() {
+            return bargeInThreshold;
+        }
+
+        public void setBargeInThreshold(Duration bargeInThreshold) {
+            this.bargeInThreshold = bargeInThreshold;
         }
     }
 
