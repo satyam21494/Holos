@@ -358,6 +358,41 @@ cancel another's appointment.
 
 Suite: 175 tests, all green.
 
+### Slice 10 — scenario and evaluation framework (capability D, second half)
+
+Unit tests already covered the components. The properties that actually matter are emergent:
+verification has to gate a workflow *and* the workflow has to resume after OTP; a safety report has
+to win *over* an in-flight card block. Every component can be individually correct while the
+conversation is broken, and only a scripted conversation catches that.
+
+- `ConversationScenario` / `ScenarioStep` / `TurnExpectation` describe a scripted conversation and
+  what must be true after each step. Steps cover utterances, secure OTP entry, and biometric
+  assertions, because verification changes agent behaviour and a framework limited to utterances
+  could only ever cover the happy path.
+- Every expectation is optional, so a scenario asserts only what it cares about. Over-specifying
+  makes suites brittle against harmless wording changes.
+- `ScenarioRunner` drives the real `BankingVoiceAgentService`, not a stub — a framework that mocked
+  the agent would pass while the product broke. It records intent, tool, escalation, spoken text,
+  and per-turn latency, and collects *all* failures per step rather than stopping at the first.
+- `EvaluationReport` aggregates a run and exposes `passingScenarioNames()`, so two runs against
+  different agent or prompt versions can be diffed to show exactly which behaviours a change moved.
+- Runs on the mock realtime provider and the disabled inference port: no credentials, no cost.
+
+`CoreRegressionScenarios` pins eight behaviours as conversations: verification gating, workflow
+resumption after OTP, confirmation before a card block, refusal cancelling the action, a safety
+hazard beating an in-flight workflow, fraud going straight to a human, an explicit request for a
+person being honoured, and card digits never reaching the spoken response.
+
+**A suite that cannot fail is worse than no suite** — it reports safety every run while the product
+rots. `ScenarioRunnerAssertionTest` (9 tests) deliberately asserts untrue things and requires the
+runner to catch each one: wrong intent, missing tool, absent escalation, unexpected escalation,
+missing phrase, leaked fragment, blown latency budget, and multiple failures on a single step.
+
+Not yet included: JSON/YAML fixture loading for scenarios (they are Java today), and cost budgets,
+which need a real provider adapter to measure against.
+
+Suite: 186 tests, all green.
+
 ## Implementation order
 
 Foundational first, because everything downstream depends on tenant context being trustworthy:
@@ -378,9 +413,8 @@ Slices 1–5 are done (above). Remaining work, in the order I would take it:
 8. **Workflow lifecycle** (E). One typed lifecycle (intake → identity/consent → validation → lookup
    → confirmation → action → audit → follow-up/handoff) that the ~460 registered workflow keys can
    be promoted onto a vertical at a time.
-9. **Knowledge and evaluation** (D). KB pipeline behind a port with a local fake, then the scenario
-   /regression framework — which should be built before promoting many more workflows, so each new
-   vertical lands with assertions rather than hope.
+9. **Knowledge base and retrieval** (D, remaining half). KB pipeline behind a port with a local
+   fake. The evaluation framework it was paired with landed in Slice 10.
 
 ### Known gaps deliberately left open
 
