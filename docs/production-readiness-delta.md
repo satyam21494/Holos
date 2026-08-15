@@ -605,6 +605,40 @@ refusal, quoted cells as real exports emit them, and the traversal guard.
 
 Suite: 250 tests, all green.
 
+### Slice 16 — two bugs mock data was hiding
+
+Both surfaced by asking what real data would do that fixtures do not. Both would have appeared on
+day one of a pilot.
+
+**Meter rollover.** Validation refused any reading lower than the last one, on the reasoning that
+meters only count up. Mechanical dials roll over: 99,850 becomes 00,120 and the customer is reading
+it correctly. Every legitimate rollover would have gone to a human.
+
+Now accepted when the wrapped consumption is plausible. The single test is enough to separate a
+rollover from a misheard reading: against a last reading of 99,850 a new reading of 120 implies 270
+units and is accepted, while against 48,250 a reading of 100 implies over 51,000 units and is
+refused.
+
+**Spoken numbers are not digits.** The extractor matched `\d{3,8}`. Callers read a dial digit by
+digit — "four eight nine zero zero" — and speech recognition frequently returns that as words. The
+workflow would have said "I did not catch a meter reading" and looped, looking broken, while every
+scenario passed because they all typed `"48900"`.
+
+`SpokenNumbers` reads plain digits, "oh" and "nought" for zero, and the "double four" / "triple
+seven" forms common in Indian and British English. Compound numbers ("forty-eight thousand") are
+deliberately not parsed: rare for dial readings and ambiguous enough that guessing would submit a
+wrong reading, which is worse than asking again. Anything longer than the maximum is refused rather
+than truncated, for the same reason.
+
+Proved by `SpokenNumbersTest` (8 tests), three new workflow tests, and a scenario driving a spoken
+reading through the full conversation.
+
+`docs/sample-data-request.md` records what to ask a partner for and why it is a ten-minute ask —
+the step between demoing on mock data and holding integration access, which also verifies the
+Oracle field mappings that remain unconfirmed.
+
+Suite: 261 tests, all green.
+
 ## Implementation order
 
 Foundational first, because everything downstream depends on tenant context being trustworthy:

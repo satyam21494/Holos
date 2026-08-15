@@ -100,14 +100,33 @@ public class MeterReadingSubmissionWorkflow implements LifecycleWorkflow {
         if (previous.isPresent()) {
             long last = previous.get().value();
             if (value < last) {
-                problems.add("That reading is lower than your last one of " + last
-                        + ". Meters only count up, so could you check and read it again?");
+                // A mechanical meter rolls over at its dial count: 99,850 becomes 00,120 and the
+                // customer is reading it correctly. Refusing that as "meters only count up" would
+                // send a legitimate reading to a human every time a dial wraps.
+                if (!plausibleRollover(last, value)) {
+                    problems.add("That reading is lower than your last one of " + last
+                            + ". Meters only count up, so could you check and read it again?");
+                }
             } else if (value - last > IMPLAUSIBLE_MONTHLY_INCREASE) {
                 problems.add("That reading is much higher than I would expect against your last one of "
                         + last + ". Could you read it back to me once more?");
             }
         }
         return problems;
+    }
+
+    /**
+     * True when reading {@code value} as a post-rollover figure implies plausible consumption.
+     *
+     * <p>The single test is whether the wrapped consumption is believable. That is enough to
+     * separate a real rollover from a misheard reading without a second rule: against a last reading
+     * of 99,850, a new reading of 120 implies 270 units and is accepted; against 48,250, a reading of
+     * 100 implies over 51,000 units and is refused.
+     */
+    private boolean plausibleRollover(long last, long value) {
+        long rollPoint = (long) Math.pow(10, String.valueOf(last).length());
+        long wrappedConsumption = (rollPoint - last) + value;
+        return wrappedConsumption > 0 && wrappedConsumption <= IMPLAUSIBLE_MONTHLY_INCREASE;
     }
 
     @Override
@@ -145,7 +164,11 @@ public class MeterReadingSubmissionWorkflow implements LifecycleWorkflow {
             return Optional.empty();
         }
         java.util.regex.Matcher matcher = READING.matcher(rawUtterance);
-        return matcher.find() ? Optional.of(matcher.group(1)) : Optional.empty();
+        if (matcher.find()) {
+            return Optional.of(matcher.group(1));
+        }
+        // Callers read a dial digit by digit, and speech recognition often returns those as words.
+        return com.bankvoiceagent.workflow.SpokenNumbers.digits(rawUtterance, 3, 8);
     }
 
     @Override
