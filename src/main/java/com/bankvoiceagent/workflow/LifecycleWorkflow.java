@@ -69,8 +69,11 @@ public interface LifecycleWorkflow {
      * <p>Implementations must return a <em>bounded</em> value they positively recognise, never the
      * whole utterance, so a card number or an OTP spoken by mistake cannot be captured as a slot.
      * Returning empty falls back to the redacted text.
+     *
+     * <p>{@code tenantId} is passed because the bound itself is tenant policy — an industrial network
+     * reads longer meters than a domestic one — and the bound is the safety property.
      */
-    default Optional<String> extractSlotValue(String slotName, String rawUtterance) {
+    default Optional<String> extractSlotValue(String slotName, String rawUtterance, String tenantId) {
         return Optional.empty();
     }
 

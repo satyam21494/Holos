@@ -5,6 +5,8 @@ import static org.assertj.core.api.Assertions.assertThat;
 import com.bankvoiceagent.domain.CustomerVerification;
 import com.bankvoiceagent.industry.utilities.MockUtilityAccountClient;
 import com.bankvoiceagent.industry.utilities.UtilityAccountClient;
+import com.bankvoiceagent.tenant.policy.TenantPolicyProperties;
+import com.bankvoiceagent.tenant.policy.TenantPolicyProvider;
 import com.bankvoiceagent.workflow.WorkflowContext;
 import com.bankvoiceagent.workflow.WorkflowExecutor;
 import com.bankvoiceagent.workflow.WorkflowResult;
@@ -19,11 +21,13 @@ class UtilitiesWorkflowTest {
 
     private UtilityAccountClient client;
     private WorkflowExecutor executor;
+    private TenantPolicyProvider policies;
 
     @BeforeEach
     void setUp() {
         client = new MockUtilityAccountClient();
         executor = new WorkflowExecutor(event -> { });
+        policies = new TenantPolicyProvider(new TenantPolicyProperties());
     }
 
     // ---------- meter reading ----------
@@ -70,12 +74,12 @@ class UtilitiesWorkflowTest {
     @Test
     void acceptsAReadingSpokenAsDigits() {
         WorkflowResult result = executor.run(
-                new MeterReadingSubmissionWorkflow(client),
+                new MeterReadingSubmissionWorkflow(client, policies),
                 context(CustomerVerification.VERIFIED, Map.of()).confirmed());
 
         // The workflow asks for the reading; the extractor is what turns speech into the value.
-        assertThat(new MeterReadingSubmissionWorkflow(client)
-                .extractSlotValue("meter_reading", "four eight nine zero zero"))
+        assertThat(new MeterReadingSubmissionWorkflow(client, policies)
+                .extractSlotValue("meter_reading", "four eight nine zero zero", TENANT))
                 .contains("48900");
         assertThat(result.status()).isEqualTo(WorkflowStatus.NEEDS_INPUT);
     }
@@ -100,7 +104,7 @@ class UtilitiesWorkflowTest {
     @Test
     void aReadingIsNotSubmittedBeforeTheCustomerConfirms() {
         WorkflowResult result = executor.run(
-                new MeterReadingSubmissionWorkflow(client),
+                new MeterReadingSubmissionWorkflow(client, policies),
                 context(CustomerVerification.VERIFIED, Map.of("meter_reading", "48900")));
 
         assertThat(result.status()).isEqualTo(WorkflowStatus.NEEDS_CONFIRMATION);
@@ -110,7 +114,7 @@ class UtilitiesWorkflowTest {
     @Test
     void aReadingIsNotSubmittedByAnUnverifiedCustomer() {
         WorkflowResult result = executor.run(
-                new MeterReadingSubmissionWorkflow(client),
+                new MeterReadingSubmissionWorkflow(client, policies),
                 context(CustomerVerification.PHONE_MATCHED, Map.of("meter_reading", "48900")).confirmed());
 
         assertThat(result.status()).isEqualTo(WorkflowStatus.NEEDS_VERIFICATION);
@@ -196,7 +200,7 @@ class UtilitiesWorkflowTest {
 
     private WorkflowResult submitReading(String reading) {
         return executor.run(
-                new MeterReadingSubmissionWorkflow(client),
+                new MeterReadingSubmissionWorkflow(client, policies),
                 context(CustomerVerification.VERIFIED, Map.of("meter_reading", reading)).confirmed());
     }
 

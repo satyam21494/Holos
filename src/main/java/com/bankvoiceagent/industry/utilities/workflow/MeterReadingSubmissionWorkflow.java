@@ -5,14 +5,19 @@ import com.bankvoiceagent.industry.IndustryType;
 import com.bankvoiceagent.industry.utilities.MeterReading;
 import com.bankvoiceagent.industry.utilities.UtilityAccount;
 import com.bankvoiceagent.industry.utilities.UtilityCustomerClient;
+import com.bankvoiceagent.tenant.policy.TenantPolicyProvider;
+import com.bankvoiceagent.tenant.policy.UtilityPolicy;
 import com.bankvoiceagent.tools.ToolAuthLevel;
 import com.bankvoiceagent.workflow.LifecycleWorkflow;
+import com.bankvoiceagent.workflow.SpokenNumbers;
 import com.bankvoiceagent.workflow.WorkflowContext;
 import com.bankvoiceagent.workflow.WorkflowResult;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
+import java.util.regex.Matcher;
+import java.util.regex.Pattern;
 import org.springframework.stereotype.Component;
 
 /**
@@ -27,16 +32,15 @@ public class MeterReadingSubmissionWorkflow implements LifecycleWorkflow {
 
     static final String SLOT_READING = "meter_reading";
 
-    /**
-     * A month's consumption far above any plausible domestic usage. Catches a digit misheard or an
-     * extra digit appended, which is exactly what a speech channel gets wrong.
-     */
-    private static final long IMPLAUSIBLE_MONTHLY_INCREASE = 50_000L;
-
     private final UtilityCustomerClient utilityAccountClient;
+    private final TenantPolicyProvider policyProvider;
 
-    public MeterReadingSubmissionWorkflow(UtilityCustomerClient utilityAccountClient) {
+    public MeterReadingSubmissionWorkflow(
+            UtilityCustomerClient utilityAccountClient,
+            TenantPolicyProvider policyProvider
+    ) {
         this.utilityAccountClient = utilityAccountClient;
+        this.policyProvider = policyProvider;
     }
 
     @Override
@@ -72,6 +76,14 @@ public class MeterReadingSubmissionWorkflow implements LifecycleWorkflow {
 
     @Override
     public List<String> validate(WorkflowContext context) {
+        UtilityPolicy policy = policyProvider.utilityPolicyFor(context.tenantId());
+        if (!policy.acceptsSelfReadings()) {
+            // Some networks do not accept a customer-submitted reading at all. Saying so is better
+            // than taking one and quietly discarding it.
+            return List.of("This account's readings are taken by a meter reader, so I cannot submit "
+                    + "one for you. I can put you through if you would like to discuss it.");
+        }
+
         List<String> problems = new ArrayList<>();
         String raw = context.slot(SLOT_READING).orElse("");
         String digits = raw.replaceAll("\\D", "");
@@ -103,11 +115,11 @@ public class MeterReadingSubmissionWorkflow implements LifecycleWorkflow {
                 // A mechanical meter rolls over at its dial count: 99,850 becomes 00,120 and the
                 // customer is reading it correctly. Refusing that as "meters only count up" would
                 // send a legitimate reading to a human every time a dial wraps.
-                if (!plausibleRollover(last, value)) {
+                if (!plausibleRollover(last, value, policy)) {
                     problems.add("That reading is lower than your last one of " + last
                             + ". Meters only count up, so could you check and read it again?");
                 }
-            } else if (value - last > IMPLAUSIBLE_MONTHLY_INCREASE) {
+            } else if (value - last > policy.implausibleIncrease()) {
                 problems.add("That reading is much higher than I would expect against your last one of "
                         + last + ". Could you read it back to me once more?");
             }
@@ -123,10 +135,10 @@ public class MeterReadingSubmissionWorkflow implements LifecycleWorkflow {
      * of 99,850, a new reading of 120 implies 270 units and is accepted; against 48,250, a reading of
      * 100 implies over 51,000 units and is refused.
      */
-    private boolean plausibleRollover(long last, long value) {
+    private boolean plausibleRollover(long last, long value, UtilityPolicy policy) {
         long rollPoint = (long) Math.pow(10, String.valueOf(last).length());
         long wrappedConsumption = (rollPoint - last) + value;
-        return wrappedConsumption > 0 && wrappedConsumption <= IMPLAUSIBLE_MONTHLY_INCREASE;
+        return wrappedConsumption > 0 && wrappedConsumption <= policy.implausibleIncrease();
     }
 
     @Override
@@ -151,24 +163,26 @@ public class MeterReadingSubmissionWorkflow implements LifecycleWorkflow {
     }
 
     /**
-     * Domestic meter readings run to roughly eight digits. Bounding the match at eight both captures
-     * a real reading and structurally excludes a card number (13–19 digits) spoken by mistake, so a
-     * misheard card can never be submitted as a reading.
+     * The match is bounded at both ends by the tenant's meter length. The upper bound is the load
+     * bearing one: {@link UtilityPolicy} caps it below payment-card length, so a card number spoken
+     * by mistake is structurally incapable of being captured as a reading whatever a tenant
+     * configures.
      */
-    private static final java.util.regex.Pattern READING =
-            java.util.regex.Pattern.compile("\\b(\\d{3,8})\\b");
-
     @Override
-    public Optional<String> extractSlotValue(String slotName, String rawUtterance) {
+    public Optional<String> extractSlotValue(String slotName, String rawUtterance, String tenantId) {
         if (!SLOT_READING.equals(slotName) || rawUtterance == null) {
             return Optional.empty();
         }
-        java.util.regex.Matcher matcher = READING.matcher(rawUtterance);
+        UtilityPolicy policy = policyProvider.utilityPolicyFor(tenantId);
+        int min = policy.meterDigitsMin();
+        int max = policy.meterDigitsMax();
+
+        Matcher matcher = Pattern.compile("\\b(\\d{" + min + "," + max + "})\\b").matcher(rawUtterance);
         if (matcher.find()) {
             return Optional.of(matcher.group(1));
         }
         // Callers read a dial digit by digit, and speech recognition often returns those as words.
-        return com.bankvoiceagent.workflow.SpokenNumbers.digits(rawUtterance, 3, 8);
+        return SpokenNumbers.digits(rawUtterance, min, max);
     }
 
     @Override

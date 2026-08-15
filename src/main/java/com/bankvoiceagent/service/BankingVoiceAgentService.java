@@ -207,7 +207,7 @@ public class BankingVoiceAgentService {
                 // The transcript keeps the redacted text; only the slot sees raw words, and only
                 // through the workflow's own bounded extractor.
                 String value = resumed
-                        .flatMap(workflow -> workflow.extractSlotValue(slotName, utterance))
+                        .flatMap(workflow -> workflow.extractSlotValue(slotName, utterance, session.getTenantId()))
                         .orElse(redactedUtterance);
                 session.captureSlot(slotName, value);
                 if (resumed.isPresent()) {
@@ -254,7 +254,28 @@ public class BankingVoiceAgentService {
         session.appendRedactedTranscript("agent", response);
         callSessionPersistence.saveActive(session);
         realtimeSessionClient.sendAgentText(session, response);
-        return new AgentTurn(response, intent, false, null, null, null, session.memorySummary());
+        // Some of these replies promise a transfer. Saying so without setting the flag would leave
+        // the caller waiting for a specialist who was never summoned, so the promise and the
+        // escalation are decided together rather than in two places that can drift apart.
+        EscalationReason fallbackReason = fallbackEscalationReason(intent);
+        return new AgentTurn(response, intent, fallbackReason != null, fallbackReason,
+                null, null, session.memorySummary());
+    }
+
+    /**
+     * Why a fallback reply escalates, or null when it is simply an answer.
+     *
+     * <p>The utilities intents reach here only when the tenant has not enabled that workflow. The
+     * caller asked for something real that this deployment does not automate, so the only honest
+     * outcome is a person.
+     */
+    private EscalationReason fallbackEscalationReason(CallIntent intent) {
+        return switch (intent) {
+            case OUTAGE_REPORT, OUTAGE_STATUS, METER_READING, BILL_ENQUIRY -> EscalationReason.POLICY_BLOCKED;
+            case FRAUD_REPORT, HUMAN_ESCALATION -> EscalationReason.FRAUD_OR_DISPUTE;
+            case BALANCE_INQUIRY, CARD_BLOCK, LOAN_STATUS, BILL_PAYMENT -> EscalationReason.HIGH_RISK_FINANCIAL_ACTION;
+            case BRANCH_OR_ATM, GENERAL_SUPPORT -> null;
+        };
     }
 
     public Optional<CallSession> findSession(String sessionId) {

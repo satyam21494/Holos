@@ -62,6 +62,11 @@ public class LifecycleWorkflowRegistry {
                 .map(forIndustry -> forIndustry.get(intent));
     }
 
+    /** Every registered key, so configuration that names one can be checked against reality. */
+    public List<String> registeredKeys() {
+        return List.copyOf(byKey.keySet());
+    }
+
     public List<LifecycleWorkflow> reachableBy(IndustryType industry) {
         return List.copyOf(byIndustryAndIntent.getOrDefault(industry, Map.of()).values());
     }

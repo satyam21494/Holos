@@ -4,6 +4,8 @@ import static org.assertj.core.api.Assertions.assertThat;
 
 import com.bankvoiceagent.domain.CustomerVerification;
 import com.bankvoiceagent.industry.utilities.MockUtilityAccountClient;
+import com.bankvoiceagent.tenant.policy.TenantPolicyProperties;
+import com.bankvoiceagent.tenant.policy.TenantPolicyProvider;
 import com.bankvoiceagent.workflow.WorkflowContext;
 import com.bankvoiceagent.workflow.WorkflowExecutor;
 import com.bankvoiceagent.workflow.WorkflowResult;
@@ -19,7 +21,8 @@ class BillEnquiryWorkflowTest {
 
     @BeforeEach
     void setUp() {
-        workflow = new BillEnquiryWorkflow(new MockUtilityAccountClient());
+        workflow = new BillEnquiryWorkflow(new MockUtilityAccountClient(),
+                new TenantPolicyProvider(new TenantPolicyProperties()));
         executor = new WorkflowExecutor(event -> { });
     }
 

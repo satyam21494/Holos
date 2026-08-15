@@ -287,6 +287,31 @@ spring:
     bootstrap-servers: ${KAFKA_BOOTSTRAP_SERVERS}
 
 agent:
+  # Per-tenant utilities policy. Left empty deliberately: an unlisted tenant takes the conservative
+  # domestic-electricity defaults rather than nothing, so a discom onboarded without this block still
+  # behaves sensibly. Onboarding a distribution company whose rules differ is a change here, not a
+  # change to workflow code.
+  #
+  # Worked example — an industrial-heavy network and a gas distributor:
+  #
+  #   utilities:
+  #     tenants:
+  #       torrent-power:
+  #         # HT/industrial connections consume an order of magnitude more than a household, so the
+  #         # domestic 50,000-unit sanity check would reject their legitimate readings.
+  #         implausible-increase: 500000
+  #         meter-digits-min: 6
+  #         meter-digits-max: 10
+  #       gujarat-gas:
+  #         # Readings are taken by the distributor's own meter readers. The agent says so rather
+  #         # than accepting a reading it cannot submit.
+  #         accepts-self-readings: false
+  #         enabled-workflows: billing_inquiry,outage_status_by_address
+  #
+  # meter-digits-max may not exceed 12: longer values overlap payment card numbers, and the bound is
+  # what stops a card read aloud from being captured as a reading. Startup fails if it is exceeded.
+  utilities:
+    tenants: {}
   voice:
     browser-demo-enabled: ${VOICE_BROWSER_DEMO_ENABLED:false}
     twilio:

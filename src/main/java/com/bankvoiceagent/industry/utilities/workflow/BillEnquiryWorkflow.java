@@ -5,6 +5,8 @@ import com.bankvoiceagent.industry.IndustryType;
 import com.bankvoiceagent.industry.utilities.BillStatus;
 import com.bankvoiceagent.industry.utilities.UtilityBill;
 import com.bankvoiceagent.industry.utilities.UtilityCustomerClient;
+import com.bankvoiceagent.tenant.policy.TenantPolicyProvider;
+import com.bankvoiceagent.tenant.policy.UtilityPolicy;
 import com.bankvoiceagent.tools.ToolAuthLevel;
 import com.bankvoiceagent.workflow.LifecycleWorkflow;
 import com.bankvoiceagent.workflow.WorkflowContext;
@@ -40,13 +42,12 @@ import org.springframework.stereotype.Component;
 @Component
 public class BillEnquiryWorkflow implements LifecycleWorkflow {
 
-    /** Consumption above this multiple of the previous period is worth explaining unprompted. */
-    private static final double NOTABLE_INCREASE = 1.3;
-
     private final UtilityCustomerClient customerClient;
+    private final TenantPolicyProvider policyProvider;
 
-    public BillEnquiryWorkflow(UtilityCustomerClient customerClient) {
+    public BillEnquiryWorkflow(UtilityCustomerClient customerClient, TenantPolicyProvider policyProvider) {
         this.customerClient = customerClient;
+        this.policyProvider = policyProvider;
     }
 
     @Override
@@ -112,7 +113,8 @@ public class BillEnquiryWorkflow implements LifecycleWorkflow {
             message.append(" This bill was raised from an estimated reading rather than an actual one. "
                     + "If you give me your current meter reading, it can be corrected.");
         } else {
-            usageSentence(bill).ifPresent(message::append);
+            usageSentence(bill, policyProvider.utilityPolicyFor(context.tenantId()))
+                    .ifPresent(message::append);
         }
 
         if (bill.status() == BillStatus.DISCONNECTION_PENDING) {
@@ -158,12 +160,12 @@ public class BillEnquiryWorkflow implements LifecycleWorkflow {
     }
 
     /** Given unprompted, because it is the question that always follows the amount. */
-    private Optional<String> usageSentence(UtilityBill bill) {
+    private Optional<String> usageSentence(UtilityBill bill, UtilityPolicy policy) {
         if (bill.consumption() == null || bill.previousConsumption() == null
                 || bill.previousConsumption() <= 0) {
             return Optional.empty();
         }
-        if (bill.consumption() < bill.previousConsumption() * NOTABLE_INCREASE) {
+        if (bill.consumption() < bill.previousConsumption() * policy.notableIncreaseRatio()) {
             return Optional.empty();
         }
         return Optional.of(" You used " + bill.consumption() + " units this period against "

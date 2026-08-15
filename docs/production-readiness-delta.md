@@ -680,6 +680,68 @@ reads as covered. Both are now registered and verified against the list.
 
 Suite: 270 tests, all green.
 
+### Slice 18 — tenant utility policy: onboarding discom #2 without a code change
+
+The architecture already generalised across distribution companies — multi-tenancy, the typed
+lifecycle, vendor-neutral ports with three adapters. What did not generalise was **policy held as
+constants**:
+
+- `IMPLAUSIBLE_MONTHLY_INCREASE = 50_000` in the meter workflow
+- `NOTABLE_INCREASE = 1.3` in bill enquiry
+- an implicit assumption that every utility accepts a self-submitted reading
+- a fixed 3–8 digit meter length
+
+Each of these genuinely differs. An HT/industrial network's plausible month is an order of magnitude
+above a household's, so the domestic sanity check would reject Torrent Power's legitimate readings.
+Piped-gas distributors commonly read meters themselves, so accepting a customer's reading means
+quietly discarding it. Meter lengths vary by network. Onboarding a second discom therefore meant
+editing workflow code — which is the opposite of a platform.
+
+`UtilityPolicy` + `TenantPolicyProperties` + `TenantPolicyProvider` move these to
+`agent.utilities.tenants.<tenantId>.*`. Three decisions in that layer:
+
+- **Field-level fallback, not all-or-nothing.** A tenant that only needs a different consumption
+  threshold does not restate every other value, because a restated value is a value that drifts.
+- **Nullable boxed fields.** "Not configured" must not read as zero — an `implausible-increase` of 0
+  would reject every reading, so the record refuses it outright and tells you to leave it unset.
+- **An empty `enabled-workflows` means all, not none.** The dangerous reading of an unset list is
+  the one that takes a tenant silently off the phone.
+
+`LifecycleConversationRouter.resolve` now filters on `allows(workflowKey)`, so registration makes a
+workflow available to the *platform* and tenant policy decides whether it is available to *this
+caller*. `resume` deliberately does not filter: entry is where reachability is decided, and dropping
+an in-flight run because an operator edited configuration would strand a caller who has already
+given a slot.
+
+#### Two things found while building it
+
+**The digit bound was load-bearing and I nearly made it configurable without saying so.** The 8-digit
+cap was not a preference — it is what structurally prevents a payment card (13–19 digits) spoken by
+mistake from being captured as a meter reading. Making it a tenant setting would have let a
+configuration change quietly defeat a safety property. `UtilityPolicy.MAX_METER_DIGITS = 12` caps it
+below card length and the record throws at construction, so a bad deployment fails at startup rather
+than the first time a customer reads a card aloud.
+
+**My own worked example in `application.yml` had a typo, and the typo was invisible.** I wrote
+`outage_status`; the real key is `outage_status_by_address`. Because `allows()` treats an unmatched
+key as "not enabled", a misspelling does not error — it silently takes that workflow off the phone
+and nothing in the logs says why. `TenantPolicyValidator` now fails startup on an unknown key and
+names the real ones in the message, because the whole failure mode is an operator who believed they
+had spelled it right.
+
+**One pre-existing bug made live by this slice.** The fallback reply for an unhandled utilities
+intent says "let me connect you with a specialist" but returned `escalationRequired=false` — the
+agent promised a transfer and never summoned one. That path was near-dead before; policy-gating makes
+it routinely reachable, so `fallbackEscalationReason` now decides the promise and the escalation
+together rather than in two places that can drift.
+
+Proved by `TenantUtilityPolicyTest` (10) and `LifecycleRoutingPolicyTest` (5). Each policy test runs
+the *same* workflow instance for two tenants and asserts they behave differently — if any could pass
+with the thresholds back as constants, the layer would not be earning its place.
+
+Suite: 285 tests, all green (270 → 285, matching exactly the 15 added).
+
+
 ## Implementation order
 
 Foundational first, because everything downstream depends on tenant context being trustworthy:
@@ -718,6 +780,11 @@ Slices 1–5 are done (above). Remaining work, in the order I would take it:
   JSON schemas per tool; the record carries the governance metadata but not yet the schemas.
 - **`WorkflowToolRouter.industryForSession`** does a tenant lookup per turn and falls back to
   financial services for the demo tenant. It should read an industry resolved once at session start.
+- **Tenant policy is configuration, not tenant data.** `agent.utilities.tenants.*` lives in
+  deployment config because these are values an integrator tunes while standing a tenant up. Moving
+  them into the tenant record — so a discom can be onboarded through the platform API rather than a
+  redeploy — is the natural next step once the values stop changing weekly. Only the utilities
+  vertical has a policy layer; the other verticals still hold their thresholds as constants.
 - **The biller integration is still a mock.** `MockBillerClient` invents amounts; no BBPS or utility
   CIS/OMS adapter exists. Bill payment must not be pointed at a real payment rail as it stands.
 - **Safety-hazard guidance text is unreviewed.** `SafetyHazardDetector` short-circuits correctly,
