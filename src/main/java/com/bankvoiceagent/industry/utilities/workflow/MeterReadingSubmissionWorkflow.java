@@ -4,7 +4,7 @@ import com.bankvoiceagent.domain.CallIntent;
 import com.bankvoiceagent.industry.IndustryType;
 import com.bankvoiceagent.industry.utilities.MeterReading;
 import com.bankvoiceagent.industry.utilities.UtilityAccount;
-import com.bankvoiceagent.industry.utilities.UtilityAccountClient;
+import com.bankvoiceagent.industry.utilities.UtilityCustomerClient;
 import com.bankvoiceagent.tools.ToolAuthLevel;
 import com.bankvoiceagent.workflow.LifecycleWorkflow;
 import com.bankvoiceagent.workflow.WorkflowContext;
@@ -33,9 +33,9 @@ public class MeterReadingSubmissionWorkflow implements LifecycleWorkflow {
      */
     private static final long IMPLAUSIBLE_MONTHLY_INCREASE = 50_000L;
 
-    private final UtilityAccountClient utilityAccountClient;
+    private final UtilityCustomerClient utilityAccountClient;
 
-    public MeterReadingSubmissionWorkflow(UtilityAccountClient utilityAccountClient) {
+    public MeterReadingSubmissionWorkflow(UtilityCustomerClient utilityAccountClient) {
         this.utilityAccountClient = utilityAccountClient;
     }
 

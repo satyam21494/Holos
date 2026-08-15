@@ -536,6 +536,43 @@ and legal review of the safety script.
 
 Suite: 226 tests, all green.
 
+### Slice 14 — Oracle CCS adapter, built against the published API
+
+Built before having a design partner, because Oracle is the only CIS whose REST endpoints are
+publicly documented — so the adapter can be written and tested speculatively, and becomes a sales
+asset ("we already integrate with Oracle CC&B" is a different conversation from "we would need to").
+
+**It immediately found a flaw in the abstraction, which was the point.** Oracle's Customer Cloud
+Service documents accounts, persons, premises, service points, service agreements, bills, payments
+and cases — and has **no outage, trouble-ticket, or field-activity endpoints at all**. Outage
+management is a separate product (Network Management System). `UtilityAccountClient` conflated CIS
+and OMS, a shape no real estate has.
+
+Split into `UtilityCustomerClient` (accounts, meters, readings) and `UtilityOutageClient` (supply
+status, fault reporting), so a tenant can run one vendor's CIS and another's OMS. The combined
+interface remains for the in-memory adapter and for smaller utilities genuinely on one stack.
+
+**On guessing field names.** Oracle publishes the endpoint paths but not the response schemas, and
+payloads vary with each implementation's configured business objects. Rather than invent mappings
+that would silently read the wrong value, every field is a configurable JSON pointer an integrator
+sets once against their instance. Shipped defaults are starting points, explicitly not verified
+mappings.
+
+Behaviour split by consequence: **reads degrade to empty** (a CIS blip is ordinary on a live call and
+the workflow has a handoff path), **writes surface failure** (silently losing a submitted meter
+reading is worse than telling the customer it did not go through). An unparseable reading is absent
+rather than zero, because zero becomes a wrong bill.
+
+`OracleCcsCaseOutageClient` logs a reported outage as a CC&B Case for estates with no OMS exposed,
+and **reports outage status as "not known" rather than inventing one** — a Case log genuinely cannot
+see network state.
+
+Disabled by default (`agent.utilities.provider=oracle-ccs` enables it). Proved by
+`OracleCcsUtilityCustomerClientTest` (11 tests) over real HTTP against a local stub, covering the
+request shape, bearer auth, 404 versus 500, both degradation rules, and configurable mappings.
+
+Suite: 237 tests, all green.
+
 ## Implementation order
 
 Foundational first, because everything downstream depends on tenant context being trustworthy:
