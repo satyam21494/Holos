@@ -16,6 +16,14 @@ public interface UtilityCustomerClient {
 
     Optional<MeterReading> lastReading(String tenantId, String meterId);
 
+    /**
+     * The account's current bill, if one has been issued.
+     *
+     * <p>Empty means no bill exists yet — a distinct answer from a zero balance, and the workflow
+     * must not conflate them.
+     */
+    Optional<UtilityBill> currentBill(String tenantId, String accountReference);
+
     String submitReading(String tenantId, String meterId, long readingValue);
 
     String providerName();

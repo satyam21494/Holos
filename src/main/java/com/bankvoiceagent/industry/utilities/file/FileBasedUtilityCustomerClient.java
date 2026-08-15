@@ -85,6 +85,17 @@ public class FileBasedUtilityCustomerClient implements UtilityCustomerClient {
     }
 
     @Override
+    public Optional<com.bankvoiceagent.industry.utilities.UtilityBill> currentBill(
+            String tenantId,
+            String accountReference
+    ) {
+        // The accounts snapshot carries no billing data. Returning empty makes the workflow say it
+        // cannot see the bill and hand over, which is truthful — inventing a balance from a customer
+        // export would be the worst possible failure on a billing call.
+        return Optional.empty();
+    }
+
+    @Override
     public String submitReading(String tenantId, String meterId, long readingValue) {
         String reference = "flq_" + UUID.randomUUID();
         Path outbound = tenantDirectory(tenantId)

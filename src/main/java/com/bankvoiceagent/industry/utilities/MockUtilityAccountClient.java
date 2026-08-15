@@ -42,6 +42,35 @@ public class MockUtilityAccountClient implements UtilityAccountClient {
     }
 
     @Override
+    public Optional<UtilityBill> currentBill(String tenantId, String accountReference) {
+        if (accountReference == null || accountReference.isBlank()) {
+            return Optional.empty();
+        }
+        String normalized = accountReference.toLowerCase(java.util.Locale.ROOT);
+        if (normalized.contains("nobill")) {
+            // No bill issued yet is a distinct answer from a zero balance.
+            return Optional.empty();
+        }
+        BillStatus status = normalized.contains("disconnect") ? BillStatus.DISCONNECTION_PENDING
+                : normalized.contains("overdue") ? BillStatus.OVERDUE
+                : normalized.contains("paid") ? BillStatus.PAID
+                : BillStatus.OPEN;
+        boolean estimated = normalized.contains("estimated");
+        long consumption = normalized.contains("highusage") ? 640L : 210L;
+        return Optional.of(new UtilityBill(
+                "BILL-" + suffix(accountReference),
+                new java.math.BigDecimal(normalized.contains("highusage") ? "4820.00" : "1640.00"),
+                "INR",
+                LocalDate.now().minusDays(12),
+                LocalDate.now().plusDays(status == BillStatus.OPEN ? 6 : -4),
+                status,
+                estimated,
+                consumption,
+                200L
+        ));
+    }
+
+    @Override
     public Optional<MeterReading> lastReading(String tenantId, String meterId) {
         return Optional.ofNullable(readings.computeIfAbsent(
                 key(tenantId, meterId),

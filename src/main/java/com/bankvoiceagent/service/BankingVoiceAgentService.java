@@ -426,7 +426,7 @@ public class BankingVoiceAgentService {
             case BALANCE_INQUIRY, CARD_BLOCK, LOAN_STATUS, BILL_PAYMENT -> "This request needs a verified banking workflow.";
             // Lifecycle-backed intents are handled before this fallback is reached; the message
             // only appears if a workflow was expected for the tenant's industry and none matched.
-            case OUTAGE_REPORT, OUTAGE_STATUS, METER_READING ->
+            case OUTAGE_REPORT, OUTAGE_STATUS, METER_READING, BILL_ENQUIRY ->
                     "I can help with that, but it is not enabled for this account yet. "
                             + "Let me connect you with a specialist.";
             case FRAUD_REPORT, HUMAN_ESCALATION -> escalationMessage(EscalationReason.FRAUD_OR_DISPUTE);

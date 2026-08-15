@@ -605,6 +605,81 @@ refusal, quoted cells as real exports emit them, and the traversal guard.
 
 Suite: 250 tests, all green.
 
+### Slice 16 — two bugs mock data was hiding
+
+Both surfaced by asking what real data would do that fixtures do not. Both would have appeared on
+day one of a pilot.
+
+**Meter rollover.** Validation refused any reading lower than the last one, on the reasoning that
+meters only count up. Mechanical dials roll over: 99,850 becomes 00,120 and the customer is reading
+it correctly. Every legitimate rollover would have gone to a human.
+
+Now accepted when the wrapped consumption is plausible. The single test is enough to separate a
+rollover from a misheard reading: against a last reading of 99,850 a new reading of 120 implies 270
+units and is accepted, while against 48,250 a reading of 100 implies over 51,000 units and is
+refused.
+
+**Spoken numbers are not digits.** The extractor matched `\d{3,8}`. Callers read a dial digit by
+digit — "four eight nine zero zero" — and speech recognition frequently returns that as words. The
+workflow would have said "I did not catch a meter reading" and looped, looking broken, while every
+scenario passed because they all typed `"48900"`.
+
+`SpokenNumbers` reads plain digits, "oh" and "nought" for zero, and the "double four" / "triple
+seven" forms common in Indian and British English. Compound numbers ("forty-eight thousand") are
+deliberately not parsed: rare for dial readings and ambiguous enough that guessing would submit a
+wrong reading, which is worse than asking again. Anything longer than the maximum is refused rather
+than truncated, for the same reason.
+
+Proved by `SpokenNumbersTest` (8 tests), three new workflow tests, and a scenario driving a spoken
+reading through the full conversation.
+
+`docs/sample-data-request.md` records what to ask a partner for and why it is a ten-minute ask —
+the step between demoing on mock data and holding integration access, which also verifies the
+Oracle field mappings that remain unconfirmed.
+
+Suite: 261 tests, all green.
+
+### Slice 17 — bill enquiry
+
+The highest-volume call a utility takes, and read-only, so it finishes at LOOKUP and carries the
+lowest integration bar of any workflow here. Oracle documents a bills endpoint, so it is reachable
+on the API path as well as the mock.
+
+Four decisions shape what the customer hears:
+
+- **It answers the question they will ask next.** A customer told only an amount asks why it is
+  high, so when consumption is materially above the previous period the comparison is volunteered.
+- **An estimated bill is announced as estimated.** That is the most common billing complaint, and
+  the customer has a remedy this same agent can perform — submitting a real reading.
+- **It never negotiates.** Stating a bill is overdue is a fact; agreeing a payment plan or waiving a
+  fee is a commitment, and goes to a person.
+- **Disconnection risk is stated plainly and handed over**, because that is the one billing call
+  where being vague causes real harm.
+
+The file adapter returns no bill, deliberately: a customer export carries no billing data, and
+inventing a balance from it would be the worst possible failure on a billing call.
+
+`BILL_ENQUIRY` is classified before `BILL_PAYMENT`, because "what is my electricity bill" mentions a
+biller category and would otherwise be read as a request to pay it. An enquiry wins unless the caller
+actually says pay — covered by a scenario in both directions.
+
+Proved by `BillEnquiryWorkflowTest` (9 tests) and two new pilot scenarios.
+
+#### Two process failures worth recording
+
+**A merged PR left a commit behind.** PR #9 merged at `e83e7ef`, one commit before `5a7d297`, so the
+meter-rollover and spoken-number fixes never reached `main` and both bugs stayed live there. Caught
+only because the suite total dropped by eleven against expectation rather than rising. Recovered by
+cherry-pick. **Check the merge commit, not the PR status, before branching from main.**
+
+**A scripted edit silently did nothing.** Registering the two new scenarios anchored on a line that
+did not exist on this branch; Python's `str.replace` returns the input unchanged rather than failing,
+so the methods were defined but never listed in `all()`, and the suite passed because it only runs
+what `all()` returns. A scenario that is written but unregistered is worse than one not written — it
+reads as covered. Both are now registered and verified against the list.
+
+Suite: 270 tests, all green.
+
 ## Implementation order
 
 Foundational first, because everything downstream depends on tenant context being trustworthy:
