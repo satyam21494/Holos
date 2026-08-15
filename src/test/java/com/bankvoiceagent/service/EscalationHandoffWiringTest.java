@@ -81,7 +81,8 @@ class EscalationHandoffWiringTest {
                         new IntentInferenceGateway(new DisabledIntentInferencePort(), properties)
                 ),
                 new HumanHandoffService(port, event -> { }),
-                properties
+                properties,
+                null
         );
     }
 
@@ -153,7 +154,8 @@ class EscalationHandoffWiringTest {
                         new IntentInferenceGateway(new DisabledIntentInferencePort(), properties)
                 ),
                 new HumanHandoffService(throwing, event -> { }),
-                properties
+                properties,
+                null
         );
         fragile.startSession("call-4", "+15551234567");
 

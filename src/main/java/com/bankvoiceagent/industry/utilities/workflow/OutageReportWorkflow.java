@@ -1,5 +1,6 @@
 package com.bankvoiceagent.industry.utilities.workflow;
 
+import com.bankvoiceagent.domain.CallIntent;
 import com.bankvoiceagent.industry.IndustryType;
 import com.bankvoiceagent.industry.utilities.UtilityAccount;
 import com.bankvoiceagent.industry.utilities.UtilityAccountClient;
@@ -49,6 +50,11 @@ public class OutageReportWorkflow implements LifecycleWorkflow {
     @Override
     public IndustryType industry() {
         return IndustryType.UTILITIES;
+    }
+
+    @Override
+    public Optional<CallIntent> servesIntent() {
+        return Optional.of(CallIntent.OUTAGE_REPORT);
     }
 
     @Override

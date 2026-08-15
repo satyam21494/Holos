@@ -14,7 +14,11 @@ public class IntentClassifier {
     public IntentDetection detect(String utterance) {
         String text = utterance == null ? "" : utterance.toLowerCase(Locale.ROOT);
 
-        if (text.contains("human") || text.contains("agent") || text.contains("representative")) {
+        if (text.contains("human") || text.contains("agent") || text.contains("representative")
+                || text.contains("to a person") || text.contains("with a person")
+                || text.contains("real person") || text.contains("put me through")
+                || text.contains("transfer me") || text.contains("speak to someone")
+                || text.contains("somebody else")) {
             return new IntentDetection(CallIntent.HUMAN_ESCALATION, 0.98, "Customer asked for a person");
         }
         if (text.contains("fraud")
@@ -29,6 +33,22 @@ public class IntentClassifier {
         }
         if (text.contains("balance") || text.contains("statement") || text.contains("available amount")) {
             return new IntentDetection(CallIntent.BALANCE_INQUIRY, 0.93, "Balance inquiry keywords detected");
+        }
+        if (text.contains("meter reading") || text.contains("submit my reading")
+                || text.contains("meter number") || text.contains("give you my reading")
+                || text.contains("read my meter")) {
+            return new IntentDetection(CallIntent.METER_READING, 0.93, "Meter reading keywords detected");
+        }
+        // A report must beat a status question: "my power is out" is a report, not an enquiry.
+        if (text.contains("power is out") || text.contains("no power") || text.contains("no electricity")
+                || text.contains("power cut") || text.contains("supply is off") || text.contains("lost power")
+                || text.contains("electricity is off") || text.contains("outage at my")) {
+            return new IntentDetection(CallIntent.OUTAGE_REPORT, 0.94, "Outage report keywords detected");
+        }
+        if (text.contains("outage") || text.contains("when will power")
+                || text.contains("power back") || text.contains("restoration")
+                || text.contains("supply back")) {
+            return new IntentDetection(CallIntent.OUTAGE_STATUS, 0.9, "Outage status keywords detected");
         }
         if (isBillPaymentUtterance(text)) {
             return new IntentDetection(CallIntent.BILL_PAYMENT, 0.9, "Bill payment or recharge keywords detected");

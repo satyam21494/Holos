@@ -5,7 +5,9 @@ import com.bankvoiceagent.auth.AuthenticationStatus;
 import com.bankvoiceagent.auth.CustomerAuthenticationView;
 import java.time.Instant;
 import java.util.ArrayList;
+import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Map;
 import java.util.Objects;
 import java.util.StringJoiner;
 
@@ -39,6 +41,15 @@ public class CallSession {
     /** Intent awaiting an explicit spoken confirmation, and the input to replay once confirmed. */
     private CallIntent pendingConfirmationIntent;
     private String pendingConfirmationInput;
+
+    /**
+     * A lifecycle workflow part-way through collecting what it needs. In-memory only: a half-finished
+     * collection is conversation state, and resuming it after a reload would ask the customer to
+     * confirm something they no longer remember saying.
+     */
+    private String pendingWorkflowKey;
+    private String awaitingSlot;
+    private final Map<String, String> workflowSlots = new LinkedHashMap<>();
     private String lastToolName;
     private String lastToolReference;
     private final List<String> redactedTranscript;
@@ -241,6 +252,41 @@ public class CallSession {
 
     public String getPendingConfirmationInput() {
         return pendingConfirmationInput;
+    }
+
+    public void beginWorkflowRun(String workflowKey) {
+        if (!workflowKey.equals(this.pendingWorkflowKey)) {
+            // A different workflow means the previous collection is abandoned, not extended.
+            this.workflowSlots.clear();
+        }
+        this.pendingWorkflowKey = workflowKey;
+    }
+
+    public String getPendingWorkflowKey() {
+        return pendingWorkflowKey;
+    }
+
+    public void awaitSlot(String slotName) {
+        this.awaitingSlot = slotName;
+    }
+
+    public String getAwaitingSlot() {
+        return awaitingSlot;
+    }
+
+    public void captureSlot(String slotName, String value) {
+        this.workflowSlots.put(slotName, value);
+        this.awaitingSlot = null;
+    }
+
+    public Map<String, String> workflowSlots() {
+        return Map.copyOf(workflowSlots);
+    }
+
+    public void clearWorkflowRun() {
+        this.pendingWorkflowKey = null;
+        this.awaitingSlot = null;
+        this.workflowSlots.clear();
     }
 
     public void clearPendingConfirmation() {
