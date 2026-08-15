@@ -47,6 +47,40 @@ class UtilitiesWorkflowTest {
     }
 
     @Test
+    void acceptsAReadingThatWrappedPastTheMeterRollover() {
+        // A mechanical dial rolls 99,850 -> 00,120. Refusing that would send every legitimate
+        // rollover to a human.
+        client.submitReading(TENANT, "meter-1001", 99850L);
+
+        WorkflowResult result = submitReading("120");
+
+        assertThat(result.status()).isEqualTo(WorkflowStatus.COMPLETED);
+    }
+
+    @Test
+    void stillRefusesABackwardsReadingThatIsNotARollover() {
+        client.submitReading(TENANT, "meter-1001", 48250L);
+
+        WorkflowResult result = submitReading("100");
+
+        assertThat(result.status()).isEqualTo(WorkflowStatus.REJECTED);
+        assertThat(result.spokenMessage()).contains("lower than your last one");
+    }
+
+    @Test
+    void acceptsAReadingSpokenAsDigits() {
+        WorkflowResult result = executor.run(
+                new MeterReadingSubmissionWorkflow(client),
+                context(CustomerVerification.VERIFIED, Map.of()).confirmed());
+
+        // The workflow asks for the reading; the extractor is what turns speech into the value.
+        assertThat(new MeterReadingSubmissionWorkflow(client)
+                .extractSlotValue("meter_reading", "four eight nine zero zero"))
+                .contains("48900");
+        assertThat(result.status()).isEqualTo(WorkflowStatus.NEEDS_INPUT);
+    }
+
+    @Test
     void refusesAnImplausiblyLargeJump() {
         // The classic voice failure: an extra digit heard on the end.
         WorkflowResult result = submitReading("489000");

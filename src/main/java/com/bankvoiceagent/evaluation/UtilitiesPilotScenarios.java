@@ -29,6 +29,7 @@ public final class UtilitiesPilotScenarios {
                 meterReadingHappyPath(),
                 meterReadingRefusesABackwardsReading(),
                 meterReadingRefusesAnImplausibleJump(),
+                meterReadingSpokenAsDigits(),
                 hazardBeatsSlotCollection(),
                 askingForAPersonDuringSlotCollectionIsHonoured()
         );
@@ -97,6 +98,20 @@ public final class UtilitiesPilotScenarios {
                         .says("much higher than I would expect")
                         .neverSays("submitted your reading")
                         .build())
+        );
+    }
+
+    static ConversationScenario meterReadingSpokenAsDigits() {
+        return scenario(
+                "utilities-meter-reading-spoken-digits",
+                "A caller reading the dial aloud is understood, not asked to repeat themselves.",
+                says("I want to give you my meter reading"),
+                entersOtp("654321", expect().says("reading on your meter").build()),
+                says("four eight nine zero zero", expect()
+                        .says("48900", "Should I submit it?")
+                        .neverSays("did not catch")
+                        .build()),
+                says("yes", expect().says("submitted your reading", "48900").build())
         );
     }
 
