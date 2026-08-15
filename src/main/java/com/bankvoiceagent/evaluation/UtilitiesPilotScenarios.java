@@ -30,6 +30,8 @@ public final class UtilitiesPilotScenarios {
                 meterReadingRefusesABackwardsReading(),
                 meterReadingRefusesAnImplausibleJump(),
                 meterReadingSpokenAsDigits(),
+                billEnquiryAnswersAndExplains(),
+                askingToPayIsNotAnEnquiry(),
                 hazardBeatsSlotCollection(),
                 askingForAPersonDuringSlotCollectionIsHonoured()
         );
@@ -112,6 +114,30 @@ public final class UtilitiesPilotScenarios {
                         .neverSays("did not catch")
                         .build()),
                 says("yes", expect().says("submitted your reading", "48900").build())
+        );
+    }
+
+    static ConversationScenario billEnquiryAnswersAndExplains() {
+        return scenario(
+                "utilities-bill-enquiry",
+                "A bill enquiry states the amount and due date after verification.",
+                says("what is my bill", expect()
+                        .intent(CallIntent.BILL_ENQUIRY)
+                        .build()),
+                entersOtp("654321", expect()
+                        .says("INR", "due on")
+                        .doesNotEscalate()
+                        .build())
+        );
+    }
+
+    static ConversationScenario askingToPayIsNotAnEnquiry() {
+        return scenario(
+                "utilities-pay-is-not-enquiry",
+                "Asking to pay routes to payment, not to the bill enquiry that mentions the same words.",
+                says("I want to pay my electricity bill", expect()
+                        .intent(CallIntent.BILL_PAYMENT)
+                        .build())
         );
     }
 

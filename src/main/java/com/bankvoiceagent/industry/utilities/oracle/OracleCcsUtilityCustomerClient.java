@@ -98,6 +98,37 @@ public class OracleCcsUtilityCustomerClient implements UtilityCustomerClient {
     }
 
     @Override
+    public Optional<com.bankvoiceagent.industry.utilities.UtilityBill> currentBill(
+            String tenantId,
+            String accountReference
+    ) {
+        OracleCcsProperties.FieldMappings fields = properties.getFields();
+        return get(path(properties.getPaths().getBills(), accountReference)).flatMap(body -> {
+            String amount = text(body, fields.getBillAmount());
+            if (amount == null || amount.isBlank()) {
+                return Optional.empty();
+            }
+            try {
+                return Optional.of(new com.bankvoiceagent.industry.utilities.UtilityBill(
+                        text(body, fields.getBillId()),
+                        new java.math.BigDecimal(amount.replaceAll("[^0-9.]", "")),
+                        "INR",
+                        parseDate(text(body, fields.getBillDate())),
+                        parseDate(text(body, fields.getBillDueDate())),
+                        com.bankvoiceagent.industry.utilities.BillStatus.OPEN,
+                        false,
+                        null,
+                        null
+                ));
+            } catch (RuntimeException exception) {
+                // An unparseable amount must never become zero on a billing call.
+                log.warn("Oracle returned an unparseable bill amount");
+                return Optional.empty();
+            }
+        });
+    }
+
+    @Override
     public String submitReading(String tenantId, String meterId, long readingValue) {
         ObjectNode payload = objectMapper.createObjectNode();
         payload.put("externalId", meterId);

@@ -50,6 +50,11 @@ public class IntentClassifier {
                 || text.contains("supply back")) {
             return new IntentDetection(CallIntent.OUTAGE_STATUS, 0.9, "Outage status keywords detected");
         }
+        // Order matters: "what is my electricity bill" mentions a biller category and would
+        // otherwise be read as a request to pay it. An enquiry wins unless the caller says pay.
+        if (isBillEnquiryUtterance(text)) {
+            return new IntentDetection(CallIntent.BILL_ENQUIRY, 0.92, "Bill enquiry keywords detected");
+        }
         if (isBillPaymentUtterance(text)) {
             return new IntentDetection(CallIntent.BILL_PAYMENT, 0.9, "Bill payment or recharge keywords detected");
         }
@@ -60,6 +65,20 @@ public class IntentClassifier {
             return new IntentDetection(CallIntent.BRANCH_OR_ATM, 0.86, "Branch or ATM keywords detected");
         }
         return new IntentDetection(CallIntent.GENERAL_SUPPORT, 0.45, "No workflow-specific phrase matched");
+    }
+
+    private boolean isBillEnquiryUtterance(String text) {
+        boolean wantsToPay = text.contains("pay") || text.contains("payment")
+                || text.contains("recharge") || text.contains("autopay");
+        if (wantsToPay) {
+            return false;
+        }
+        boolean asksAboutABill = text.contains("my bill") || text.contains("bill amount")
+                || text.contains("how much do i owe") || text.contains("outstanding amount")
+                || text.contains("bill is high") || text.contains("bill so high")
+                || text.contains("why is my bill") || text.contains("current bill")
+                || text.contains("bill due") || text.contains("when is my bill");
+        return asksAboutABill;
     }
 
     private boolean isBillPaymentUtterance(String text) {

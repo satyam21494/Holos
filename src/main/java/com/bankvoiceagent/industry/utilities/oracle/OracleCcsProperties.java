@@ -71,6 +71,8 @@ public class OracleCcsProperties {
         private String cases = "/spl/rest/apis/customer/interactions/cases/";
         /** Usage transactions are the closest published path for submitted consumption. */
         private String usageTransactions = "/ouaf/rest/apis/meter/usage/usageTransactions/";
+        /** Published bills path. */
+        private String bills = "/spl/rest/apis/customer/financials/bills/{id}";
 
         public String getAccount() { return account; }
         public void setAccount(String account) { this.account = account; }
@@ -82,6 +84,8 @@ public class OracleCcsProperties {
         public void setCases(String cases) { this.cases = cases; }
         public String getUsageTransactions() { return usageTransactions; }
         public void setUsageTransactions(String usageTransactions) { this.usageTransactions = usageTransactions; }
+        public String getBills() { return bills; }
+        public void setBills(String bills) { this.bills = bills; }
     }
 
     /** JSON pointers into the instance's responses. Set these against a real instance. */
@@ -96,6 +100,10 @@ public class OracleCcsProperties {
         private String readingDate = "/measurementDateTime";
         private String caseId = "/caseId";
         private String usageTransactionId = "/usageTransactionId";
+        private String billId = "/billId";
+        private String billAmount = "/currentAmount";
+        private String billDate = "/billDate";
+        private String billDueDate = "/dueDate";
 
         public String getAccountId() { return accountId; }
         public void setAccountId(String accountId) { this.accountId = accountId; }
@@ -117,5 +125,13 @@ public class OracleCcsProperties {
         public void setCaseId(String caseId) { this.caseId = caseId; }
         public String getUsageTransactionId() { return usageTransactionId; }
         public void setUsageTransactionId(String usageTransactionId) { this.usageTransactionId = usageTransactionId; }
+        public String getBillId() { return billId; }
+        public void setBillId(String billId) { this.billId = billId; }
+        public String getBillAmount() { return billAmount; }
+        public void setBillAmount(String billAmount) { this.billAmount = billAmount; }
+        public String getBillDate() { return billDate; }
+        public void setBillDate(String billDate) { this.billDate = billDate; }
+        public String getBillDueDate() { return billDueDate; }
+        public void setBillDueDate(String billDueDate) { this.billDueDate = billDueDate; }
     }
 }

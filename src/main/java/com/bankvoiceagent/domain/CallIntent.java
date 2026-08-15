@@ -7,6 +7,7 @@ public enum CallIntent {
     FRAUD_REPORT,
     BRANCH_OR_ATM,
     BILL_PAYMENT,
+    BILL_ENQUIRY,
     OUTAGE_REPORT,
     OUTAGE_STATUS,
     METER_READING,
