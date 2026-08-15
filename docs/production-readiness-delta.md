@@ -573,6 +573,38 @@ request shape, bearer auth, 404 versus 500, both degradation rules, and configur
 
 Suite: 237 tests, all green.
 
+### Slice 15 — file-based utility adapter
+
+The realistic integration for most Indian discoms. An audited case had 74% of HT consumers still on
+a legacy in-house billing system, and utility IT grants a nightly CSV or a read-only export far more
+readily than API access. For a first pilot, an integration that can actually be approved beats a
+better one that cannot.
+
+Layout is one directory per tenant, so a shared root cannot leak across tenants:
+`<root>/<tenantId>/accounts.csv` for reads, `<root>/<tenantId>/outbound/` for submissions.
+
+Four decisions the file channel forces, each different from the API adapter:
+
+- **A stale snapshot is refused, not served.** Past a configurable age (36h default) the adapter
+  reports nothing and the workflow hands to a person. Quoting a three-week-old reading as current
+  produces a wrong validation and a wrong bill — worse than no answer.
+- **A submission is queued, not confirmed.** The utility collects the outbound file and may still
+  reject the reading. The reference identifies our queued row; operations must reconcile rejections,
+  because this channel genuinely cannot confirm acceptance.
+- **One malformed row does not take out the export.** A single bad line in a utility extract must
+  not remove service for every other customer.
+- **An unwritable outbound directory fails loudly**, because losing a customer's reading silently is
+  worse than handing the call to a person.
+
+**A malformed tenant id is rejected rather than rewritten.** Sanitising `../../etc` to `....etc`
+would contain the traversal but hide that something upstream produced an id it should not have —
+a bug or an attack, and either way not a call to serve.
+
+Proved by `FileBasedUtilityCustomerClientTest` (13 tests) including cross-tenant isolation, staleness
+refusal, quoted cells as real exports emit them, and the traversal guard.
+
+Suite: 250 tests, all green.
+
 ## Implementation order
 
 Foundational first, because everything downstream depends on tenant context being trustworthy:
