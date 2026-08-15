@@ -23,6 +23,11 @@ import com.bankvoiceagent.orchestration.inference.DisabledIntentInferencePort;
 import com.bankvoiceagent.orchestration.inference.IntentInferenceGateway;
 import com.bankvoiceagent.realtime.RealtimeSessionClient;
 import com.bankvoiceagent.sessions.CallSessionPersistence;
+import com.bankvoiceagent.tools.ToolAuthLevel;
+import com.bankvoiceagent.workflow.LifecycleConversationRouter;
+import com.bankvoiceagent.workflow.LifecycleWorkflow;
+import com.bankvoiceagent.workflow.WorkflowResult;
+import com.bankvoiceagent.workflow.WorkflowStatus;
 import java.time.Instant;
 import java.util.Comparator;
 import java.util.Deque;
@@ -55,6 +60,7 @@ public class BankingVoiceAgentService {
     private final ConfirmationInterpreter confirmationInterpreter = new ConfirmationInterpreter();
     private final OrchestrationPipeline orchestrationPipeline;
     private final HumanHandoffService humanHandoffService;
+    private final LifecycleConversationRouter lifecycleRouter;
     private final AgentProperties agentProperties;
     private final Map<String, CallSession> sessions = new ConcurrentHashMap<>();
     private final Deque<CallSessionSnapshot> completedSessions = new ConcurrentLinkedDeque<>();
@@ -90,7 +96,8 @@ public class BankingVoiceAgentService {
                         )
                 ),
                 null,
-                new AgentProperties()
+                new AgentProperties(),
+                null
         );
     }
 
@@ -107,7 +114,8 @@ public class BankingVoiceAgentService {
             OperationalMetrics operationalMetrics,
             OrchestrationPipeline orchestrationPipeline,
             HumanHandoffService humanHandoffService,
-            AgentProperties agentProperties
+            AgentProperties agentProperties,
+            LifecycleConversationRouter lifecycleRouter
     ) {
         this.customerAuthService = customerAuthService;
         this.intentClassifier = intentClassifier;
@@ -121,6 +129,7 @@ public class BankingVoiceAgentService {
         this.orchestrationPipeline = orchestrationPipeline;
         this.humanHandoffService = humanHandoffService;
         this.agentProperties = agentProperties;
+        this.lifecycleRouter = lifecycleRouter;
     }
 
     public CallSession startSession(String sessionId, String callerPhoneNumber) {
@@ -186,6 +195,27 @@ public class BankingVoiceAgentService {
             return handleConfirmationReply(session, redactedUtterance);
         }
 
+        // A workflow asked for something and this turn is the answer. Safety already short-circuited
+        // above; an explicit request for a person must still win, or "get me a human" would be
+        // captured as a meter reading.
+        if (session.getAwaitingSlot() != null) {
+            if (decision.intent() == CallIntent.HUMAN_ESCALATION) {
+                session.clearWorkflowRun();
+            } else {
+                Optional<LifecycleWorkflow> resumed = lifecycleRouter.resume(session);
+                String slotName = session.getAwaitingSlot();
+                // The transcript keeps the redacted text; only the slot sees raw words, and only
+                // through the workflow's own bounded extractor.
+                String value = resumed
+                        .flatMap(workflow -> workflow.extractSlotValue(slotName, utterance))
+                        .orElse(redactedUtterance);
+                session.captureSlot(slotName, value);
+                if (resumed.isPresent()) {
+                    return runLifecycleWorkflow(session, resumed.get(), session.getCurrentIntent());
+                }
+            }
+        }
+
         CallIntent intent = decision.intent();
         session.setCurrentIntent(intent);
         if (operationalMetrics != null) {
@@ -211,6 +241,13 @@ public class BankingVoiceAgentService {
 
         if (decision.verificationRequired()) {
             return executeWorkflow(session, intent, redactedUtterance);
+        }
+
+        if (lifecycleRouter != null) {
+            Optional<LifecycleWorkflow> workflow = lifecycleRouter.resolve(session, intent);
+            if (workflow.isPresent()) {
+                return runLifecycleWorkflow(session, workflow.get(), intent);
+            }
         }
 
         String response = responseFor(session, intent);
@@ -242,6 +279,12 @@ public class BankingVoiceAgentService {
             );
             session.updateAuthentication(authentication);
             if (authentication.status() == AuthenticationStatus.VERIFIED) {
+                Optional<LifecycleWorkflow> resumed = lifecycleRouter == null
+                        ? Optional.empty()
+                        : lifecycleRouter.resume(session);
+                if (resumed.isPresent()) {
+                    return runLifecycleWorkflow(session, resumed.get(), session.getCurrentIntent());
+                }
                 String pendingInput = session.getPendingWorkflowInput() == null
                         ? ""
                         : session.getPendingWorkflowInput();
@@ -284,6 +327,12 @@ public class BankingVoiceAgentService {
             );
             session.updateAuthentication(authentication);
             if (authentication.status() == AuthenticationStatus.VERIFIED) {
+                Optional<LifecycleWorkflow> resumed = lifecycleRouter == null
+                        ? Optional.empty()
+                        : lifecycleRouter.resume(session);
+                if (resumed.isPresent()) {
+                    return runLifecycleWorkflow(session, resumed.get(), session.getCurrentIntent());
+                }
                 String pendingInput = session.getPendingWorkflowInput() == null
                         ? ""
                         : session.getPendingWorkflowInput();
@@ -375,6 +424,11 @@ public class BankingVoiceAgentService {
             case BRANCH_OR_ATM -> "I can help find a nearby branch or ATM using your city or postal code.";
             case GENERAL_SUPPORT -> "I can help with balances, cards, loans, branch information, and safe escalation to a banker.";
             case BALANCE_INQUIRY, CARD_BLOCK, LOAN_STATUS, BILL_PAYMENT -> "This request needs a verified banking workflow.";
+            // Lifecycle-backed intents are handled before this fallback is reached; the message
+            // only appears if a workflow was expected for the tenant's industry and none matched.
+            case OUTAGE_REPORT, OUTAGE_STATUS, METER_READING ->
+                    "I can help with that, but it is not enabled for this account yet. "
+                            + "Let me connect you with a specialist.";
             case FRAUD_REPORT, HUMAN_ESCALATION -> escalationMessage(EscalationReason.FRAUD_OR_DISPUTE);
         };
     }
@@ -503,11 +557,17 @@ public class BankingVoiceAgentService {
         return switch (confirmationInterpreter.interpret(redactedUtterance)) {
             case AFFIRMATIVE -> {
                 session.confirmPendingAction();
-                yield executeWorkflow(session, intent, replayInput);
+                Optional<LifecycleWorkflow> resumed = lifecycleRouter == null
+                        ? Optional.empty()
+                        : lifecycleRouter.resume(session);
+                yield resumed.isPresent()
+                        ? runLifecycleWorkflow(session, resumed.get(), intent)
+                        : executeWorkflow(session, intent, replayInput);
             }
             case NEGATIVE -> {
                 session.clearPendingConfirmation();
                 session.clearPendingWorkflowInput();
+                session.clearWorkflowRun();
                 String message = "No problem, I have not made that change. Is there anything else I can help with?";
                 session.appendRedactedTranscript("agent", message);
                 callSessionPersistence.saveActive(session);
@@ -533,6 +593,71 @@ public class BankingVoiceAgentService {
                 );
             }
         };
+    }
+
+    /**
+     * Runs a lifecycle workflow and turns its result into a spoken turn.
+     *
+     * <p>Each non-terminal status parks the conversation in the state that status describes, so the
+     * next thing the customer says is interpreted correctly: a missing slot means the next utterance
+     * is the answer, and a pending confirmation means it is a yes or no.
+     */
+    private AgentTurn runLifecycleWorkflow(CallSession session, LifecycleWorkflow workflow, CallIntent intent) {
+        session.setCurrentIntent(intent);
+
+        // Verify before collecting, not after. The executor asks for missing input first, which is
+        // right for a programmatic caller but wrong on a phone call: it would ask the customer for
+        // a meter reading and only then discover they need an OTP, discarding what they just said.
+        if (requiresVerifiedCustomer(workflow)
+                && session.getVerification() != CustomerVerification.VERIFIED) {
+            session.beginWorkflowRun(workflow.workflowKey());
+            session.rememberPendingWorkflowInput(workflow.workflowKey());
+            return authenticationRequiredTurn(session, intent);
+        }
+
+        WorkflowResult result = lifecycleRouter.run(session, workflow);
+
+        switch (result.status()) {
+            case NEEDS_INPUT -> session.awaitSlot(result.missingSlots().get(0));
+            case NEEDS_CONFIRMATION -> session.awaitConfirmation(intent, workflow.workflowKey());
+            case NEEDS_VERIFICATION -> {
+                session.rememberPendingWorkflowInput(workflow.workflowKey());
+                return authenticationRequiredTurn(session, intent);
+            }
+            case COMPLETED, REJECTED, HANDED_OFF -> {
+                if (result.reference() != null) {
+                    session.recordToolResult(workflow.workflowKey(), result.reference());
+                }
+                session.clearWorkflowRun();
+                session.clearPendingConfirmation();
+            }
+        }
+
+        if (result.status() == WorkflowStatus.HANDED_OFF) {
+            session.requireEscalation(EscalationReason.POLICY_BLOCKED);
+            escalateToHuman(session, EscalationReason.POLICY_BLOCKED);
+        }
+
+        String message = result.spokenMessage();
+        session.appendRedactedTranscript("agent", message);
+        callSessionPersistence.saveActive(session);
+        realtimeSessionClient.sendAgentText(session, message);
+
+        boolean escalated = result.status() == WorkflowStatus.HANDED_OFF;
+        return new AgentTurn(
+                message,
+                escalated ? CallIntent.HUMAN_ESCALATION : intent,
+                escalated,
+                escalated ? EscalationReason.POLICY_BLOCKED : null,
+                result.status() == WorkflowStatus.COMPLETED ? workflow.workflowKey() : null,
+                result.reference(),
+                session.memorySummary()
+        );
+    }
+
+    private boolean requiresVerifiedCustomer(LifecycleWorkflow workflow) {
+        ToolAuthLevel required = workflow.requiredAuthLevel();
+        return required == ToolAuthLevel.VERIFIED || required == ToolAuthLevel.STEP_UP;
     }
 
     private AgentTurn handleSafetyHazard(CallSession session, SafetyHazardMatch hazard) {

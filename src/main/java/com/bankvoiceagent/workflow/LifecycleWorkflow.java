@@ -1,5 +1,6 @@
 package com.bankvoiceagent.workflow;
 
+import com.bankvoiceagent.domain.CallIntent;
 import com.bankvoiceagent.industry.IndustryType;
 import com.bankvoiceagent.tools.ToolAuthLevel;
 import java.util.List;
@@ -18,6 +19,15 @@ public interface LifecycleWorkflow {
     String workflowKey();
 
     IndustryType industry();
+
+    /**
+     * Spoken intent this workflow answers, when it is reachable by voice. Declared here rather than
+     * in a central table so the mapping lives beside the workflow it belongs to, and a workflow that
+     * is not yet safe to reach by speech simply omits it.
+     */
+    default Optional<CallIntent> servesIntent() {
+        return Optional.empty();
+    }
 
     /** Slot names that must be collected before the workflow can run. */
     List<String> requiredSlots();
@@ -46,6 +56,23 @@ public interface LifecycleWorkflow {
 
     /** Performs the change. Only reached once identity, validation, and confirmation have passed. */
     WorkflowResult act(WorkflowContext context);
+
+    /**
+     * Reads a slot value from the caller's raw words, for slots whose value the transcript redactor
+     * would otherwise remove.
+     *
+     * <p>This exists because redaction and data capture genuinely conflict: a meter reading is five
+     * to eight digits, which is exactly the shape the redactor treats as a sensitive identifier. The
+     * transcript still stores the redacted form — only the slot sees the raw text, and only through
+     * this method.
+     *
+     * <p>Implementations must return a <em>bounded</em> value they positively recognise, never the
+     * whole utterance, so a card number or an OTP spoken by mistake cannot be captured as a slot.
+     * Returning empty falls back to the redacted text.
+     */
+    default Optional<String> extractSlotValue(String slotName, String rawUtterance) {
+        return Optional.empty();
+    }
 
     /** Spoken prompt asking for a missing slot. */
     String promptForSlot(String slotName);

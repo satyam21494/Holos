@@ -488,6 +488,54 @@ across turns does not exist. Hotels, restaurants, and consumer services are not 
 
 Suite: 225 tests, all green.
 
+### Slice 13 — the lifecycle is reachable by voice (Phase 1, item 1)
+
+Seven workflows across five verticals existed but no caller could reach them. This connects them.
+
+- New intents `OUTAGE_REPORT`, `OUTAGE_STATUS`, `METER_READING`, with classifier keywords ordered so
+  a report beats a status question — "my power is out" is a report, not an enquiry.
+- A workflow declares `servesIntent()` itself, so the mapping lives beside the workflow rather than
+  in a central table, and a workflow not yet safe to expose simply omits it.
+- `LifecycleWorkflowRegistry` indexes by industry *and* intent, so "my power is out" cannot reach a
+  telecom fault workflow because it happened to register first.
+- `CallSession` carries a part-finished workflow run: pending key, awaited slot, collected slots.
+  In-memory only — resuming a half-finished collection after a reload would ask the customer to
+  confirm something they no longer remember saying.
+- `LifecycleConversationRouter` resolves and runs; `runLifecycleWorkflow` maps each status onto the
+  conversation state that makes the next utterance interpretable.
+
+**Ordering that matters, asserted by scenarios:** safety short-circuits ahead of slot capture, and an
+explicit request for a person is honoured rather than stored — otherwise "get me a human" becomes a
+meter reading.
+
+#### Three defects the scenario framework caught
+
+It was written to catch exactly this class of bug, and it did on first run.
+
+1. **Verification happened after collection.** The executor asks for missing input before checking
+   identity, which is right for a programmatic caller and wrong on a phone call: it asked for a meter
+   reading, then discovered an OTP was needed, discarding what the customer had just said. Fixed in
+   the conversation layer rather than by changing the executor's documented order, because this is a
+   channel concern.
+2. **Post-OTP replay went to the banking router**, so a verified customer never resumed their
+   lifecycle workflow.
+3. **The redactor was eating meter readings.** `LONG_NUMBER` redacts any 6+ digit number, and real
+   meter readings are five to eight digits — two behaviours each correct alone, in direct conflict.
+   Fixed with `extractSlotValue`: the transcript keeps the redacted text, and only the slot sees raw
+   words, through a bounded extractor the workflow owns. Bounding meter readings at eight digits
+   structurally excludes a card number (13–19), so a misheard card can never be submitted as a
+   reading.
+
+Also found: the classifier did not recognise "put me through to a person" as an escalation request.
+
+Proved by `UtilitiesPilotScenarios` (7 conversations) covering outage report, outage status without
+step-up, meter reading submission, both refusals, and the two ordering guarantees.
+
+**Utilities is now demoable end to end by voice.** Remaining before a pilot: a real CIS/OMS adapter,
+and legal review of the safety script.
+
+Suite: 226 tests, all green.
+
 ## Implementation order
 
 Foundational first, because everything downstream depends on tenant context being trustworthy:

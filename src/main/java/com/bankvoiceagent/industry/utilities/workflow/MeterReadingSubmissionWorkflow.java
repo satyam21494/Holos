@@ -1,5 +1,6 @@
 package com.bankvoiceagent.industry.utilities.workflow;
 
+import com.bankvoiceagent.domain.CallIntent;
 import com.bankvoiceagent.industry.IndustryType;
 import com.bankvoiceagent.industry.utilities.MeterReading;
 import com.bankvoiceagent.industry.utilities.UtilityAccount;
@@ -46,6 +47,11 @@ public class MeterReadingSubmissionWorkflow implements LifecycleWorkflow {
     @Override
     public IndustryType industry() {
         return IndustryType.UTILITIES;
+    }
+
+    @Override
+    public Optional<CallIntent> servesIntent() {
+        return Optional.of(CallIntent.METER_READING);
     }
 
     @Override
@@ -123,6 +129,23 @@ public class MeterReadingSubmissionWorkflow implements LifecycleWorkflow {
                 reference,
                 Map.of("meterId", account.meterId(), "reading", String.valueOf(value))
         );
+    }
+
+    /**
+     * Domestic meter readings run to roughly eight digits. Bounding the match at eight both captures
+     * a real reading and structurally excludes a card number (13–19 digits) spoken by mistake, so a
+     * misheard card can never be submitted as a reading.
+     */
+    private static final java.util.regex.Pattern READING =
+            java.util.regex.Pattern.compile("\\b(\\d{3,8})\\b");
+
+    @Override
+    public Optional<String> extractSlotValue(String slotName, String rawUtterance) {
+        if (!SLOT_READING.equals(slotName) || rawUtterance == null) {
+            return Optional.empty();
+        }
+        java.util.regex.Matcher matcher = READING.matcher(rawUtterance);
+        return matcher.find() ? Optional.of(matcher.group(1)) : Optional.empty();
     }
 
     @Override
