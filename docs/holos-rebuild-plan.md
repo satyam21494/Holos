@@ -1,8 +1,12 @@
 # Holos Rebuild Plan — Full Capability Parity With Retell
 
 A backend rebuild plan to match Retell's complete product surface — every feature, not a subset —
-built fresh where the current code cannot carry the weight, on India-first infrastructure, keeping
-the parts of Holos that are already ahead of Retell.
+built fresh where the current code cannot carry the weight, on India-first infrastructure with a
+Global path built in from the start, keeping the parts of Holos that are already ahead of Retell.
+
+Status: **architecture, the nine-stage sequence, and WhatsApp as a channel are confirmed.** This
+document is strategy and concrete execution combined — every stage below is meant to convert directly
+into tickets, starting at Stage 0.
 
 **What "complete copy" means here, precisely, because the word does two different jobs and only one
 of them is buildable:**
@@ -21,9 +25,9 @@ of them is buildable:**
   product does anything. The plan below matches every *capability* while replacing the parts of
   their *architecture* that only make sense in the US.
 
-If "exact copy" was meant to include that last point — importing their LLM-per-turn, US-hosted
-design — say so and I will re-plan around it, but I want that to be a decision you make knowingly,
-not one that arrives by default because "exact copy" sounded complete.
+Companion docs: [technology-stack.md](technology-stack.md) (full reasoning and cost math per
+component) · [retell-replication-spec.md](retell-replication-spec.md) (the original teardown) ·
+[data-access-compliance.md](data-access-compliance.md) (what actually gates a sale in India).
 
 ---
 
@@ -38,9 +42,9 @@ nothing exists yet.
 | Retell capability | Verdict | Notes |
 |---|---|---|
 | Real-time STT→LLM→TTS pipeline | **Rewrite** | Current path works but is not provider-agnostic or India-tuned. Rebuild on a clean streaming pipeline interface |
-| ~600ms latency | **Rewrite** | Requires the full pipeline rework in §3 |
+| ~600ms latency | **Rewrite** | Requires the full pipeline rework in §4 |
 | Turn-taking / barge-in | **Keep, extend** | `TurnCoordinator` is the right design; add semantic (model-based) endpointing on top |
-| Ultra-realistic voice | **New** | Wire Sarvam Bulbul v3 / Piper behind a `TtsProvider` port |
+| Ultra-realistic voice | **New** | Wire Sarvam Bulbul v3 / Piper behind a `TtsProviderPort` |
 
 ### Agent definition
 
@@ -65,15 +69,15 @@ nothing exists yet.
 |---|---|---|
 | URL / site-crawl / PDF / DOCX / text ingest | **New** | Nothing exists |
 | Auto-sync with source | **New** | Scheduled re-crawl + diff |
-| Sub-100ms retrieval | **New** | pgvector + BGE-M3, see technology-stack.md §8 |
+| Sub-100ms retrieval | **New** | pgvector + BGE-M3 |
 
 ### Telephony
 
 | Retell capability | Verdict | Notes |
 |---|---|---|
-| Twilio / Vonage | **Keep** | Already adapted; secondary priority in India |
-| Exotel | **Keep** | Already adapted; primary |
-| SIP trunking (bring your own carrier) | **New** | LiveKit Agents or Jambonz, see technology-stack.md §2 |
+| Twilio / Vonage | **Keep** | Already adapted; Global secondary |
+| Exotel | **Keep** | Already adapted; India primary |
+| SIP trunking (bring your own carrier) | **New** | LiveKit Agents or Jambonz |
 | Branded Call ID | **Replace concept** | India uses TRAI `1600`/`140` series, not caller-ID branding — different mechanism, same trust goal |
 | Verified phone numbers | **New** | Carrier attestation flow |
 | Batch calling, no concurrency cap | **New** | Campaign scheduler + queue |
@@ -94,12 +98,12 @@ nothing exists yet.
 |---|---|---|
 | Voice | **Keep** | |
 | Chat (web/in-app) | **New** | Same orchestration core, text transport instead of audio |
-| SMS | **New** | Via CPaaS (Exotel/Gupshup) |
-| **WhatsApp** | **New, add** | Not on Retell's list; bigger than SMS in India — add it here even though it has no Retell equivalent |
+| SMS | **New** | Via CPaaS (Exotel/Gupshup India, Twilio Global) |
+| **WhatsApp** | **New, add** | Not on Retell's list; bigger than SMS in India — added anyway, confirmed |
 | Public API | **New** | REST surface over the domain, versioned |
 | Node + Python SDKs | **New** | Generated from the OpenAPI spec once the API exists |
 | MCP server | **New** | Thin wrapper once the API exists |
-| HubSpot / Salesforce two-way sync | **New** | Zoho + LeadSquared first for India, per retell-replication-spec.md |
+| HubSpot / Salesforce two-way sync | **New** | Zoho + LeadSquared first for India |
 | Make / n8n / GoHighLevel | **New** | Webhook-shaped, low effort once the public API exists |
 
 ### Enterprise / platform
@@ -134,18 +138,31 @@ out," and that would cost months for no benefit:
 - `TranscriptRedactor`
 - The transactional outbox and its tamper-evident hash
 - `WorkflowExecutor`'s phase-ordering enforcement (as the *runtime* under the new graph schema —
-  see §1, Conversation Flow Agent)
+  see §4.2)
 - The evaluation/scenario harness, extended to cover new capabilities as they land
 - `agent.utilities.tenants.*` per-tenant policy pattern — becomes the template for per-tenant config
-  on every new capability
+  on every new capability, including the India/Global market profile in §5
 
 Everything else in the inventory above is genuinely new or a genuine rewrite.
 
 ---
 
-## 3. Target architecture
+## 3. What this plan deliberately excludes
 
-### 3.1 Split the runtime, keep the control plane
+Naming the inverse too, so scope stays bounded on purpose:
+
+- Retell's literal UI, copy, or visual design
+- Retell's LLM-per-turn architecture (replaced with deterministic-first)
+- Telemarketing/auto-dialer as unrestricted outbound (DND/TCCCPR-compliant scoping only, per
+  retell-replication-spec.md)
+- SOC2/HIPAA (replaced with DPDP + CERT-In, per data-access-compliance.md)
+- Branded Call ID as a literal feature (replaced with `1600`/`140` series support)
+
+---
+
+## 4. Target architecture
+
+### 4.1 Split the runtime, keep the control plane
 
 ```
 ┌─────────────────────────────────────────────────────────┐
@@ -160,13 +177,13 @@ Everything else in the inventory above is genuinely new or a genuine rewrite.
 └──────────────────────────────────────────────────────────┘
 ```
 
-Per technology-stack.md §9: the control plane is the moat and stays Java. The media runtime is where
-the ML ecosystem lives and Python is the only realistic choice — LiveKit Agents, streaming STT/TTS
-providers, and Sarvam/AI4Bharat SDKs are Python-first. Doing the whole rebuild in Java means
-hand-rolling what these libraries give for free; doing it in Python means rewriting the governance
-core that already works. Split it at the gRPC boundary and each side does what it is good at.
+The control plane is the moat and stays Java. The media runtime is where the ML ecosystem lives and
+Python is the only realistic choice — LiveKit Agents, streaming STT/TTS providers, and Sarvam/
+AI4Bharat SDKs are Python-first. Doing the whole rebuild in Java means hand-rolling what these
+libraries give for free; doing it in Python means rewriting the governance core that already works.
+Split it at the gRPC boundary and each side does what it is good at.
 
-### 3.2 Agent definition becomes data, not code
+### 4.2 Agent definition becomes data, not code
 
 Today `LifecycleWorkflow` is a Java interface — one class per workflow, compiled in. A builder needs
 agents to be **authored, not deployed**. New domain:
@@ -185,129 +202,397 @@ AgentDefinition
 
 `WorkflowExecutor`'s phase-ordering engine becomes the **interpreter** for `FlowNode[]` at runtime,
 rather than each workflow being hand-coded against it. `LifecycleWorkflow` implementations do not
-disappear — they become the built-in node types (`meter_reading_submission`,
-`billing_inquiry`) a tenant can drop into their own graph alongside custom nodes.
+disappear — they become the built-in node types (`meter_reading_submission`, `billing_inquiry`) a
+tenant can drop into their own graph alongside custom nodes. The exact schema is in §8.
 
-### 3.3 Provider ports, all disabled-by-default with a mock
+### 4.3 Repo layout
 
-Every external capability behind a port, per the existing house rule:
+Minimal churn to what exists. Java stays the root module; the media runtime joins as a sibling.
 
 ```
-SttProvider        → Sarvam · AI4Bharat (self-hosted, past crossover) · mock
-TtsProvider         → Sarvam Bulbul v3 · Piper (CPU, fixed prompts) · mock
-TelephonyProvider   → Exotel (primary) · Twilio (secondary) · SIP via LiveKit · mock
-LlmProvider          → existing IntentInferenceGateway pattern, extended with routing
-KnowledgeBasePort   → pgvector + BGE-M3 · mock
-CrmSyncPort          → Zoho · LeadSquared · HubSpot · Salesforce · mock
-PaymentPort          → Razorpay · BBPS · mock
+/                              (repo root — unchanged Maven layout)
+├── pom.xml
+├── src/main/java/com/bankvoiceagent/     (control plane — extended, not replaced)
+├── src/test/java/com/bankvoiceagent/
+├── media-runtime/              (NEW — Python, LiveKit Agents)
+│   ├── pyproject.toml
+│   ├── holos_media/
+│   │   ├── session.py          (gRPC service impl)
+│   │   ├── providers/
+│   │   │   ├── stt/            (sarvam.py, indic_conformer.py, mock.py)
+│   │   │   ├── tts/            (sarvam_bulbul.py, piper.py, mock.py)
+│   │   │   └── turn_detection/ (silero_vad.py, semantic.py)
+│   │   └── proto/              (generated from proto/media.proto)
+│   └── tests/
+├── proto/
+│   └── media.proto             (NEW — the Java↔Python contract, §7)
+├── web/                        (existing frontend assets — becomes the console, Stage 5)
+└── docs/
 ```
+
+**One cheap cleanup, not blocking anything:** the root Java package is `com.bankvoiceagent`, a name
+from before the platform generalised past banking. Worth a mechanical rename to `com.holos` early in
+Stage 0 while the codebase is still small enough for an IDE refactor to be a same-day task — it only
+gets more expensive later. Not required; flagging it because Stage 0 is the cheapest possible time to
+do it.
 
 ---
 
-## 4. Technology per component (India-first, from technology-stack.md)
+## 5. The India/Global provider matrix
+
+The concrete answer to "best tech for both markets": every external capability sits behind a port
+(already the house pattern — see `UtilityCustomerClient`'s three adapters). A new
+`TenantMarketProfile` extends exactly the mechanism `TenantPolicyProvider` already proves out for
+utilities policy — same field-level-fallback design, one more axis.
+
+```java
+public enum MarketProfile { INDIA, GLOBAL }
+```
+
+| Port | India default | Global default | Selection |
+|---|---|---|---|
+| `SttProviderPort` | Sarvam Saarika → self-hosted AI4Bharat IndicConformer past crossover | Deepgram / AssemblyAI | `TenantMarketProfile` |
+| `TtsProviderPort` | Sarvam Bulbul v3 + Piper (CPU, fixed prompts) | ElevenLabs / Cartesia Sonic | `TenantMarketProfile` |
+| `TelephonyProvider` | Exotel (primary), Ozonetel | Twilio (primary), Vonage | already ported — extend, don't replace |
+| `LlmProviderPort` | Sarvam-M / small self-hosted (SGLang) | Claude / GPT frontier | routing already exists in `IntentInferenceGateway` |
+| `SmsProviderPort` | Exotel / Gupshup | Twilio | `TenantMarketProfile` |
+| `WhatsAppProviderPort` | Gupshup (official BSP) | Twilio WhatsApp Business API | `TenantMarketProfile` |
+| `PaymentPort` | Razorpay + BBPS (UPI) | Stripe | `TenantMarketProfile` |
+| `KnowledgeBasePort` | pgvector + BGE-M3 | same — no reason to diverge | — |
+| Compute region | E2E Networks (MeitY empanelled) / AWS ap-south-1 | AWS us-east-1 / GCP | deployment config, not runtime |
+| Compliance profile | DPDP + CERT-In VAPT + TRAI `1600`/`140` | GDPR + SOC2 + HIPAA | policy text + audit config per tenant, not code branching |
+
+**Why this is free, not a new cost:** the ports-and-adapters pattern and the `@ConditionalOnProperty
+disabled-by-default-with-a-mock` rule already govern every integration in the codebase. Adding a
+second adapter per port is the normal cost of a second adapter — it does not require a second
+codebase, a feature flag maze, or a fork. A global customer is a `MarketProfile=GLOBAL` row, not a
+different deployment.
+
+---
+
+## 6. Platform technology — same everywhere
+
+The rest of the stack, where India and Global share one choice because there is no reason to
+diverge. Full reasoning and cost math for each is in [technology-stack.md](technology-stack.md).
 
 | Component | Choice |
 |---|---|
 | Control plane | Java 21 / Spring Boot (kept) |
 | Media runtime | Python + LiveKit Agents |
-| STT | Sarvam Saarika API → self-hosted AI4Bharat IndicConformer past crossover |
-| TTS | Sarvam Bulbul v3 (dynamic) + Piper CPU (fixed prompts) |
 | Turn detection | Silero VAD + semantic (model-based) endpointing |
-| LLM fallback | Small hosted model, routed; SGLang self-hosted past crossover |
 | Vector store | pgvector (already have Postgres) |
 | Embeddings | BGE-M3 |
 | Analytics store | ClickHouse |
 | Recordings | Cloudflare R2, per-tenant swappable for India-residency tenants |
 | Events | Postgres outbox (kept) → NATS JetStream if volume demands |
-| Telephony | Exotel primary, Twilio secondary, LiveKit/Jambonz for SIP |
 | Metering | OpenMeter or Lago |
-| Payments | Razorpay + BBPS |
 | Console frontend | Next.js + shadcn/ui + React Flow (existing UI assets extended) |
 | Observability | OpenTelemetry (kept) → SigNoz |
-| Compute | E2E Networks (MeitY empanelled) / AWS ap-south-1 |
-
-Full reasoning and cost math for each of these is in
-[technology-stack.md](technology-stack.md) — this table is the summary for planning, not the
-justification.
 
 ---
 
-## 5. Build order
+## 7. The Java↔Python boundary: what crosses, and what never does
 
-Sequenced so the riskiest architectural change — the agent-graph data model — happens early, since
-everything else in the builder/versioning/A-B-testing chain depends on it, and so the media-runtime
-split (the largest infrastructure change) happens before capabilities pile up on top of the old path.
+This is the single most important design decision in the split, so it is stated as a rule, not left
+implicit: **Python converts audio to text and text to audio. It never decides anything.** The LLM
+call, the tool-authorization gate, and the workflow phase transition all stay in Java, exactly where
+they are today. Python does not call an LLM and does not invoke a tool.
+
+This matters because it is what keeps the rewrite from quietly weakening the one property the whole
+platform is built around — that a model can propose but never authorise. If conversation logic lived
+in the media runtime, that guarantee would depend on Python code instead of the
+`ToolAuthorizationService` gate, and the rewrite would have spent its safety margin on a language
+migration. Keeping the boundary at audio↔text keeps the guarantee exactly where it is.
+
+### `proto/media.proto` — sketch of the contract
+
+```protobuf
+syntax = "proto3";
+package holos.media.v1;
+
+service MediaRuntime {
+  rpc StartSession(StartSessionRequest) returns (StartSessionResponse);
+  rpc StreamAudio(stream AudioFrame) returns (stream MediaEvent);   // bidirectional
+  rpc EndSession(EndSessionRequest) returns (EndSessionResponse);
+}
+
+message StartSessionRequest {
+  string call_id = 1;
+  string tenant_id = 2;
+  ProviderBinding stt = 3;        // resolved from TenantMarketProfile before this call
+  ProviderBinding tts = 4;
+  string language_hint = 5;       // e.g. "hi-en" for Hindi/English code-switching
+}
+
+message ProviderBinding {
+  string provider = 1;            // "sarvam" | "indic_conformer" | "deepgram" | "mock"
+  map<string, string> config = 2;
+}
+
+message AudioFrame {
+  bytes pcm16 = 1;
+  int64 sequence = 2;
+}
+
+message MediaEvent {
+  oneof event {
+    PartialTranscript partial_transcript = 1;
+    FinalTranscript final_transcript = 2;
+    TurnBoundary turn_boundary = 3;   // semantic endpointing decision
+    BargeIn barge_in = 4;
+    AudioOut audio_out = 5;           // synthesized speech, streamed back
+  }
+}
+
+message FinalTranscript { string text = 1; float confidence = 2; }
+message TurnBoundary { bool caller_finished = 1; }
+message BargeIn { int64 at_frame = 1; }
+message AudioOut { bytes pcm16 = 1; bool is_final_chunk = 2; }
+```
+
+Java sends `StartSessionRequest` (tenant, resolved provider bindings, language) and a stream of
+`AudioFrame`s in; it receives a stream of `MediaEvent`s out — transcripts and turn boundaries to feed
+into the existing `IntentClassifier`/`IntentInferenceGateway`/`WorkflowExecutor` chain, and synthesized
+audio to play back once Java has decided what to say. `TurnCoordinator` keeps its existing job — it
+just now consumes turn-boundary events sourced from the Python runtime's semantic endpointing instead
+of the current heuristic.
+
+---
+
+## 8. Agent-as-data schema
+
+The load-bearing schema for Stage 2. Everything from the builder UI to A/B testing reads and writes
+this.
+
+```sql
+-- Postgres, jsonb for the graph itself: it is authored and versioned as one unit,
+-- not queried node-by-node, so normalizing FlowNode/FlowEdge into tables buys nothing.
+
+CREATE TABLE agent_definition (
+    id            uuid PRIMARY KEY,
+    tenant_id     text NOT NULL,
+    name          text NOT NULL,
+    industry      text NOT NULL,
+    created_at    timestamptz NOT NULL DEFAULT now()
+);
+
+CREATE TABLE agent_version (
+    id                  uuid PRIMARY KEY,
+    agent_definition_id uuid NOT NULL REFERENCES agent_definition(id),
+    version_number      int NOT NULL,
+    status              text NOT NULL,   -- DRAFT | STAGING | PRODUCTION | ARCHIVED
+    agent_type          text NOT NULL,   -- SINGLE_PROMPT | CONVERSATION_FLOW
+    prompt_text         text,            -- SINGLE_PROMPT only
+    graph               jsonb,           -- CONVERSATION_FLOW only: {nodes: [...], edges: [...]}
+    tool_bindings       jsonb NOT NULL DEFAULT '[]',
+    knowledge_base_refs jsonb NOT NULL DEFAULT '[]',
+    created_at          timestamptz NOT NULL DEFAULT now(),
+    promoted_at         timestamptz,
+    promoted_by         text,
+    UNIQUE (agent_definition_id, version_number)
+);
+
+CREATE TABLE knowledge_base (
+    id             uuid PRIMARY KEY,
+    tenant_id      text NOT NULL,
+    name           text NOT NULL,
+    source_type    text NOT NULL,   -- URL | SITE_CRAWL | PDF | DOCX | TEXT
+    sync_schedule  text,            -- cron, nullable for one-shot sources
+    last_synced_at timestamptz
+);
+
+CREATE TABLE knowledge_base_chunk (
+    id                uuid PRIMARY KEY,
+    knowledge_base_id uuid NOT NULL REFERENCES knowledge_base(id),
+    content           text NOT NULL,
+    embedding         vector(1024),   -- pgvector, BGE-M3 dimension
+    source_ref        text
+);
+```
+
+**The invariant that must survive the interpreter rewrite:** `WorkflowExecutor` today enforces phase
+ordering (intake → identity/consent → validation → lookup → confirmation → action → audit →
+follow-up/handoff) because the *author* of a `LifecycleWorkflow` cannot express an out-of-order
+transition — the executor's method signatures make it structurally impossible, not merely checked.
+
+A data-defined graph loses that for free, so it has to be re-earned deliberately: every `FlowNode` in
+`graph.nodes` is tagged with one of the fixed phases above, and **graph validation at load time
+rejects any edge that transitions phases out of order** — the same "deterministic gate, not a
+convention" philosophy as `ToolAuthorizationService`, applied to graph loading instead of tool calls.
+A malformed graph fails to save, not fails at call time.
+
+Existing `LifecycleWorkflow` implementations (`MeterReadingSubmissionWorkflow`, `BillEnquiryWorkflow`,
+etc.) become the **built-in node types** a tenant's graph can reference — they do not get rewritten,
+they get registered as options in the node palette.
+
+---
+
+## 9. Public API — surface sketch
+
+REST, OpenAPI-first so the Node/Python SDKs (Stage 8) generate rather than get hand-written.
+
+```
+POST   /v1/agents
+GET    /v1/agents/{id}
+POST   /v1/agents/{id}/versions
+POST   /v1/agents/{id}/versions/{versionId}/promote     {toEnvironment: STAGING|PRODUCTION}
+GET    /v1/agents/{id}/versions/{versionId}
+
+POST   /v1/knowledge-bases
+POST   /v1/knowledge-bases/{id}/sync
+
+POST   /v1/calls                       (outbound)
+GET    /v1/calls/{id}
+GET    /v1/calls/{id}/transcript
+GET    /v1/calls/{id}/analysis         (post-call extraction results, Stage 4)
+
+POST   /v1/campaigns                   (batch calling, Stage 6)
+GET    /v1/campaigns/{id}/status
+
+POST   /v1/webhooks                    (tenant-registered event subscriptions)
+```
+
+Every route inherits the existing `TenantAccessResolver` — no new authorization model, the same
+entitlement resolution that already gates every read and write.
+
+---
+
+## 10. Build order
+
+Sequenced so the riskiest architectural change happens earliest while the surface area is smallest,
+and so nothing later depends on something not yet built. Each stage lists why it is sequenced where
+it is, then the concrete task checklist.
 
 ### Stage 0 — Foundations (4–5 wk)
-Metering domain (OpenMeter/Lago wired in) · ClickHouse for call analytics · ports for every new
-provider listed in §3.3, each shipping with a mock. Nothing user-facing yet; this is what every later
-stage bills and observes through.
+Nothing user-facing yet; this is what every later stage bills and observes through.
+
+- [ ] `com.bankvoiceagent` → `com.holos` package rename (mechanical, do it now or never cheaply)
+- [ ] `UsageEvent` domain: tenant, call, component enum (`VOICE_INFRA`, `TELEPHONY`, `STT`, `TTS`,
+      `LLM`, `KNOWLEDGE_BASE`, `ADDON`), quantity, unit, timestamp — append-only ledger table
+- [ ] `MeteringPort` interface + `OpenMeterClient` adapter + mock, wired to emit from the existing
+      conversation-event outbox rather than a new hook
+- [ ] ClickHouse stood up; `call_events` sink from the outbox; `call_summary` materialized view
+      (duration, cost breakdown, outcome) — this is what the Stage 5 console reads
+- [ ] `TenantMarketProfile` domain (§5) — extends the `TenantPolicyProvider` field-fallback pattern
+- [ ] Provider port interfaces for everything in §5's table, each `@ConditionalOnProperty`
+      disabled-by-default with a mock: `SttProviderPort`, `TtsProviderPort`, `SmsProviderPort`,
+      `WhatsAppProviderPort`, `PaymentPort`
+- [ ] `TenantPolicyValidator`-style startup validation extended to the new ports: a `MarketProfile`
+      naming a provider with no registered adapter fails startup, not a live call
 
 ### Stage 1 — Media runtime split (8–10 wk)
-Stand up the Python/LiveKit runtime behind gRPC. Move STT/TTS/telephony media handling there.
-Wire Sarvam + Exotel as the first real providers. This is the highest-risk stage — it is the one
-place the plan asks you to replace a working system rather than extend one, so it is sequenced first
-while the surface area is smallest.
+The highest-risk stage — the one place the plan asks you to replace a working system rather than
+extend one, so it is sequenced first while the surface area is smallest.
+
+- [ ] `proto/media.proto` finalised (§7) and codegen wired into both the Maven and Python builds
+- [ ] `media-runtime/` Python service: LiveKit Agents session lifecycle, Sarvam STT/TTS adapters,
+      Silero VAD + semantic turn detection
+- [ ] Java-side gRPC client replacing the current in-process audio path, behind a per-tenant flag
+- [ ] `TurnCoordinator` updated to consume `TurnBoundary`/`BargeIn` events from the gRPC stream
+      instead of the current heuristic — same class, new event source
+- [ ] Shadow-run: route a subset of real Exotel calls through the new path with the old path as
+      fallback; compare latency and transcript quality before any tenant is fully cut over
+- [ ] Per-tenant migration, one at a time, old path stays live as rollback until proven
 
 ### Stage 2 — Agent-as-data + versioning (8–10 wk)
-`AgentDefinition`/`AgentVersion` domain. `WorkflowExecutor` becomes a graph interpreter.
-Existing `LifecycleWorkflow` implementations become built-in node types. Draft/staging/production
-promotion. This is the load-bearing stage for everything in §5.3 onward — the builder UI, A/B
-testing, and even Single Prompt Agent all sit on top of this data model.
+The load-bearing stage for everything downstream — the builder UI, A/B testing, and even Single
+Prompt Agent all sit on top of this data model.
+
+- [ ] Schema from §8 migrated in (Flyway)
+- [ ] Graph load-time validator: phase-tag enforcement, rejects out-of-order edges at save, not at
+      call time (§8's invariant)
+- [ ] `WorkflowExecutor` extended to interpret `agent_version.graph` in addition to its existing
+      compiled `LifecycleWorkflow` beans — both paths run through the same phase-ordering core
+- [ ] Existing `LifecycleWorkflow` implementations registered as built-in node types (no rewrite)
+- [ ] Draft → Staging → Production promotion endpoint; production versions immutable once promoted
+- [ ] A/B: route a configurable percentage of a tenant's calls to a second `PRODUCTION`-tagged
+      version, outcomes tagged for comparison in the Stage 4 analysis pipeline
+- [ ] Full evaluation-harness scenario suite re-run against the interpreter path — must pass
+      unchanged before Stage 1's old path is retired for any tenant
 
 ### Stage 3 — Knowledge base + tools (6–8 wk)
-Ingest pipeline, pgvector + BGE-M3, auto-sync. Custom webhook tool type through the existing
-authorization gate. Preset tools: DTMF, SMS, transfer, end-call.
+Ingest pipeline, retrieval, and the remaining tool types.
+
+- [ ] `knowledge_base` / `knowledge_base_chunk` tables (§8); pgvector HNSW index
+- [ ] Ingest pipeline: URL fetch, site crawl (bounded depth/page count, respects robots.txt),
+      PDF/DOCX/TXT parse, chunker, BGE-M3 embedding
+- [ ] Scheduled re-sync with diffing (don't re-embed unchanged chunks)
+- [ ] Retrieval wired into the LLM-fallback path only — deterministic workflows do not gain a KB
+      dependency they don't need
+- [ ] Custom webhook tool type: tenant declares a JSON schema + endpoint, calls flow through the
+      existing `ToolAuthorizationService` gate unchanged
+- [ ] Preset tools: DTMF injection, SMS send, warm transfer, end-call
 
 ### Stage 4 — Post-call intelligence (6–7 wk)
-Post-call analysis (typed extraction schema), AI QA (sampled rubrics), live call monitoring.
-All three are read-side work over the conversation event stream that already exists.
+All three items are read-side work over the conversation event stream that already exists.
+
+- [ ] Post-call analysis: tenant-defined extraction schema (boolean/text/number/selector fields),
+      evaluated against the final transcript, delivered via webhook + stored for API/dashboard read
+- [ ] AI QA: configurable sampling (by agent, date range, duration), weighted rubric scoring,
+      evidence linked to transcript offsets
+- [ ] Live call monitoring: streaming read model over the existing conversation event stream —
+      transcript, sentiment, and a configurable auto-action trigger (e.g. flag for review)
 
 ### Stage 5 — Builder UI + console (10–14 wk)
-React Flow graph editor over the Stage 2 data model. Call list, transcript viewer, cost-per-call
-dashboard, QA drill-down. This is where the existing frontend assets get used.
+This is where the existing frontend assets get used.
+
+- [ ] React Flow graph editor reading/writing `agent_version.graph` directly (§8's schema is the
+      wire format, not just storage)
+- [ ] Call list, transcript viewer, cost-per-call breakdown (reads ClickHouse `call_summary`)
+- [ ] QA drill-down from portfolio score to individual flagged calls
+- [ ] Existing `web/` assets integrated as the marketing/demo shell around the console
 
 ### Stage 6 — Telephony depth (6–8 wk)
-SIP trunking via LiveKit/Jambonz. Batch calling with campaign tracking. Warm transfer with live
-context handoff. `1600`/`140` series support.
+
+- [ ] SIP trunking via LiveKit Agents (native) or Jambonz
+- [ ] Batch calling: campaign entity, queue, concurrency management, conversion tracking
+- [ ] Warm transfer with live context handoff — extends `HumanHandoffService` from "speak and end"
+      to "speak, then bridge audio with state attached"
+- [ ] `1600`/`140` series number provisioning support
 
 ### Stage 7 — Channels (6–8 wk)
-Chat, SMS, WhatsApp over the same orchestration core with a text transport instead of audio.
+
+- [ ] Chat: same orchestration core, text transport in place of the media-runtime audio path
+- [ ] SMS via Exotel/Gupshup (India) and Twilio (Global) behind `SmsProviderPort`
+- [ ] **WhatsApp** via Gupshup official BSP (India) and Twilio WhatsApp Business API (Global) behind
+      `WhatsAppProviderPort` — no Retell equivalent; added because it outranks SMS in India
 
 ### Stage 8 — Integrations + public surface (5–6 wk)
-Public REST API (OpenAPI-first), Node + Python SDKs generated from it, Zoho/LeadSquared/HubSpot
-sync, Make/n8n webhooks, self-serve signup with Razorpay billing.
+
+- [ ] OpenAPI spec generated from the §9 surface; Node + Python SDKs generated from it
+- [ ] Zoho + LeadSquared sync first (India), HubSpot + Salesforce second (Global)
+- [ ] Make/n8n webhook-shaped integration
+- [ ] Self-serve signup, API key issuance, Razorpay billing wired to the Stage 0 metering ledger
 
 ### Stage 9 — Enterprise (parallel, ongoing)
-SSO, finish RBAC enforcement, on-prem packaging, DPDP DPA + CERT-In VAPT process (not code).
+
+- [ ] SSO (SAML/OIDC) via Spring Security
+- [ ] Finish `TENANT_ADMIN`/`AGENT_DESIGNER` RBAC enforcement (currently declared, not enforced)
+- [ ] On-prem packaging
+- [ ] DPDP DPA + CERT-In VAPT process — organisational work, tracked here for visibility, not code
 
 **Total: roughly 60–80 person-weeks**, sequenced so Stages 0–2 alone (~20–25 weeks) already produce
-a rebuilt, India-priced, versioned-agent voice platform — sellable before the builder UI or the
+a rebuilt, dual-market-priced, versioned-agent voice platform — sellable before the builder UI or the
 remaining channels exist.
 
 ---
 
-## 6. Risk register
+## 11. Risk register
 
 | Risk | Mitigation |
 |---|---|
 | Media runtime split breaks live-call reliability during cutover | Run Python runtime alongside the existing Java path behind a per-tenant flag; migrate tenants one at a time, keep the Java path as rollback until Stage 1 is proven in production |
 | Graph interpreter (Stage 2) regresses the safety guarantees of hand-coded `LifecycleWorkflow` | The interpreter must enforce the same phase-ordering `WorkflowExecutor` already guarantees — this is a port of an invariant, not a redesign of it. Every existing scenario in the evaluation harness must still pass unchanged |
-| Solo-founder bandwidth against 60–80 weeks of work | Sequence (§5) is designed so Stages 0–2 alone are independently sellable; the plan does not require finishing before revenue |
-| STT/TTS quality on real 8kHz Indian telephony audio is unproven at this scope | Benchmark Sarvam and AI4Bharat against real call recordings before Stage 1 commits to a provider, per technology-stack.md §5's WER warning |
+| Solo-founder bandwidth against 60–80 weeks of work | Sequence (§10) is designed so Stages 0–2 alone are independently sellable; the plan does not require finishing before revenue |
+| STT/TTS quality on real 8kHz Indian telephony audio is unproven at this scope | Benchmark Sarvam and AI4Bharat against real call recordings before Stage 1 commits to a provider, per technology-stack.md's WER warning |
 
 ---
 
-## 7. What this plan deliberately does not include
+## 12. Immediate next action
 
-- Retell's literal UI, copy, or visual design
-- Retell's LLM-per-turn architecture (replaced with deterministic-first, per §0)
-- Telemarketing/auto-dialer as unrestricted outbound (DND/TCCCPR-compliant scoping only, per
-  retell-replication-spec.md §7)
-- SOC2/HIPAA (replaced with DPDP + CERT-In, per data-access-compliance.md)
-- Branded Call ID as a literal feature (replaced with `1600`/`140` series support)
+Stage 0 has no dependency on anything else and no risk of disrupting a live call path — it is
+additive (new tables, new disabled-by-default ports, a mechanical rename). It is the correct place to
+start.
 
----
-
-This is the plan only. No code changes yet. Confirm the scope — particularly §0's architecture
-decision and whether to start at Stage 0 — before I begin building.
+**First concrete ticket, if you say go:** `UsageEvent` entity + `MeteringPort`/mock + wiring to the
+existing outbox. Everything else in Stage 0 can proceed in parallel or immediately after.
