@@ -48,6 +48,26 @@ public class CallSession {
      * confirm something they no longer remember saying.
      */
     private String pendingWorkflowKey;
+
+    /**
+     * Which node of a {@code CONVERSATION_FLOW} agent's graph to resume at, for
+     * {@code ConversationFlowRunner}. Same in-memory-only reasoning as {@link #pendingWorkflowKey}:
+     * a session reload during a graph-driven call loses this along with everything else pending, and
+     * that is the accepted tradeoff already established for the hand-coded path, not a new one.
+     *
+     * <p>Deliberately not paired with a stored "which agent version" — the caller supplies that
+     * explicitly on every turn today, since there is no tenant-level "active production agent"
+     * concept yet for a session to remember on its own behalf.
+     */
+    private String pendingFlowNodeId;
+
+    /**
+     * True while a graph-driven run is waiting on an explicit yes/no reply, mirroring
+     * {@link #pendingConfirmationIntent} but without forcing a {@code CallIntent} onto a run that
+     * was never resolved from one — a graph's node id already says what is pending.
+     */
+    private boolean awaitingFlowConfirmation;
+
     private String awaitingSlot;
     private final Map<String, String> workflowSlots = new LinkedHashMap<>();
     private String lastToolName;
@@ -266,6 +286,26 @@ public class CallSession {
         return pendingWorkflowKey;
     }
 
+    public void setPendingFlowNodeId(String nodeId) {
+        this.pendingFlowNodeId = nodeId;
+    }
+
+    public String getPendingFlowNodeId() {
+        return pendingFlowNodeId;
+    }
+
+    public void awaitFlowConfirmation() {
+        this.awaitingFlowConfirmation = true;
+    }
+
+    public boolean isAwaitingFlowConfirmation() {
+        return awaitingFlowConfirmation;
+    }
+
+    public void clearAwaitingFlowConfirmation() {
+        this.awaitingFlowConfirmation = false;
+    }
+
     public void awaitSlot(String slotName) {
         this.awaitingSlot = slotName;
     }
@@ -285,6 +325,8 @@ public class CallSession {
 
     public void clearWorkflowRun() {
         this.pendingWorkflowKey = null;
+        this.pendingFlowNodeId = null;
+        this.awaitingFlowConfirmation = false;
         this.awaitingSlot = null;
         this.workflowSlots.clear();
     }

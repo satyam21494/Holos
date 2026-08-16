@@ -1105,6 +1105,62 @@ still green) — plus the full existing suite re-run clean.
 
 Suite: 340 tests, all green (332 → 340, matching exactly the 8 added).
 
+### Slice 26 — rebuild Stage 2, third slice: wiring the interpreter into a live handler
+
+Turns "the interpreter works, proved with stubs and a real Spring context" into "a real WebSocket
+turn can drive one," the same closing move Stage 1 made across its own third and fourth slices —
+build the piece, prove it in isolation, then wire it into a handler without touching what already
+works.
+
+**Found the right seam again, rather than inventing one.** `LifecycleConversationRouter` already
+has exactly the relationship to `WorkflowExecutor` that a new class needed to have to
+`FlowGraphInterpreter`: translate between real, mutable `CallSession` state and a stateless
+`(input, currentState) → result` contract. `ConversationFlowRunner` is that translation, one level
+up, and `BankMediaStreamHandler` gained one new event — `"flow.utterance"` — additive and parallel
+to the existing intent-classification path, not merged into it. Nothing about how a real Twilio,
+Exotel, or browser-demo call already works today changed to make this possible.
+
+**`CallSession` gained the minimum new state, matching a precedent already in the file rather than
+inventing a second pattern.** `pendingWorkflowKey` already exists specifically because a
+part-finished hand-coded workflow is conversation state that must not survive a session reload —
+"resuming it after a reload would ask the customer to confirm something they no longer remember
+saying," the file's own words. `pendingFlowNodeId` is the identical idea for a graph-driven run, and
+inherits the identical in-memory-only tradeoff without re-litigating it. `awaitingFlowConfirmation`
+is new rather than reusing `pendingConfirmationIntent`, and deliberately so: that field is typed to
+carry a `CallIntent`, and a graph-driven confirmation was never resolved from one — forcing a fake
+intent value in just to reuse the field would have been the wrong kind of consistency.
+
+**One real correctness nuance carried over on purpose, not simplified away.** The existing
+slot-capture path passes the *raw* utterance to a workflow's own `extractSlotValue`, not the
+redacted one — a meter reading is exactly the shape (5-8 digits) the redactor treats as a sensitive
+identifier and would otherwise strip. `ConversationFlowRunner` resolves the current node's
+underlying workflow from the graph and calls its `extractSlotValue` the same way, falling back to
+redacted text only when the workflow does not recognise the value. Skipping this would have made a
+graph-driven meter-reading conversation subtly worse than the hand-coded one it wraps.
+
+**Confirmation replies reuse `ConfirmationInterpreter` — deterministic keyword matching — rather
+than any model's reading of consent**, for the documented reason that class already exists: a
+consequential action must never be unlocked by an LLM's interpretation of what a customer meant. A
+decline and an unclear reply are treated identically on purpose: neither sets `customerConfirmed`,
+so the same node simply re-runs and its own confirmation gate asks again — the honest reading of
+"nothing affirmative was heard," not a guess at what "no" specifically implied for a graph run.
+
+**Verified with a real conversation, not just controlled inputs.** `ConversationFlowRunnerTest` wraps
+`meter_reading_submission` — a genuine utilities workflow, not a stub — in a one-node graph and runs
+it through three real turns: an empty first turn correctly asks for the reading, a supplied reading
+correctly reaches the workflow's own confirmation gate, and an affirmative reply correctly reaches
+`act()` and completes. This is a different claim than `FlowGraphInterpreterTest` proved with stubs —
+that the interpreter's own transitions are correct — and both were worth proving, not one standing in
+for the other.
+
+Proved by `ConversationFlowRunnerTest` (5, real Spring context, real workflow, real multi-turn
+conversation) and three new `BankMediaStreamHandlerTest` cases (the event routes to
+`ConversationFlowRunner` with the right arguments and speaks the result; a missing session is
+ignored rather than throwing; an unknown agent version is ignored rather than breaking the call) —
+plus the full existing suite re-run clean.
+
+Suite: 348 tests, all green (340 → 348, matching exactly the 8 added).
+
 
 ## Implementation order
 

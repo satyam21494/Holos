@@ -597,6 +597,18 @@ full account of what has landed.
       through the same `LifecycleWorkflowRegistry` every hand-coded workflow already registers
       itself into via `@Component` scanning, so anything `FlowGraphValidator` already accepts as a
       known key, the interpreter can already run
+- [x] Wired into a live handler — `ConversationFlowRunner` (translates between real
+      `CallSession` state and the interpreter's stateless contract, the same relationship
+      `LifecycleConversationRouter` already has to `WorkflowExecutor`) and a new
+      `"flow.utterance"` event on `BankMediaStreamHandler`, additive and parallel to the existing
+      intent-classification path rather than merged into it. `CallSession` gained two small,
+      in-memory-only fields — `pendingFlowNodeId` and `awaitingFlowConfirmation` — matching the
+      existing `pendingWorkflowKey` precedent exactly: a session reload during a graph-driven call
+      loses this state, the same accepted tradeoff already made for the hand-coded path. Verified
+      with a real, three-turn conversation through the genuine `meter_reading_submission` workflow —
+      intake, confirmation, and completion — not just interpreter transitions in isolation.
+      `agentVersionId` is supplied on every message, not remembered on the session, since there is
+      still no tenant-level "active production agent" concept for a session to resolve on its own
 - [ ] Draft → Staging → Production promotion **endpoint** — the promotion logic exists and is
       tested (`AgentVersionService.promote`); a REST surface for it does not, and belongs with
       Stage 8's public API rather than being built ahead of the rest of that surface
@@ -747,15 +759,25 @@ all** — `FlowGraphInterpreter` resolves a node's `workflowKey` through the sam
 `LifecycleWorkflowRegistry` every hand-coded workflow already registers itself into, so anything the
 validator already accepts as a known key, the interpreter can already run.
 
-Not started: the promotion REST endpoint (belongs with Stage 8's public API, not built ahead of the
-rest of it), A/B routing, persisting which node a session is on across real HTTP/WebSocket turns (the
-same kind of state `CallSession.getPendingWorkflowKey()` already tracks for a single workflow — that
-wiring belongs with a live-handler integration slice, the same shape Stage 1 took), and re-running the
-evaluation harness against the interpreter path, now unblocked but not yet attempted since it needs a
-graph-based agent actually wired into `ScenarioRunner`.
+**Third slice: wired into a live handler.** `ConversationFlowRunner` translates between real
+`CallSession` state and the interpreter's stateless contract — the same relationship
+`LifecycleConversationRouter` already has to `WorkflowExecutor`, one level up — and a new
+`"flow.utterance"` event on `BankMediaStreamHandler` reaches it, additive and parallel to the
+existing intent-classification path rather than merged into it. `CallSession` gained two small,
+in-memory-only fields (`pendingFlowNodeId`, `awaitingFlowConfirmation`) matching the existing
+`pendingWorkflowKey` precedent exactly. Verified with a real three-turn conversation — intake,
+confirmation, completion — through the genuine `meter_reading_submission` workflow, not just
+interpreter transitions in isolation. Full account in Slices 24 through 26.
 
-**Next:** wire the interpreter into a live session — the same "build the client, prove it in
-isolation, then wire it into a real handler" shape Stage 1 took across its own slices — so a
-`CONVERSATION_FLOW` agent can actually run a real call, not just a test.
+Not started: the promotion REST endpoint (belongs with Stage 8's public API), A/B routing (needs
+that endpoint and a second `PRODUCTION` version to route between), re-running the evaluation harness
+against the interpreter path (needs a graph-based agent registered with `ScenarioRunner`), and any
+tenant-level concept of "the active production agent for this tenant" — `agentVersionId` is still
+supplied by the caller on every turn, not resolved from the tenant.
 
-Full suite: 340/340, all green.
+**Next:** either close out Stage 2 with the promotion endpoint and A/B routing (Stage 8-adjacent, but
+small), or move to Stage 3 (knowledge base + tools) and treat A/B/promotion-endpoint as backlog —
+both are genuinely optional before real use, since a `DRAFT` version already runs correctly through
+the interpreter today.
+
+Full suite: 348/348, all green.

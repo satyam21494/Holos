@@ -1,8 +1,11 @@
 package com.holos.websocket;
 
+import com.holos.agent.ConversationFlowRunner;
+import com.holos.agent.FlowExecutionResult;
 import com.holos.domain.AgentTurn;
 import com.holos.realtime.RealtimeSessionClient;
 import com.holos.service.BankingVoiceAgentService;
+import com.holos.service.TranscriptRedactor;
 import com.holos.voice.VoiceProvider;
 import com.holos.voice.VoiceStreamResponse;
 import com.holos.domain.CallSession;
@@ -14,6 +17,7 @@ import com.fasterxml.jackson.databind.ObjectMapper;
 import java.io.IOException;
 import java.net.URI;
 import java.util.Map;
+import java.util.Optional;
 import java.util.UUID;
 import org.springframework.stereotype.Component;
 import org.springframework.web.socket.CloseStatus;
@@ -34,19 +38,25 @@ public class BankMediaStreamHandler extends TextWebSocketHandler {
     private final ObjectMapper objectMapper;
     private final TenantOnboardingService tenantOnboardingService;
     private final TurnCoordinator turnCoordinator;
+    private final ConversationFlowRunner conversationFlowRunner;
+    private final TranscriptRedactor transcriptRedactor;
 
     public BankMediaStreamHandler(
             BankingVoiceAgentService bankingVoiceAgentService,
             RealtimeSessionClient realtimeSessionClient,
             ObjectMapper objectMapper,
             TenantOnboardingService tenantOnboardingService,
-            TurnCoordinator turnCoordinator
+            TurnCoordinator turnCoordinator,
+            ConversationFlowRunner conversationFlowRunner,
+            TranscriptRedactor transcriptRedactor
     ) {
         this.bankingVoiceAgentService = bankingVoiceAgentService;
         this.realtimeSessionClient = realtimeSessionClient;
         this.objectMapper = objectMapper;
         this.tenantOnboardingService = tenantOnboardingService;
         this.turnCoordinator = turnCoordinator;
+        this.conversationFlowRunner = conversationFlowRunner;
+        this.transcriptRedactor = transcriptRedactor;
     }
 
     @Override
@@ -197,6 +207,11 @@ public class BankMediaStreamHandler extends TextWebSocketHandler {
             return;
         }
 
+        if ("flow.utterance".equals(event)) {
+            handleFlowUtterance(session, sessionId, provider, json);
+            return;
+        }
+
         String text = json.path("text").asText("");
         if (text.isBlank()) {
             text = json.path("transcript").asText("");
@@ -307,6 +322,69 @@ public class BankMediaStreamHandler extends TextWebSocketHandler {
                 "event", event.type(),
                 "data", event.data()
         ));
+    }
+
+    /**
+     * The one new entry point this slice adds: {@code {"event":"flow.utterance","agentVersionId":
+     * "ver_...","text":"..."}}, driving a {@code CONVERSATION_FLOW} agent through
+     * {@link ConversationFlowRunner} exactly the way the existing branches below drive a
+     * hand-coded workflow through {@code BankingVoiceAgentService} — parallel to that path, not
+     * merged into it. {@code agentVersionId} is supplied on every message rather than remembered on
+     * the session, matching {@link ConversationFlowRunner}'s own documented limitation: there is no
+     * tenant-level "active production agent" concept yet for a session to resolve one on its own.
+     */
+    private void handleFlowUtterance(WebSocketSession socketSession, String sessionId, VoiceProvider provider, JsonNode json) {
+        String agentVersionId = json.path("agentVersionId").asText("");
+        String rawText = json.path("text").asText("");
+        if (agentVersionId.isBlank() || rawText.isBlank()) {
+            sendJson(socketSession, Map.of(
+                    "event", "ignored",
+                    "sessionId", sessionId,
+                    "reason", "flow.utterance requires agentVersionId and non-blank text."
+            ));
+            return;
+        }
+
+        Optional<CallSession> callSession = bankingVoiceAgentService.findSession(sessionId);
+        if (callSession.isEmpty()) {
+            sendJson(socketSession, Map.of(
+                    "event", "ignored",
+                    "sessionId", sessionId,
+                    "reason", "No active session. Send a start event first."
+            ));
+            return;
+        }
+        CallSession activeSession = callSession.get();
+
+        String redactedText = transcriptRedactor.redact(rawText);
+        activeSession.appendRedactedTranscript("customer", redactedText);
+
+        FlowExecutionResult result;
+        try {
+            result = conversationFlowRunner.handleUtterance(activeSession, agentVersionId, rawText, redactedText);
+        } catch (IllegalArgumentException exception) {
+            // Unknown version, wrong agent type — a caller mistake, not a call failure; told plainly
+            // rather than surfaced as an unhandled error.
+            sendJson(socketSession, Map.of(
+                    "event", "ignored",
+                    "sessionId", sessionId,
+                    "reason", exception.getMessage()
+            ));
+            return;
+        }
+
+        String message = result.workflowResult().spokenMessage();
+        activeSession.appendRedactedTranscript("agent", message);
+        realtimeSessionClient.sendAgentText(activeSession, message);
+        if (provider == VoiceProvider.BROWSER) {
+            sendJson(socketSession, Map.of(
+                    "event", "flow.turn",
+                    "sessionId", sessionId,
+                    "status", result.workflowResult().status().name(),
+                    "message", message,
+                    "flowComplete", result.flowComplete()
+            ));
+        }
     }
 
     private void handleDtmf(

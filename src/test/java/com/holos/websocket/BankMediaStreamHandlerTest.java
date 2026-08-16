@@ -9,6 +9,7 @@ import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 import com.fasterxml.jackson.databind.ObjectMapper;
+import com.holos.agent.ConversationFlowRunner;
 import com.holos.config.AgentProperties;
 import com.holos.conversation.TurnCoordinator;
 import com.holos.conversation.TurnPhase;
@@ -17,6 +18,7 @@ import com.holos.domain.CallIntent;
 import com.holos.realtime.RealtimeOutputEvent;
 import com.holos.realtime.RealtimeSessionClient;
 import com.holos.service.BankingVoiceAgentService;
+import com.holos.service.TranscriptRedactor;
 import com.holos.tenant.TenantOnboardingService;
 import java.net.URI;
 import java.util.HashMap;
@@ -44,6 +46,7 @@ class BankMediaStreamHandlerTest {
     private BankingVoiceAgentService bankingVoiceAgentService;
     private FakeRealtimeSessionClient realtimeSessionClient;
     private TurnCoordinator turnCoordinator;
+    private ConversationFlowRunner conversationFlowRunner;
     private BankMediaStreamHandler handler;
 
     @BeforeEach
@@ -53,6 +56,7 @@ class BankMediaStreamHandlerTest {
                 .thenReturn(new AgentTurn("ok", CallIntent.GENERAL_SUPPORT, false, null, null, null, null));
         realtimeSessionClient = new FakeRealtimeSessionClient();
         turnCoordinator = new TurnCoordinator(new AgentProperties());
+        conversationFlowRunner = mock(ConversationFlowRunner.class);
         TenantOnboardingService tenantOnboardingService = mock(TenantOnboardingService.class);
 
         handler = new BankMediaStreamHandler(
@@ -60,7 +64,9 @@ class BankMediaStreamHandlerTest {
                 realtimeSessionClient,
                 new ObjectMapper(),
                 tenantOnboardingService,
-                turnCoordinator
+                turnCoordinator,
+                conversationFlowRunner,
+                new TranscriptRedactor()
         );
     }
 
@@ -109,9 +115,59 @@ class BankMediaStreamHandlerTest {
         verify(bankingVoiceAgentService).handleCustomerUtterance("call-4", "what is my balance");
     }
 
+    @Test
+    void aFlowUtteranceEventRunsThroughConversationFlowRunnerAndSpeaksTheResult() throws Exception {
+        FakeWebSocketSession session = new FakeWebSocketSession("call-5");
+        handler.afterConnectionEstablished(session);
+        com.holos.domain.CallSession callSession =
+                new com.holos.domain.CallSession("call-5", "+15551234567", TENANT);
+        when(bankingVoiceAgentService.findSession("call-5")).thenReturn(java.util.Optional.of(callSession));
+        com.holos.workflow.WorkflowResult workflowResult = com.holos.workflow.WorkflowResult.completed(
+                "your reading has been submitted", "rdg_1", java.util.Map.of());
+        when(conversationFlowRunner.handleUtterance(eq(callSession), eq("ver_abc"), any(), any()))
+                .thenReturn(new com.holos.agent.FlowExecutionResult(workflowResult, null, true));
+
+        handler.handleTextMessage(session, new org.springframework.web.socket.TextMessage(
+                "{\"event\":\"flow.utterance\",\"agentVersionId\":\"ver_abc\",\"text\":\"48900\"}"));
+
+        verify(conversationFlowRunner).handleUtterance(eq(callSession), eq("ver_abc"), eq("48900"), eq("48900"));
+        assertThat(realtimeSessionClient.sentAgentText).containsExactly("your reading has been submitted");
+        assertThat(callSession.getRedactedTranscript())
+                .anySatisfy(line -> assertThat(line).contains("your reading has been submitted"));
+    }
+
+    @Test
+    void aFlowUtteranceWithNoActiveSessionIsIgnoredRatherThanThrowing() throws Exception {
+        FakeWebSocketSession session = new FakeWebSocketSession("call-6");
+        handler.afterConnectionEstablished(session);
+        when(bankingVoiceAgentService.findSession("call-6")).thenReturn(java.util.Optional.empty());
+
+        handler.handleTextMessage(session, new org.springframework.web.socket.TextMessage(
+                "{\"event\":\"flow.utterance\",\"agentVersionId\":\"ver_abc\",\"text\":\"hello\"}"));
+
+        verify(conversationFlowRunner, never()).handleUtterance(any(), any(), any(), any());
+    }
+
+    @Test
+    void aFlowUtteranceForAnUnknownVersionIsIgnoredRatherThanBreakingTheCall() throws Exception {
+        FakeWebSocketSession session = new FakeWebSocketSession("call-7");
+        handler.afterConnectionEstablished(session);
+        com.holos.domain.CallSession callSession =
+                new com.holos.domain.CallSession("call-7", "+15551234567", TENANT);
+        when(bankingVoiceAgentService.findSession("call-7")).thenReturn(java.util.Optional.of(callSession));
+        when(conversationFlowRunner.handleUtterance(any(), any(), any(), any()))
+                .thenThrow(new IllegalArgumentException("Unknown agent version: ver_missing"));
+
+        handler.handleTextMessage(session, new org.springframework.web.socket.TextMessage(
+                "{\"event\":\"flow.utterance\",\"agentVersionId\":\"ver_missing\",\"text\":\"hello\"}"));
+
+        assertThat(realtimeSessionClient.sentAgentText).isEmpty();
+    }
+
     /** Records the sink bound for each session so a test can push events through it directly. */
     private static final class FakeRealtimeSessionClient implements RealtimeSessionClient {
         private final Map<String, Consumer<RealtimeOutputEvent>> sinks = new HashMap<>();
+        private final java.util.List<String> sentAgentText = new java.util.ArrayList<>();
 
         void push(String sessionId, RealtimeOutputEvent event) {
             Consumer<RealtimeOutputEvent> sink = sinks.get(sessionId);
@@ -126,6 +182,7 @@ class BankMediaStreamHandlerTest {
 
         @Override
         public void sendAgentText(com.holos.domain.CallSession session, String text) {
+            sentAgentText.add(text);
         }
 
         @Override
