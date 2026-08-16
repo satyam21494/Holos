@@ -669,9 +669,18 @@ Slice 27, for the full account of what has landed.
 - [ ] Retrieval wired into the LLM-fallback path — not started; deterministic workflows correctly do
       not gain a KB dependency they don't need, and this needs `IntentInferenceGateway`, not touched
       yet in this rebuild
-- [ ] Custom webhook tool type: tenant declares a JSON schema + endpoint, calls flow through the
-      existing `ToolAuthorizationService` gate unchanged
-- [ ] Preset tools: DTMF injection, SMS send, warm transfer, end-call
+- [x] Custom webhook tool type: tenant declares a JSON schema + endpoint, calls flow through the
+      existing `ToolAuthorizationService` gate unchanged — literally unchanged: the gate's
+      allow/deny/confirm rules are the same code path for a built-in tool and a tenant's custom one,
+      only what counts as a "registered tool" to look up got broader. `CustomToolDefinition` builds a
+      real `RegisteredTool` view (`toRegisteredTool()`), so it is checked by that record's own
+      construction-time invariant, not a second copy of it. A shared `PrivateAddressGuard` (extracted
+      from `SafeUrlFetcher`) backs both a light, tolerant registration-time check and the real,
+      always-current enforcement point at every call in `WebhookToolInvoker`
+- [x] Preset tools: DTMF injection, SMS send, warm transfer, end-call — `PresetToolExecutor`, built on
+      infrastructure already in this codebase (`SmsProviderPort`, `HumanHandoffService`) plus one new
+      disabled-by-default-with-mock port (`DtmfInjectionPort`, since no outbound-DTMF provider
+      integration exists yet)
 
 ### Stage 4 — Post-call intelligence (6–7 wk)
 All three items are read-side work over the conversation event stream that already exists.
@@ -837,14 +846,55 @@ it), so every fetch resolves the hostname and refuses loopback/private/link-loca
 addresses and refuses to follow redirects rather than re-validating a redirect chain. DNS-rebinding
 is a stated, real gap, not a hidden one. Full account in Slice 28.
 
+**Third slice: both remaining tool types.** Custom webhook tools are declared, not coded:
+`CustomToolDefinition` (`V13__custom_tools.sql`) holds a tenant's own name, description, industries,
+endpoint, and the same authorization metadata a built-in `RegisteredTool` declares.
+`CustomToolDefinitionService.register` runs two gates before a tool can ever be authorized or
+called — a name collision check against the built-in `ToolRegistry` (a tenant can never shadow a
+platform tool, also re-checked live in `ToolAuthorizationService`'s resolution order, built-in
+first) and a light endpoint check reusing a newly-extracted `PrivateAddressGuard` (the same address
+predicate `SafeUrlFetcher` already enforced, now shared rather than duplicated). `ToolAuthorizationService`
+gained exactly one new thing: a `resolve()` step that falls back to a tenant's own custom tools when
+no built-in tool claims the name — every decision rule after that resolution (industry, auth level,
+confirmation) is the identical, unmodified code every built-in tool already runs through.
+`WebhookToolInvoker` is the real enforcement point — it re-resolves and re-checks the address on
+every actual call, not just once at registration, and refuses redirects the same way `SafeUrlFetcher`
+does.
+
+**A registration-time design correction found while writing its own tests, not a workaround:** the
+first cut of `CustomToolDefinitionService.register` hard-failed if the endpoint hostname could not be
+resolved right then. That is the wrong failure mode — DNS can be provisioned after registration, a
+transient DNS hiccup should not block onboarding, and a registration-time snapshot could not defend
+against a host that starts resolving to a private address later anyway (`WebhookToolInvoker`'s
+per-call check is what actually matters for that). Fixed to only reject a *resolvable* address that
+turns out private; an unresolvable one is let through, matching what security value the check can
+honestly provide.
+
+Preset tools are a new `PresetToolExecutor` built almost entirely on infrastructure this codebase
+already has: `send_sms` calls the existing `SmsProviderPort`, `warm_transfer` calls the existing
+`HumanHandoffService`. `end_call` and `send_dtmf` needed something new — `end_call` because the
+executor has no access to the transport that would actually hang up (only the live handler does), so
+it records the request on `CallSession` (`requestEndCall()`/`isEndCallRequested()`, the same
+"session records intent, handler owns the transport" split already used for `pendingFlowNodeId`) for
+the handler to act on; `send_dtmf` because no outbound-DTMF provider integration exists yet, so it
+gets a new `DtmfInjectionPort` behind the same disabled-by-default-with-mock pattern as every other
+external integration here. All four are state-changing, so all four require at least
+`ToolAuthLevel.IDENTIFIED` — `RegisteredTool`'s own construction-time invariant would reject `NONE`
+for a non-`READ_ONLY` tool, and that invariant is doing real work here too.
+
+**Both tool types are deliberately not yet wired into a live call.** The only live tool-dispatch path
+today, `WorkflowToolRouter`, is a fixed switch over the `CallIntent` enum, not an arbitrary
+model-proposed tool name — there is nowhere for a custom or preset tool call to arrive from during a
+real call yet. Generalizing that dispatch to let a model propose any registered or custom tool name is
+separate work, not attempted here. Full account in Slice 29.
+
 Not started: site crawling (meaningfully more than a single fetch — link discovery, bounded
 depth/page count, `robots.txt`), PDF/DOCX parsing (each needs its own new dependency), a real
 embedding provider behind `EmbeddingPort` (Sarvam or self-hosted BGE-M3), the scheduled/diffing half
-of re-sync (freshness tracking itself now exists), wiring retrieval into the LLM-fallback path, and
-both remaining tool types (custom webhook, preset DTMF/SMS/transfer/end-call).
+of re-sync (freshness tracking itself now exists), and wiring retrieval into the LLM-fallback path.
 
-**Next:** site crawling or the tool types — both are genuinely independent of what exists now; site
-crawling extends the ingest pipeline just built, while the tool types are a separate subsystem this
-stage bundles in but nothing built so far depends on.
+**Next:** site crawling, or generalizing live tool dispatch beyond the fixed `CallIntent` switch so
+this slice's two tool types (and Stage 2's data-driven flow graphs) can actually be reached from a
+real call — both genuinely independent of what exists now.
 
-Full suite: 375/375, all green.
+Full suite: 400/400, all green.

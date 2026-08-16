@@ -86,6 +86,79 @@ public class ToolRegistry {
                 "BillPaid",
                 true
         ));
+        registerPresetTools();
+    }
+
+    /**
+     * Preset call-control tools, offered to every industry (empty {@code industries}) rather than
+     * a banking-specific set: sending an SMS, transferring to a human, ending the call, and playing
+     * DTMF tones are actions any vertical's agent may need, not a financial-services concern.
+     *
+     * <p>All four are state-changing (they affect a live call or send a real message), which is why
+     * each requires at least {@link ToolAuthLevel#IDENTIFIED} — {@code RegisteredTool}'s own
+     * constructor invariant would reject {@code NONE} for a non-{@code READ_ONLY} tool, and that is
+     * the right call here too: an unidentified caller should not be able to make the agent text an
+     * arbitrary number or dial a transfer on its behalf.
+     */
+    private void registerPresetTools() {
+        register(new RegisteredTool(
+                "send_sms",
+                "Send an SMS to the customer.",
+                Set.of(),
+                null,
+                ToolAuthLevel.IDENTIFIED,
+                ToolPiiClass.CONTACT,
+                ToolIdempotency.NON_IDEMPOTENT,
+                false,
+                Duration.ofSeconds(5),
+                1,
+                "SmsSent",
+                false
+        ));
+        register(new RegisteredTool(
+                "warm_transfer",
+                "Transfer the call to a human agent.",
+                Set.of(),
+                null,
+                ToolAuthLevel.IDENTIFIED,
+                ToolPiiClass.NONE,
+                ToolIdempotency.NON_IDEMPOTENT,
+                false,
+                Duration.ofSeconds(10),
+                1,
+                "WarmTransferInitiated",
+                true
+        ));
+        register(new RegisteredTool(
+                "end_call",
+                "End the call.",
+                Set.of(),
+                null,
+                ToolAuthLevel.IDENTIFIED,
+                ToolPiiClass.NONE,
+                ToolIdempotency.NON_IDEMPOTENT,
+                // Irreversible and immediately consequential to the customer, unlike the read-mostly
+                // preset tools alongside it — worth a confirmation the same way block_card is.
+                true,
+                Duration.ofSeconds(2),
+                1,
+                "CallEnded",
+                false
+        ));
+        register(new RegisteredTool(
+                "send_dtmf",
+                "Play DTMF tones into the call, e.g. to navigate a third-party IVR after a transfer.",
+                Set.of(),
+                null,
+                ToolAuthLevel.IDENTIFIED,
+                ToolPiiClass.NONE,
+                ToolIdempotency.NON_IDEMPOTENT,
+                false,
+                Duration.ofSeconds(5),
+                1,
+                "DtmfInjected",
+                false
+        ));
     }
 
     private void register(RegisteredTool tool) {

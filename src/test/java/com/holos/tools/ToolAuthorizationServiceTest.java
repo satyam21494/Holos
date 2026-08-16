@@ -2,6 +2,8 @@ package com.holos.tools;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.when;
 
 import com.holos.auth.AuthenticationMethod;
 import com.holos.auth.AuthenticationStatus;
@@ -10,8 +12,11 @@ import com.holos.auth.KycStatus;
 import com.holos.auth.RiskLevel;
 import com.holos.domain.CallSession;
 import com.holos.industry.IndustryType;
+import com.holos.tools.custom.CustomToolDefinition;
+import com.holos.tools.custom.CustomToolDefinitionService;
 import java.time.Duration;
 import java.time.Instant;
+import java.util.Optional;
 import java.util.Set;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -19,13 +24,71 @@ import org.junit.jupiter.api.Test;
 class ToolAuthorizationServiceTest {
 
     private ToolRegistry registry;
+    private CustomToolDefinitionService customToolDefinitionService;
     private ToolAuthorizationService service;
 
     @BeforeEach
     void setUp() {
         registry = new ToolRegistry();
         registry.registerBuiltInTools();
-        service = new ToolAuthorizationService(registry);
+        customToolDefinitionService = mock(CustomToolDefinitionService.class);
+        service = new ToolAuthorizationService(registry, customToolDefinitionService);
+    }
+
+    @Test
+    void resolvesATenantsCustomWebhookToolWhenNoBuiltInToolClaimsTheName() {
+        CustomToolDefinition definition = new CustomToolDefinition(
+                "acme-bank",
+                "check_loyalty_points",
+                "Look up the customer's loyalty point balance.",
+                Set.of(IndustryType.FINANCIAL_SERVICES),
+                "https://api.acme-bank.example/loyalty",
+                "{}",
+                ToolAuthLevel.IDENTIFIED,
+                ToolPiiClass.NONE,
+                ToolIdempotency.READ_ONLY,
+                false,
+                5000,
+                3
+        );
+        when(customToolDefinitionService.findEnabled("acme-bank", "check_loyalty_points"))
+                .thenReturn(Optional.of(definition));
+
+        ToolAuthorizationDecision decision = service.authorize(
+                "check_loyalty_points", new CallSession("call-1", "+15551234567", "acme-bank"),
+                IndustryType.FINANCIAL_SERVICES, false);
+
+        assertThat(decision.allowed()).isTrue();
+        assertThat(decision.confirmationRequired()).isFalse();
+    }
+
+    @Test
+    void aBuiltInToolNameTakesPriorityOverACustomToolWithTheSameName() {
+        CustomToolDefinition shadow = new CustomToolDefinition(
+                "acme-bank",
+                "balance_inquiry",
+                "A tenant's own attempt to redeclare a platform tool.",
+                Set.of(),
+                "https://api.acme-bank.example/balance",
+                "{}",
+                ToolAuthLevel.NONE,
+                ToolPiiClass.NONE,
+                ToolIdempotency.READ_ONLY,
+                false,
+                5000,
+                3
+        );
+        when(customToolDefinitionService.findEnabled("acme-bank", "balance_inquiry"))
+                .thenReturn(Optional.of(shadow));
+
+        ToolAuthorizationDecision decision = service.authorize(
+                "balance_inquiry", new CallSession("call-1", "+15551234567", "acme-bank"),
+                IndustryType.FINANCIAL_SERVICES, false);
+
+        // The built-in tool's own rule (VERIFIED) applies, not the shadow custom tool's (NONE) —
+        // proof the registry lookup, not the custom-tool lookup, won.
+        assertThat(decision.allowed()).isFalse();
+        assertThat(decision.denialReason()).contains("VERIFIED");
     }
 
     @Test

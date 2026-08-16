@@ -72,6 +72,15 @@ public class CallSession {
     private final Map<String, String> workflowSlots = new LinkedHashMap<>();
     private String lastToolName;
     private String lastToolReference;
+
+    /**
+     * Set by the {@code end_call} preset tool. The session itself has no access to the transport
+     * (WebSocket session, telephony leg) that would actually terminate the call — only the live
+     * handler holding that transport does — so this is a request the handler is expected to poll for
+     * and act on after a turn, the same "session records intent, handler owns the transport" split
+     * already used for {@link #pendingFlowNodeId} and workflow state.
+     */
+    private boolean endCallRequested;
     private final List<String> redactedTranscript;
     private final List<String> memoryFacts;
 
@@ -321,6 +330,14 @@ public class CallSession {
 
     public Map<String, String> workflowSlots() {
         return Map.copyOf(workflowSlots);
+    }
+
+    public void requestEndCall() {
+        this.endCallRequested = true;
+    }
+
+    public boolean isEndCallRequested() {
+        return endCallRequested;
     }
 
     public void clearWorkflowRun() {

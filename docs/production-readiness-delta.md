@@ -1255,6 +1255,104 @@ suite re-run clean.
 
 Suite: 375 tests, all green (355 → 375, matching exactly the 20 added).
 
+### Slice 29 — Stage 3, third slice: the two remaining tool types — custom webhooks and preset call-control
+
+Closes Stage 3's tool checklist. Both items reuse `ToolAuthorizationService` as the single deterministic
+gate rather than growing a second one, and both are deliberately left unwired from a live call — the
+reason why is its own finding, below.
+
+**Custom webhook tools are declared as data, and evaluated by the exact same code a built-in tool
+already runs through.** `CustomToolDefinition` (`V13__custom_tools.sql`) is a tenant-scoped row with
+the identical shape `RegisteredTool` declares — name, description, industries, auth level, PII class,
+idempotency, confirmation requirement, timeout, max attempts — plus an endpoint and a declared
+request-schema string. `CustomToolDefinition.toRegisteredTool()` is the seam that keeps this from
+becoming a parallel authorization system: it builds a real `RegisteredTool`, so a state-changing
+custom tool that forgets to require authentication is rejected by `RegisteredTool`'s own
+construction-time invariant — the identical check a hand-coded built-in tool is subject to, not a
+reimplementation of it, and `CustomToolDefinitionService.register` calls `toRegisteredTool()` once at
+registration specifically to fail fast rather than waiting for the first `authorize()` call to
+discover it.
+
+`ToolAuthorizationService` changed by exactly one seam: `authorize()` used to resolve a tool name
+through `ToolRegistry` alone; it now resolves through `ToolRegistry` first, falling back to the
+calling tenant's own custom tools only if no built-in tool claims the name. Every decision rule past
+that resolution — industry match, auth-level check, confirmation-required branch — is the same code,
+unmodified, that a built-in tool already runs through. Checking the built-in registry first, not
+just at registration but on every single resolution, is what makes a built-in tool's name
+un-shadowable even if a duplicate row somehow existed — belt-and-suspenders around the
+registration-time collision check, not redundant with it.
+
+**A shared `PrivateAddressGuard`, extracted from `SafeUrlFetcher`, backs two different SSRF checks
+now instead of two independently-maintained blocklists.** A tenant-declared webhook endpoint is the
+identical class of risk `SafeUrlFetcher` already closed for knowledge-base URL ingestion — a
+tenant-supplied address reaching a private network on the server's behalf. `WebhookToolInvoker`
+mirrors `SafeUrlFetcher`'s shape closely (resolve, refuse private/loopback/link-local/multicast,
+refuse redirects outright) but POSTs a JSON body instead of GETing text, and treats a non-2xx status
+as data to return to the caller rather than an error to throw — a webhook's 404 or 400 is a
+legitimate business response a tool caller needs to see, unlike a knowledge-base source that failed
+to load.
+
+**A registration-time design correction, found by the test that should have been trivial and instead
+kept failing for the wrong reason.** The first cut of `CustomToolDefinitionService.register`
+performed a live DNS resolution and hard-rejected the registration if the hostname would not resolve.
+Writing its own tests immediately surfaced why that is the wrong failure mode, not just an
+inconvenient one for a test fixture: DNS can be provisioned after registration; a transient DNS
+failure should not block onboarding a tool; and a registration-time snapshot could never have
+defended against DNS-rebinding anyway (a host resolving safely at registration and to a private
+address by the time it is actually called) — `WebhookToolInvoker`'s per-call re-resolution is the
+check that actually matters for that, and it already existed. Fixed to reject only a *resolvable*
+address that turns out private, and let an unresolvable one through — the check now claims exactly
+the security value it can honestly provide, not more.
+
+**Preset tools reuse existing infrastructure for two of four, and drew a real architectural line for
+the other two.** `PresetToolExecutor` is a new, thin dispatcher — `send_sms` calls the existing
+`SmsProviderPort`, `warm_transfer` calls the existing `HumanHandoffService`, both already built and
+tested in earlier stages. `end_call` cannot follow that pattern: the executor has no access to the
+transport (WebSocket session, telephony leg) that would actually terminate a call — only the live
+handler holding that transport does. Rather than reaching for a callback or a transport reference
+that does not belong on a tool executor, `end_call` records the request on `CallSession`
+(`requestEndCall()` / `isEndCallRequested()`), the identical "session records intent, handler owns
+the transport" split `pendingFlowNodeId` already established for graph-driven runs — the handler is
+expected to poll it after a turn, matching the existing precedent rather than inventing a new one.
+`send_dtmf` needed a genuinely new port, `DtmfInjectionPort` (+ `MockDtmfInjectionPort`), since no
+outbound-DTMF provider integration exists anywhere in this codebase yet — the same
+disabled-by-default-with-a-real-mock pattern every other external integration here follows, not a
+no-op stub. `DtmfInjectionRequest`'s digit string is validated against the touch-tone alphabet plus
+the pause character at construction, so a malformed digit string cannot reach a provider at all.
+
+**All four preset tools require `ToolAuthLevel.IDENTIFIED`, and that is a real, if narrow, gate.**
+Every one is state-changing (`ToolIdempotency.NON_IDEMPOTENT`), so `RegisteredTool`'s own
+construction-time invariant — a state-changing tool must require authentication — forbids
+`ToolAuthLevel.NONE` outright; `IDENTIFIED` is the floor. Worth naming plainly: `CallSession`
+synthesizes a `customerId` from the caller's phone number the moment a session is created, so
+`IDENTIFIED` — per `ToolAuthLevel`'s own javadoc, "caller identified but not strongly verified" — is
+met by any live call, verified or not. That is a correct reading of what "identified" means for a
+phone call (there is always a caller ID), not a loophole; it simply means these four tools are gated
+on *some* form of caller identity, not full verification, which matches how `HUMAN_ESCALATION`
+already behaves today for an unverified caller.
+
+**Both tool types are deliberately not reachable from a live call yet, named as a scope boundary
+rather than left for a reader to discover.** The only live tool-dispatch path today,
+`WorkflowToolRouter`, is a fixed `switch` over the `CallIntent` enum — there is no path for a model to
+propose an arbitrary tool name during a real call, so neither a custom webhook tool nor a preset tool
+has anywhere to be invoked from outside a direct test or a future caller. Generalizing that dispatch
+is separate, and non-trivial, work — the same honest boundary this codebase has already drawn more
+than once (`FlowGraphInterpreter` built before `ConversationFlowRunner` wired it into a live handler
+a slice later).
+
+Proved by two new assertions in the existing `ToolAuthorizationServiceTest` (a tenant's custom tool
+resolves when no built-in tool claims the name; a built-in tool's own rule wins over a same-named
+custom tool), `CustomToolDefinitionServiceTest` (9: registration, the built-in-name collision, the
+tenant-name collision, two tenants sharing a name, the private-address rejection, malformed-JSON
+rejection, the authentication invariant, disable/list, and cross-tenant disable rejection),
+`WebhookToolInvokerTest` (5, same real-local-server-plus-loopback-refusal layering as
+`SafeUrlFetcherTest`), `CustomToolExecutionServiceTest` (4, using the real `CustomToolDefinitionService`
+and `ToolAuthorizationService` beans with only the HTTP call mocked, so what is proved is that a
+custom tool actually flows through the real gate), and `PresetToolExecutorTest` (5) — plus the full
+existing suite re-run clean.
+
+Suite: 400 tests, all green (375 → 400, matching exactly the 25 added).
+
 
 ## Implementation order
 

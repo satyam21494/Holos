@@ -1,5 +1,6 @@
 package com.holos.knowledgebase;
 
+import com.holos.net.PrivateAddressGuard;
 import java.io.IOException;
 import java.net.InetAddress;
 import java.net.URI;
@@ -87,14 +88,11 @@ public class SafeUrlFetcher {
 
     /**
      * Package-private and static specifically so this is directly unit-testable against constructed
-     * addresses, without needing DNS or a network call to exercise every case.
+     * addresses, without needing DNS or a network call to exercise every case. Delegates to the
+     * shared {@link PrivateAddressGuard} rather than re-declaring the blocklist here.
      */
     static boolean isBlocked(InetAddress address) {
-        return address.isLoopbackAddress()
-                || address.isSiteLocalAddress()
-                || address.isLinkLocalAddress()
-                || address.isMulticastAddress()
-                || address.isAnyLocalAddress();
+        return PrivateAddressGuard.isBlocked(address);
     }
 
     /**
