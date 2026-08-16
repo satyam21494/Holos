@@ -841,6 +841,58 @@ Proved by 6 Python tests, 1 Java cross-language test, plus the full existing sui
 Suite: 294 tests, all green (293 → 294, matching exactly the 1 added on the Java side — the Python
 suite runs separately, under `media-runtime/`, and is not part of this count).
 
+### Slice 21 — rebuild Stage 1, second slice: MediaRuntimeClient
+
+Builds the piece Slice 20 deliberately left open: a real Java-side client for the media runtime,
+shaped by the seam that already exists rather than invented fresh.
+
+**Found the right seam before writing a line of it.** `RealtimeSessionClient` is already the
+abstraction `BankingVoiceAgentService` depends on — `startSession`, `sendAgentText`, `sendAudio`,
+`endSession`, plus `bindOutput`/`unbindOutput` for a provider to report events back through
+`RealtimeOutputEvent`. `OpenAiRealtimeSessionClient` already calls `TurnCoordinator` directly for
+provider-confirmed speech onset, and already emits `"audio"`/`"transcript"`/`"error"`/`"interrupted"`
+through that same output-event channel. `MediaRuntimeRealtimeSessionClient` implements the identical
+interface, so it slots in behind `agent.realtime.provider=media-runtime` — disabled by default,
+exactly like every other provider — without touching `BankingVoiceAgentService` at all.
+
+**One boundary decision worth recording, because it would have been easy to get wrong.** OpenAI
+Realtime is speech-to-speech: the model itself decides the response, and this platform's own
+workflow logic never sees the turn. The media runtime is cascaded — audio in, text out; text in,
+audio out — so a caller's finished turn has to reach this platform's own orchestration as text, the
+same way it already does from any other source. `MediaRuntimeRealtimeSessionClient` does *not* call
+`BankingVoiceAgentService.handleCustomerUtterance` itself when a `FinalTranscript` arrives. It
+surfaces it as an `"input_transcript"` `RealtimeOutputEvent` instead, for whatever already decides
+when a transcript should become a call to orchestration (today, that is a browser/demo handler
+reading inbound JSON; for a live call it will be a telephony handler, not yet built). Deciding that
+here would have meant guessing at a responsibility that belongs somewhere else, and duplicating logic
+that already exists.
+
+`BargeIn` is the one exception, and deliberately so: it maps directly onto
+`TurnCoordinator.onProviderDetectedSpeechStart`, which exists precisely so a provider whose own
+voice-activity detection has already confirmed genuine speech does not have the sustained-speech
+threshold re-applied on top of it — the same call `OpenAiRealtimeSessionClient` already makes for the
+same reason.
+
+**Verification, deliberately without a new untested dependency.** The in-process gRPC transport with
+a direct executor delivers to callbacks synchronously on the calling thread, which meant the test
+suite did not need Awaitility or a polling loop — a dependency this codebase does not otherwise use —
+to observe an effect; a plain assertion right after triggering an event is sufficient and exercises
+the real asynchronous callback path rather than working around it. Ten tests exercise the client
+against a minimal in-JVM fake servicer: session start, transcript surfacing, barge-in reaching
+`TurnCoordinator`, turn-boundary surfacing without reaching orchestration, base64 round-tripping on
+outbound audio, error surfacing, outbound text becoming a synthesis request, outbound audio getting
+an incrementing sequence number, and — twice — that a provider-side failure on session teardown
+cannot propagate and break call cleanup.
+
+**Not attempted, and specifically what is missing to make it live:** per-tenant provider selection
+(`agent.realtime.provider` is still one global value), and an actual telephony or browser handler
+that selects this provider and acts on `"input_transcript"`/`"turn_boundary"`. This client working in
+isolation and a real call running through it are different claims; only the first one is true here.
+
+Proved by `MediaRuntimeRealtimeSessionClientTest` (10) plus the full existing suite re-run clean.
+
+Suite: 304 tests, all green (294 → 304, matching exactly the 10 added).
+
 
 ## Implementation order
 

@@ -508,12 +508,19 @@ production-readiness-delta.md, Slice 20, for the full account of what has landed
       the one that actually matters for this stage — a Java test that starts the real Python server
       as a subprocess and drives it with the real Java-generated stub, proving the two independently
       generated codegen outputs agree on the wire format rather than assuming it
-- [ ] Java-side gRPC client replacing the current in-process audio path, behind a per-tenant flag —
-      not started. Deliberately: its shape depends on how `TurnCoordinator` actually needs to
-      consume it, which is design work that belongs with that wiring task, not something to guess at
-      ahead of it
-- [ ] `TurnCoordinator` updated to consume `TurnBoundary`/`BargeIn` events from the gRPC stream
-      instead of the current heuristic
+- [x] Java-side gRPC client — `MediaRuntimeRealtimeSessionClient`, a real `RealtimeSessionClient`
+      implementation, disabled by default (`agent.realtime.provider=media-runtime`; `mock`/`openai`
+      unaffected). `BargeIn` is translated directly into a `TurnCoordinator.onProviderDetectedSpeechStart`
+      call — the one thing that fits this client's own responsibility, the same way
+      `OpenAiRealtimeSessionClient` already does for the same reason. `FinalTranscript` is
+      surfaced as an `"input_transcript"` output event rather than calling `handleCustomerUtterance`
+      directly, because deciding when a transcript should become a call to orchestration is made
+      where the existing telephony/browser handlers already make it — see the class javadoc for why
+      that boundary is deliberate. Per-tenant selection is still a single global property, not yet
+      per-tenant; that is explicitly part of the shadow-run/migration work below, not this client
+- [ ] `TurnCoordinator` already consumes `BargeIn` (above). What remains: wiring an actual telephony
+      handler to select this provider and act on `"input_transcript"`/`"turn_boundary"` events —
+      i.e., connecting this client to a live call, not extending the client itself
 - [ ] Shadow-run: route a subset of real Exotel calls through the new path with the old path as
       fallback; compare latency and transcript quality before any tenant is fully cut over
 - [ ] Per-tenant migration, one at a time, old path stays live as rollback until proven
@@ -619,20 +626,23 @@ and all five provider ports with safe defaults. Two items deliberately deferred 
 half-built: the Postgres→ClickHouse sink, and the market-profile startup validator. Full account in
 production-readiness-delta.md, Slice 19.
 
-**Stage 1** has its first slice done: the proto contract is finalised (two real correlation/design
-gaps caught and fixed while building it, not left for later), the Python media runtime runs with
-mock providers, and a genuine cross-language test proves the Java and Python codegen outputs agree on
-the wire format. Full account in Slice 20.
+**Stage 1** has two slices done. First: the proto contract (two real correlation/design gaps caught
+and fixed while building it, not left for later), the Python media runtime with mock providers, and
+a cross-language test proving the Java and Python codegen outputs agree on the wire format. Second:
+`MediaRuntimeRealtimeSessionClient`, a complete, tested `RealtimeSessionClient` implementation behind
+the same disabled-by-default pattern as every other provider in this codebase — `BargeIn` is wired to
+`TurnCoordinator` directly, transcripts and synthesized audio flow through the existing
+`RealtimeOutputEvent` seam. Full account in Slices 20 and 21.
 
-Not started in Stage 1, and not attempted this slice: real LiveKit Agents integration, real STT/TTS
-adapters, semantic turn detection, the Java-side client wired into `TurnCoordinator`, the shadow-run,
-and any live-traffic migration. Each depends on the last in a way that makes building them out of
-order riskier than building them slowly in order — in particular, nothing touches the current,
-working, in-process audio path until there is something real on the other side of the gRPC boundary
-to shadow-test against.
+Not started, and not attempted yet: real LiveKit Agents integration, real STT/TTS adapters, semantic
+turn detection, an actual telephony handler selecting this provider and acting on its transcript
+events on a live call, the shadow-run, and any live-traffic migration. In particular, nothing touches
+the current, working, in-process audio path until there is something real on the other side of the
+gRPC boundary to shadow-test against.
 
-**Next:** design and build the Java-side `MediaRuntimeClient` — its shape should follow from how
-`TurnCoordinator` actually needs to consume streamed events, so that design work happens with the
-wiring, not ahead of it.
+**Next:** wire a telephony/browser handler to select `agent.realtime.provider=media-runtime` and act
+on the `"input_transcript"`/`"turn_boundary"` events it now emits — the smallest step that turns this
+from "a client that works in isolation" into "a call that can actually run through it," ahead of any
+real shadow-run.
 
-Full suite: 294/294, all green.
+Full suite: 304/304, all green.

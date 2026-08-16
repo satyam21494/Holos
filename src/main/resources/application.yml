@@ -176,6 +176,10 @@ agent:
     openai-voice: ${OPENAI_REALTIME_VOICE:cedar}
     input-audio-format: ${OPENAI_REALTIME_INPUT_AUDIO_FORMAT:pcm16}
     output-audio-format: ${OPENAI_REALTIME_OUTPUT_AUDIO_FORMAT:pcm16}
+    # provider: media-runtime talks to media-runtime/ (see docs/holos-rebuild-plan.md §7) over gRPC.
+    # Not selected by default — mock and openai are unaffected by these two values.
+    media-runtime-host: ${MEDIA_RUNTIME_HOST:localhost}
+    media-runtime-port: ${MEDIA_RUNTIME_PORT:50061}
   voice:
     browser-demo-enabled: ${VOICE_BROWSER_DEMO_ENABLED:true}
     twilio:

@@ -229,6 +229,10 @@ public class AgentProperties {
         private String inputAudioFormat = "pcm16";
         private String outputAudioFormat = "pcm16";
 
+        /** Where the Stage 1 media runtime (media-runtime/) is listening. See docs/holos-rebuild-plan.md §7. */
+        private String mediaRuntimeHost = "localhost";
+        private int mediaRuntimePort = 50061;
+
         public String getProvider() {
             return provider;
         }
@@ -283,6 +287,22 @@ public class AgentProperties {
 
         public void setOutputAudioFormat(String outputAudioFormat) {
             this.outputAudioFormat = outputAudioFormat;
+        }
+
+        public String getMediaRuntimeHost() {
+            return mediaRuntimeHost;
+        }
+
+        public void setMediaRuntimeHost(String mediaRuntimeHost) {
+            this.mediaRuntimeHost = mediaRuntimeHost;
+        }
+
+        public int getMediaRuntimePort() {
+            return mediaRuntimePort;
+        }
+
+        public void setMediaRuntimePort(int mediaRuntimePort) {
+            this.mediaRuntimePort = mediaRuntimePort;
         }
     }
 
