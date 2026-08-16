@@ -984,6 +984,70 @@ re-run clean, including the previous slice's `MediaRuntimeRealtimeSessionClientT
 
 Suite: 313 tests, all green (308 → 313, matching exactly the 5 added).
 
+### Slice 24 — rebuild Stage 2, first slice: MediaRuntimeClient's counterpart for agents — the schema and its invariant
+
+Opens Stage 2 with the piece the plan itself calls load-bearing: not the interpreter, which is a
+larger, separate task, but the data model and the safety property a data-defined graph has to
+re-earn once it stops being Java.
+
+**Two deliberate, documented deviations from the plan doc's own SQL sketch, both toward what this
+codebase already does.** The sketch specified `uuid` primary keys and native `jsonb` columns.
+`agent_definition`/`agent_version` instead use `BIGINT IDENTITY` with a separate opaque string id —
+the exact shape `outbox_events.event_id` already uses — and store `graph`/`tool_bindings`/
+`knowledge_base_refs` as plain text, matching `outbox_events.payload_json` rather than introducing a
+native-JSON-column dependency this codebase has never needed before. A planning doc's SQL is a
+summary, not an instruction; matching a real, already-proven pattern in the same codebase is the
+right call over a sketch written before the surrounding conventions were revisited.
+
+`knowledge_base`/`knowledge_base_chunk` — also in the plan doc's sketch — are deliberately not
+created in this migration. Those are Stage 3's; building them now would be schema shipped ahead of
+any code that reads or writes it.
+
+**`FlowGraphValidator` reuses `WorkflowPhase` directly rather than inventing a parallel phase
+vocabulary.** The whole point of the invariant is that a data-authored graph cannot express what a
+hand-coded `LifecycleWorkflow`'s method signatures already make impossible; using a second phase enum
+for graphs would let the two definitions drift apart, which is exactly the failure mode "reuse the
+existing gate" is meant to prevent. The rule: an edge may stay within a node's phase but may never
+move to an earlier one — narrower than "every edge must strictly advance," because several nodes in
+the same phase (asking for two different values during INTAKE, say) is a real, legitimate shape.
+
+**Writing the cycle test — not code review — found a real gap in the invariant's own claim.** The
+javadoc originally asserted that phase-ordering "structurally forbids cycles," reasoning that any
+cycle must eventually contain a backward edge to return to where it started. That is true only for a
+cycle spanning more than one phase: two nodes in the *same* phase pointing at each other never
+crosses a phase boundary, so it never trips the backward-edge check at all. The honest fix was not to
+narrow the claim to match the gap — a same-phase cycle is not a legitimate authoring pattern here (a
+retry is already handled one layer down, as a `NEEDS_INPUT` `WorkflowResult`, not by looping the
+graph) — so `FlowGraphValidator` gained a second, explicit check: a plain DFS with standard
+white/gray/black colouring, run after the phase check, rejecting any cycle regardless of whether it
+crosses a phase boundary.
+
+**`AgentVersionService` is the actual save-time gate**, not `FlowGraphValidator` in isolation: a
+`CONVERSATION_FLOW` version's graph is validated before `AgentVersionRepository.save` is ever called,
+so a malformed graph produces zero database rows, not a row that fails on first use. Promotion
+(`DRAFT → STAGING → PRODUCTION`, or `ARCHIVED`) is enforced on `AgentVersion` itself — ordinal
+comparison refuses a backward move, and an archived version refuses promotion outright — rather than
+left as a convention the service layer merely happens to follow. The fields that actually matter
+(type, prompt text, graph, tool bindings) were never mutable in the first place: nothing on the
+entity exposes a setter for them, so "immutable once promoted" is true from construction, not merely
+enforced at the promotion boundary.
+
+**What this slice deliberately does not attempt.** The interpreter — `WorkflowExecutor` reading a
+validated graph and actually running it — is a materially larger, separate task and is not started;
+neither is registering existing `LifecycleWorkflow`s as invokable node types (the validator already
+checks a referenced key is *registered*; nothing yet *runs* one from graph data), the promotion REST
+endpoint (belongs with Stage 8's public API surface, not built ahead of the rest of it), A/B routing,
+or re-running the evaluation harness against the interpreter path — which cannot happen before that
+interpreter exists to run it against.
+
+Proved by `FlowGraphValidatorTest` (9, plain unit tests against a real `LifecycleWorkflowRegistry`
+built from real utilities workflows) and `AgentVersionServiceTest` (10, a real `@SpringBootTest`
+exercising the actual Flyway migration and JPA mapping rather than an in-memory fake — the schema
+migrated cleanly to v11 and every round-trip, including a full graph serialize/deserialize
+comparison, matched) — plus the full existing suite re-run clean.
+
+Suite: 332 tests, all green (313 → 332, matching exactly the 19 added).
+
 
 ## Implementation order
 

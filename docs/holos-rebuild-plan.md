@@ -551,21 +551,49 @@ production-readiness-delta.md, Slice 20, for the full account of what has landed
       media-runtime instance and a real tenant's consent to be in the allowlist, not more code
 - [ ] Per-tenant migration, one at a time, old path stays live as rollback until proven
 
-### Stage 2 — Agent-as-data + versioning (8–10 wk)
+### Stage 2 — Agent-as-data + versioning (8–10 wk) — in progress
 The load-bearing stage for everything downstream — the builder UI, A/B testing, and even Single
-Prompt Agent all sit on top of this data model.
+Prompt Agent all sit on top of this data model. See production-readiness-delta.md, Slice 24, for the
+full account of what has landed.
 
-- [ ] Schema from §8 migrated in (Flyway)
-- [ ] Graph load-time validator: phase-tag enforcement, rejects out-of-order edges at save, not at
-      call time (§8's invariant)
+- [x] Schema from §8 migrated in (Flyway, `V11__agent_versioning.sql`) — with two deliberate,
+      documented deviations from the planning sketch, both toward patterns this codebase already
+      uses rather than the sketch's literal SQL: `BIGINT IDENTITY` primary keys with a separate
+      opaque string id (matching `outbox_events.event_id`), and JSON stored as plain text rather
+      than native `jsonb` (matching `outbox_events.payload_json`) — no new JSON-mapping dependency,
+      identical behaviour under H2 and Postgres. `knowledge_base`/`knowledge_base_chunk` deliberately
+      not created yet; those are Stage 3's, and adding them now would be schema ahead of the code
+      that uses it
+- [x] Graph load-time validator — `FlowGraphValidator`, reusing `WorkflowPhase` directly rather than
+      inventing a parallel phase vocabulary that could drift from the one `WorkflowExecutor` already
+      enforces. Rejects: an edge that moves to an earlier phase, an unknown workflow key (with the
+      real registered keys named in the message, the same discipline as `TenantPolicyValidator`), a
+      duplicate node id, an edge to a node that doesn't exist, and an empty graph. **Found while
+      writing the test for it, not left implicit:** phase-ordering alone does not forbid every
+      cycle — two same-phase nodes pointing at each other never crosses a phase boundary, so it
+      never trips the backward-edge check. Fixed with an explicit DFS cycle check rather than
+      quietly narrowing the javadoc's claim to match the gap
+- [x] `AgentVersionService` — the actual save-time gate: a `CONVERSATION_FLOW` graph is validated
+      before a row is ever written, matching "fails to save, not fails at call time" precisely.
+      Promotion (`DRAFT → STAGING → PRODUCTION`, plus `ARCHIVED`) only moves forward — enforced on
+      the entity itself, not just at the service layer — and the fields that matter (type, prompt,
+      graph, tool bindings) are immutable from construction, not merely "immutable once promoted"
 - [ ] `WorkflowExecutor` extended to interpret `agent_version.graph` in addition to its existing
-      compiled `LifecycleWorkflow` beans — both paths run through the same phase-ordering core
-- [ ] Existing `LifecycleWorkflow` implementations registered as built-in node types (no rewrite)
-- [ ] Draft → Staging → Production promotion endpoint; production versions immutable once promoted
+      compiled `LifecycleWorkflow` beans — not started. This is the actual interpreter: reading a
+      validated graph and running it, which is a materially different (and materially larger) task
+      than validating one, and deliberately not attempted in the same slice as the invariant it
+      depends on
+- [ ] Existing `LifecycleWorkflow` implementations registered as built-in node types for the
+      interpreter to invoke — `FlowGraphValidator` already checks that a node's `workflowKey` is
+      registered, but nothing yet *runs* one from a graph
+- [ ] Draft → Staging → Production promotion **endpoint** — the promotion logic exists and is
+      tested (`AgentVersionService.promote`); a REST surface for it does not, and belongs with
+      Stage 8's public API rather than being built ahead of the rest of that surface
 - [ ] A/B: route a configurable percentage of a tenant's calls to a second `PRODUCTION`-tagged
       version, outcomes tagged for comparison in the Stage 4 analysis pipeline
 - [ ] Full evaluation-harness scenario suite re-run against the interpreter path — must pass
-      unchanged before Stage 1's old path is retired for any tenant
+      unchanged before Stage 1's old path is retired for any tenant. Cannot happen before the
+      interpreter itself exists
 
 ### Stage 3 — Knowledge base + tools (6–8 wk)
 Ingest pipeline, retrieval, and the remaining tool types.
@@ -681,10 +709,28 @@ migration. Nothing touches the current, working, in-process audio path — `agen
 still defaults to `mock`, and an empty `shadow-run.tenant-allowlist` (the default) means selecting
 `shadow` routes every session to the fallback provider unchanged.
 
-**Next:** actually exercise the shadow-run mechanism — deploy `media-runtime/` somewhere reachable,
-opt one real (or first, a staging) tenant into `shadow-run.tenant-allowlist`, and compare latency and
-transcript quality against the fallback cohort using the metrics this slice already emits. This is
-the first step in the stage that needs something outside this repository — a running deployment — to
-actually do, rather than more code.
+Actually exercising the shadow-run mechanism — deploying `media-runtime/` somewhere reachable and
+opting a real tenant into it — needs something outside this repository (a running deployment) and is
+still open; Stage 2 work is not blocked on it, so it was picked up in parallel rather than waited on.
 
-Full suite: 313/313, all green.
+**Stage 2** has its first slice done: the schema (`V11__agent_versioning.sql`), the domain model
+(`AgentDefinition`/`AgentVersion`), and — the actual load-bearing piece — `FlowGraphValidator`, which
+re-earns the phase-ordering guarantee a data-defined graph loses for free the moment it stops being
+Java. `AgentVersionService` is the save-time gate this all serves: a graph is validated before a row
+is ever written, and promotion only moves forward. Full account in Slice 24.
+
+**One real gap found while testing the validator, not left implicit:** phase-ordering alone does not
+forbid every cycle — a same-phase cycle never crosses a phase boundary, so it never trips the
+backward-edge check. A retry belongs at the `WorkflowResult`/`NEEDS_INPUT` level one layer down, not
+as a loop in the graph, so this was fixed with an explicit cycle check rather than narrowing the
+claim to match the gap.
+
+Not started: the actual interpreter (`WorkflowExecutor` reading and running a validated graph — a
+materially larger task than validating one), registering built-in workflows as invokable node types,
+the promotion REST endpoint (belongs with Stage 8's public API), A/B routing, and re-running the
+evaluation harness against the interpreter path — which cannot happen before the interpreter exists.
+
+**Next:** the interpreter itself — teaching `WorkflowExecutor` to read `agent_version.graph` and
+actually run it, the piece everything else in this stage depends on.
+
+Full suite: 332/332, all green.
