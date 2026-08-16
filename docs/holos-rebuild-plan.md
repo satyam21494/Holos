@@ -788,10 +788,21 @@ infrastructure.
           ("there is no tenant-level 'active production agent' concept yet"). Date-range and
           duration sampling remain genuinely buildable (`call_sessions.started_at`/`ended_at` are
           always populated for a completed call) but are not built yet either
-    - [ ] The scoring gateway (an `IntentInferenceGateway`/`PostCallExtractionGateway`-shaped model
-          boundary, but validating a numeric score against each criterion's own `maxScore` plus an
-          evidence pointer against a real `call_transcript_entries.sequence_number` — a new
-          validation step neither existing gateway needed, since neither has an "evidence" concept)
+    - [x] The scoring gateway: `QaScoringGateway` — `PostCallExtractionGateway`'s discipline
+          (opt-in, one call, hard timeout, bounded input, fails safe) applied to a rubric's weighted
+          criteria, plus one genuinely new validation step neither existing gateway needed: an
+          evidence citation. Each criterion's proposed score must both parse within that criterion's
+          own `[0, maxScore]` range *and* cite a `TranscriptLine.sequenceNumber` that was actually
+          sent to the provider — a valid score with an invalid or missing evidence citation is
+          discarded entirely, not kept ungrounded, since "evidence linked to transcript offsets" is
+          the whole point of this checklist line, not an optional decoration on the score.
+          Truncation is by whole line, never mid-line, specifically so a kept line's own sequence
+          number always stays a valid citation. Ships with `DisabledQaScoringPort` (the same
+          "nothing honest to fabricate" default `DisabledPostCallExtractionPort` already
+          established — no mock, since there's no plausible score to invent for an open-ended
+          rubric)
+    - [ ] A real LLM provider behind `QaScoringPort` (today every score is durably absent — this
+          gateway has nothing to validate against a live call until one exists)
     - [ ] Wiring into a completed call, storing results, and a read path
 - [ ] Live call monitoring: streaming read model over the existing conversation event stream —
       transcript, sentiment, and a configurable auto-action trigger (e.g. flag for review)
@@ -1171,12 +1182,23 @@ either. Date-range and duration sampling remain genuinely buildable — `started
 always populated for a completed call — but the sampling policy itself, the scoring gateway, the
 wiring into `CallCompleted`, storage, and a read path are all still ahead.
 
-Not started: the rest of AI QA (sampling policy, scoring gateway, `CallCompleted` wiring, storage,
-read path) and live call monitoring, untouched.
+**AI QA's second slice: the scoring gateway, closing the "evidence linked to transcript offsets"
+half of the checklist line before any storage or wiring exists to make it visible.**
+`QaScoringGateway` copies `PostCallExtractionGateway`'s discipline wholesale — opt-in, one call,
+hard timeout, fails safe — and adds exactly one new validation step neither existing gateway needed:
+a score's evidence citation must resolve to a `TranscriptLine.sequenceNumber` that was actually sent
+to the provider, or the whole criterion (score included) is discarded, not kept ungrounded.
+Truncation is by whole line rather than by character count, specifically so a kept line's own
+sequence number is always still a valid citation — a mid-line cut, the way `PostCallExtractionGateway`
+truncates a transcript string, would have made "cite line 4" ambiguous the moment line 4 got cut in
+half. `DisabledQaScoringPort` is the shipped default, same "nothing honest to fabricate" reasoning
+already applied to `DisabledPostCallExtractionPort`.
 
-**Next:** the AI QA scoring gateway — an `IntentInferenceGateway`/`PostCallExtractionGateway`-shaped
-model boundary, but validating a numeric score against each criterion's own `maxScore` plus an
-evidence pointer against a real transcript entry, a genuinely new validation step neither existing
-gateway needed.
+Not started: a real LLM provider behind `QaScoringPort`, a sampling policy, `CallCompleted` wiring,
+result storage, a read path, and live call monitoring — all untouched.
 
-Full suite: 477/477, all green.
+**Next:** a real LLM provider behind `QaScoringPort` — the first slice where AI QA produces a
+non-empty score against a real call, the same order post-call extraction's own subsystem was built
+in (gateway proven with a disabled default, then a real provider).
+
+Full suite: 490/490, all green.

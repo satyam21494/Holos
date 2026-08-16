@@ -1838,6 +1838,72 @@ an evidence concept), a sampling policy (date-range/duration only, "by agent" no
 
 Suite: 477 tests, all green (461 → 477, matching exactly the 16 added).
 
+### Slice 38 — Stage 4: AI QA, second slice — the scoring gateway and evidence-linked validation
+
+Closes "the scoring gateway" and, with it, the "evidence linked to transcript offsets" half of AI
+QA's checklist line — before any storage or wiring exists to make a score visible anywhere, the same
+"prove the boundary before building what sits on either side of it" order `PostCallExtractionGateway`
+was built in relative to `PostCallAnalysisRunner`.
+
+**Copied `PostCallExtractionGateway`'s discipline wholesale, because the underlying problem — bound,
+validate, and fail safe on an untrusted model call — doesn't change with the domain.** Opt-in via a
+`disabled`-by-default provider, one call per evaluation with no retry loop, a hard timeout enforced
+through a cancellable `Future`, any exception (timeout, provider failure, malformed response)
+degrading to an empty result rather than propagating — all identical, none re-derived or re-argued.
+`QaScoringGatewayTest` was written by walking `PostCallExtractionGatewayTest` test by test and
+translating each property into the new domain, the same process the extraction gateway's own test
+suite was built with when it followed `IntentInferenceGatewayTest`.
+
+**The one genuinely new rule — evidence must be real — is also the one place this gateway couldn't
+just copy its template.** `PostCallExtractionGateway` validates a proposed value against its field's
+declared *type*. `QaScoringGateway` validates a proposed score against its criterion's declared
+*range* (`[0, maxScore]`) — structurally the same kind of check — but also against something
+extraction has no equivalent of at all: a citation into the actual transcript that was sent. A score
+of `5` for "identity verified" is not enough; the model must point at *which line* the identity
+check happened on, and that citation must resolve to a `TranscriptLine.sequenceNumber` that
+genuinely appears in the request — not merely a plausible-looking integer. **A criterion with a
+valid score but an invalid or absent evidence citation is discarded in full, score included, not
+kept as an ungrounded number.** Silently dropping the evidence requirement while keeping the score
+would have quietly failed the actual checklist promise ("evidence linked to transcript offsets") in
+a way no test of "does scoring work" alone would have caught — the property worth guarding is that a
+score without grounding literally cannot survive into a stored result, proved directly by
+`discardsAScoreWithNoEvidenceAtAllRatherThanKeepingTheScoreUngrounded`.
+
+**Truncation had to be redesigned from scratch for this domain, not copied, because character-level
+truncation would have silently broken the evidence guarantee it exists to protect.**
+`PostCallExtractionGateway.truncate` cuts a transcript *string* at a character boundary — fine for a
+plain summary, since nothing downstream needs to cite a specific character offset. `QaScoringGateway`
+instead truncates a *list of `TranscriptLine`s*, keeping only whole leading lines that fit the
+character budget and dropping the rest entirely. Cutting mid-line here would have let a provider
+receive half of line 4's text while `sequenceNumber=4` still validated as "real" — a citation that
+looks grounded but references content the provider never actually saw in full.
+`aTruncatedTranscriptsLinesRemainValidEvidenceAndNothingBeyondThem` proves the boundary is a whole
+line, not a character count.
+
+**`DisabledQaScoringPort` breaks from the general mock-provider pattern the same way
+`DisabledPostCallExtractionPort` already did, for the identical reason.** There is no honest score
+to fabricate for an open-ended, tenant-defined rubric — a plausible-looking mock score would be
+actively misleading, not a useful stand-in for a real provider. The disabled default is simply
+"propose nothing."
+
+Proved by `QaScoringGatewayTest` (13, built by walking `PostCallExtractionGatewayTest` property by
+property and adding the evidence-specific cases neither existing gateway needed): disabled-by-default,
+empty criteria or empty transcript short-circuits before any provider call, a well-formed score with
+valid evidence is accepted, a score for an undeclared criterion is discarded, a score above its own
+criterion's `maxScore` is discarded, a negative score is discarded, a non-numeric score is discarded,
+a score whose evidence line doesn't exist in the transcript actually sent is discarded, a score with
+no evidence at all is discarded, a truncated transcript's surviving lines remain valid citations and
+nothing beyond them does, a slow provider is abandoned within its configured timeout, a throwing
+provider degrades to an empty result, and the provider is called at most once per evaluation — plus
+the full existing suite re-run clean.
+
+Not started: a real LLM provider behind `QaScoringPort` (this gateway has nothing to validate
+against a live call until one exists — `DisabledQaScoringPort` proves the wiring, not the
+intelligence), a sampling policy, `CallCompleted` wiring, result storage, a read path, and live call
+monitoring.
+
+Suite: 490 tests, all green (477 → 490, matching exactly the 13 added).
+
 
 ## Implementation order
 
