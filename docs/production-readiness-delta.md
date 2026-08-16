@@ -1203,6 +1203,58 @@ above — plus the full existing suite re-run clean.
 
 Suite: 355 tests, all green (348 → 355, matching exactly the 7 added).
 
+### Slice 28 — Stage 3, second slice: text and URL ingestion, and the SSRF gate URL ingestion needed first
+
+Turns "a knowledge base that can be searched" into "a knowledge base with real content in it" for
+the two source types that need no new parsing dependency — `TEXT` directly, `URL` via one new,
+well-justified addition (Jsoup, for HTML-to-text extraction).
+
+**The chunker packs whole sentences, not fixed character offsets, and says why in its own
+javadoc.** A chunk boundary landing mid-sentence would leave that sentence unfindable by neither
+the chunk it was cut from nor the one it landed in. `TextChunker` accumulates sentences up to a
+configurable size, hard-splitting only the rare single sentence that alone exceeds it, and carries a
+configurable amount of trailing context from each chunk into the next — the same reasoning stated
+plainly rather than left for a reader to reverse-engineer from the code. Misconfiguring overlap
+larger than the chunk size fails at construction, not silently at chunk time, matching the
+fail-at-startup discipline `TenantPolicyValidator` already established elsewhere in this codebase.
+
+**A URL-fetching feature is a classic SSRF surface, and the guard was built before the feature had
+any caller, not after.** `SafeUrlFetcher` resolves a tenant-supplied hostname and refuses loopback,
+private, link-local, and multicast addresses — closing off the obvious path to a cloud metadata
+endpoint or an internal admin panel that assumed only internal callers could reach it. Redirects are
+refused outright rather than followed and re-validated hop by hop; DNS-rebinding is not defended
+against. Both are named as real, deliberate narrowings in the class's own javadoc, not gaps a reader
+has to discover independently.
+
+**Testing the guard surfaced the right test boundary, not a workaround.** A local stub server for
+integration-testing the fetch mechanics is necessarily bound to a loopback address — exactly what
+the guard exists to refuse. Rather than weakening the guard for testability, the guard logic
+(`isBlocked`) is tested directly against constructed addresses (no network needed), the HTTP
+mechanics (status handling, redirect refusal, body extraction) are tested against a real local
+server through a package-private method that deliberately bypasses the guard, and one further test
+proves the public path genuinely refuses a real loopback request end to end — three properties, each
+tested at the layer that actually owns it.
+
+**The same reasoning then decided `KnowledgeBaseIngestServiceTest`'s own `ingestUrl` test — mock
+the fetcher, don't stand up a second local server.** `SafeUrlFetcher` already has thorough real-HTTP
+coverage of its own, including the SSRF guard specifically. What this test needs to prove is
+different: does fetched HTML become correctly extracted, chunked, and stored text, attributed to the
+source URL — and a mock proves that without re-deriving coverage `SafeUrlFetcherTest` already has.
+
+**`SITE_CRAWL`, `PDF`, and `DOCX` remain deliberately unhandled, named explicitly rather than left to
+be discovered by a caller who tries one.** A crawler is meaningfully more than a single fetch — link
+discovery, bounded depth and page count, `robots.txt` — and PDF/DOCX each need their own parsing
+dependency not yet added. `KnowledgeBase.recordSync` is now called once per ingest run, so a
+knowledge base's freshness is tracked; the *scheduled* and *diffing* (don't re-embed unchanged
+chunks) halves of re-sync are not attempted.
+
+Proved by `TextChunkerTest` (6), `SafeUrlFetcherTest` (9, real local-server HTTP mechanics plus a
+real end-to-end loopback refusal), and `KnowledgeBaseIngestServiceTest` (5, including cross-tenant
+rejection and a full text-to-search round trip, not just a chunk count) — plus the full existing
+suite re-run clean.
+
+Suite: 375 tests, all green (355 → 375, matching exactly the 20 added).
+
 
 ## Implementation order
 

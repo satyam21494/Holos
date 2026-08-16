@@ -41,13 +41,20 @@ public class KnowledgeBaseService {
         return knowledgeBaseRepository.save(new KnowledgeBase(tenantId, name, sourceType));
     }
 
-    /** Embeds and stores one chunk. Real ingestion (crawling, PDF/DOCX parsing, chunking) is separate, later work — this is the seam it will call. */
+    /** Embeds and stores one chunk. Called by {@code KnowledgeBaseIngestService} once per chunk it produces. */
     public KnowledgeBaseChunk addChunk(String tenantId, String knowledgeBaseId, String content, String sourceRef) {
         KnowledgeBase knowledgeBase = requireOwnedByTenant(tenantId, knowledgeBaseId);
         double[] embedding = embeddingPort.embed(content);
         KnowledgeBaseChunk chunk = new KnowledgeBaseChunk(
                 knowledgeBase, content, writeJson(embedding), embedding.length, sourceRef);
         return chunkRepository.save(chunk);
+    }
+
+    /** Marks a knowledge base as freshly synced. Called once per ingest run, not once per chunk. */
+    public void recordSync(String tenantId, String knowledgeBaseId) {
+        KnowledgeBase knowledgeBase = requireOwnedByTenant(tenantId, knowledgeBaseId);
+        knowledgeBase.recordSync();
+        knowledgeBaseRepository.save(knowledgeBase);
     }
 
     public List<ScoredChunk> search(String tenantId, String knowledgeBaseId, String query, int topK) {

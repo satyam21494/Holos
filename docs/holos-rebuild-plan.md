@@ -646,15 +646,26 @@ Slice 27, for the full account of what has landed.
       id itself is embedded in the message — the property worth proving is that the message
       *template* is identical for both causes of failure, not that two different inputs produce
       identical text
-- [ ] Ingest pipeline: URL fetch, site crawl (bounded depth/page count, respects robots.txt),
-      PDF/DOCX/TXT parse, chunker — not started. Real, separate work needing new library
-      dependencies (a PDF/DOCX parser, a bounded crawler), deliberately not attempted alongside the
-      storage/retrieval layer it will call into. `addChunk` is the seam it attaches to
+- [x] Chunker + text/URL ingest — `TextChunker` (sentence-aware, configurable size and overlap,
+      packs whole sentences rather than cutting mid-thought) and `KnowledgeBaseIngestService`
+      (`ingestText`, `ingestUrl`), both calling `KnowledgeBaseService.addChunk` per chunk exactly as
+      that class's own javadoc already named as the seam. **`SafeUrlFetcher` closes an SSRF hole
+      before URL ingestion has any caller at all**, not after: a "fetch this URL" feature is a
+      classic surface for reaching a private network on the caller's behalf (a cloud metadata
+      endpoint, an internal admin panel), so every fetch resolves the hostname and refuses loopback,
+      private, link-local, and multicast addresses, and refuses to follow a redirect rather than
+      re-validating a redirect chain. Real, stated gaps, not full production-grade hardening:
+      DNS-rebinding is not defended against, and a redirect is refused outright rather than followed.
+      **`SITE_CRAWL`, `PDF`, and `DOCX` are deliberately still not handled** — a crawler is
+      meaningfully more than a single fetch (link discovery, bounded depth/page count,
+      `robots.txt`), and PDF/DOCX each need their own parsing dependency (Apache PDFBox, Apache POI)
+      not yet added
 - [ ] Real embedding provider (Sarvam / self-hosted BGE-M3) behind `EmbeddingPort` — not started;
       needs real credentials or a self-hosted model, the same class of decision as every other real
       provider adapter in this codebase (Sarvam STT/TTS, Exotel, OpenAI Realtime)
-- [ ] Scheduled re-sync with diffing (don't re-embed unchanged chunks) — depends on the ingest
-      pipeline existing first
+- [ ] Scheduled re-sync with diffing (don't re-embed unchanged chunks) — `KnowledgeBase.recordSync`
+      is called once per ingest run, so a knowledge base's freshness is now tracked; the *scheduled*
+      and *diffing* halves (don't re-embed unchanged chunks) are not attempted
 - [ ] Retrieval wired into the LLM-fallback path — not started; deterministic workflows correctly do
       not gain a KB dependency they don't need, and this needs `IntentInferenceGateway`, not touched
       yet in this rebuild
@@ -815,13 +826,25 @@ search. The tenant-isolation check reuses `TenantAccessResolver`'s exact "a cros
 a genuinely unknown id must be indistinguishable" discipline: filtering by tenant before the lookup
 fails is what makes that true, not a separately-thrown message. Full account in Slice 27.
 
-Not started: the real ingest pipeline (URL/site-crawl/PDF/DOCX, needs new library dependencies and
-is deliberately separate from the storage layer it will call into), a real embedding provider behind
-`EmbeddingPort` (Sarvam or self-hosted BGE-M3, the same class of decision as every other real
-provider adapter here), scheduled re-sync, wiring retrieval into the LLM-fallback path, and both
-remaining tool types (custom webhook, preset DTMF/SMS/transfer/end-call).
+**Second slice: TEXT and URL ingestion.** `TextChunker` packs whole sentences up to a configurable
+size with configurable overlap, rather than cutting at a fixed offset — a chunk boundary landing
+mid-sentence would otherwise leave that sentence findable by neither neighbouring chunk.
+`KnowledgeBaseIngestService` calls it and stores the result through `KnowledgeBaseService.addChunk`.
+`SafeUrlFetcher` closes an SSRF hole *before* URL ingestion has any caller — a "fetch this URL"
+feature is a classic vector for reaching a private network on the tenant's behalf (a cloud metadata
+endpoint, an internal admin panel with no auth because it assumed only internal callers could reach
+it), so every fetch resolves the hostname and refuses loopback/private/link-local/multicast
+addresses and refuses to follow redirects rather than re-validating a redirect chain. DNS-rebinding
+is a stated, real gap, not a hidden one. Full account in Slice 28.
 
-**Next:** the ingest pipeline — the piece that turns "a knowledge base that can be searched" into
-"a knowledge base with anything real in it."
+Not started: site crawling (meaningfully more than a single fetch — link discovery, bounded
+depth/page count, `robots.txt`), PDF/DOCX parsing (each needs its own new dependency), a real
+embedding provider behind `EmbeddingPort` (Sarvam or self-hosted BGE-M3), the scheduled/diffing half
+of re-sync (freshness tracking itself now exists), wiring retrieval into the LLM-fallback path, and
+both remaining tool types (custom webhook, preset DTMF/SMS/transfer/end-call).
 
-Full suite: 355/355, all green.
+**Next:** site crawling or the tool types — both are genuinely independent of what exists now; site
+crawling extends the ingest pipeline just built, while the tool types are a separate subsystem this
+stage bundles in but nothing built so far depends on.
+
+Full suite: 375/375, all green.
