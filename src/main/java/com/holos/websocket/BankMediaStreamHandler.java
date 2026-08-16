@@ -209,6 +209,22 @@ public class BankMediaStreamHandler extends TextWebSocketHandler {
             ));
             return;
         }
+        runOrchestration(session, sessionId, provider, text);
+    }
+
+    /**
+     * Runs a finished customer utterance through orchestration, regardless of where the text came
+     * from — typed directly over the WebSocket (the browser demo) or a finalised transcript
+     * reported by a realtime provider (see {@code "input_transcript"} in {@link #sendRealtimeEvent}).
+     *
+     * <p>That second path is new with the media-runtime provider and is worth being explicit about:
+     * it is the first realtime provider where a real telephony call actually reaches this
+     * platform's own {@code WorkflowExecutor} and tool-authorization gate. OpenAI Realtime is
+     * speech-to-speech — the model decides the response itself, and nothing here ever calls
+     * {@code handleCustomerUtterance} for it — so this method has effectively been browser-demo-only
+     * in practice until now, even though it was never written to assume that.
+     */
+    private void runOrchestration(WebSocketSession session, String sessionId, VoiceProvider provider, String text) {
         AgentTurn turn = bankingVoiceAgentService.handleCustomerUtterance(sessionId, text);
         // The agent now holds the floor; this also clears any prior barge-in suppression.
         turnCoordinator.beginAgentTurn(sessionId);
@@ -251,6 +267,18 @@ public class BankMediaStreamHandler extends TextWebSocketHandler {
             return;
         }
 
+        if ("input_transcript".equals(event.type())) {
+            // A cascaded provider (media-runtime) has finished transcribing the caller's turn.
+            // Unlike OpenAI Realtime's own "transcript" event — which describes what the agent
+            // itself is saying, purely for logging — this is the caller's utterance, and it is what
+            // actually has to reach orchestration. See runOrchestration's javadoc for why nothing
+            // called it from a provider event before this.
+            if (event.data() != null && !event.data().isBlank()) {
+                runOrchestration(session, turnSessionId, provider, event.data());
+            }
+            return;
+        }
+
         if ("audio".equals(event.type()) && !turnCoordinator.isAgentAudioAllowed(turnSessionId)) {
             // The customer has the floor. Audio buffered from the interrupted turn is dropped
             // rather than played over them.
@@ -259,11 +287,11 @@ public class BankMediaStreamHandler extends TextWebSocketHandler {
         if ("audio".equals(event.type()) && provider == VoiceProvider.TWILIO) {
             String streamSid = String.valueOf(session.getAttributes().getOrDefault("streamSid", ""));
             if (streamSid.isBlank()) {
-                log.warn("Cannot send OpenAI audio to Twilio before streamSid is known");
+                log.warn("Cannot send realtime provider audio to Twilio before streamSid is known");
                 return;
             }
             if (session.getAttributes().putIfAbsent("firstOutboundAudioLogged", true) == null) {
-                log.info("Sending first OpenAI audio frame to Twilio stream session={} streamSid={} payloadBytesBase64={}",
+                log.info("Sending first realtime provider audio frame to Twilio stream session={} streamSid={} payloadBytesBase64={}",
                         session.getAttributes().getOrDefault("bankSessionId", session.getId()),
                         streamSid,
                         event.data().length());

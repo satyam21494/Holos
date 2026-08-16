@@ -518,9 +518,15 @@ production-readiness-delta.md, Slice 20, for the full account of what has landed
       where the existing telephony/browser handlers already make it — see the class javadoc for why
       that boundary is deliberate. Per-tenant selection is still a single global property, not yet
       per-tenant; that is explicitly part of the shadow-run/migration work below, not this client
-- [ ] `TurnCoordinator` already consumes `BargeIn` (above). What remains: wiring an actual telephony
-      handler to select this provider and act on `"input_transcript"`/`"turn_boundary"` events —
-      i.e., connecting this client to a live call, not extending the client itself
+- [x] `TurnCoordinator` consumes `BargeIn` (above), and `BankMediaStreamHandler` — the single
+      handler already shared by the browser demo, Twilio, and Exotel — now acts on
+      `"input_transcript"` by running it through `handleCustomerUtterance`, the same call a typed
+      browser-demo utterance already triggers. `"turn_boundary"` is surfaced but deliberately left
+      unacted on, matching the client's own documented boundary. **Worth being explicit about what
+      this actually changes:** for a real Twilio/Exotel call today, selecting `openai` never reaches
+      this platform's own `WorkflowExecutor` at all — OpenAI Realtime decides the response
+      server-side and our orchestration never sees the turn. `media-runtime` is the first provider
+      where a real phone call runs through the platform's own deterministic pipeline
 - [ ] Shadow-run: route a subset of real Exotel calls through the new path with the old path as
       fallback; compare latency and transcript quality before any tenant is fully cut over
 - [ ] Per-tenant migration, one at a time, old path stays live as rollback until proven
@@ -626,23 +632,30 @@ and all five provider ports with safe defaults. Two items deliberately deferred 
 half-built: the Postgres→ClickHouse sink, and the market-profile startup validator. Full account in
 production-readiness-delta.md, Slice 19.
 
-**Stage 1** has two slices done. First: the proto contract (two real correlation/design gaps caught
-and fixed while building it, not left for later), the Python media runtime with mock providers, and
-a cross-language test proving the Java and Python codegen outputs agree on the wire format. Second:
-`MediaRuntimeRealtimeSessionClient`, a complete, tested `RealtimeSessionClient` implementation behind
-the same disabled-by-default pattern as every other provider in this codebase — `BargeIn` is wired to
-`TurnCoordinator` directly, transcripts and synthesized audio flow through the existing
-`RealtimeOutputEvent` seam. Full account in Slices 20 and 21.
+**Stage 1** has three slices done. First: the proto contract (two real correlation/design gaps
+caught and fixed while building it, not left for later), the Python media runtime with mock
+providers, and a cross-language test proving the Java and Python codegen outputs agree on the wire
+format. Second: `MediaRuntimeRealtimeSessionClient`, a complete, tested `RealtimeSessionClient`
+implementation behind the same disabled-by-default pattern as every other provider — `BargeIn` wired
+to `TurnCoordinator` directly, transcripts and synthesized audio flowing through the existing
+`RealtimeOutputEvent` seam. Third: `BankMediaStreamHandler` — the one handler already shared by the
+browser demo, Twilio, and Exotel — now runs an `"input_transcript"` event through
+`handleCustomerUtterance`, the same call a typed browser utterance already triggers. Full account in
+Slices 20, 21, and 22.
+
+**Worth restating plainly, because it is the actual significance of the third slice:** for a real
+Twilio/Exotel call today, selecting `openai` never reaches this platform's own `WorkflowExecutor` —
+OpenAI Realtime decides the response server-side and this platform's own orchestration never sees
+the turn. Selecting `media-runtime` is the first realtime provider where that stops being true.
 
 Not started, and not attempted yet: real LiveKit Agents integration, real STT/TTS adapters, semantic
-turn detection, an actual telephony handler selecting this provider and acting on its transcript
-events on a live call, the shadow-run, and any live-traffic migration. In particular, nothing touches
-the current, working, in-process audio path until there is something real on the other side of the
-gRPC boundary to shadow-test against.
+turn detection, the shadow-run itself, and any live-traffic migration. Nothing touches the current,
+working, in-process audio path until there is something real on the other side of the gRPC boundary
+to shadow-test against — the wiring exists and is tested, but no tenant's calls are routed through it,
+because `agent.realtime.provider` still defaults to `mock` and nothing selects `media-runtime` outside
+an explicit, deliberate configuration change.
 
-**Next:** wire a telephony/browser handler to select `agent.realtime.provider=media-runtime` and act
-on the `"input_transcript"`/`"turn_boundary"` events it now emits — the smallest step that turns this
-from "a client that works in isolation" into "a call that can actually run through it," ahead of any
-real shadow-run.
+**Next:** the shadow-run itself — route a subset of real Exotel calls through the new path with the
+old path as fallback, and compare latency and transcript quality before any tenant is fully cut over.
 
-Full suite: 304/304, all green.
+Full suite: 308/308, all green.

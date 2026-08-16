@@ -893,6 +893,45 @@ Proved by `MediaRuntimeRealtimeSessionClientTest` (10) plus the full existing su
 
 Suite: 304 tests, all green (294 → 304, matching exactly the 10 added).
 
+### Slice 22 — rebuild Stage 1, third slice: wiring the client into a live handler
+
+Turns Slice 21's client from "works in isolation" into "a real call can run through it," without
+touching anything that runs today.
+
+**The handler was already provider-agnostic; the gap was one missing case.** `BankMediaStreamHandler`
+is a single `TextWebSocketHandler` already shared by the browser demo, Twilio, and Exotel, and its
+`sendRealtimeEvent` method already forwards whatever `RealtimeOutputEvent` a bound provider emits.
+Unhandled types fell through to a generic passthrough — meaning `"input_transcript"` was already
+inert-safe, just not doing anything. The fix was one new case, plus extracting the existing
+typed-text-to-orchestration logic (previously only reachable from a literal WebSocket JSON message)
+into a shared `runOrchestration` method both paths now call.
+
+**What this actually changes, stated plainly because it is easy to read past.** For a real
+Twilio/Exotel call today, selecting `openai` never reaches this platform's own `WorkflowExecutor` at
+all — OpenAI Realtime is speech-to-speech, the model decides the response server-side, and this
+platform's orchestration never sees the turn. `BankMediaStreamHandler`'s inbound-text-to-orchestration
+path has therefore been browser-demo-only in practice since it was written, even though nothing in it
+assumed that. `media-runtime` is the first realtime provider where a real phone call runs through this
+platform's own deterministic pipeline — the tool-authorization gate, the typed workflow lifecycle, all
+of it — rather than around it.
+
+**Safe by the same property every provider addition in this codebase has had.** `agent.realtime.provider`
+still defaults to `mock`; `openai` remains a deliberate choice. Only `MediaRuntimeRealtimeSessionClient`
+ever emits `"input_transcript"`, so the new case is unreachable for every currently-active
+configuration — it does nothing until a deployment explicitly selects `media-runtime`. Two small,
+unrelated log lines that hardcoded "OpenAI" in the audio-forwarding path were also corrected while
+working in that exact code, since they were about to become misleading now that a second provider can
+reach the same branch.
+
+**Zero test coverage existed for this handler before this slice** — worth recording plainly rather
+than leaving implicit. Rather than attempt full characterization of an untested 400-line class, the
+new test file scopes tightly to what changed: the new event case, the extracted shared method, and one
+test confirming the pre-existing typed-text path still works unchanged.
+
+Proved by `BankMediaStreamHandlerTest` (4) plus the full existing suite re-run clean.
+
+Suite: 308 tests, all green (304 → 308, matching exactly the 4 added).
+
 
 ## Implementation order
 
