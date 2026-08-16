@@ -188,6 +188,15 @@ agent:
       candidate-provider: ${SHADOW_RUN_CANDIDATE_PROVIDER:media-runtime}
       fallback-provider: ${SHADOW_RUN_FALLBACK_PROVIDER:mock}
       tenant-allowlist: ${SHADOW_RUN_TENANT_ALLOWLIST:}
+  post-call:
+    extraction:
+      provider: ${POST_CALL_EXTRACTION_PROVIDER:disabled}
+      timeout: ${POST_CALL_EXTRACTION_TIMEOUT:8s}
+      max-transcript-characters: ${POST_CALL_EXTRACTION_MAX_TRANSCRIPT_CHARACTERS:12000}
+      openai:
+        api-key: ${POST_CALL_EXTRACTION_OPENAI_API_KEY:${OPENAI_API_KEY:}}
+        model: ${POST_CALL_EXTRACTION_OPENAI_MODEL:gpt-4o-mini}
+        url: ${POST_CALL_EXTRACTION_OPENAI_URL:https://api.openai.com/v1/chat/completions}
   voice:
     browser-demo-enabled: ${VOICE_BROWSER_DEMO_ENABLED:true}
     twilio:

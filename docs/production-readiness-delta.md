@@ -1590,6 +1590,71 @@ monitoring.
 
 Suite: 435 tests, all green (430 → 435, matching exactly the 5 added).
 
+### Slice 34 — Stage 4, fifth slice: the first real LLM provider in this codebase
+
+`OpenAiPostCallExtractionPort` — genuinely the first synchronous "send text, get structured JSON
+back" model call anywhere in this codebase, confirmed by research before writing a line of it:
+`OpenAiRealtimeSessionClient` is a WebSocket speech-to-speech stream (audio events, not a
+request/response text call), and `IntentInferencePort` — the closest architectural precedent — still
+has no real implementation, only `DisabledIntentInferencePort`. There was no existing outbound LLM
+REST client, and no AI/LLM SDK dependency in `pom.xml`, to build on top of; this is new ground, not
+an extension of something already there.
+
+**Deliberately does none of `PostCallExtractionGateway`'s job over again, and says so in its own
+javadoc rather than leaving a reader to wonder why validation looks thin here.** The gateway already
+truncates the transcript, already bounds the whole call with a hard timeout via a cancellable
+`Future`, and already validates every returned value against its field's declared type after this
+class returns. Re-deriving any of that here would be redundant work maintained in two places instead
+of one — this class's only job is turning a schema into a prompt and a reply into an
+`ExtractionProposal`, exactly the "untrusted proposal, not a trusted result" shape `IntentProposal`
+already established for a different provider boundary. The system prompt is built by literally
+listing each field's key, type, label, and (for a selector) its closed option list — the same
+information the gateway will independently re-validate against afterward, so a model that ignores
+the prompt and answers with the wrong shape simply has that field discarded downstream, not treated
+as a parsing failure here.
+
+**Coexists with the disabled default the same way `OpenAiRealtimeSessionClient` already coexists
+with the mock realtime provider — no new pattern, no reconciliation needed.** Both gate on
+`agent.post-call.extraction.provider`; `DisabledPostCallExtractionPort` requires `havingValue =
+"disabled"` (with `matchIfMissing = true`, unchanged from the previous slice), and this class
+requires `havingValue = "openai"` with no `matchIfMissing`. Spring activates exactly one bean per
+distinct property value, so there is no ambiguity to resolve between them — the identical mechanism
+already proven correct for the realtime provider boundary, just pointed at a new property.
+
+**Every failure mode degrades to `Optional.empty()` behind a single outer catch — and the tests
+prove each mode individually rather than exercising "throws → empty" once and calling it covered.**
+A missing/blank API key is refused before any HTTP call is attempted (the test never registers a
+server handler for that case, so an accidental real request would fail the test loudly rather than
+silently passing). A non-2xx HTTP status, a response body that isn't JSON at all, a well-formed
+`{"choices": [...]}` response whose `content` string isn't itself valid JSON, and a `content` that
+parses as JSON but is an array rather than an object — four structurally different ways a real API
+response can go wrong, each with its own test, because "the response was malformed" is not one
+failure mode, it's several, and only testing the easiest one would have left three genuine gaps
+unproven. `theRequestCarriesTheFieldPromptAndTheTranscript` additionally proves the request body
+actually contains the field keys, labels, the transcript text, and `json_object` response-format
+mode — not just that *a* request was sent.
+
+**Reused the local-`HttpServer`-stub test pattern for a third time, and explicitly did not need the
+SSRF guard that pattern's first two uses (`SafeUrlFetcher`, `WebhookToolInvoker`) both required.**
+Those two guard against a *tenant-supplied* address — the exact SSRF surface `PrivateAddressGuard`
+exists for. The OpenAI URL here is operator configuration (`agent.post-call.extraction.openai.url`),
+never tenant input, so there is no address to validate and no guard to route the test around — the
+stub server is pointed at directly, a simpler test than either of its two precedents, correctly
+reflecting that this is a genuinely different risk shape, not an oversight.
+
+Config added to `application.yml` under a new `agent.post-call.extraction` block
+(`POST_CALL_EXTRACTION_PROVIDER`, defaulting to `disabled`; `POST_CALL_EXTRACTION_OPENAI_API_KEY`,
+defaulting to the same `OPENAI_API_KEY` env var the realtime provider already reads, chainable via
+nested Spring placeholders so a deployment using OpenAI for both features needs only one secret set)
+— nothing in this codebase had declared this prefix before.
+
+Proved by `OpenAiPostCallExtractionPortTest` (8) — plus the full existing suite re-run clean.
+
+Not started: webhook delivery of results, an API/dashboard read path over
+`post_call_analysis_result`, AI QA, and live call monitoring.
+
+Suite: 443 tests, all green (435 → 443, matching exactly the 8 added).
+
 
 ## Implementation order
 

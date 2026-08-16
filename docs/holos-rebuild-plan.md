@@ -729,8 +729,23 @@ infrastructure.
           **Deliberately synchronous, named as a real limitation, not fixed**: a real provider taking
           the gateway's full configured timeout still adds that long to `endSession()` before it
           returns; moving this off the call-teardown path is future work
-    - [ ] A real LLM provider behind `PostCallExtractionPort` (needed before any of this produces a
-          non-empty result against a live call — today it durably stores an always-empty result)
+    - [x] A real LLM provider behind `PostCallExtractionPort`: `OpenAiPostCallExtractionPort`, the
+          first synchronous "send text, get structured JSON back" LLM client anywhere in this
+          codebase (`OpenAiRealtimeSessionClient` is a WebSocket speech-to-speech stream, an
+          unrelated shape; `IntentInferencePort` still has only a disabled stub). Selected by the
+          same `agent.post-call.extraction.provider` property `DisabledPostCallExtractionPort`
+          already gates on, just a different value (`openai`, no `matchIfMissing`) — Spring activates
+          exactly one bean per value, the identical coexistence pattern
+          `OpenAiRealtimeSessionClient`/the mock realtime client already use. Deliberately does none
+          of `PostCallExtractionGateway`'s job over again — no transcript truncation, no timeout
+          enforcement beyond the request-level one, no per-field type validation — since the gateway
+          already does all three; this class only turns a schema into a prompt and a reply into an
+          `ExtractionProposal`, one more untrusted proposal for the same gate every other provider's
+          output already passes through. Every failure mode (missing API key, network failure,
+          non-2xx status, non-JSON body, JSON body whose `content` isn't itself valid JSON, JSON
+          content that isn't an object) degrades to `Optional.empty()` behind one outer catch, per
+          the port's own contract — proved by seven of eight new tests, each asserting empty rather
+          than an exception
     - [ ] Delivering results via webhook (needs its own outbox-relay-shaped, retryable consumer —
           `WebhookToolInvoker` is synchronous request-response and not that shape)
     - [ ] An API/dashboard read path over the now-stored `post_call_analysis_result` rows
@@ -1018,15 +1033,38 @@ before the WebSocket close path continues. With the shipped `disabled` extractio
 negligible today; moving it off the hot path (a scheduled poller, or genuine async dispatch with its
 own transaction) is real future work, stated rather than silently deferred.
 
-Not started: a real LLM provider behind `PostCallExtractionPort` (today every stored result is
-durably empty, proving the wiring rather than any intelligence), webhook delivery of results (the
-closest existing piece, `WebhookToolInvoker`, is synchronous request-response and not retryable, so
-post-call delivery needs its own outbox-relay-shaped consumer, reusing only the address-validation
-half via `PrivateAddressGuard`), an API/dashboard read path over `post_call_analysis_result`, AI QA,
-and live call monitoring.
+**Fifth slice: the first real LLM provider in this codebase.** `OpenAiPostCallExtractionPort` calls
+OpenAI's chat completions API in JSON mode, translating a schema's fields into a system prompt
+(`- key (TYPE): label [one of: options]` per field) and the model's reply into an
+`ExtractionProposal` — nothing more. It deliberately re-does none of `PostCallExtractionGateway`'s
+job: no transcript truncation (already bounded), no independent timeout enforcement beyond the
+request-level one (the gateway's own hard-timeout-via-`Future` already bounds the whole call), and
+no per-field type validation (the gateway checks every returned value against its field's declared
+type after this returns). This class exists only to produce one more untrusted proposal for the same
+deterministic gate every other provider's output already has to pass through — the "model output is
+untrusted" rule holds exactly as much for a real LLM as it did for the disabled stub.
 
-**Next:** a real LLM provider behind `PostCallExtractionPort` — the first slice where this subsystem
-produces a non-empty result against a real call, now that every piece around it (schema, gateway,
-listener, storage) is built and tested.
+Coexists with `DisabledPostCallExtractionPort` through the identical mechanism
+`OpenAiRealtimeSessionClient` already coexists with the mock realtime client: both gate on the same
+property (`agent.post-call.extraction.provider`), different `havingValue`s, no `matchIfMissing` on
+the real one — Spring activates exactly one bean per value, so there is nothing to reconcile between
+them.
 
-Full suite: 435/435, all green.
+**Every failure mode degrades to empty behind one outer catch, not scattered per-failure-mode
+handling — proved directly, one test per mode.** A missing API key is refused before any HTTP call
+is made at all (asserted by never registering a server handler for that test, so any accidental
+request would fail loudly). A non-2xx status, a response body that isn't JSON at all, a
+well-formed response whose `content` field isn't itself valid JSON, and a `content` that parses as
+JSON but isn't a JSON *object* (a bare array) each get their own test — four genuinely different ways
+a real API response can go wrong, not one generic "throws → empty" check standing in for all of them.
+
+Not started: webhook delivery of results (the closest existing piece, `WebhookToolInvoker`, is
+synchronous request-response and not retryable, so post-call delivery needs its own
+outbox-relay-shaped consumer, reusing only the address-validation half via `PrivateAddressGuard`),
+an API/dashboard read path over `post_call_analysis_result`, AI QA, and live call monitoring.
+
+**Next:** webhook delivery of results, or an API/dashboard read path over
+`post_call_analysis_result` — both genuinely independent of what exists now, since a result is
+already durably stored regardless of which consumer reads it next.
+
+Full suite: 443/443, all green.
