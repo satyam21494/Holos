@@ -1522,6 +1522,74 @@ for an API/dashboard read path.
 
 Suite: 430 tests, all green (418 → 430, matching exactly the 12 added).
 
+### Slice 33 — Stage 4, fourth slice: the `CallCompleted` listener
+
+Closes "nothing consumes the event yet." The piece that turns three previously-independent, fully-
+tested components — the schema, the extraction gateway, the transcript store — into one path that
+actually runs when a real call ends, even though the extraction result is still guaranteed empty
+until a real LLM provider exists.
+
+**Chose a direct method call over a generic event-listener abstraction, and said why rather than
+building the abstraction "to be safe."** `EventPublisher.publish()` has exactly one implementation
+(`OutboxEventPublisher`) and exactly one durable destination (the outbox, later Kafka) — there was
+no existing in-process pub-sub to hook into, and `CallCompleted` is, today, the only event type
+anything in this codebase needs to react to synchronously. Building a `DomainEventListener`
+interface and threading `List<DomainEventListener>` fan-out through `OutboxEventPublisher` for a
+single consumer would have been exactly the premature abstraction this codebase's own house style
+warns against — three similar lines beat an early abstraction, and this is a *first* line, not even
+three yet. `PostCallAnalysisRunner` is instead a new, ordinary, nullable, optional constructor
+dependency on `BankingVoiceAgentService` — the same pattern already established for
+`operationalMetrics`, `humanHandoffService`, `usageRecorder`, and `eventPublisher` itself — called
+directly in `endSession()` right after the event it reacts to is published. If a second event type
+ever needs a second kind of reaction, that is the moment to build the general mechanism, not before.
+
+**The cheap path is the common path, and the test proves it costs nothing extra.** Most tenants will
+have registered no post-call analysis schema at all. `runForCompletedCall` loads the tenant's
+enabled schemas first and returns immediately if there are none — the transcript is never loaded
+from `call_transcript_entries` and `PostCallExtractionGateway` is never touched.
+`aTenantWithNoRegisteredSchemaNeverTouchesTheGatewayOrTranscript` asserts exactly that via
+`verifyNoInteractions(gateway)`, not just "the method returned without an exception."
+
+**The transcript is built once, from `call_transcript_entries`, in sequence order — not from
+anything held on the in-memory `CallSession`.** By the time `CallCompleted` is published,
+`DurableCallSessionPersistence.complete()` has already run (it runs earlier in the same
+`endSession()` call), so every turn is guaranteed to already be durably stored. Reading it back from
+the same table proves the actual persisted state, not an in-memory object that happens to still be
+correct — the same "re-fetched, not the original in-memory object" discipline
+`KnowledgeBaseIngestServiceTest` already established for its own persistence claim. Each schema is
+evaluated against the identical transcript string, built once per call rather than once per schema.
+
+**One schema's evaluation failing does not stop the next schema, proved directly rather than assumed
+from the try/catch existing.** `aFailingSchemaDoesNotPreventAnotherSchemaFromBeingEvaluatedAndStored`
+registers two schemas, configures the mocked gateway to throw on the first call and succeed on the
+second, and asserts exactly one stored result exists afterward — order-independent, since either
+schema throwing first proves the same property.
+
+**Deliberately synchronous, and that is written down as a real limitation rather than quietly
+accepted.** `PostCallExtractionGateway` already bounds a slow provider to its own configured
+timeout, so this cannot hang the call forever, but a real provider taking that full timeout still
+adds it to `endSession()` before the WebSocket close path continues — genuinely bad if a real,
+slow-ish provider is ever configured. With the shipped `disabled` provider (an immediate
+`Optional.empty()`) this costs nothing measurable today. Moving evaluation off the call-teardown
+path — a scheduled poller over recently-completed sessions, or real async dispatch with its own
+transaction boundary — is real, scoped future work, not silently deferred.
+
+Proved by `PostCallAnalysisRunnerTest` (4: the no-schema fast path, a full evaluate-and-store round
+trip with the transcript built in the correct sequence order, the failing-schema-does-not-block
+property, and a disabled schema being skipped) and one new test in
+`CallCompletedEventPublishingTest` (`endingASessionRunsPostCallAnalysisWhenARunnerIsConfigured`,
+proving the wiring into `BankingVoiceAgentService` itself, not just the runner in isolation) — plus
+the full existing suite re-run clean, including the two pre-existing direct-construction call sites in
+`EscalationHandoffWiringTest` that picked up the new trailing constructor argument as `null` with no
+behavior change.
+
+Not started: a real LLM provider behind `PostCallExtractionPort` (every stored result is durably
+empty until one exists — this slice proves the wiring, not the intelligence), webhook delivery of
+results, an API/dashboard read path over `post_call_analysis_result`, AI QA, and live call
+monitoring.
+
+Suite: 435 tests, all green (430 → 435, matching exactly the 5 added).
+
 
 ## Implementation order
 

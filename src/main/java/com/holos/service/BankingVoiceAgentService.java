@@ -26,6 +26,7 @@ import com.holos.orchestration.OrchestrationPipeline;
 import com.holos.orchestration.SentimentAnalyzer;
 import com.holos.orchestration.inference.DisabledIntentInferencePort;
 import com.holos.orchestration.inference.IntentInferenceGateway;
+import com.holos.postcall.PostCallAnalysisRunner;
 import com.holos.realtime.RealtimeSessionClient;
 import com.holos.sessions.CallSessionPersistence;
 import com.holos.tools.ToolAuthLevel;
@@ -73,6 +74,7 @@ public class BankingVoiceAgentService {
     private final AgentProperties agentProperties;
     private final UsageRecorder usageRecorder;
     private final EventPublisher eventPublisher;
+    private final PostCallAnalysisRunner postCallAnalysisRunner;
     private final Map<String, CallSession> sessions = new ConcurrentHashMap<>();
     private final Deque<CallSessionSnapshot> completedSessions = new ConcurrentLinkedDeque<>();
 
@@ -110,6 +112,7 @@ public class BankingVoiceAgentService {
                 new AgentProperties(),
                 null,
                 null,
+                null,
                 null
         );
     }
@@ -130,7 +133,8 @@ public class BankingVoiceAgentService {
             AgentProperties agentProperties,
             LifecycleConversationRouter lifecycleRouter,
             UsageRecorder usageRecorder,
-            EventPublisher eventPublisher
+            EventPublisher eventPublisher,
+            PostCallAnalysisRunner postCallAnalysisRunner
     ) {
         this.customerAuthService = customerAuthService;
         this.intentClassifier = intentClassifier;
@@ -147,6 +151,7 @@ public class BankingVoiceAgentService {
         this.lifecycleRouter = lifecycleRouter;
         this.usageRecorder = usageRecorder;
         this.eventPublisher = eventPublisher;
+        this.postCallAnalysisRunner = postCallAnalysisRunner;
     }
 
     public CallSession startSession(String sessionId, String callerPhoneNumber) {
@@ -452,6 +457,9 @@ public class BankingVoiceAgentService {
             }
             if (eventPublisher != null) {
                 eventPublisher.publish(callCompletedEvent(session, endedAt));
+            }
+            if (postCallAnalysisRunner != null) {
+                postCallAnalysisRunner.runForCompletedCall(session.getTenantId(), session.getSessionId());
             }
             realtimeSessionClient.endSession(session);
         }
