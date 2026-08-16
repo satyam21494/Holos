@@ -772,6 +772,27 @@ infrastructure.
           failure semantics are genuinely different for a read vs. a mutation
 - [ ] AI QA: configurable sampling (by agent, date range, duration), weighted rubric scoring,
       evidence linked to transcript offsets
+    - [x] The rubric half: `QaRubric` (`V18__qa_rubric.sql`) — a tenant-owned, named,
+          structurally-validated list of weighted criteria (`ScoringRubric`/`RubricCriterion`,
+          validated by `RubricValidator` before a row is ever written), following
+          `PostCallAnalysisSchema`'s exact shape. Each `RubricCriterion` declares its own weight
+          (relative importance, not required to sum to any total) and `maxScore` (its own scoring
+          scale, e.g. 0–5); local invariants (blank key/label, non-positive weight, a sub-one max
+          score) are enforced at construction on the record itself, the same "invariant a single
+          class can enforce locally, enforce locally" split `AnalysisField`/`ExtractionSchemaValidator`
+          already draws — `RubricValidator` checks only what needs the whole criterion list at once
+          (at least one criterion, no duplicate keys)
+    - [ ] "By agent" sampling is not yet possible and is named as a real gap, not glossed over: no
+          call today records which `AgentVersion`/`AgentDefinition` ran it — `CallSession` and
+          `call_sessions` have no such column, confirmed by `CallSession`'s own doc comment
+          ("there is no tenant-level 'active production agent' concept yet"). Date-range and
+          duration sampling remain genuinely buildable (`call_sessions.started_at`/`ended_at` are
+          always populated for a completed call) but are not built yet either
+    - [ ] The scoring gateway (an `IntentInferenceGateway`/`PostCallExtractionGateway`-shaped model
+          boundary, but validating a numeric score against each criterion's own `maxScore` plus an
+          evidence pointer against a real `call_transcript_entries.sequence_number` — a new
+          validation step neither existing gateway needed, since neither has an "evidence" concept)
+    - [ ] Wiring into a completed call, storing results, and a read path
 - [ ] Live call monitoring: streaming read model over the existing conversation event stream —
       transcript, sentiment, and a configurable auto-action trigger (e.g. flag for review)
 
@@ -1131,9 +1152,31 @@ check happens once, explicitly, in the one place that needs it, not duplicated i
 `PostCallAnalysisResultRepository.findByTenantId` returning everything is consistent with that, not
 a gap specific to this endpoint, and not a decision this slice needed to revisit on its own.
 
-Not started: AI QA and live call monitoring — the two Stage 4 items nothing has touched yet.
+Post-call analysis itself (schema, evaluation, listener, real provider, delivery, and the read path)
+is now complete.
 
-**Next:** AI QA or live call monitoring — genuinely separate subsystems, and post-call analysis itself
-(schema, evaluation, listener, real provider, delivery, and now the read path) is complete.
+**AI QA has its first slice done in parallel: the rubric.** `QaRubric` is `PostCallAnalysisSchema`
+read side by side and copied — tenant-owned, unique per `(tenant_id, name)`, a bounded JSON string
+rather than a normalized child table, validated structurally before a row is ever written.
+`RubricCriterion` carries its own `weight` (relative importance against a rubric's *other* criteria,
+not required to sum to any total) and `maxScore` (that criterion's own scoring scale) — both
+genuinely new concepts extraction's `AnalysisField` didn't need, validated at construction on the
+record itself, the same "local invariant, enforced locally" split already drawn between
+`AnalysisField` and `ExtractionSchemaValidator`.
 
-Full suite: 461/461, all green.
+**"By agent" sampling was checked against the real schema before being assumed possible, and it
+isn't — named explicitly, not silently dropped.** `CallSession` carries its own doc comment stating
+plainly that no call today records which `AgentVersion` ran it; `call_sessions` has no such column
+either. Date-range and duration sampling remain genuinely buildable — `started_at`/`endedAt` are
+always populated for a completed call — but the sampling policy itself, the scoring gateway, the
+wiring into `CallCompleted`, storage, and a read path are all still ahead.
+
+Not started: the rest of AI QA (sampling policy, scoring gateway, `CallCompleted` wiring, storage,
+read path) and live call monitoring, untouched.
+
+**Next:** the AI QA scoring gateway — an `IntentInferenceGateway`/`PostCallExtractionGateway`-shaped
+model boundary, but validating a numeric score against each criterion's own `maxScore` plus an
+evidence pointer against a real transcript entry, a genuinely new validation step neither existing
+gateway needed.
+
+Full suite: 477/477, all green.
