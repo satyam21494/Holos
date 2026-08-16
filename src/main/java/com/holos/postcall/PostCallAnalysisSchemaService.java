@@ -3,6 +3,7 @@ package com.holos.postcall;
 import com.fasterxml.jackson.core.JsonProcessingException;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.holos.net.PrivateAddressGuard;
+import jakarta.persistence.EntityNotFoundException;
 import java.net.InetAddress;
 import java.net.URI;
 import java.net.URISyntaxException;
@@ -62,6 +63,15 @@ public class PostCallAnalysisSchemaService {
 
     public List<PostCallAnalysisSchema> listForTenant(String tenantId) {
         return repository.findByTenantId(tenantId);
+    }
+
+    /**
+     * Unfiltered by {@code enabled}, unlike {@link #findEnabled} — a dashboard read should show a
+     * disabled schema too, not hide it the way live evaluation correctly does.
+     */
+    public PostCallAnalysisSchema require(String tenantId, String name) {
+        return repository.findByTenantIdAndName(tenantId, name)
+                .orElseThrow(() -> new EntityNotFoundException("Unknown schema: " + name));
     }
 
     public void disable(String tenantId, String name) {
