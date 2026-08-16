@@ -1161,6 +1161,48 @@ plus the full existing suite re-run clean.
 
 Suite: 348 tests, all green (340 → 348, matching exactly the 8 added).
 
+### Slice 27 — Stage 3, first slice: knowledge base storage, embedding, and tenant-scoped search
+
+Opens Stage 3 with storage and retrieval, deliberately before ingestion — a knowledge base that can
+be searched correctly is worth proving before building the pipeline that fills it with real content.
+
+**The same jsonb-as-text deviation as `V11`, for the identical reason, applied without
+re-litigating it.** H2, which every test in this suite runs against, has no vector type at all. A
+native `pgvector` column would work in production and be silently unexercised everywhere else —
+exactly the risk the `agent_version.graph` decision already named. `embedding_json` is a plain
+serialized array; cosine similarity runs in application code. A real pgvector + HNSW adapter for
+production scale is later work behind the same seam, not a redesign of this table.
+
+**The mock embedding provider does real work, on purpose, matching how every other mock in this
+codebase behaves.** `MockEmbeddingProvider` is a deterministic hashed bag-of-words vector — it
+captures shared vocabulary, not meaning, and says so plainly in its own javadoc rather than letting
+that limitation be discovered later. What it preserves is enough to prove `KnowledgeBaseService`'s
+ranking logic is actually correct: a query sharing more words with a chunk scores higher, the same
+directional property a real embedding also has. Retrieval *quality* was never something a mock
+could stand in for, and the tests do not pretend otherwise — they prove ranking correctness, not
+retrieval relevance.
+
+**Tenant isolation reuses `TenantAccessResolver`'s discipline exactly, not a new version of it.**
+`requireOwnedByTenant` filters by tenant *before* the lookup can fail, rather than checking
+ownership afterward and throwing a different message for "wrong tenant" versus "does not exist" — so
+a cross-tenant attempt and a genuinely unknown id are structurally incapable of being distinguished
+by the caller, not merely written to look that way today.
+
+**Writing the test for that property caught a flawed test, not a flawed implementation.** The first
+draft compared error *text* across two different knowledge base ids and asserted the strings were
+identical — which can never be true, since each id is embedded in its own message. The property
+actually worth proving is that the message *template* — `"Unknown knowledge base: " + <id>`, and
+nothing more — is identical regardless of which of the two failure causes produced it. Fixed by
+asserting each message against its own expected template rather than against the other's literal
+text.
+
+Proved by `KnowledgeBaseServiceTest` (7): creation, chunk embedding, ranking by shared vocabulary
+with a strict top-result-outscores-the-rest check (not just "present"), `topK` respected,
+cross-tenant chunk-add rejected, cross-tenant search rejected, and the message-template equivalence
+above — plus the full existing suite re-run clean.
+
+Suite: 355 tests, all green (348 → 355, matching exactly the 7 added).
+
 
 ## Implementation order
 

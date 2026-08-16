@@ -620,15 +620,44 @@ full account of what has landed.
       `ScenarioRunner`, which is separate integration work, not a property of the interpreter class
       existing in isolation
 
-### Stage 3 — Knowledge base + tools (6–8 wk)
-Ingest pipeline, retrieval, and the remaining tool types.
+### Stage 3 — Knowledge base + tools (6–8 wk) — in progress
+Ingest pipeline, retrieval, and the remaining tool types. See production-readiness-delta.md,
+Slice 27, for the full account of what has landed.
 
-- [ ] `knowledge_base` / `knowledge_base_chunk` tables (§8); pgvector HNSW index
+- [x] `knowledge_base` / `knowledge_base_chunk` tables (`V12__knowledge_base.sql`) — with the same
+      deliberate deviation as `V11`'s `agent_version`, and for the identical reason: no native
+      `pgvector` column, since H2 (every test in this suite) has no vector type at all and a native
+      column would work in production while being silently unexercised everywhere else.
+      `embedding_json` is a plain serialized array; similarity is computed in application code. A
+      real pgvector + HNSW adapter is later, separate work behind the same seam, not a redesign
+- [x] `EmbeddingPort` + `MockEmbeddingProvider` — the disabled-by-default-with-a-real-mock pattern
+      every other external integration in this codebase already follows. The mock is a deterministic
+      hashed bag-of-words vector, not a no-op: it captures shared vocabulary, not meaning, which is
+      a genuine and stated limitation, but enough to prove retrieval ranking is actually correct
+      rather than merely present
+- [x] `KnowledgeBaseService` — create, embed-and-store a chunk, and tenant-scoped similarity search.
+      **The tenant-isolation check reuses the exact "403 that confirms nothing" discipline
+      `TenantAccessResolver` already established**: a knowledge base owned by another tenant and one
+      that plain does not exist produce the identical error template, `"Unknown knowledge base: "` +
+      the id that was asked for — filtering by tenant before the lookup fails, not checking
+      ownership afterward and choosing a different message, is what makes that true rather than
+      merely intended. **Caught a flawed test, not a flawed implementation, while writing this
+      check's test:** comparing error text across two *different* ids will always differ, since the
+      id itself is embedded in the message — the property worth proving is that the message
+      *template* is identical for both causes of failure, not that two different inputs produce
+      identical text
 - [ ] Ingest pipeline: URL fetch, site crawl (bounded depth/page count, respects robots.txt),
-      PDF/DOCX/TXT parse, chunker, BGE-M3 embedding
-- [ ] Scheduled re-sync with diffing (don't re-embed unchanged chunks)
-- [ ] Retrieval wired into the LLM-fallback path only — deterministic workflows do not gain a KB
-      dependency they don't need
+      PDF/DOCX/TXT parse, chunker — not started. Real, separate work needing new library
+      dependencies (a PDF/DOCX parser, a bounded crawler), deliberately not attempted alongside the
+      storage/retrieval layer it will call into. `addChunk` is the seam it attaches to
+- [ ] Real embedding provider (Sarvam / self-hosted BGE-M3) behind `EmbeddingPort` — not started;
+      needs real credentials or a self-hosted model, the same class of decision as every other real
+      provider adapter in this codebase (Sarvam STT/TTS, Exotel, OpenAI Realtime)
+- [ ] Scheduled re-sync with diffing (don't re-embed unchanged chunks) — depends on the ingest
+      pipeline existing first
+- [ ] Retrieval wired into the LLM-fallback path — not started; deterministic workflows correctly do
+      not gain a KB dependency they don't need, and this needs `IntentInferenceGateway`, not touched
+      yet in this rebuild
 - [ ] Custom webhook tool type: tenant declares a JSON schema + endpoint, calls flow through the
       existing `ToolAuthorizationService` gate unchanged
 - [ ] Preset tools: DTMF injection, SMS send, warm transfer, end-call
@@ -775,9 +804,24 @@ against the interpreter path (needs a graph-based agent registered with `Scenari
 tenant-level concept of "the active production agent for this tenant" — `agentVersionId` is still
 supplied by the caller on every turn, not resolved from the tenant.
 
-**Next:** either close out Stage 2 with the promotion endpoint and A/B routing (Stage 8-adjacent, but
-small), or move to Stage 3 (knowledge base + tools) and treat A/B/promotion-endpoint as backlog —
-both are genuinely optional before real use, since a `DRAFT` version already runs correctly through
-the interpreter today.
+Stage 2's promotion endpoint and A/B routing remain backlog rather than blocking — a `DRAFT` version
+already runs correctly through the interpreter, so neither was required before moving on.
 
-Full suite: 348/348, all green.
+**Stage 3** has its first slice done: `knowledge_base`/`knowledge_base_chunk`
+(`V12__knowledge_base.sql`, the same jsonb-as-text deviation as `V11` and for the identical
+H2-testability reason), `EmbeddingPort` + a mock that does real, deterministic, testable work rather
+than standing in as a no-op, and `KnowledgeBaseService` — create, embed-and-store, and tenant-scoped
+search. The tenant-isolation check reuses `TenantAccessResolver`'s exact "a cross-tenant attempt and
+a genuinely unknown id must be indistinguishable" discipline: filtering by tenant before the lookup
+fails is what makes that true, not a separately-thrown message. Full account in Slice 27.
+
+Not started: the real ingest pipeline (URL/site-crawl/PDF/DOCX, needs new library dependencies and
+is deliberately separate from the storage layer it will call into), a real embedding provider behind
+`EmbeddingPort` (Sarvam or self-hosted BGE-M3, the same class of decision as every other real
+provider adapter here), scheduled re-sync, wiring retrieval into the LLM-fallback path, and both
+remaining tool types (custom webhook, preset DTMF/SMS/transfer/end-call).
+
+**Next:** the ingest pipeline — the piece that turns "a knowledge base that can be searched" into
+"a knowledge base with anything real in it."
+
+Full suite: 355/355, all green.
