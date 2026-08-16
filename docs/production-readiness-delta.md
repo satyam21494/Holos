@@ -1048,6 +1048,63 @@ comparison, matched) — plus the full existing suite re-run clean.
 
 Suite: 332 tests, all green (313 → 332, matching exactly the 19 added).
 
+### Slice 25 — rebuild Stage 2, second slice: the interpreter
+
+The piece the whole stage exists for: something that actually runs a validated graph. Built by
+composing the existing `WorkflowExecutor`, not modifying it — every guarantee for whichever node
+runs comes entirely from a class that has not changed.
+
+**One node runs per call, on purpose, even though "just keep running until you have to stop" was the
+obvious alternative.** When a node's `WorkflowResult` is `COMPLETED` and has a successor,
+`FlowGraphInterpreter` advances its notion of the current node for the *next* call — but the call
+that just happened still returns the node that actually ran's own result, exactly as a caller already
+knows how to speak and log it for a single hand-coded workflow. Silently chaining several `act()`
+calls with nothing said to the customer in between was rejected as a design, not just left undone:
+it is a confusing UX at best and, for a platform whose whole premise is that a model never authorises
+its own actions, arguably a safety regression to let a *sequence* of them run unobserved. `NEEDS_INPUT`/
+`NEEDS_VERIFICATION`/`NEEDS_CONFIRMATION`/`REJECTED` park the conversation on the same node — the
+identical multi-turn pattern that already governs a single workflow's own back-and-forth, just
+tracked one level up rather than reinvented. `HANDED_OFF` ends the flow outright, successor present
+or not: once a person is handling the call, there is nothing left for the interpreter to decide.
+
+**Two more validator checks landed in this slice, not the last one, because they only became real
+requirements once something needed to actually run the graph.** `FlowGraphValidator` now also
+requires exactly one node with no incoming edge (the interpreter needs one unambiguous place to
+start a new run) and at most one outgoing edge per node (branching on a `WorkflowResult` is real,
+unbuilt complexity, not something to fake by picking an edge arbitrarily). The validator and the
+interpreter must never disagree about what a graph is allowed to look like — accepting a shape the
+interpreter cannot correctly execute would be worse than refusing it at save time, which is the
+entire point of validating at save time in the first place.
+
+**A checklist item turned out to already be done.** "Registering built-in `LifecycleWorkflow`s as
+node types" reads as its own task in the plan, but `FlowGraphInterpreter` resolves a node's
+`workflowKey` through the same `LifecycleWorkflowRegistry` every hand-coded workflow already
+registers itself into via `@Component` scanning — so anything `FlowGraphValidator` already accepts
+as a known key, the interpreter can already run. Worth recording as a real finding rather than
+silently checking the box: the plan's own granularity was finer than the actual work turned out to
+require, once the design leaned on what already existed instead of rebuilding it.
+
+**Tested with controllable stub workflows, deliberately, rather than real utilities ones.** A stub
+whose `act()` returns a fixed result makes every transition exact — this slice is about the
+interpreter's own logic, not any particular workflow's auth or slot requirements, and wrangling real
+workflows' preconditions to coax out a specific `WorkflowStatus` would have tested the wrong thing.
+
+**What this slice does not attempt, and why each is a genuinely separate task, not a shortcut
+taken.** The promotion REST endpoint belongs with Stage 8's full public API surface, not built ahead
+of the rest of it. A/B routing needs the promotion endpoint and a real second `PRODUCTION` version to
+route between. Persisting which node a session is on across real HTTP/WebSocket turns is the same
+shape of state `CallSession.getPendingWorkflowKey()` already tracks for a single workflow — wiring it
+in is a live-handler integration slice, the same pattern Stage 1 took across its own four slices, not
+something to improvise inside the class that proves the interpreter's logic in isolation. Re-running
+the evaluation harness against the interpreter path is now unblocked but needs a graph-based agent
+actually registered with `ScenarioRunner` first.
+
+Proved by `FlowGraphInterpreterTest` (8) plus the two new `FlowGraphValidator` checks re-verified
+against the existing `FlowGraphValidatorTest` and `AgentVersionServiceTest` suites (19, unchanged,
+still green) — plus the full existing suite re-run clean.
+
+Suite: 340 tests, all green (332 → 340, matching exactly the 8 added).
+
 
 ## Implementation order
 

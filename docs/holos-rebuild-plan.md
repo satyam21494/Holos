@@ -578,22 +578,35 @@ full account of what has landed.
       Promotion (`DRAFT → STAGING → PRODUCTION`, plus `ARCHIVED`) only moves forward — enforced on
       the entity itself, not just at the service layer — and the fields that matter (type, prompt,
       graph, tool bindings) are immutable from construction, not merely "immutable once promoted"
-- [ ] `WorkflowExecutor` extended to interpret `agent_version.graph` in addition to its existing
-      compiled `LifecycleWorkflow` beans — not started. This is the actual interpreter: reading a
-      validated graph and running it, which is a materially different (and materially larger) task
-      than validating one, and deliberately not attempted in the same slice as the invariant it
-      depends on
-- [ ] Existing `LifecycleWorkflow` implementations registered as built-in node types for the
-      interpreter to invoke — `FlowGraphValidator` already checks that a node's `workflowKey` is
-      registered, but nothing yet *runs* one from a graph
+- [x] Interpreter — `FlowGraphInterpreter`, built by *composing* `WorkflowExecutor` rather than
+      modifying it: the phase-ordering guarantee for whichever node actually runs comes entirely
+      from that unchanged class. One node runs per call, never a silent chain of several — a
+      `COMPLETED` node with a successor advances the interpreter's notion of the current node for
+      the *next* call, but this call still returns the node that actually ran's own result, exactly
+      as a caller already knows how to speak and log it for a single hand-coded workflow.
+      `NEEDS_INPUT`/`NEEDS_VERIFICATION`/`NEEDS_CONFIRMATION`/`REJECTED` park the conversation on the
+      same node — the same multi-turn-within-one-workflow pattern already used for a single run, just
+      tracked one level up; `HANDED_OFF` ends the flow outright, successor or not. Two more save-time
+      checks landed alongside it, both because the validator and interpreter must never disagree
+      about what a graph is allowed to look like: exactly one root node (the interpreter needs one
+      unambiguous place to start), and at most one outgoing edge per node (branching on a
+      `WorkflowResult` is real, unbuilt complexity — accepting a graph shape the interpreter cannot
+      correctly run would be worse than rejecting it early)
+- [x] Existing `LifecycleWorkflow` implementations reachable as built-in node types — not a separate
+      registration step, as it turns out: `FlowGraphInterpreter` resolves a node's `workflowKey`
+      through the same `LifecycleWorkflowRegistry` every hand-coded workflow already registers
+      itself into via `@Component` scanning, so anything `FlowGraphValidator` already accepts as a
+      known key, the interpreter can already run
 - [ ] Draft → Staging → Production promotion **endpoint** — the promotion logic exists and is
       tested (`AgentVersionService.promote`); a REST surface for it does not, and belongs with
       Stage 8's public API rather than being built ahead of the rest of that surface
 - [ ] A/B: route a configurable percentage of a tenant's calls to a second `PRODUCTION`-tagged
       version, outcomes tagged for comparison in the Stage 4 analysis pipeline
 - [ ] Full evaluation-harness scenario suite re-run against the interpreter path — must pass
-      unchanged before Stage 1's old path is retired for any tenant. Cannot happen before the
-      interpreter itself exists
+      unchanged before Stage 1's old path is retired for any tenant. Unblocked now that the
+      interpreter exists, but not attempted yet: it needs a graph-based agent actually wired into
+      `ScenarioRunner`, which is separate integration work, not a property of the interpreter class
+      existing in isolation
 
 ### Stage 3 — Knowledge base + tools (6–8 wk)
 Ingest pipeline, retrieval, and the remaining tool types.
@@ -713,24 +726,36 @@ Actually exercising the shadow-run mechanism — deploying `media-runtime/` some
 opting a real tenant into it — needs something outside this repository (a running deployment) and is
 still open; Stage 2 work is not blocked on it, so it was picked up in parallel rather than waited on.
 
-**Stage 2** has its first slice done: the schema (`V11__agent_versioning.sql`), the domain model
-(`AgentDefinition`/`AgentVersion`), and — the actual load-bearing piece — `FlowGraphValidator`, which
-re-earns the phase-ordering guarantee a data-defined graph loses for free the moment it stops being
-Java. `AgentVersionService` is the save-time gate this all serves: a graph is validated before a row
-is ever written, and promotion only moves forward. Full account in Slice 24.
+**Stage 2** has two slices done. First: the schema (`V11__agent_versioning.sql`), the domain model
+(`AgentDefinition`/`AgentVersion`), and `FlowGraphValidator`, which re-earns the phase-ordering
+guarantee a data-defined graph loses for free the moment it stops being Java — including a same-phase
+cycle gap found while testing the validator itself, fixed with an explicit DFS check rather than
+narrowed away. `AgentVersionService` is the save-time gate this all serves. Second: `FlowGraphInterpreter`
+— the piece everything else in this stage actually depends on — built by *composing* the existing
+`WorkflowExecutor` rather than modifying it, so the phase-ordering guarantee for whichever node runs
+comes entirely from that unchanged class. One node runs per call, never a silent chain of several: a
+`COMPLETED` node with a successor advances the interpreter's notion of the current node for the next
+call, but this call still returns that node's own result — the same discipline that already governs a
+single hand-coded workflow's multi-turn interactions, just tracked one level up. Two more validator
+checks landed alongside it, both because the validator and interpreter must never disagree about what
+a graph is allowed to look like: exactly one root node, and at most one outgoing edge per node, since
+branching on a `WorkflowResult` is real, unbuilt complexity rather than something to fake. Full
+account in Slices 24 and 25.
 
-**One real gap found while testing the validator, not left implicit:** phase-ordering alone does not
-forbid every cycle — a same-phase cycle never crosses a phase boundary, so it never trips the
-backward-edge check. A retry belongs at the `WorkflowResult`/`NEEDS_INPUT` level one layer down, not
-as a loop in the graph, so this was fixed with an explicit cycle check rather than narrowing the
-claim to match the gap.
+**Registering built-in workflows as invokable node types turned out not to be a separate task at
+all** — `FlowGraphInterpreter` resolves a node's `workflowKey` through the same
+`LifecycleWorkflowRegistry` every hand-coded workflow already registers itself into, so anything the
+validator already accepts as a known key, the interpreter can already run.
 
-Not started: the actual interpreter (`WorkflowExecutor` reading and running a validated graph — a
-materially larger task than validating one), registering built-in workflows as invokable node types,
-the promotion REST endpoint (belongs with Stage 8's public API), A/B routing, and re-running the
-evaluation harness against the interpreter path — which cannot happen before the interpreter exists.
+Not started: the promotion REST endpoint (belongs with Stage 8's public API, not built ahead of the
+rest of it), A/B routing, persisting which node a session is on across real HTTP/WebSocket turns (the
+same kind of state `CallSession.getPendingWorkflowKey()` already tracks for a single workflow — that
+wiring belongs with a live-handler integration slice, the same shape Stage 1 took), and re-running the
+evaluation harness against the interpreter path, now unblocked but not yet attempted since it needs a
+graph-based agent actually wired into `ScenarioRunner`.
 
-**Next:** the interpreter itself — teaching `WorkflowExecutor` to read `agent_version.graph` and
-actually run it, the piece everything else in this stage depends on.
+**Next:** wire the interpreter into a live session — the same "build the client, prove it in
+isolation, then wire it into a real handler" shape Stage 1 took across its own slices — so a
+`CONVERSATION_FLOW` agent can actually run a real call, not just a test.
 
-Full suite: 332/332, all green.
+Full suite: 340/340, all green.

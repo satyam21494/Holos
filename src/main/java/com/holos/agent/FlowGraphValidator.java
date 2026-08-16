@@ -29,10 +29,17 @@ import org.springframework.stereotype.Component;
  * down, not by looping the graph itself, so a same-phase cycle is not a legitimate authoring pattern
  * here — it is rejected by a separate, explicit cycle check below, not assumed away.
  *
- * <p>Deliberately not validated here yet: reachability from a start node, unreachable/dead nodes,
- * and whether a node's declared phase actually matches what its referenced workflow does internally
- * (workflows do not currently declare that as metadata). Those are real gaps, left for when the
- * builder UI (Stage 5) makes them visible to an author rather than only to a log line.
+ * <p>Two further requirements exist specifically because {@link FlowGraphInterpreter} exists: it
+ * needs exactly one well-defined place to start, and — since it does not yet evaluate branching
+ * conditions on a {@code WorkflowResult}, that being real, unbuilt complexity rather than something
+ * to fake — every node must have at most one outgoing edge. The validator and the interpreter must
+ * never disagree about what a graph is allowed to look like; accepting a graph shape the interpreter
+ * cannot correctly execute would be worse than rejecting it early.
+ *
+ * <p>Deliberately not validated here yet: unreachable/dead nodes past the first branch, and whether a
+ * node's declared phase actually matches what its referenced workflow does internally (workflows do
+ * not currently declare that as metadata). Those are real gaps, left for when the builder UI
+ * (Stage 5) makes them visible to an author rather than only to a log line.
  */
 @Component
 public class FlowGraphValidator {
@@ -62,6 +69,8 @@ public class FlowGraphValidator {
             phaseByNodeId.put(node.id(), node.phase());
         }
 
+        Map<String, Integer> outgoingCount = new HashMap<>();
+        Set<String> hasIncoming = new HashSet<>();
         for (FlowEdge edge : graph.edges()) {
             WorkflowPhase fromPhase = phaseByNodeId.get(edge.from());
             if (fromPhase == null) {
@@ -78,9 +87,39 @@ public class FlowGraphValidator {
                                 + "through " + Arrays.toString(WorkflowPhase.values())
                                 + " — the same order WorkflowExecutor already enforces for hand-coded workflows.");
             }
+            int count = outgoingCount.merge(edge.from(), 1, Integer::sum);
+            if (count > 1) {
+                throw new FlowGraphValidationException(
+                        "Node " + edge.from() + " has more than one outgoing edge. Branching is not yet "
+                                + "supported — FlowGraphInterpreter does not evaluate conditions on a "
+                                + "WorkflowResult, so a graph offering more than one path from a node would be "
+                                + "ambiguous about which one runs.");
+            }
+            hasIncoming.add(edge.to());
         }
 
         detectCycle(graph);
+        requireExactlyOneRoot(graph, hasIncoming);
+    }
+
+    /** {@link FlowGraphInterpreter} needs exactly one unambiguous place to start a new run. */
+    private void requireExactlyOneRoot(FlowGraph graph, Set<String> hasIncoming) {
+        List<String> roots = graph.nodes().stream()
+                .map(FlowNode::id)
+                .filter(id -> !hasIncoming.contains(id))
+                .toList();
+        if (roots.isEmpty()) {
+            // Only reachable if detectCycle did not already reject the graph, but checked
+            // explicitly rather than assumed, since the two checks protect different things.
+            throw new FlowGraphValidationException("The graph has no node without an incoming edge, so it has no "
+                    + "unambiguous starting point.");
+        }
+        if (roots.size() > 1) {
+            throw new FlowGraphValidationException(
+                    "The graph has more than one node with no incoming edge (" + roots
+                            + "), so it has no unambiguous starting point. A conversation flow must have exactly "
+                            + "one root.");
+        }
     }
 
     /**
