@@ -1717,6 +1717,64 @@ monitoring.
 
 Suite: 453 tests, all green (443 → 453, matching exactly the 10 added).
 
+### Slice 37 — Stage 4: AI QA, first slice — the weighted scoring rubric
+
+Started AI QA the same way post-call analysis was started: the tenant-defined declaration first,
+before any evaluation logic exists to consume it. `QaRubric` is `PostCallAnalysisSchema` read side
+by side and copied almost exactly — same natural key (`tenant_id` + `name`), same bounded-JSON-string
+storage choice, same "validate structurally before a row is written" discipline via a dedicated
+validator. Very little of this slice's actual design effort went into re-deriving that shape; nearly
+all of it went into the two genuinely new concepts a *weighted* rubric needs that a *typed-field*
+schema never did.
+
+**`weight` and `maxScore` are real design decisions, not copy-pasted field names.** A
+`RubricCriterion`'s `weight` is deliberately relative, not required to sum to any fixed total across
+a rubric's criteria — the eventual weighted-average calculation only needs relative proportions, so
+forcing weights to sum to 1.0 or 100 would be an arbitrary constraint this domain doesn't actually
+need, the same "closed vocabulary, not a magic total" reasoning already applied to why
+`AnalysisField.options()` is an open list rather than a fixed count. `maxScore` is each criterion's
+own scoring scale (a criterion asking "was the tone professional?" might reasonably be a 0–3 scale
+while "was the issue resolved?" is 0–5) — criteria are not forced onto a single shared scale, because
+real rubrics don't work that way either.
+
+**Validation is split the identical way `AnalysisField`/`ExtractionSchemaValidator` already split
+theirs, because the same reasoning applies unchanged.** A `RubricCriterion`'s own local invariants —
+blank key or label, non-positive weight, a max score below 1 — are enforced in the record's own
+compact constructor. `RubricValidator` checks only what needs the whole criterion list at once: at
+least one criterion, no duplicate keys. Neither could do the other's job without information it
+doesn't have, the exact same argument already made for extraction fields, now re-verified for a
+structurally different domain rather than assumed to transfer.
+
+**Checked "sampling by agent" against the real schema before writing anything that would have
+silently assumed it worked, and it doesn't — worth stating plainly rather than discovering it
+mid-implementation of a later slice.** `CallSession`'s own source carries a doc comment: "there is no
+tenant-level 'active production agent' concept yet for a session to remember on its own behalf."
+Neither `CallSession` nor the durable `call_sessions` table has any `agent_version_id`/`agent_id`
+column — every call today runs the hand-coded `BankingVoiceAgentService`/`WorkflowExecutor` path with
+no per-call record of which `AgentVersion` (Stage 2's authoring system) touched it, if any ever did.
+Date-range and duration sampling remain genuinely buildable without new schema — `started_at` and
+`endedAt` are unconditionally set by `DurableCallSessionPersistence.complete()` for every completed
+call — but "by agent" sampling has no column to filter on yet, and pretending otherwise here would
+have produced a sampling policy with a filter that could never actually work.
+
+Proved by `RubricCriterionTest` (5, the criterion's own local invariants), `RubricValidatorTest` (3,
+the two cross-criterion checks plus a well-formed multi-criterion rubric passing cleanly), and
+`QaRubricServiceTest` (8: registration with a full criterion round trip through JSON,
+validation-failure-leaves-no-row, the tenant-name collision, two tenants sharing a name,
+disable/list/cross-tenant-disable-rejection — the identical shape `PostCallAnalysisSchemaServiceTest`
+already proved — plus one new case that schema didn't need: `require` throwing
+`EntityNotFoundException` for an unknown rubric, proactively matching the 404-not-400 read-path
+convention `PostCallAnalysisController` already established, before any QA controller exists yet to
+need it) — plus the full existing suite re-run clean.
+
+Not started: the scoring gateway (validates a numeric score against each criterion's own `maxScore`
+plus an evidence pointer against a real `call_transcript_entries.sequence_number` — genuinely new
+validation neither `IntentInferenceGateway` nor `PostCallExtractionGateway` needed, since neither has
+an evidence concept), a sampling policy (date-range/duration only, "by agent" not yet possible), the
+`CallCompleted` wiring, result storage, a read path, and live call monitoring — untouched.
+
+Suite: 469 tests, all green (453 → 469, matching exactly the 16 added).
+
 
 ## Implementation order
 
