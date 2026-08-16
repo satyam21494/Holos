@@ -2,6 +2,11 @@ package com.holos.postcall;
 
 import com.fasterxml.jackson.core.JsonProcessingException;
 import com.fasterxml.jackson.databind.ObjectMapper;
+import com.holos.net.PrivateAddressGuard;
+import java.net.InetAddress;
+import java.net.URI;
+import java.net.URISyntaxException;
+import java.net.UnknownHostException;
 import java.util.List;
 import java.util.Optional;
 import org.springframework.stereotype.Service;
@@ -64,6 +69,51 @@ public class PostCallAnalysisSchemaService {
                 .orElseThrow(() -> new IllegalArgumentException("Unknown schema: " + name));
         entity.disable();
         repository.save(entity);
+    }
+
+    /**
+     * Attaches (or replaces) the webhook a schema's results are delivered to — a separate step from
+     * {@link #register}, since most schemas may exist purely for dashboard read. {@code null} clears
+     * delivery. The same tolerant validation {@code CustomToolDefinitionService} applies to a custom
+     * tool's endpoint: reject only an address that resolves right now and turns out private; an
+     * unresolvable one is let through, since DNS can be provisioned later and a registration-time
+     * snapshot could not defend against DNS-rebinding anyway — the real, always-current enforcement
+     * point is {@code WebhookToolInvoker}, re-checked on every actual delivery attempt.
+     */
+    public void configureWebhookDelivery(String tenantId, String name, String webhookUrl) {
+        PostCallAnalysisSchema entity = repository.findByTenantIdAndName(tenantId, name)
+                .orElseThrow(() -> new IllegalArgumentException("Unknown schema: " + name));
+        if (webhookUrl != null) {
+            validateWebhookUrl(webhookUrl);
+        }
+        entity.configureWebhook(webhookUrl);
+        repository.save(entity);
+    }
+
+    private void validateWebhookUrl(String webhookUrl) {
+        URI uri;
+        try {
+            uri = new URI(webhookUrl);
+        } catch (URISyntaxException exception) {
+            throw new IllegalArgumentException("Malformed webhook URL: " + webhookUrl);
+        }
+        String scheme = uri.getScheme();
+        if (!"http".equalsIgnoreCase(scheme) && !"https".equalsIgnoreCase(scheme)) {
+            throw new IllegalArgumentException("Only http/https webhook URLs are supported: " + webhookUrl);
+        }
+        if (uri.getHost() == null || uri.getHost().isBlank()) {
+            throw new IllegalArgumentException("Webhook URL has no host: " + webhookUrl);
+        }
+        try {
+            InetAddress address = InetAddress.getByName(uri.getHost());
+            if (PrivateAddressGuard.isBlocked(address)) {
+                throw new IllegalArgumentException(
+                        "Refusing to configure a webhook pointed at a private, loopback, or link-local address: "
+                                + uri.getHost());
+            }
+        } catch (UnknownHostException exception) {
+            // Not resolvable right now is not evidence of anything malicious — let it through.
+        }
     }
 
     public List<AnalysisField> readFields(PostCallAnalysisSchema entity) {

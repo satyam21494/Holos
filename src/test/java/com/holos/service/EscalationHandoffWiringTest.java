@@ -84,6 +84,7 @@ class EscalationHandoffWiringTest {
                 properties,
                 null,
                 null,
+                null,
                 null
         );
     }
@@ -157,6 +158,7 @@ class EscalationHandoffWiringTest {
                 ),
                 new HumanHandoffService(throwing, event -> { }),
                 properties,
+                null,
                 null,
                 null,
                 null

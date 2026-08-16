@@ -3,6 +3,7 @@ package com.holos.service;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 import com.holos.auth.AuthenticationMethod;
@@ -19,6 +20,7 @@ import com.holos.orchestration.OrchestrationPipeline;
 import com.holos.orchestration.SentimentAnalyzer;
 import com.holos.orchestration.inference.DisabledIntentInferencePort;
 import com.holos.orchestration.inference.IntentInferenceGateway;
+import com.holos.postcall.PostCallAnalysisRunner;
 import com.holos.realtime.RealtimeSessionClient;
 import com.holos.sessions.CallSessionPersistence;
 import java.time.Instant;
@@ -81,7 +83,24 @@ class CallCompletedEventPublishingTest {
         service.endSession("call-1");
     }
 
+    @Test
+    void endingASessionRunsPostCallAnalysisWhenARunnerIsConfigured() {
+        PostCallAnalysisRunner runner = mock(PostCallAnalysisRunner.class);
+        BankingVoiceAgentService service = serviceWithEventPublisher(event -> { }, runner);
+        service.startSession("call-1", "+15551234567");
+
+        service.endSession("call-1");
+
+        verify(runner).runForCompletedCall(CallSession.DEFAULT_TENANT_ID, "call-1");
+    }
+
     private BankingVoiceAgentService serviceWithEventPublisher(EventPublisher eventPublisher) {
+        return serviceWithEventPublisher(eventPublisher, null);
+    }
+
+    private BankingVoiceAgentService serviceWithEventPublisher(
+            EventPublisher eventPublisher, PostCallAnalysisRunner postCallAnalysisRunner
+    ) {
         AgentProperties properties = new AgentProperties();
         return new BankingVoiceAgentService(
                 customerAuthService(),
@@ -105,7 +124,8 @@ class CallCompletedEventPublishingTest {
                 properties,
                 null,
                 null,
-                eventPublisher
+                eventPublisher,
+                postCallAnalysisRunner
         );
     }
 

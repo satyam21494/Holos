@@ -1522,6 +1522,201 @@ for an API/dashboard read path.
 
 Suite: 430 tests, all green (418 → 430, matching exactly the 12 added).
 
+### Slice 33 — Stage 4, fourth slice: the `CallCompleted` listener
+
+Closes "nothing consumes the event yet." The piece that turns three previously-independent, fully-
+tested components — the schema, the extraction gateway, the transcript store — into one path that
+actually runs when a real call ends, even though the extraction result is still guaranteed empty
+until a real LLM provider exists.
+
+**Chose a direct method call over a generic event-listener abstraction, and said why rather than
+building the abstraction "to be safe."** `EventPublisher.publish()` has exactly one implementation
+(`OutboxEventPublisher`) and exactly one durable destination (the outbox, later Kafka) — there was
+no existing in-process pub-sub to hook into, and `CallCompleted` is, today, the only event type
+anything in this codebase needs to react to synchronously. Building a `DomainEventListener`
+interface and threading `List<DomainEventListener>` fan-out through `OutboxEventPublisher` for a
+single consumer would have been exactly the premature abstraction this codebase's own house style
+warns against — three similar lines beat an early abstraction, and this is a *first* line, not even
+three yet. `PostCallAnalysisRunner` is instead a new, ordinary, nullable, optional constructor
+dependency on `BankingVoiceAgentService` — the same pattern already established for
+`operationalMetrics`, `humanHandoffService`, `usageRecorder`, and `eventPublisher` itself — called
+directly in `endSession()` right after the event it reacts to is published. If a second event type
+ever needs a second kind of reaction, that is the moment to build the general mechanism, not before.
+
+**The cheap path is the common path, and the test proves it costs nothing extra.** Most tenants will
+have registered no post-call analysis schema at all. `runForCompletedCall` loads the tenant's
+enabled schemas first and returns immediately if there are none — the transcript is never loaded
+from `call_transcript_entries` and `PostCallExtractionGateway` is never touched.
+`aTenantWithNoRegisteredSchemaNeverTouchesTheGatewayOrTranscript` asserts exactly that via
+`verifyNoInteractions(gateway)`, not just "the method returned without an exception."
+
+**The transcript is built once, from `call_transcript_entries`, in sequence order — not from
+anything held on the in-memory `CallSession`.** By the time `CallCompleted` is published,
+`DurableCallSessionPersistence.complete()` has already run (it runs earlier in the same
+`endSession()` call), so every turn is guaranteed to already be durably stored. Reading it back from
+the same table proves the actual persisted state, not an in-memory object that happens to still be
+correct — the same "re-fetched, not the original in-memory object" discipline
+`KnowledgeBaseIngestServiceTest` already established for its own persistence claim. Each schema is
+evaluated against the identical transcript string, built once per call rather than once per schema.
+
+**One schema's evaluation failing does not stop the next schema, proved directly rather than assumed
+from the try/catch existing.** `aFailingSchemaDoesNotPreventAnotherSchemaFromBeingEvaluatedAndStored`
+registers two schemas, configures the mocked gateway to throw on the first call and succeed on the
+second, and asserts exactly one stored result exists afterward — order-independent, since either
+schema throwing first proves the same property.
+
+**Deliberately synchronous, and that is written down as a real limitation rather than quietly
+accepted.** `PostCallExtractionGateway` already bounds a slow provider to its own configured
+timeout, so this cannot hang the call forever, but a real provider taking that full timeout still
+adds it to `endSession()` before the WebSocket close path continues — genuinely bad if a real,
+slow-ish provider is ever configured. With the shipped `disabled` provider (an immediate
+`Optional.empty()`) this costs nothing measurable today. Moving evaluation off the call-teardown
+path — a scheduled poller over recently-completed sessions, or real async dispatch with its own
+transaction boundary — is real, scoped future work, not silently deferred.
+
+Proved by `PostCallAnalysisRunnerTest` (4: the no-schema fast path, a full evaluate-and-store round
+trip with the transcript built in the correct sequence order, the failing-schema-does-not-block
+property, and a disabled schema being skipped) and one new test in
+`CallCompletedEventPublishingTest` (`endingASessionRunsPostCallAnalysisWhenARunnerIsConfigured`,
+proving the wiring into `BankingVoiceAgentService` itself, not just the runner in isolation) — plus
+the full existing suite re-run clean, including the two pre-existing direct-construction call sites in
+`EscalationHandoffWiringTest` that picked up the new trailing constructor argument as `null` with no
+behavior change.
+
+Not started: a real LLM provider behind `PostCallExtractionPort` (every stored result is durably
+empty until one exists — this slice proves the wiring, not the intelligence), webhook delivery of
+results, an API/dashboard read path over `post_call_analysis_result`, AI QA, and live call
+monitoring.
+
+Suite: 435 tests, all green (430 → 435, matching exactly the 5 added).
+
+### Slice 34 — Stage 4, fifth slice: the first real LLM provider in this codebase
+
+`OpenAiPostCallExtractionPort` — genuinely the first synchronous "send text, get structured JSON
+back" model call anywhere in this codebase, confirmed by research before writing a line of it:
+`OpenAiRealtimeSessionClient` is a WebSocket speech-to-speech stream (audio events, not a
+request/response text call), and `IntentInferencePort` — the closest architectural precedent — still
+has no real implementation, only `DisabledIntentInferencePort`. There was no existing outbound LLM
+REST client, and no AI/LLM SDK dependency in `pom.xml`, to build on top of; this is new ground, not
+an extension of something already there.
+
+**Deliberately does none of `PostCallExtractionGateway`'s job over again, and says so in its own
+javadoc rather than leaving a reader to wonder why validation looks thin here.** The gateway already
+truncates the transcript, already bounds the whole call with a hard timeout via a cancellable
+`Future`, and already validates every returned value against its field's declared type after this
+class returns. Re-deriving any of that here would be redundant work maintained in two places instead
+of one — this class's only job is turning a schema into a prompt and a reply into an
+`ExtractionProposal`, exactly the "untrusted proposal, not a trusted result" shape `IntentProposal`
+already established for a different provider boundary. The system prompt is built by literally
+listing each field's key, type, label, and (for a selector) its closed option list — the same
+information the gateway will independently re-validate against afterward, so a model that ignores
+the prompt and answers with the wrong shape simply has that field discarded downstream, not treated
+as a parsing failure here.
+
+**Coexists with the disabled default the same way `OpenAiRealtimeSessionClient` already coexists
+with the mock realtime provider — no new pattern, no reconciliation needed.** Both gate on
+`agent.post-call.extraction.provider`; `DisabledPostCallExtractionPort` requires `havingValue =
+"disabled"` (with `matchIfMissing = true`, unchanged from the previous slice), and this class
+requires `havingValue = "openai"` with no `matchIfMissing`. Spring activates exactly one bean per
+distinct property value, so there is no ambiguity to resolve between them — the identical mechanism
+already proven correct for the realtime provider boundary, just pointed at a new property.
+
+**Every failure mode degrades to `Optional.empty()` behind a single outer catch — and the tests
+prove each mode individually rather than exercising "throws → empty" once and calling it covered.**
+A missing/blank API key is refused before any HTTP call is attempted (the test never registers a
+server handler for that case, so an accidental real request would fail the test loudly rather than
+silently passing). A non-2xx HTTP status, a response body that isn't JSON at all, a well-formed
+`{"choices": [...]}` response whose `content` string isn't itself valid JSON, and a `content` that
+parses as JSON but is an array rather than an object — four structurally different ways a real API
+response can go wrong, each with its own test, because "the response was malformed" is not one
+failure mode, it's several, and only testing the easiest one would have left three genuine gaps
+unproven. `theRequestCarriesTheFieldPromptAndTheTranscript` additionally proves the request body
+actually contains the field keys, labels, the transcript text, and `json_object` response-format
+mode — not just that *a* request was sent.
+
+**Reused the local-`HttpServer`-stub test pattern for a third time, and explicitly did not need the
+SSRF guard that pattern's first two uses (`SafeUrlFetcher`, `WebhookToolInvoker`) both required.**
+Those two guard against a *tenant-supplied* address — the exact SSRF surface `PrivateAddressGuard`
+exists for. The OpenAI URL here is operator configuration (`agent.post-call.extraction.openai.url`),
+never tenant input, so there is no address to validate and no guard to route the test around — the
+stub server is pointed at directly, a simpler test than either of its two precedents, correctly
+reflecting that this is a genuinely different risk shape, not an oversight.
+
+Config added to `application.yml` under a new `agent.post-call.extraction` block
+(`POST_CALL_EXTRACTION_PROVIDER`, defaulting to `disabled`; `POST_CALL_EXTRACTION_OPENAI_API_KEY`,
+defaulting to the same `OPENAI_API_KEY` env var the realtime provider already reads, chainable via
+nested Spring placeholders so a deployment using OpenAI for both features needs only one secret set)
+— nothing in this codebase had declared this prefix before.
+
+Proved by `OpenAiPostCallExtractionPortTest` (8) — plus the full existing suite re-run clean.
+
+Not started: webhook delivery of results, an API/dashboard read path over
+`post_call_analysis_result`, AI QA, and live call monitoring.
+
+Suite: 443 tests, all green (435 → 443, matching exactly the 8 added).
+
+### Slice 35 — Stage 4, sixth slice: webhook delivery of post-call analysis results
+
+Closes "needs its own outbox-relay-shaped, retryable consumer" — the exact words this gap was named
+with two slices ago. Two reuse decisions did most of the actual work; very little here is new logic.
+
+**`PostCallAnalysisDeliveryRelay` is `KafkaOutboxRelay` read side by side and applied to a different
+destination, not a new design.** Same shape: `@Scheduled`, disabled by default via
+`@ConditionalOnProperty`, lock a batch of `PENDING` rows with `PESSIMISTIC_WRITE` so two relay
+instances can't double-send the same delivery, attempt each, mark success or failure. `KafkaOutboxRelayTest`
+was read first and `PostCallAnalysisDeliveryRelayTest` was written by walking it test by test —
+the same "publishes and marks published" / "fails and marks failed after max attempts" shape, plus
+one this codebase's own precedent didn't need to cover: `WebhookToolInvoker` (unlike
+`KafkaTemplate.send`) doesn't throw on a non-2xx response, it returns it as data, so a third test
+proves a 500 response is treated as a failure to retry, not silently accepted as delivered.
+
+**`PostCallAnalysisDelivery`'s `status`/`attempts`/`lastError` columns mirror `OutboxEvent`'s
+`status`/`publishAttempts`/`failureReason` on purpose, down to the retry rule: `markFailed` stays
+`PENDING` (so the next scheduled run retries it) until `attempts` reaches `maxAttempts`, only then
+does it become terminally `FAILED`.** That rule was already correct and already tested for the
+outbox; re-deriving it for a second retry queue would have been redundant work maintained in two
+places, prone to drifting apart over time for no reason.
+
+**Reused `WebhookToolInvoker` for the actual HTTP call rather than building a third independent
+SSRF-guarded POST client.** A tenant-configured delivery endpoint is the identical address-validation
+risk a custom tool's endpoint already is (Slice 29) — the same tenant-supplied-address-reaching-a-
+server-on-its-behalf shape `PrivateAddressGuard` exists to close, and `WebhookToolInvoker` already
+closes it correctly, with its own thorough test coverage. What this slice's relay adds on top is
+exactly the piece `WebhookToolInvoker` deliberately doesn't do itself — durable, scheduled retry
+bookkeeping across multiple attempts — not a re-implementation of the HTTP or SSRF-guard mechanics.
+
+**A schema's webhook is configured as its own step, not folded into `register()`, and that avoided
+touching thirteen existing call sites across two test files for no real benefit.** Most schemas may
+exist purely for dashboard read; delivery is opt-in per schema. `PostCallAnalysisSchema` gained a
+`configureWebhook(String)` state-transition method — the same shape `disable()` already established,
+not a generic setter — and `PostCallAnalysisSchemaService.configureWebhookDelivery` is a new,
+separate, tenant-scoped method reusing the *tolerant* endpoint validation
+`CustomToolDefinitionService`'s own registration-time check settled on after Slice 29's design
+correction: reject only an address that resolves right now and turns out private, let an
+unresolvable one through, since `WebhookToolInvoker` re-validates on every actual delivery attempt
+anyway. Applying that same lesson here rather than re-deriving (or worse, re-loosening) it is the
+point.
+
+**`PostCallAnalysisRunner` enqueues, it does not deliver.** Right after storing a
+`PostCallAnalysisResult`, if the schema that produced it has a configured webhook, a `PENDING`
+`PostCallAnalysisDelivery` row is saved — no HTTP call happens on this path. Keeping the actual
+network attempt off the already-synchronous call-teardown path is the same reasoning that keeps
+extraction itself timeout-bounded there rather than unbounded; adding a second unbounded network
+call to the same hot path would have undone that discipline immediately.
+
+Proved by `PostCallAnalysisDeliveryRelayTest` (4: delivered-and-marked, failed-and-retried-until-max,
+a non-2xx status treated as failure not silent success, and staying `PENDING` for retry before the
+max is reached), four new tests in `PostCallAnalysisSchemaServiceTest` (configuring and clearing a
+webhook, the loopback-address rejection, configuring against an unknown schema), and two new tests in
+`PostCallAnalysisRunnerTest` (no webhook configured enqueues nothing; a configured webhook enqueues
+exactly one `PENDING` delivery carrying the extracted field values) — plus the full existing suite
+re-run clean.
+
+Not started: an API/dashboard read path over `post_call_analysis_result`, AI QA, and live call
+monitoring.
+
+Suite: 453 tests, all green (443 → 453, matching exactly the 10 added).
+
 
 ## Implementation order
 
