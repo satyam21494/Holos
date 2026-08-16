@@ -180,6 +180,14 @@ agent:
     # Not selected by default — mock and openai are unaffected by these two values.
     media-runtime-host: ${MEDIA_RUNTIME_HOST:localhost}
     media-runtime-port: ${MEDIA_RUNTIME_PORT:50061}
+    # provider: shadow routes each session to candidate-provider or fallback-provider by tenant.
+    # An empty tenant-allowlist (the default) means nobody is opted in — every session takes
+    # fallback-provider, so selecting "shadow" with no further configuration behaves identically
+    # to selecting fallback-provider directly.
+    shadow-run:
+      candidate-provider: ${SHADOW_RUN_CANDIDATE_PROVIDER:media-runtime}
+      fallback-provider: ${SHADOW_RUN_FALLBACK_PROVIDER:mock}
+      tenant-allowlist: ${SHADOW_RUN_TENANT_ALLOWLIST:}
   voice:
     browser-demo-enabled: ${VOICE_BROWSER_DEMO_ENABLED:true}
     twilio:

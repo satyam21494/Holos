@@ -19,4 +19,14 @@ public interface RealtimeSessionClient {
 
     default void unbindOutput(String sessionId) {
     }
+
+    /**
+     * Releases any long-lived resource this provider owns (a connection pool, a gRPC channel) —
+     * not a per-session teardown, which is {@link #endSession}. Most providers own nothing beyond
+     * per-session state and take the default no-op; a provider that does own something should
+     * override this and also call it from a {@code @PreDestroy} method so it runs on normal
+     * application shutdown, not only when a caller remembers to.
+     */
+    default void close() {
+    }
 }

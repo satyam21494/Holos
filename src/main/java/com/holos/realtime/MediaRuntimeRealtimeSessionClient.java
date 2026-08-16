@@ -16,9 +16,13 @@ import com.holos.media.v1.SynthesizeText;
 import io.grpc.ManagedChannel;
 import io.grpc.ManagedChannelBuilder;
 import io.grpc.stub.StreamObserver;
+import jakarta.annotation.PreDestroy;
+import java.util.concurrent.TimeUnit;
 import java.util.Base64;
 import java.util.Map;
+import java.util.Queue;
 import java.util.concurrent.ConcurrentHashMap;
+import java.util.concurrent.ConcurrentLinkedQueue;
 import java.util.concurrent.atomic.AtomicLong;
 import java.util.function.Consumer;
 import org.slf4j.Logger;
@@ -66,6 +70,17 @@ public class MediaRuntimeRealtimeSessionClient implements RealtimeSessionClient 
     private final Map<String, ActiveSession> sessions = new ConcurrentHashMap<>();
     private final Map<String, Consumer<RealtimeOutputEvent>> outputSinks = new ConcurrentHashMap<>();
 
+    /**
+     * gRPC's async {@code StartSession} call can complete — success or failure — before the caller
+     * has had a chance to call {@link #bindOutput}: {@code startSession} is fire-and-forget by
+     * design (see below), and the real caller's own {@code bindOutput} call happens a few lines of
+     * Java later, which is not a real guarantee against a fast network reply or a same-thread
+     * executor. An event with no sink bound yet is buffered here rather than dropped, and flushed in
+     * order the moment a sink does bind. Without this, a candidate connection failure — the one
+     * thing a shadow-run exists to surface — could be lost to a timing race instead of reported.
+     */
+    private final Map<String, Queue<RealtimeOutputEvent>> pendingEvents = new ConcurrentHashMap<>();
+
     public MediaRuntimeRealtimeSessionClient(AgentProperties properties, TurnCoordinator turnCoordinator) {
         this(
                 turnCoordinator,
@@ -86,24 +101,62 @@ public class MediaRuntimeRealtimeSessionClient implements RealtimeSessionClient 
         this.asyncStub = MediaRuntimeGrpc.newStub(channel);
     }
 
+    /**
+     * Shuts the gRPC channel down. {@code @PreDestroy} so this runs on ordinary Spring application
+     * shutdown without a caller having to remember it — found the hard way: an early version of the
+     * test suite for this class left channels open across test instances, and gRPC's own
+     * "ManagedChannel garbage collected without being shut down" warning is exactly what a leaked
+     * channel in production would also log.
+     */
+    @PreDestroy
+    public void close() {
+        channel.shutdown();
+        try {
+            if (!channel.awaitTermination(2, TimeUnit.SECONDS)) {
+                channel.shutdownNow();
+            }
+        } catch (InterruptedException exception) {
+            channel.shutdownNow();
+            Thread.currentThread().interrupt();
+        }
+    }
+
     @Override
     public void startSession(CallSession session, String systemInstructions) {
         String callId = session.getSessionId();
-        StartSessionResponse response;
-        try {
-            response = blockingStub.startSession(StartSessionRequest.newBuilder()
-                    .setCallId(callId)
-                    .setTenantId(session.getTenantId())
-                    .setStt(ProviderBinding.newBuilder().setProvider("mock").build())
-                    .setTts(ProviderBinding.newBuilder().setProvider("mock").build())
-                    .build());
-        } catch (Exception exception) {
-            log.error("Failed to start media-runtime session callId={}", callId, exception);
-            emit(callId, new RealtimeOutputEvent("error", "Media runtime session failed to start"));
-            return;
-        }
+        StartSessionRequest request = StartSessionRequest.newBuilder()
+                .setCallId(callId)
+                .setTenantId(session.getTenantId())
+                .setStt(ProviderBinding.newBuilder().setProvider("mock").build())
+                .setTts(ProviderBinding.newBuilder().setProvider("mock").build())
+                .build();
 
-        ActiveSession active = new ActiveSession(response.getSessionId());
+        // Deliberately the async stub, not the blocking one: this call must return quickly and let
+        // the caller proceed to bindOutput, mirroring how OpenAiRealtimeSessionClient's own
+        // WebSocket connect is async for the same reason. A blocking call here would report a fast
+        // connection failure before bindOutput ever runs — see pendingEvents' javadoc for why that
+        // is buffered against anyway, but returning quickly avoids relying on the buffer at all.
+        asyncStub.startSession(request, new StreamObserver<>() {
+            @Override
+            public void onNext(StartSessionResponse response) {
+                openStream(callId, response.getSessionId());
+            }
+
+            @Override
+            public void onError(Throwable throwable) {
+                log.error("Failed to start media-runtime session callId={}", callId, throwable);
+                emit(callId, new RealtimeOutputEvent("error", "Media runtime session failed to start"));
+            }
+
+            @Override
+            public void onCompleted() {
+                // Unary call: onNext already delivered the response, if there was one.
+            }
+        });
+    }
+
+    private void openStream(String callId, String mediaSessionId) {
+        ActiveSession active = new ActiveSession(mediaSessionId);
         sessions.put(callId, active);
         active.requestObserver = asyncStub.streamAudio(new StreamObserver<>() {
             @Override
@@ -124,7 +177,7 @@ public class MediaRuntimeRealtimeSessionClient implements RealtimeSessionClient 
             }
         });
 
-        log.info("Started media-runtime session callId={} mediaSessionId={}", callId, active.mediaSessionId);
+        log.info("Started media-runtime session callId={} mediaSessionId={}", callId, mediaSessionId);
     }
 
     @Override
@@ -166,6 +219,13 @@ public class MediaRuntimeRealtimeSessionClient implements RealtimeSessionClient 
     @Override
     public void bindOutput(String sessionId, Consumer<RealtimeOutputEvent> outputSink) {
         outputSinks.put(sessionId, outputSink);
+        Queue<RealtimeOutputEvent> pending = pendingEvents.remove(sessionId);
+        if (pending != null) {
+            RealtimeOutputEvent event;
+            while ((event = pending.poll()) != null) {
+                outputSink.accept(event);
+            }
+        }
     }
 
     @Override
@@ -178,6 +238,7 @@ public class MediaRuntimeRealtimeSessionClient implements RealtimeSessionClient 
         String callId = session.getSessionId();
         ActiveSession active = sessions.remove(callId);
         outputSinks.remove(callId);
+        pendingEvents.remove(callId);
         if (active == null) {
             return;
         }
@@ -220,6 +281,8 @@ public class MediaRuntimeRealtimeSessionClient implements RealtimeSessionClient 
         Consumer<RealtimeOutputEvent> sink = outputSinks.get(sessionId);
         if (sink != null) {
             sink.accept(outputEvent);
+        } else {
+            pendingEvents.computeIfAbsent(sessionId, ignored -> new ConcurrentLinkedQueue<>()).add(outputEvent);
         }
     }
 

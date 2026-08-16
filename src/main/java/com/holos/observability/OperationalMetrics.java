@@ -149,6 +149,28 @@ public class OperationalMetrics {
         }
     }
 
+    /**
+     * Which delegate actually served a session on the shadow-run path, and separately, whether that
+     * session's candidate later reported an error — the two numbers a shadow-run exists to produce:
+     * how many sessions ran on the candidate, and how many of those had a problem.
+     */
+    public void recordShadowRunSelection(String tenantId, String selectedProvider) {
+        Counter.builder("bank_voice_agent_shadow_run_selection_total")
+                .description("Which realtime provider a shadow-run session was routed to.")
+                .tag("tenant", tenantTag(tenantId))
+                .tag("provider", safe(selectedProvider))
+                .register(registry)
+                .increment();
+    }
+
+    public void recordShadowRunCandidateError(String tenantId) {
+        Counter.builder("bank_voice_agent_shadow_run_candidate_errors_total")
+                .description("Error events reported by the shadow-run candidate provider.")
+                .tag("tenant", tenantTag(tenantId))
+                .register(registry)
+                .increment();
+    }
+
     private String tag(Enum<?> value) {
         return value == null ? "unknown" : value.name().toLowerCase(Locale.ROOT);
     }

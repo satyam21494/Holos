@@ -527,8 +527,28 @@ production-readiness-delta.md, Slice 20, for the full account of what has landed
       this platform's own `WorkflowExecutor` at all — OpenAI Realtime decides the response
       server-side and our orchestration never sees the turn. `media-runtime` is the first provider
       where a real phone call runs through the platform's own deterministic pipeline
-- [ ] Shadow-run: route a subset of real Exotel calls through the new path with the old path as
-      fallback; compare latency and transcript quality before any tenant is fully cut over
+- [x] Shadow-run mechanism — `ShadowRoutingRealtimeSessionClient`
+      (`agent.realtime.provider=shadow`), routing each session to `candidate-provider` or
+      `fallback-provider` by a tenant allowlist rather than random sampling, since this platform's
+      tenants are named companies, not anonymous traffic, and "why did this call take the new path"
+      needs a config-diff answer, not a coin flip. An empty allowlist (the default) opts nobody in,
+      so selecting `shadow` with nothing else configured is identical to the fallback provider alone.
+      **Deliberately does not auto-swap to the fallback mid-session on a candidate failure** — see
+      the class javadoc: a shadow-run's job is to surface problems, not mask them, so a candidate
+      failure is left visible as the same `"error"` event it would already produce, and counted
+      separately (`recordShadowRunCandidateError`) so it is measurable rather than hidden.
+      **Found and fixed while building this, not after:** the candidate-error visibility this whole
+      mechanism depends on had a real race in `MediaRuntimeRealtimeSessionClient` — a synchronous
+      gRPC connection failure during `startSession` could emit its error before `bindOutput` had run
+      (the real call order is `startSession` then `bindOutput`), silently dropping it. Fixed at the
+      root: `startSession` now uses the async stub so it returns immediately regardless of outcome,
+      and events with no sink bound yet are buffered and flushed once one binds, so neither call
+      order can lose an event. **Also found:** the gRPC channel was never closed on shutdown — a real
+      leak, not just a test artifact — fixed with a `close()` default on `RealtimeSessionClient`,
+      wired to `@PreDestroy`
+- [ ] Route a subset of *real* Exotel calls through it and compare latency/transcript quality —
+      i.e., actually exercising this mechanism against live traffic, which needs a deployed
+      media-runtime instance and a real tenant's consent to be in the allowlist, not more code
 - [ ] Per-tenant migration, one at a time, old path stays live as rollback until proven
 
 ### Stage 2 — Agent-as-data + versioning (8–10 wk)
@@ -632,30 +652,39 @@ and all five provider ports with safe defaults. Two items deliberately deferred 
 half-built: the Postgres→ClickHouse sink, and the market-profile startup validator. Full account in
 production-readiness-delta.md, Slice 19.
 
-**Stage 1** has three slices done. First: the proto contract (two real correlation/design gaps
-caught and fixed while building it, not left for later), the Python media runtime with mock
-providers, and a cross-language test proving the Java and Python codegen outputs agree on the wire
-format. Second: `MediaRuntimeRealtimeSessionClient`, a complete, tested `RealtimeSessionClient`
-implementation behind the same disabled-by-default pattern as every other provider — `BargeIn` wired
-to `TurnCoordinator` directly, transcripts and synthesized audio flowing through the existing
-`RealtimeOutputEvent` seam. Third: `BankMediaStreamHandler` — the one handler already shared by the
-browser demo, Twilio, and Exotel — now runs an `"input_transcript"` event through
-`handleCustomerUtterance`, the same call a typed browser utterance already triggers. Full account in
-Slices 20, 21, and 22.
+**Stage 1** has four slices done. First: the proto contract (two real correlation/design gaps caught
+and fixed while building it, not left for later), the Python media runtime with mock providers, and
+a cross-language test proving the Java and Python codegen outputs agree on the wire format. Second:
+`MediaRuntimeRealtimeSessionClient`, a complete, tested `RealtimeSessionClient` implementation behind
+the same disabled-by-default pattern as every other provider. Third: `BankMediaStreamHandler` — the
+one handler already shared by the browser demo, Twilio, and Exotel — now runs an `"input_transcript"`
+event through `handleCustomerUtterance`, the same call a typed browser utterance already triggers.
+Fourth: `ShadowRoutingRealtimeSessionClient`, a per-tenant allowlist router between a candidate and
+fallback provider that deliberately does not auto-swap mid-session on failure — a shadow-run's job is
+to surface problems, not mask them. Full account in Slices 20 through 23.
 
 **Worth restating plainly, because it is the actual significance of the third slice:** for a real
 Twilio/Exotel call today, selecting `openai` never reaches this platform's own `WorkflowExecutor` —
 OpenAI Realtime decides the response server-side and this platform's own orchestration never sees
 the turn. Selecting `media-runtime` is the first realtime provider where that stops being true.
 
+**Two real bugs found and fixed while building the fourth slice, not after:** a genuine race in
+`MediaRuntimeRealtimeSessionClient` where a synchronous connection failure could emit its error
+before a sink was ever bound to hear it — the exact failure the shadow-run mechanism exists to catch
+— fixed by making `startSession` properly asynchronous and buffering any event emitted before a sink
+binds. And a real resource leak: the gRPC channel was never closed on shutdown, fixed with a
+`close()` default added to `RealtimeSessionClient` and wired to `@PreDestroy`.
+
 Not started, and not attempted yet: real LiveKit Agents integration, real STT/TTS adapters, semantic
-turn detection, the shadow-run itself, and any live-traffic migration. Nothing touches the current,
-working, in-process audio path until there is something real on the other side of the gRPC boundary
-to shadow-test against — the wiring exists and is tested, but no tenant's calls are routed through it,
-because `agent.realtime.provider` still defaults to `mock` and nothing selects `media-runtime` outside
-an explicit, deliberate configuration change.
+turn detection, actually routing real traffic through the shadow-run mechanism, and any live-traffic
+migration. Nothing touches the current, working, in-process audio path — `agent.realtime.provider`
+still defaults to `mock`, and an empty `shadow-run.tenant-allowlist` (the default) means selecting
+`shadow` routes every session to the fallback provider unchanged.
 
-**Next:** the shadow-run itself — route a subset of real Exotel calls through the new path with the
-old path as fallback, and compare latency and transcript quality before any tenant is fully cut over.
+**Next:** actually exercise the shadow-run mechanism — deploy `media-runtime/` somewhere reachable,
+opt one real (or first, a staging) tenant into `shadow-run.tenant-allowlist`, and compare latency and
+transcript quality against the fallback cohort using the metrics this slice already emits. This is
+the first step in the stage that needs something outside this repository — a running deployment — to
+actually do, rather than more code.
 
-Full suite: 308/308, all green.
+Full suite: 313/313, all green.

@@ -932,6 +932,58 @@ Proved by `BankMediaStreamHandlerTest` (4) plus the full existing suite re-run c
 
 Suite: 308 tests, all green (304 → 308, matching exactly the 4 added).
 
+### Slice 23 — rebuild Stage 1, fourth slice: the shadow-run mechanism, and two bugs it found
+
+Builds the routing mechanism a shadow-run needs, and — while actually building and testing it rather
+than just wiring it — finds and fixes two real defects in the previous slice's client.
+
+**The rollout mechanism is a tenant allowlist, not a percentage.** This platform's tenants are named
+distribution companies and banks, not anonymous consumer traffic, so "why did this call take the new
+path" should have a deterministic, auditable, config-diff answer — not a coin flip a log line has to
+explain afterward. `ShadowRunProperties.tenantAllowlist` defaults to empty, meaning `agent.realtime.
+provider=shadow` with nothing else configured behaves identically to using the fallback provider
+directly: the safe default already established for every other opt-in mechanism in this codebase
+(`agent.utilities.tenants`, the market-profile ports).
+
+**The one design decision worth explaining, because the obvious alternative is worse.** A shadow
+router "should" fall back automatically when the candidate fails — but `MediaRuntimeRealtimeSessionClient`,
+like `OpenAiRealtimeSessionClient` before it, reports a connection failure asynchronously as an
+`"error"` event rather than throwing. There is no reliable synchronous signal to catch a failure and
+swap providers on, and faking one with a timeout risks the actually worse failure mode: silently
+downgrading a live call mid-stream, possibly after audio has already started, in a way nothing
+downstream expects. A shadow-run's entire purpose is to surface problems for review, so a candidate
+failure is left exactly as visible as it already would be, and separately counted
+(`recordShadowRunCandidateError`) rather than hidden. The fallback this mechanism actually provides
+is coarser and safer: a tenant not on the allowlist never touches the candidate at all.
+
+**Building the test for "a candidate failure is visible" surfaced a real race in the client this
+slice depends on — the exact failure this whole mechanism exists to catch.** `MediaRuntimeRealtimeSessionClient
+.startSession` used the blocking gRPC stub, so a synchronous connection failure could call `emit(...)`
+before the caller — following the real order, `startSession` then `bindOutput`, as
+`BankingVoiceAgentService`/`BankMediaStreamHandler` actually call it — had bound a sink to receive
+it. The event was silently dropped. Fixed at the root rather than in the test: `startSession` now
+uses the async stub, matching how `OpenAiRealtimeSessionClient`'s connection is already async and for
+the same reason, and any event emitted with no sink yet bound is buffered and flushed the moment one
+does bind — removing the ordering assumption entirely rather than merely restoring it.
+
+**The same test run surfaced a second, unrelated defect: a real resource leak, not a test
+artifact.** gRPC logged orphaned channels because `MediaRuntimeRealtimeSessionClient` never closed
+its `ManagedChannel`. In a long-running Spring application this leaks on every context restart, not
+just in tests. Fixed with a `close()` default method added to `RealtimeSessionClient` (a no-op for
+every provider that owns nothing beyond per-session state), overridden here and wired to
+`@PreDestroy` so it runs on ordinary application shutdown rather than depending on a caller to
+remember it. `ShadowRoutingRealtimeSessionClient` closes both the delegates it constructs, for the
+same reason.
+
+Proved by `ShadowRoutingRealtimeSessionClientTest` (5) — an allowlisted tenant reaching the candidate,
+a non-allowlisted tenant reaching the fallback, an empty allowlist reaching the fallback for everyone,
+a real (deliberately unreachable) connection failure arriving as a visible, separately-counted error,
+and `endSession` reaching whichever delegate actually served the call — plus the full existing suite
+re-run clean, including the previous slice's `MediaRuntimeRealtimeSessionClientTest` and
+`MediaRuntimeCrossLanguageTest` against the now-async `startSession`.
+
+Suite: 313 tests, all green (308 → 313, matching exactly the 5 added).
+
 
 ## Implementation order
 
