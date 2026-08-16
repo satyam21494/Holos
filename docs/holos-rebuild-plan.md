@@ -801,8 +801,16 @@ infrastructure.
           "nothing honest to fabricate" default `DisabledPostCallExtractionPort` already
           established — no mock, since there's no plausible score to invent for an open-ended
           rubric)
-    - [ ] A real LLM provider behind `QaScoringPort` (today every score is durably absent — this
-          gateway has nothing to validate against a live call until one exists)
+    - [x] A real LLM provider behind `QaScoringPort`: `OpenAiQaScoringPort`, following
+          `OpenAiPostCallExtractionPort`'s exact shape — same request/response mechanics, same
+          single-outer-catch fail-safe contract — adapted for a rubric prompt (criterion key, label,
+          and its own max score) and a numbered transcript instead of a plain one, so the model has
+          real line numbers to cite as evidence. The response shape is genuinely different: each
+          criterion's reply is itself a nested JSON object (`{"score":...,"evidence":...,"rationale":...}`),
+          not a flat string like an extracted field's value, so a criterion whose reply isn't shaped
+          as an object is skipped individually — the rest of the response still parses, the same
+          "one bad entry costs that entry, not the whole call" handling the gateway's own per-field
+          validation already applies one layer up
     - [ ] Wiring into a completed call, storing results, and a read path
 - [ ] Live call monitoring: streaming read model over the existing conversation event stream —
       transcript, sentiment, and a configurable auto-action trigger (e.g. flag for review)
@@ -1194,11 +1202,21 @@ truncates a transcript string, would have made "cite line 4" ambiguous the momen
 half. `DisabledQaScoringPort` is the shipped default, same "nothing honest to fabricate" reasoning
 already applied to `DisabledPostCallExtractionPort`.
 
-Not started: a real LLM provider behind `QaScoringPort`, a sampling policy, `CallCompleted` wiring,
-result storage, a read path, and live call monitoring — all untouched.
+**AI QA's third slice: the real provider, following post-call extraction's own build order —
+gateway proven with a disabled default, then a real provider behind it.** `OpenAiQaScoringPort`
+copies `OpenAiPostCallExtractionPort`'s request/response mechanics exactly, adapted for a rubric
+prompt (each criterion's key, label, and own max score) and a numbered transcript so the model has
+real line numbers to cite. The one structurally new piece: each criterion's reply is itself a
+nested JSON object (`score`/`evidence`/`rationale`), not a flat string the way an extracted field's
+value is — so a single malformed criterion reply is skipped without discarding the rest of the
+response, the same per-entry resilience the gateway's own field-level validation already has one
+layer up.
 
-**Next:** a real LLM provider behind `QaScoringPort` — the first slice where AI QA produces a
-non-empty score against a real call, the same order post-call extraction's own subsystem was built
-in (gateway proven with a disabled default, then a real provider).
+Not started: a sampling policy, `CallCompleted` wiring, result storage, a read path, and live call
+monitoring — all untouched.
 
-Full suite: 490/490, all green.
+**Next:** `CallCompleted` wiring and result storage — the piece that turns AI QA from "a validated,
+provider-backed boundary with nothing on the other side of it" into scores that actually run against
+real completed calls, the same gap post-call extraction closed with `PostCallAnalysisRunner`.
+
+Full suite: 499/499, all green.

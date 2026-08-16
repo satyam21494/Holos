@@ -1904,6 +1904,55 @@ monitoring.
 
 Suite: 490 tests, all green (477 → 490, matching exactly the 13 added).
 
+### Slice 39 — Stage 4: AI QA, third slice — the OpenAI scoring provider
+
+Follows the identical build order post-call extraction's own subsystem used: prove the gateway
+against a disabled default first, then add a real provider behind it. `OpenAiQaScoringPort` is
+`OpenAiPostCallExtractionPort` copied almost line for line for the request/response mechanics —
+same `HttpClient` construction, same `response_format: json_object` chat-completions call, same
+single-outer-catch contract degrading every failure mode to `Optional.empty()` — because the
+underlying integration problem (call OpenAI, get JSON back, never let a failure propagate) doesn't
+change with the domain, and there was nothing left to design there that extraction's own slice
+hadn't already settled.
+
+**Two genuinely new things had to be designed, not copied: a rubric-shaped prompt, and a nested
+response shape.** The system prompt lists each criterion's key, label, and *its own* max score
+(`"identity_verified (max score 5): Verified identity?"`), not a single shared scale — mirroring
+`RubricCriterion.maxScore` being per-criterion at the domain level all the way through to the
+prompt text. The user message is a *numbered* transcript (`"2. agent: Verified, thank you."`), not
+a plain one, so the model has real line numbers available to cite — without this, "evidence linked
+to transcript offsets" would have nothing for the model to actually point at.
+
+**The response shape is structurally different from extraction's, and the parser had to change
+shape to match, not just field names.** An extracted field's value is a flat string
+(`"offered_refund": "true"`). A scored criterion's value is itself a JSON object —
+`{"score": 5, "evidence": 2, "rationale": "..."}` — because a score alone, without an evidence
+citation attached to it, is exactly the ungrounded number `QaScoringGateway` was built to refuse.
+`parseResponse` checks `value.isObject()` per criterion before reading its three sub-fields; a
+criterion whose reply isn't shaped as expected is skipped individually while the rest of the
+response is still parsed — the same "one bad entry costs that entry, not the whole call" resilience
+already proven in the gateway's own per-field validation, now needed one layer earlier because this
+provider's response has an extra level of nesting extraction's never did.
+
+Proved by `OpenAiQaScoringPortTest` (9, built by walking `OpenAiPostCallExtractionPortTest` test by
+test): a well-formed nested reply parses into a proposal with both score and evidence intact, the
+request body carries the criterion prompt (key, label, its own max score) and the numbered
+transcript, a criterion reply that isn't a JSON object is skipped while a sibling criterion in the
+same response still parses correctly (the one genuinely new case extraction's suite had no
+equivalent of), a non-2xx status degrades to empty, a non-JSON HTTP body degrades to empty, a
+`content` field that isn't itself valid JSON degrades to empty, `content` that parses as a JSON
+array rather than an object degrades to empty, a blank API key is refused before any HTTP call is
+attempted, and `providerName()` reports `"openai"` — plus the full existing suite re-run clean.
+
+New `agent.qa.scoring` config block added to `application.yml`, mirroring `agent.post-call.extraction`'s
+shape exactly, API key defaulting to the same `OPENAI_API_KEY` env var both extraction and the
+realtime provider already read.
+
+Not started: a sampling policy, `CallCompleted` wiring, result storage, a read path, and live call
+monitoring.
+
+Suite: 499 tests, all green (490 → 499, matching exactly the 9 added).
+
 
 ## Implementation order
 
