@@ -89,6 +89,26 @@ services:
       timeout: 5s
       retries: 5
 
+  clickhouse:
+    image: clickhouse/clickhouse-server:24.8-alpine
+    profiles:
+      - analytics
+    environment:
+      CLICKHOUSE_DB: holos_analytics
+      CLICKHOUSE_USER: holos
+      CLICKHOUSE_PASSWORD: holos
+    ports:
+      - "8123:8123"
+      - "9000:9000"
+    volumes:
+      - clickhouse_data:/var/lib/clickhouse
+      - ./analytics/clickhouse-init:/docker-entrypoint-initdb.d:ro
+    healthcheck:
+      test: ["CMD", "wget", "--spider", "-q", "http://localhost:8123/ping"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+
   prometheus:
     image: prom/prometheus:v2.55.1
     profiles:
@@ -125,5 +145,6 @@ volumes:
   postgres_data:
   redis_data:
   redpanda_data:
+  clickhouse_data:
   prometheus_data:
   grafana_data:

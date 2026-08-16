@@ -1,0 +1,248 @@
+package com.holos.service;
+
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyString;
+import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.when;
+
+import com.holos.auth.AuthenticationMethod;
+import com.holos.auth.AuthenticationStatus;
+import com.holos.auth.CustomerAuthenticationView;
+import com.holos.auth.KycStatus;
+import com.holos.auth.RiskLevel;
+import com.holos.bankapi.BankApiException;
+import com.holos.bankapi.BankApiFailure;
+import com.holos.config.AgentProperties;
+import com.holos.domain.AgentTurn;
+import com.holos.domain.CallIntent;
+import com.holos.domain.CallSession;
+import com.holos.domain.EscalationReason;
+import com.holos.realtime.RealtimeSessionClient;
+import java.time.Instant;
+import java.util.Map;
+import org.junit.jupiter.api.Test;
+
+class BankingVoiceAgentServiceTest {
+
+    @Test
+    void routesFraudToHumanEscalation() {
+        BankingVoiceAgentService service = service();
+        service.startSession("call-1", "+15551234567");
+
+        AgentTurn turn = service.handleCustomerUtterance("call-1", "There is fraud on my account");
+
+        assertThat(turn.escalationRequired()).isTrue();
+        assertThat(turn.intent()).isEqualTo(CallIntent.HUMAN_ESCALATION);
+        assertThat(turn.escalationReason()).isEqualTo(EscalationReason.FRAUD_OR_DISPUTE);
+    }
+
+    @Test
+    void safetyHazardShortCircuitsBeforeIntentClassificationOrVerification() {
+        BankingVoiceAgentService service = service();
+        service.startSession("call-1", "+15551234567");
+
+        AgentTurn turn = service.handleCustomerUtterance("call-1", "I smell gas in my kitchen, what should I do?");
+
+        assertThat(turn.escalationRequired()).isTrue();
+        assertThat(turn.intent()).isEqualTo(CallIntent.HUMAN_ESCALATION);
+        assertThat(turn.escalationReason()).isEqualTo(EscalationReason.SAFETY_HAZARD);
+        assertThat(turn.toolName()).isEqualTo("safety_escalation");
+        assertThat(turn.toolReference()).isEqualTo("GAS_LEAK");
+        assertThat(turn.text()).contains("gas emergency number");
+    }
+
+    @Test
+    void safetyHazardEscalatesEvenWithoutAnyVerification() {
+        BankingVoiceAgentService service = service();
+        service.startSession("call-1", "+15551234567");
+
+        AgentTurn turn = service.handleCustomerUtterance("call-1", "There is a downed power line in my yard");
+
+        assertThat(turn.escalationRequired()).isTrue();
+        assertThat(turn.escalationReason()).isEqualTo(EscalationReason.SAFETY_HAZARD);
+        assertThat(turn.toolReference()).isEqualTo("ELECTRICAL_HAZARD");
+    }
+
+    @Test
+    void refusedConfirmationDoesNotExecuteTheAction() {
+        WorkflowToolRouter router = mock(WorkflowToolRouter.class);
+        when(router.route(any(CallSession.class), eq(CallIntent.CARD_BLOCK), any(String.class)))
+                .thenReturn(ToolCallResult.confirmationRequired("block_card", "Should I go ahead?"));
+        BankingVoiceAgentService service = service(router);
+        service.startSession("call-1", "+15551234567");
+        service.handleCustomerUtterance("call-1", "Please block my lost card");
+        service.handleSecureOtp("call-1", "654321");
+
+        AgentTurn refused = service.handleCustomerUtterance("call-1", "No, cancel that");
+
+        assertThat(refused.text()).contains("have not made that change");
+        assertThat(refused.toolName()).isNull();
+    }
+
+    @Test
+    void ambiguousConfirmationEscalatesRatherThanAssumingConsent() {
+        WorkflowToolRouter router = mock(WorkflowToolRouter.class);
+        when(router.route(any(CallSession.class), eq(CallIntent.CARD_BLOCK), any(String.class)))
+                .thenReturn(ToolCallResult.confirmationRequired("block_card", "Should I go ahead?"));
+        BankingVoiceAgentService service = service(router);
+        service.startSession("call-1", "+15551234567");
+        service.handleCustomerUtterance("call-1", "Please block my lost card");
+        service.handleSecureOtp("call-1", "654321");
+
+        AgentTurn unclear = service.handleCustomerUtterance("call-1", "hmm what does that mean");
+
+        assertThat(unclear.escalationRequired()).isTrue();
+        assertThat(unclear.escalationReason()).isEqualTo(EscalationReason.LOW_CONFIDENCE);
+        assertThat(unclear.toolName()).isEqualTo("human_handoff");
+    }
+
+    @Test
+    void asksForVerificationBeforeProtectedWorkflow() {
+        BankingVoiceAgentService service = service(mock(WorkflowToolRouter.class));
+        service.startSession("call-1", "+15551234567");
+
+        AgentTurn turn = service.handleCustomerUtterance("call-1", "What is my balance?");
+
+        assertThat(turn.escalationRequired()).isFalse();
+        assertThat(turn.intent()).isEqualTo(CallIntent.BALANCE_INQUIRY);
+        assertThat(turn.text()).contains("secure keypad").doesNotContain("654321");
+        assertThat(turn.toolName()).isNull();
+    }
+
+    @Test
+    void routesVerifiedBalanceInquiryThroughTool() {
+        WorkflowToolRouter router = mock(WorkflowToolRouter.class);
+        when(router.route(any(CallSession.class), eq(CallIntent.BALANCE_INQUIRY), any(String.class)))
+                .thenReturn(new ToolCallResult(
+                        "balance_inquiry",
+                        true,
+                        true,
+                        "bal-123",
+                        "Your available balance is 128450.75 INR for account ****6789.",
+                        Map.of("inquiryId", "bal-123")
+                ));
+        BankingVoiceAgentService service = service(router);
+        service.startSession("call-1", "+15551234567");
+        service.handleCustomerUtterance("call-1", "What is my balance?");
+
+        AgentTurn turn = service.handleSecureOtp("call-1", "654321");
+
+        assertThat(turn.escalationRequired()).isFalse();
+        assertThat(turn.intent()).isEqualTo(CallIntent.BALANCE_INQUIRY);
+        assertThat(turn.toolName()).isEqualTo("balance_inquiry");
+        assertThat(turn.toolReference()).isEqualTo("bal-123");
+        assertThat(turn.memorySummary()).contains("Tool executed: balance_inquiry");
+    }
+
+    @Test
+    void escalatesAfterRepeatedVerificationFailure() {
+        BankingVoiceAgentService service = service(mock(WorkflowToolRouter.class));
+        service.startSession("call-1", "+15551234567");
+        service.handleCustomerUtterance("call-1", "Please block my card");
+        service.handleSecureOtp("call-1", "000000");
+
+        AgentTurn turn = service.handleSecureOtp("call-1", "000000");
+
+        assertThat(turn.escalationRequired()).isTrue();
+        assertThat(turn.escalationReason()).isEqualTo(EscalationReason.VERIFICATION_FAILED);
+        assertThat(turn.toolName()).isEqualTo("human_handoff");
+    }
+
+    @Test
+    void escalatesWhenCoreBankingServiceIsUnavailable() {
+        WorkflowToolRouter router = mock(WorkflowToolRouter.class);
+        when(router.route(any(CallSession.class), eq(CallIntent.BALANCE_INQUIRY), any(String.class)))
+                .thenThrow(new BankApiException(
+                        BankApiFailure.UNAVAILABLE,
+                        "balance_inquiry",
+                        "Core banking service is unavailable."
+                ));
+        BankingVoiceAgentService service = service(router);
+        service.startSession("call-1", "+15551234567");
+        service.handleCustomerUtterance("call-1", "What is my balance?");
+
+        AgentTurn turn = service.handleSecureOtp("call-1", "654321");
+
+        assertThat(turn.escalationRequired()).isTrue();
+        assertThat(turn.intent()).isEqualTo(CallIntent.HUMAN_ESCALATION);
+        assertThat(turn.toolName()).isEqualTo("human_handoff");
+        assertThat(turn.text()).contains("temporarily unavailable");
+    }
+
+    private BankingVoiceAgentService service() {
+        return service(mock(WorkflowToolRouter.class));
+    }
+
+    private BankingVoiceAgentService service(WorkflowToolRouter workflowToolRouter) {
+        AgentProperties properties = new AgentProperties();
+        return new BankingVoiceAgentService(
+                customerAuthService(),
+                new IntentClassifier(),
+                new PolicyGuardrailService(),
+                new TranscriptRedactor(),
+                new PromptPolicyService(properties),
+                workflowToolRouter,
+                new NoopRealtimeSessionClient()
+        );
+    }
+
+    private CustomerAuthService customerAuthService() {
+        CustomerAuthService service = mock(CustomerAuthService.class);
+        when(service.startCallAuthentication(anyString(), anyString(), anyString(), anyString()))
+                .thenReturn(authentication(AuthenticationStatus.OTP_REQUIRED, null, 0));
+        when(service.requestOtp(anyString(), anyString()))
+                .thenReturn(authentication(AuthenticationStatus.OTP_SENT, null, 0));
+        when(service.verifyOtp(anyString(), eq("654321")))
+                .thenReturn(authentication(AuthenticationStatus.VERIFIED, AuthenticationMethod.OTP, 0));
+        when(service.verifyOtp(anyString(), eq("000000")))
+                .thenReturn(
+                        authentication(AuthenticationStatus.OTP_SENT, null, 1),
+                        authentication(AuthenticationStatus.FAILED, null, 2)
+                );
+        when(service.isVerified(anyString(), anyString(), anyString())).thenReturn(true);
+        when(service.requiresHuman(any(CustomerAuthenticationView.class))).thenAnswer(invocation -> {
+            CustomerAuthenticationView view = invocation.getArgument(0);
+            return view.status() == AuthenticationStatus.FAILED
+                    || view.status() == AuthenticationStatus.ESCALATED
+                    || view.status() == AuthenticationStatus.EXPIRED;
+        });
+        return service;
+    }
+
+    private CustomerAuthenticationView authentication(
+            AuthenticationStatus status,
+            AuthenticationMethod verifiedMethod,
+            int failedAttempts
+    ) {
+        return new CustomerAuthenticationView(
+                "auth-call-1",
+                "call-1",
+                "cust-5551234567",
+                KycStatus.VERIFIED,
+                RiskLevel.LOW,
+                AuthenticationMethod.OTP,
+                verifiedMethod,
+                status,
+                "******4567",
+                failedAttempts,
+                Math.max(0, 3 - failedAttempts),
+                Instant.now().plusSeconds(600)
+        );
+    }
+
+    private static class NoopRealtimeSessionClient implements RealtimeSessionClient {
+        @Override
+        public void startSession(CallSession session, String systemInstructions) {
+        }
+
+        @Override
+        public void sendAgentText(CallSession session, String text) {
+        }
+
+        @Override
+        public void endSession(CallSession session) {
+        }
+    }
+}

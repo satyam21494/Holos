@@ -39,7 +39,7 @@ spring:
       group-id: ${KAFKA_CONSUMER_GROUP_ID:bank-voice-agent}
       auto-offset-reset: earliest
       properties:
-        spring.json.trusted.packages: com.bankvoiceagent.events
+        spring.json.trusted.packages: com.holos.events
     producer:
       acks: all
       retries: 3
@@ -51,7 +51,7 @@ logging:
     level: "%5p [correlationId=%X{correlationId:-},traceId=%X{traceId:-},spanId=%X{spanId:-}]"
   level:
     root: ${LOG_LEVEL_ROOT:INFO}
-    com.bankvoiceagent: ${LOG_LEVEL_APP:INFO}
+    com.holos: ${LOG_LEVEL_APP:INFO}
 
 management:
   server:
@@ -176,6 +176,18 @@ agent:
     openai-voice: ${OPENAI_REALTIME_VOICE:cedar}
     input-audio-format: ${OPENAI_REALTIME_INPUT_AUDIO_FORMAT:pcm16}
     output-audio-format: ${OPENAI_REALTIME_OUTPUT_AUDIO_FORMAT:pcm16}
+    # provider: media-runtime talks to media-runtime/ (see docs/holos-rebuild-plan.md §7) over gRPC.
+    # Not selected by default — mock and openai are unaffected by these two values.
+    media-runtime-host: ${MEDIA_RUNTIME_HOST:localhost}
+    media-runtime-port: ${MEDIA_RUNTIME_PORT:50061}
+    # provider: shadow routes each session to candidate-provider or fallback-provider by tenant.
+    # An empty tenant-allowlist (the default) means nobody is opted in — every session takes
+    # fallback-provider, so selecting "shadow" with no further configuration behaves identically
+    # to selecting fallback-provider directly.
+    shadow-run:
+      candidate-provider: ${SHADOW_RUN_CANDIDATE_PROVIDER:media-runtime}
+      fallback-provider: ${SHADOW_RUN_FALLBACK_PROVIDER:mock}
+      tenant-allowlist: ${SHADOW_RUN_TENANT_ALLOWLIST:}
   voice:
     browser-demo-enabled: ${VOICE_BROWSER_DEMO_ENABLED:true}
     twilio:
@@ -287,6 +299,39 @@ spring:
     bootstrap-servers: ${KAFKA_BOOTSTRAP_SERVERS}
 
 agent:
+  # Per-tenant utilities policy. Left empty deliberately: an unlisted tenant takes the conservative
+  # domestic-electricity defaults rather than nothing, so a discom onboarded without this block still
+  # behaves sensibly. Onboarding a distribution company whose rules differ is a change here, not a
+  # change to workflow code.
+  #
+  # Worked example — an industrial-heavy network and a gas distributor:
+  #
+  #   utilities:
+  #     tenants:
+  #       torrent-power:
+  #         # HT/industrial connections consume an order of magnitude more than a household, so the
+  #         # domestic 50,000-unit sanity check would reject their legitimate readings.
+  #         implausible-increase: 500000
+  #         meter-digits-min: 6
+  #         meter-digits-max: 10
+  #       gujarat-gas:
+  #         # Readings are taken by the distributor's own meter readers. The agent says so rather
+  #         # than accepting a reading it cannot submit.
+  #         accepts-self-readings: false
+  #         enabled-workflows: billing_inquiry,outage_status_by_address
+  #
+  # meter-digits-max may not exceed 12: longer values overlap payment card numbers, and the bound is
+  # what stops a card read aloud from being captured as a reading. Startup fails if it is exceeded.
+  utilities:
+    tenants: {}
+  # Per-component usage metering (Stage 0 of the rebuild plan). The mock provider still writes the
+  # full local ledger — only the external forward is a no-op — so nothing depends on this being
+  # configured before it is chargeable to anyone.
+  metering:
+    provider: ${METERING_PROVIDER:mock}
+    openmeter:
+      base-url: ${OPENMETER_BASE_URL:}
+      api-key: ${OPENMETER_API_KEY:}
   voice:
     browser-demo-enabled: ${VOICE_BROWSER_DEMO_ENABLED:false}
     twilio:

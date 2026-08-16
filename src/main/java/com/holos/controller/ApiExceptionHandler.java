@@ -1,0 +1,152 @@
+package com.holos.controller;
+
+import com.holos.bankapi.BankApiException;
+import com.holos.auth.CustomerAuthenticationException;
+import com.holos.tenant.context.TenantAccessDeniedException;
+import jakarta.persistence.EntityNotFoundException;
+import jakarta.validation.ConstraintViolationException;
+import java.net.URI;
+import java.time.Instant;
+import java.util.List;
+import com.holos.voice.TwilioApiException;
+import org.slf4j.MDC;
+import org.springframework.http.HttpHeaders;
+import org.springframework.http.HttpStatus;
+import org.springframework.http.ProblemDetail;
+import org.springframework.http.converter.HttpMessageNotReadableException;
+import org.springframework.web.HttpRequestMethodNotSupportedException;
+import org.springframework.web.bind.MissingServletRequestParameterException;
+import org.springframework.web.bind.MethodArgumentNotValidException;
+import org.springframework.web.bind.annotation.ExceptionHandler;
+import org.springframework.web.bind.annotation.RestControllerAdvice;
+
+@RestControllerAdvice
+public class ApiExceptionHandler {
+
+    @ExceptionHandler(MethodArgumentNotValidException.class)
+    ProblemDetail handleValidation(MethodArgumentNotValidException exception) {
+        ProblemDetail problem = ProblemDetail.forStatusAndDetail(HttpStatus.BAD_REQUEST, "Request validation failed.");
+        List<String> errors = exception.getBindingResult().getFieldErrors().stream()
+                .map(error -> error.getField() + ": " + error.getDefaultMessage())
+                .toList();
+        problem.setProperty("errors", errors);
+        decorate(problem);
+        return problem;
+    }
+
+    @ExceptionHandler(ConstraintViolationException.class)
+    ProblemDetail handleConstraintViolation(ConstraintViolationException exception) {
+        ProblemDetail problem = ProblemDetail.forStatusAndDetail(HttpStatus.BAD_REQUEST, "Request validation failed.");
+        List<String> errors = exception.getConstraintViolations().stream()
+                .map(violation -> violation.getPropertyPath() + ": " + violation.getMessage())
+                .toList();
+        problem.setProperty("errors", errors);
+        decorate(problem);
+        return problem;
+    }
+
+    @ExceptionHandler(HttpMessageNotReadableException.class)
+    ProblemDetail handleUnreadableMessage(HttpMessageNotReadableException exception) {
+        ProblemDetail problem = ProblemDetail.forStatusAndDetail(HttpStatus.BAD_REQUEST, "Malformed request body.");
+        decorate(problem);
+        return problem;
+    }
+
+    @ExceptionHandler(MissingServletRequestParameterException.class)
+    ProblemDetail handleMissingParameter(MissingServletRequestParameterException exception) {
+        ProblemDetail problem = ProblemDetail.forStatusAndDetail(
+                HttpStatus.BAD_REQUEST,
+                "Missing request parameter: " + exception.getParameterName()
+        );
+        decorate(problem);
+        return problem;
+    }
+
+    @ExceptionHandler(HttpRequestMethodNotSupportedException.class)
+    ProblemDetail handleUnsupportedMethod(HttpRequestMethodNotSupportedException exception) {
+        ProblemDetail problem = ProblemDetail.forStatusAndDetail(
+                HttpStatus.METHOD_NOT_ALLOWED,
+                "HTTP method is not supported for this endpoint."
+        );
+        problem.setProperty(HttpHeaders.ALLOW, exception.getSupportedHttpMethods());
+        decorate(problem);
+        return problem;
+    }
+
+    @ExceptionHandler(TenantAccessDeniedException.class)
+    ProblemDetail handleTenantAccessDenied(TenantAccessDeniedException exception) {
+        // Deliberately does not echo the requested tenant id, so this cannot be used to probe
+        // which tenants exist on the platform.
+        ProblemDetail problem = ProblemDetail.forStatusAndDetail(HttpStatus.FORBIDDEN, exception.getMessage());
+        problem.setTitle("Tenant access denied");
+        decorate(problem);
+        return problem;
+    }
+
+    @ExceptionHandler(EntityNotFoundException.class)
+    ProblemDetail handleNotFound(EntityNotFoundException exception) {
+        ProblemDetail problem = ProblemDetail.forStatusAndDetail(HttpStatus.NOT_FOUND, exception.getMessage());
+        decorate(problem);
+        return problem;
+    }
+
+    @ExceptionHandler(IllegalArgumentException.class)
+    ProblemDetail handleIllegalArgument(IllegalArgumentException exception) {
+        ProblemDetail problem = ProblemDetail.forStatusAndDetail(HttpStatus.BAD_REQUEST, exception.getMessage());
+        decorate(problem);
+        return problem;
+    }
+
+    @ExceptionHandler(TwilioApiException.class)
+    ProblemDetail handleTwilioApi(TwilioApiException exception) {
+        HttpStatus status = exception.getStatusCode() == 401
+                ? HttpStatus.BAD_GATEWAY
+                : HttpStatus.BAD_GATEWAY;
+        ProblemDetail problem = ProblemDetail.forStatusAndDetail(status, exception.getMessage());
+        problem.setTitle("Twilio API error");
+        problem.setProperty("providerStatus", exception.getStatusCode());
+        decorate(problem);
+        return problem;
+    }
+
+    @ExceptionHandler(BankApiException.class)
+    ProblemDetail handleBankApi(BankApiException exception) {
+        HttpStatus status = switch (exception.getFailure()) {
+            case TIMEOUT -> HttpStatus.GATEWAY_TIMEOUT;
+            case CONFIGURATION, RATE_LIMITED, UNAVAILABLE -> HttpStatus.SERVICE_UNAVAILABLE;
+            case AUTHENTICATION, REJECTED, INVALID_RESPONSE -> HttpStatus.BAD_GATEWAY;
+        };
+        ProblemDetail problem = ProblemDetail.forStatusAndDetail(status, exception.getMessage());
+        problem.setTitle("Core banking API error");
+        problem.setProperty("failure", exception.getFailure());
+        problem.setProperty("operation", exception.getOperation());
+        if (exception.getProviderStatus() != null) {
+            problem.setProperty("providerStatus", exception.getProviderStatus());
+        }
+        decorate(problem);
+        return problem;
+    }
+
+    @ExceptionHandler(CustomerAuthenticationException.class)
+    ProblemDetail handleCustomerAuthentication(CustomerAuthenticationException exception) {
+        HttpStatus status = switch (exception.getCode()) {
+            case "AUTHENTICATION_EXPIRED" -> HttpStatus.UNAUTHORIZED;
+            case "STEP_UP_NOT_ALLOWED" -> HttpStatus.FORBIDDEN;
+            default -> HttpStatus.CONFLICT;
+        };
+        ProblemDetail problem = ProblemDetail.forStatusAndDetail(status, exception.getMessage());
+        problem.setTitle("Customer authentication error");
+        problem.setProperty("code", exception.getCode());
+        decorate(problem);
+        return problem;
+    }
+
+    private void decorate(ProblemDetail problem) {
+        problem.setType(URI.create("https://holos.local/problems/" + problem.getStatus()));
+        problem.setProperty("timestamp", Instant.now());
+        String correlationId = MDC.get("correlationId");
+        if (correlationId != null) {
+            problem.setProperty("correlationId", correlationId);
+        }
+    }
+}

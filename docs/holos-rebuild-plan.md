@@ -1,0 +1,999 @@
+# Holos Rebuild Plan — Full Capability Parity With Retell
+
+A backend rebuild plan to match Retell's complete product surface — every feature, not a subset —
+built fresh where the current code cannot carry the weight, on India-first infrastructure with a
+Global path built in from the start, keeping the parts of Holos that are already ahead of Retell.
+
+Status: **architecture, the nine-stage sequence, and WhatsApp as a channel are confirmed.** This
+document is strategy and concrete execution combined — every stage below is meant to convert directly
+into tickets, starting at Stage 0.
+
+**What "complete copy" means here, precisely, because the word does two different jobs and only one
+of them is buildable:**
+
+- **Capability copy — yes, all of it.** Every feature on retellai.com gets a Holos equivalent:
+  both agent types, node-graph builder, tools, knowledge base, telephony stack, post-call analysis,
+  AI QA, live monitoring, versioning, batch calling, CRM sync, channels, SDKs, enterprise controls.
+  Nothing on their feature list is skipped in this plan.
+- **Pixel/brand/code copy — no.** Their UI, copy, and source are not reproduced. This is not a
+  hedge — it is what actually wins here. Retell's defensibility is reliability and breadth, not
+  button shapes, and copying their literal surface produces something that is legally exposed and
+  still loses to them because it is always one release behind.
+- **Architecture copy — no, deliberately not 1:1.** Retell runs an LLM every turn on US
+  infrastructure priced for a $25–35/hr human agent. That architecture, copied exactly, inherits
+  their cost structure — ₹10–18/min against a ₹4–7/min Indian human agent, a losing trade before the
+  product does anything. The plan below matches every *capability* while replacing the parts of
+  their *architecture* that only make sense in the US.
+
+Companion docs: [technology-stack.md](technology-stack.md) (full reasoning and cost math per
+component) · [retell-replication-spec.md](retell-replication-spec.md) (the original teardown) ·
+[data-access-compliance.md](data-access-compliance.md) (what actually gates a sale in India).
+
+---
+
+## 1. Full capability inventory
+
+Every item on retellai.com, mapped to what gets built. **Keep** = current Holos code carries forward.
+**Rewrite** = current code exists but does not match Retell's capability, gets replaced. **New** =
+nothing exists yet.
+
+### Core voice engine
+
+| Retell capability | Verdict | Notes |
+|---|---|---|
+| Real-time STT→LLM→TTS pipeline | **Rewrite** | Current path works but is not provider-agnostic or India-tuned. Rebuild on a clean streaming pipeline interface |
+| ~600ms latency | **Rewrite** | Requires the full pipeline rework in §4 |
+| Turn-taking / barge-in | **Keep, extend** | `TurnCoordinator` is the right design; add semantic (model-based) endpointing on top |
+| Ultra-realistic voice | **New** | Wire Sarvam Bulbul v3 / Piper behind a `TtsProviderPort` |
+
+### Agent definition
+
+| Retell capability | Verdict | Notes |
+|---|---|---|
+| Single Prompt Agent | **New** | Does not exist; thin layer over the LLM fallback path |
+| Conversation Flow Agent (node-graph) | **Rewrite** | `LifecycleWorkflow` is close in spirit (typed, phase-ordered) but is Java-coded, not data-defined. Needs a serializable graph schema an agent can be *authored into*, not compiled from |
+| Drag-and-drop builder UI | **New** | React Flow on the existing frontend |
+| Agent versioning (draft/staging/prod, promotion) | **New** | Net-new domain model: `AgentVersion`, `AgentEnvironment` |
+| A/B testing between variants | **New** | Depends on versioning existing first |
+
+### Tools / function calling
+
+| Retell capability | Verdict | Notes |
+|---|---|---|
+| Preset functions (book, transfer, DTMF, SMS, end call) | **Rewrite** | `ToolRegistry` + `ToolAuthorizationService` are the *stronger* design (deterministic gate, model never authorises) — keep that core, add the missing preset tools as new implementations |
+| Custom webhook functions | **New** | Tenant-defined HTTP tool with declared JSON schema, called through the existing authorization gate |
+
+### Knowledge base
+
+| Retell capability | Verdict | Notes |
+|---|---|---|
+| URL / site-crawl / PDF / DOCX / text ingest | **New** | Nothing exists |
+| Auto-sync with source | **New** | Scheduled re-crawl + diff |
+| Sub-100ms retrieval | **New** | pgvector + BGE-M3 |
+
+### Telephony
+
+| Retell capability | Verdict | Notes |
+|---|---|---|
+| Twilio / Vonage | **Keep** | Already adapted; Global secondary |
+| Exotel | **Keep** | Already adapted; India primary |
+| SIP trunking (bring your own carrier) | **New** | LiveKit Agents or Jambonz |
+| Branded Call ID | **Replace concept** | India uses TRAI `1600`/`140` series, not caller-ID branding — different mechanism, same trust goal |
+| Verified phone numbers | **New** | Carrier attestation flow |
+| Batch calling, no concurrency cap | **New** | Campaign scheduler + queue |
+| Warm transfer with context | **New** | Extends `HumanHandoffService`, which currently only speaks the handoff, not transfers live audio with state |
+| IVR navigation (outbound, DTMF) | **New** | Tool that drives DTMF against a third-party IVR |
+
+### Post-call intelligence
+
+| Retell capability | Verdict | Notes |
+|---|---|---|
+| Post-call analysis (bool/text/number/selector extraction) | **New** | Tenant-defined schema evaluated against the transcript after each call |
+| AI QA (sampled scoring rubrics) | **New** | Configurable sampling, weighted criteria, evidence-linked to transcript |
+| Live call monitoring (transcript, sentiment, auto-action) | **New** | Streaming read side over the existing conversation event stream |
+
+### Channels & integrations
+
+| Retell capability | Verdict | Notes |
+|---|---|---|
+| Voice | **Keep** | |
+| Chat (web/in-app) | **New** | Same orchestration core, text transport instead of audio |
+| SMS | **New** | Via CPaaS (Exotel/Gupshup India, Twilio Global) |
+| **WhatsApp** | **New, add** | Not on Retell's list; bigger than SMS in India — added anyway, confirmed |
+| Public API | **New** | REST surface over the domain, versioned |
+| Node + Python SDKs | **New** | Generated from the OpenAPI spec once the API exists |
+| MCP server | **New** | Thin wrapper once the API exists |
+| HubSpot / Salesforce two-way sync | **New** | Zoho + LeadSquared first for India |
+| Make / n8n / GoHighLevel | **New** | Webhook-shaped, low effort once the public API exists |
+
+### Enterprise / platform
+
+| Retell capability | Verdict | Notes |
+|---|---|---|
+| Multi-tenancy | **Keep** | Already entitlement-based, isolated on every read/write/cache/event/metric — ahead of what a from-scratch build would produce in this timeframe |
+| SSO | **New** | SAML/OIDC via Spring Security |
+| RBAC | **Rewrite** | `PLATFORM_ADMIN` exists; `TENANT_ADMIN`/`AGENT_DESIGNER` are declared but unenforced per the delta doc — finish it |
+| PII redaction | **Keep** | `TranscriptRedactor` is already architectural, not a paid add-on — a real differentiator, keep positioning it as free |
+| Compliance (SOC2/HIPAA→DPDP/CERT-In) | **New process, not code** | Per data-access-compliance.md; not a backend task |
+| On-prem deployment | **New** | Packaging work once the core is stable |
+| Audit trail | **Keep** | Transactional outbox with tamper-evident hash is already stronger than typical SOC2-driven logging |
+
+### Commercial
+
+| Retell capability | Verdict | Notes |
+|---|---|---|
+| Per-minute component metering | **New** | Critical path — nothing charges without it |
+| Free tier / self-serve signup | **New** | |
+| Dashboard/console | **New** | Read side of everything above |
+
+---
+
+## 2. What stays exactly as-is
+
+Naming these explicitly, because a "build it fresh" instruction can be read as "throw everything
+out," and that would cost months for no benefit:
+
+- `TenantAccessResolver` and the tenant isolation model
+- `ToolAuthorizationService`'s core invariant: the model proposes, deterministic code authorises
+- `TranscriptRedactor`
+- The transactional outbox and its tamper-evident hash
+- `WorkflowExecutor`'s phase-ordering enforcement (as the *runtime* under the new graph schema —
+  see §4.2)
+- The evaluation/scenario harness, extended to cover new capabilities as they land
+- `agent.utilities.tenants.*` per-tenant policy pattern — becomes the template for per-tenant config
+  on every new capability, including the India/Global market profile in §5
+
+Everything else in the inventory above is genuinely new or a genuine rewrite.
+
+---
+
+## 3. What this plan deliberately excludes
+
+Naming the inverse too, so scope stays bounded on purpose:
+
+- Retell's literal UI, copy, or visual design
+- Retell's LLM-per-turn architecture (replaced with deterministic-first)
+- Telemarketing/auto-dialer as unrestricted outbound (DND/TCCCPR-compliant scoping only, per
+  retell-replication-spec.md)
+- SOC2/HIPAA (replaced with DPDP + CERT-In, per data-access-compliance.md)
+- Branded Call ID as a literal feature (replaced with `1600`/`140` series support)
+
+---
+
+## 4. Target architecture
+
+### 4.1 Split the runtime, keep the control plane
+
+```
+┌─────────────────────────────────────────────────────────┐
+│  Control plane — Java 21 / Spring Boot  (kept, extended) │
+│  tenant isolation · tool auth · workflow graph runtime    │
+│  agent/version/KB domain · billing/metering · public API  │
+└───────────────────────┬───────────────────────────────────┘
+                         │ gRPC
+┌───────────────────────┴───────────────────────────────────┐
+│  Media runtime — Python  (new)                             │
+│  LiveKit Agents · STT/TTS provider adapters · turn detect   │
+└──────────────────────────────────────────────────────────┘
+```
+
+The control plane is the moat and stays Java. The media runtime is where the ML ecosystem lives and
+Python is the only realistic choice — LiveKit Agents, streaming STT/TTS providers, and Sarvam/
+AI4Bharat SDKs are Python-first. Doing the whole rebuild in Java means hand-rolling what these
+libraries give for free; doing it in Python means rewriting the governance core that already works.
+Split it at the gRPC boundary and each side does what it is good at.
+
+### 4.2 Agent definition becomes data, not code
+
+Today `LifecycleWorkflow` is a Java interface — one class per workflow, compiled in. A builder needs
+agents to be **authored, not deployed**. New domain:
+
+```
+AgentDefinition
+ ├─ AgentVersion (draft | staging | production, immutable once promoted)
+ │   ├─ type: SINGLE_PROMPT | CONVERSATION_FLOW
+ │   ├─ graph: FlowNode[] + FlowEdge[]        (CONVERSATION_FLOW only)
+ │   ├─ prompt: String                        (SINGLE_PROMPT only)
+ │   ├─ tools: ToolBinding[]                  (references ToolRegistry entries)
+ │   ├─ knowledgeBases: KnowledgeBaseRef[]
+ │   └─ policy: TenantPolicyRef               (same pattern as agent.utilities.tenants.*)
+ └─ tenantId
+```
+
+`WorkflowExecutor`'s phase-ordering engine becomes the **interpreter** for `FlowNode[]` at runtime,
+rather than each workflow being hand-coded against it. `LifecycleWorkflow` implementations do not
+disappear — they become the built-in node types (`meter_reading_submission`, `billing_inquiry`) a
+tenant can drop into their own graph alongside custom nodes. The exact schema is in §8.
+
+### 4.3 Repo layout
+
+Minimal churn to what exists. Java stays the root module; the media runtime joins as a sibling.
+
+```
+/                              (repo root — unchanged Maven layout)
+├── pom.xml
+├── src/main/java/com/bankvoiceagent/     (control plane — extended, not replaced)
+├── src/test/java/com/bankvoiceagent/
+├── media-runtime/              (NEW — Python, LiveKit Agents)
+│   ├── pyproject.toml
+│   ├── holos_media/
+│   │   ├── session.py          (gRPC service impl)
+│   │   ├── providers/
+│   │   │   ├── stt/            (sarvam.py, indic_conformer.py, mock.py)
+│   │   │   ├── tts/            (sarvam_bulbul.py, piper.py, mock.py)
+│   │   │   └── turn_detection/ (silero_vad.py, semantic.py)
+│   │   └── proto/              (generated from proto/media.proto)
+│   └── tests/
+├── proto/
+│   └── media.proto             (NEW — the Java↔Python contract, §7)
+├── web/                        (existing frontend assets — becomes the console, Stage 5)
+└── docs/
+```
+
+**One cheap cleanup, not blocking anything:** the root Java package is `com.bankvoiceagent`, a name
+from before the platform generalised past banking. Worth a mechanical rename to `com.holos` early in
+Stage 0 while the codebase is still small enough for an IDE refactor to be a same-day task — it only
+gets more expensive later. Not required; flagging it because Stage 0 is the cheapest possible time to
+do it.
+
+---
+
+## 5. The India/Global provider matrix
+
+The concrete answer to "best tech for both markets": every external capability sits behind a port
+(already the house pattern — see `UtilityCustomerClient`'s three adapters). A new
+`TenantMarketProfile` extends exactly the mechanism `TenantPolicyProvider` already proves out for
+utilities policy — same field-level-fallback design, one more axis.
+
+```java
+public enum MarketProfile { INDIA, GLOBAL }
+```
+
+| Port | India default | Global default | Selection |
+|---|---|---|---|
+| `SttProviderPort` | Sarvam Saarika → self-hosted AI4Bharat IndicConformer past crossover | Deepgram / AssemblyAI | `TenantMarketProfile` |
+| `TtsProviderPort` | Sarvam Bulbul v3 + Piper (CPU, fixed prompts) | ElevenLabs / Cartesia Sonic | `TenantMarketProfile` |
+| `TelephonyProvider` | Exotel (primary), Ozonetel | Twilio (primary), Vonage | already ported — extend, don't replace |
+| `LlmProviderPort` | Sarvam-M / small self-hosted (SGLang) | Claude / GPT frontier | routing already exists in `IntentInferenceGateway` |
+| `SmsProviderPort` | Exotel / Gupshup | Twilio | `TenantMarketProfile` |
+| `WhatsAppProviderPort` | Gupshup (official BSP) | Twilio WhatsApp Business API | `TenantMarketProfile` |
+| `PaymentPort` | Razorpay + BBPS (UPI) | Stripe | `TenantMarketProfile` |
+| `KnowledgeBasePort` | pgvector + BGE-M3 | same — no reason to diverge | — |
+| Compute region | E2E Networks (MeitY empanelled) / AWS ap-south-1 | AWS us-east-1 / GCP | deployment config, not runtime |
+| Compliance profile | DPDP + CERT-In VAPT + TRAI `1600`/`140` | GDPR + SOC2 + HIPAA | policy text + audit config per tenant, not code branching |
+
+**Why this is free, not a new cost:** the ports-and-adapters pattern and the `@ConditionalOnProperty
+disabled-by-default-with-a-mock` rule already govern every integration in the codebase. Adding a
+second adapter per port is the normal cost of a second adapter — it does not require a second
+codebase, a feature flag maze, or a fork. A global customer is a `MarketProfile=GLOBAL` row, not a
+different deployment.
+
+---
+
+## 6. Platform technology — same everywhere
+
+The rest of the stack, where India and Global share one choice because there is no reason to
+diverge. Full reasoning and cost math for each is in [technology-stack.md](technology-stack.md).
+
+| Component | Choice |
+|---|---|
+| Control plane | Java 21 / Spring Boot (kept) |
+| Media runtime | Python + LiveKit Agents |
+| Turn detection | Silero VAD + semantic (model-based) endpointing |
+| Vector store | pgvector (already have Postgres) |
+| Embeddings | BGE-M3 |
+| Analytics store | ClickHouse |
+| Recordings | Cloudflare R2, per-tenant swappable for India-residency tenants |
+| Events | Postgres outbox (kept) → NATS JetStream if volume demands |
+| Metering | OpenMeter or Lago |
+| Console frontend | Next.js + shadcn/ui + React Flow (existing UI assets extended) |
+| Observability | OpenTelemetry (kept) → SigNoz |
+
+---
+
+## 7. The Java↔Python boundary: what crosses, and what never does
+
+This is the single most important design decision in the split, so it is stated as a rule, not left
+implicit: **Python converts audio to text and text to audio. It never decides anything.** The LLM
+call, the tool-authorization gate, and the workflow phase transition all stay in Java, exactly where
+they are today. Python does not call an LLM and does not invoke a tool.
+
+This matters because it is what keeps the rewrite from quietly weakening the one property the whole
+platform is built around — that a model can propose but never authorise. If conversation logic lived
+in the media runtime, that guarantee would depend on Python code instead of the
+`ToolAuthorizationService` gate, and the rewrite would have spent its safety margin on a language
+migration. Keeping the boundary at audio↔text keeps the guarantee exactly where it is.
+
+### `proto/media.proto` — sketch of the contract
+
+```protobuf
+syntax = "proto3";
+package holos.media.v1;
+
+service MediaRuntime {
+  rpc StartSession(StartSessionRequest) returns (StartSessionResponse);
+  rpc StreamAudio(stream AudioFrame) returns (stream MediaEvent);   // bidirectional
+  rpc EndSession(EndSessionRequest) returns (EndSessionResponse);
+}
+
+message StartSessionRequest {
+  string call_id = 1;
+  string tenant_id = 2;
+  ProviderBinding stt = 3;        // resolved from TenantMarketProfile before this call
+  ProviderBinding tts = 4;
+  string language_hint = 5;       // e.g. "hi-en" for Hindi/English code-switching
+}
+
+message ProviderBinding {
+  string provider = 1;            // "sarvam" | "indic_conformer" | "deepgram" | "mock"
+  map<string, string> config = 2;
+}
+
+message AudioFrame {
+  bytes pcm16 = 1;
+  int64 sequence = 2;
+}
+
+message MediaEvent {
+  oneof event {
+    PartialTranscript partial_transcript = 1;
+    FinalTranscript final_transcript = 2;
+    TurnBoundary turn_boundary = 3;   // semantic endpointing decision
+    BargeIn barge_in = 4;
+    AudioOut audio_out = 5;           // synthesized speech, streamed back
+  }
+}
+
+message FinalTranscript { string text = 1; float confidence = 2; }
+message TurnBoundary { bool caller_finished = 1; }
+message BargeIn { int64 at_frame = 1; }
+message AudioOut { bytes pcm16 = 1; bool is_final_chunk = 2; }
+```
+
+Java sends `StartSessionRequest` (tenant, resolved provider bindings, language) and a stream of
+`AudioFrame`s in; it receives a stream of `MediaEvent`s out — transcripts and turn boundaries to feed
+into the existing `IntentClassifier`/`IntentInferenceGateway`/`WorkflowExecutor` chain, and synthesized
+audio to play back once Java has decided what to say. `TurnCoordinator` keeps its existing job — it
+just now consumes turn-boundary events sourced from the Python runtime's semantic endpointing instead
+of the current heuristic.
+
+---
+
+## 8. Agent-as-data schema
+
+The load-bearing schema for Stage 2. Everything from the builder UI to A/B testing reads and writes
+this.
+
+```sql
+-- Postgres, jsonb for the graph itself: it is authored and versioned as one unit,
+-- not queried node-by-node, so normalizing FlowNode/FlowEdge into tables buys nothing.
+
+CREATE TABLE agent_definition (
+    id            uuid PRIMARY KEY,
+    tenant_id     text NOT NULL,
+    name          text NOT NULL,
+    industry      text NOT NULL,
+    created_at    timestamptz NOT NULL DEFAULT now()
+);
+
+CREATE TABLE agent_version (
+    id                  uuid PRIMARY KEY,
+    agent_definition_id uuid NOT NULL REFERENCES agent_definition(id),
+    version_number      int NOT NULL,
+    status              text NOT NULL,   -- DRAFT | STAGING | PRODUCTION | ARCHIVED
+    agent_type          text NOT NULL,   -- SINGLE_PROMPT | CONVERSATION_FLOW
+    prompt_text         text,            -- SINGLE_PROMPT only
+    graph               jsonb,           -- CONVERSATION_FLOW only: {nodes: [...], edges: [...]}
+    tool_bindings       jsonb NOT NULL DEFAULT '[]',
+    knowledge_base_refs jsonb NOT NULL DEFAULT '[]',
+    created_at          timestamptz NOT NULL DEFAULT now(),
+    promoted_at         timestamptz,
+    promoted_by         text,
+    UNIQUE (agent_definition_id, version_number)
+);
+
+CREATE TABLE knowledge_base (
+    id             uuid PRIMARY KEY,
+    tenant_id      text NOT NULL,
+    name           text NOT NULL,
+    source_type    text NOT NULL,   -- URL | SITE_CRAWL | PDF | DOCX | TEXT
+    sync_schedule  text,            -- cron, nullable for one-shot sources
+    last_synced_at timestamptz
+);
+
+CREATE TABLE knowledge_base_chunk (
+    id                uuid PRIMARY KEY,
+    knowledge_base_id uuid NOT NULL REFERENCES knowledge_base(id),
+    content           text NOT NULL,
+    embedding         vector(1024),   -- pgvector, BGE-M3 dimension
+    source_ref        text
+);
+```
+
+**The invariant that must survive the interpreter rewrite:** `WorkflowExecutor` today enforces phase
+ordering (intake → identity/consent → validation → lookup → confirmation → action → audit →
+follow-up/handoff) because the *author* of a `LifecycleWorkflow` cannot express an out-of-order
+transition — the executor's method signatures make it structurally impossible, not merely checked.
+
+A data-defined graph loses that for free, so it has to be re-earned deliberately: every `FlowNode` in
+`graph.nodes` is tagged with one of the fixed phases above, and **graph validation at load time
+rejects any edge that transitions phases out of order** — the same "deterministic gate, not a
+convention" philosophy as `ToolAuthorizationService`, applied to graph loading instead of tool calls.
+A malformed graph fails to save, not fails at call time.
+
+Existing `LifecycleWorkflow` implementations (`MeterReadingSubmissionWorkflow`, `BillEnquiryWorkflow`,
+etc.) become the **built-in node types** a tenant's graph can reference — they do not get rewritten,
+they get registered as options in the node palette.
+
+---
+
+## 9. Public API — surface sketch
+
+REST, OpenAPI-first so the Node/Python SDKs (Stage 8) generate rather than get hand-written.
+
+```
+POST   /v1/agents
+GET    /v1/agents/{id}
+POST   /v1/agents/{id}/versions
+POST   /v1/agents/{id}/versions/{versionId}/promote     {toEnvironment: STAGING|PRODUCTION}
+GET    /v1/agents/{id}/versions/{versionId}
+
+POST   /v1/knowledge-bases
+POST   /v1/knowledge-bases/{id}/sync
+
+POST   /v1/calls                       (outbound)
+GET    /v1/calls/{id}
+GET    /v1/calls/{id}/transcript
+GET    /v1/calls/{id}/analysis         (post-call extraction results, Stage 4)
+
+POST   /v1/campaigns                   (batch calling, Stage 6)
+GET    /v1/campaigns/{id}/status
+
+POST   /v1/webhooks                    (tenant-registered event subscriptions)
+```
+
+Every route inherits the existing `TenantAccessResolver` — no new authorization model, the same
+entitlement resolution that already gates every read and write.
+
+---
+
+## 10. Build order
+
+Sequenced so the riskiest architectural change happens earliest while the surface area is smallest,
+and so nothing later depends on something not yet built. Each stage lists why it is sequenced where
+it is, then the concrete task checklist.
+
+### Stage 0 — Foundations (4–5 wk) — in progress
+Nothing user-facing yet; this is what every later stage bills and observes through. See
+production-readiness-delta.md, Slice 19, for the full account.
+
+- [x] `com.bankvoiceagent` → `com.holos` package rename — scoped to Java source, `pom.xml`, the
+      Dockerfile jar name, and the two `application.yml` keys that are genuinely code-level.
+      Deliberately not touched: `infra/k8s/**`, `infra/docker-compose.yml`, CI deploy config, and the
+      `application.yml` defaults naming deployed resources (Kafka consumer group, OAuth2 audience,
+      outbox topic, Redis key prefix) — that rename is a separate decision, not a code cleanup
+- [x] `UsageEvent` domain: tenant, call, component enum (`VOICE_INFRA`, `TELEPHONY`, `STT`, `TTS`,
+      `LLM`, `KNOWLEDGE_BASE`, `ADDON`), quantity, unit, timestamp — append-only `usage_ledger` table
+- [x] `MeteringPort` interface + `OpenMeterClient` adapter + mock, wired through `UsageRecorder` at
+      `BankingVoiceAgentService.endSession` — publishes via the *existing* `EventPublisher` outbox,
+      not a new mechanism
+- [ ] ClickHouse — docker-compose service and `call_events`/`call_summary_mv` schema exist
+      (`infra/analytics/clickhouse-init/`); the sink from the Postgres outbox into it is not wired yet
+- [x] `TenantMarketProfile` domain (§5) — `INDIA`/`GLOBAL`, defaults to `INDIA` unconfigured, same
+      rule as `TenantPolicyProvider`
+- [x] Provider port interfaces, each with a safe default: `SttProviderPort`/`TtsProviderPort` as
+      binding *resolvers* (speech itself runs in the Stage 1 media runtime, not here),
+      `SmsProviderPort`/`WhatsAppProviderPort`/`PaymentPort` as genuine action ports.
+      `MockPaymentPort` fails closed rather than degrading — a payment cannot silently "succeed"
+- [ ] `TenantPolicyValidator`-style startup validation for the new ports — deliberately deferred.
+      Only one adapter exists per port today (the mock), so there is nothing yet for such a validator
+      to catch beyond what Spring's own config binding already guarantees; belongs with whichever
+      stage first registers a second real adapter per port
+
+### Stage 1 — Media runtime split (8–10 wk) — in progress
+The highest-risk stage — the one place the plan asks you to replace a working system rather than
+extend one, so it is sequenced first while the surface area is smallest. See
+production-readiness-delta.md, Slice 20, for the full account of what has landed.
+
+- [x] `proto/media.proto` finalised and codegen wired into both builds — protobuf-maven-plugin on
+      the Java side, `grpcio-tools` on the Python side, both compiling from the same file at the
+      repo root. Two real gaps in the original sketch were caught and fixed while wiring this up:
+      `AudioFrame` had no `session_id` (nothing correlated a `StreamAudio` call back to a prior
+      `StartSession`), and there was no message type for Java to tell the runtime what text to
+      synthesize. Both would have been discovered the hard way once real wiring began; better here
+- [x] `media-runtime/` Python service — but mock providers only. LiveKit Agents session lifecycle,
+      Sarvam STT/TTS adapters, and Silero VAD + semantic turn detection are not built yet. What
+      exists (`session.py`, the three mock providers, `server.py`) is verified: 6 Python tests
+      against a real in-process server, a manual smoke test against a real running process, and —
+      the one that actually matters for this stage — a Java test that starts the real Python server
+      as a subprocess and drives it with the real Java-generated stub, proving the two independently
+      generated codegen outputs agree on the wire format rather than assuming it
+- [x] Java-side gRPC client — `MediaRuntimeRealtimeSessionClient`, a real `RealtimeSessionClient`
+      implementation, disabled by default (`agent.realtime.provider=media-runtime`; `mock`/`openai`
+      unaffected). `BargeIn` is translated directly into a `TurnCoordinator.onProviderDetectedSpeechStart`
+      call — the one thing that fits this client's own responsibility, the same way
+      `OpenAiRealtimeSessionClient` already does for the same reason. `FinalTranscript` is
+      surfaced as an `"input_transcript"` output event rather than calling `handleCustomerUtterance`
+      directly, because deciding when a transcript should become a call to orchestration is made
+      where the existing telephony/browser handlers already make it — see the class javadoc for why
+      that boundary is deliberate. Per-tenant selection is still a single global property, not yet
+      per-tenant; that is explicitly part of the shadow-run/migration work below, not this client
+- [x] `TurnCoordinator` consumes `BargeIn` (above), and `BankMediaStreamHandler` — the single
+      handler already shared by the browser demo, Twilio, and Exotel — now acts on
+      `"input_transcript"` by running it through `handleCustomerUtterance`, the same call a typed
+      browser-demo utterance already triggers. `"turn_boundary"` is surfaced but deliberately left
+      unacted on, matching the client's own documented boundary. **Worth being explicit about what
+      this actually changes:** for a real Twilio/Exotel call today, selecting `openai` never reaches
+      this platform's own `WorkflowExecutor` at all — OpenAI Realtime decides the response
+      server-side and our orchestration never sees the turn. `media-runtime` is the first provider
+      where a real phone call runs through the platform's own deterministic pipeline
+- [x] Shadow-run mechanism — `ShadowRoutingRealtimeSessionClient`
+      (`agent.realtime.provider=shadow`), routing each session to `candidate-provider` or
+      `fallback-provider` by a tenant allowlist rather than random sampling, since this platform's
+      tenants are named companies, not anonymous traffic, and "why did this call take the new path"
+      needs a config-diff answer, not a coin flip. An empty allowlist (the default) opts nobody in,
+      so selecting `shadow` with nothing else configured is identical to the fallback provider alone.
+      **Deliberately does not auto-swap to the fallback mid-session on a candidate failure** — see
+      the class javadoc: a shadow-run's job is to surface problems, not mask them, so a candidate
+      failure is left visible as the same `"error"` event it would already produce, and counted
+      separately (`recordShadowRunCandidateError`) so it is measurable rather than hidden.
+      **Found and fixed while building this, not after:** the candidate-error visibility this whole
+      mechanism depends on had a real race in `MediaRuntimeRealtimeSessionClient` — a synchronous
+      gRPC connection failure during `startSession` could emit its error before `bindOutput` had run
+      (the real call order is `startSession` then `bindOutput`), silently dropping it. Fixed at the
+      root: `startSession` now uses the async stub so it returns immediately regardless of outcome,
+      and events with no sink bound yet are buffered and flushed once one binds, so neither call
+      order can lose an event. **Also found:** the gRPC channel was never closed on shutdown — a real
+      leak, not just a test artifact — fixed with a `close()` default on `RealtimeSessionClient`,
+      wired to `@PreDestroy`
+- [ ] Route a subset of *real* Exotel calls through it and compare latency/transcript quality —
+      i.e., actually exercising this mechanism against live traffic, which needs a deployed
+      media-runtime instance and a real tenant's consent to be in the allowlist, not more code
+- [ ] Per-tenant migration, one at a time, old path stays live as rollback until proven
+
+### Stage 2 — Agent-as-data + versioning (8–10 wk) — in progress
+The load-bearing stage for everything downstream — the builder UI, A/B testing, and even Single
+Prompt Agent all sit on top of this data model. See production-readiness-delta.md, Slice 24, for the
+full account of what has landed.
+
+- [x] Schema from §8 migrated in (Flyway, `V11__agent_versioning.sql`) — with two deliberate,
+      documented deviations from the planning sketch, both toward patterns this codebase already
+      uses rather than the sketch's literal SQL: `BIGINT IDENTITY` primary keys with a separate
+      opaque string id (matching `outbox_events.event_id`), and JSON stored as plain text rather
+      than native `jsonb` (matching `outbox_events.payload_json`) — no new JSON-mapping dependency,
+      identical behaviour under H2 and Postgres. `knowledge_base`/`knowledge_base_chunk` deliberately
+      not created yet; those are Stage 3's, and adding them now would be schema ahead of the code
+      that uses it
+- [x] Graph load-time validator — `FlowGraphValidator`, reusing `WorkflowPhase` directly rather than
+      inventing a parallel phase vocabulary that could drift from the one `WorkflowExecutor` already
+      enforces. Rejects: an edge that moves to an earlier phase, an unknown workflow key (with the
+      real registered keys named in the message, the same discipline as `TenantPolicyValidator`), a
+      duplicate node id, an edge to a node that doesn't exist, and an empty graph. **Found while
+      writing the test for it, not left implicit:** phase-ordering alone does not forbid every
+      cycle — two same-phase nodes pointing at each other never crosses a phase boundary, so it
+      never trips the backward-edge check. Fixed with an explicit DFS cycle check rather than
+      quietly narrowing the javadoc's claim to match the gap
+- [x] `AgentVersionService` — the actual save-time gate: a `CONVERSATION_FLOW` graph is validated
+      before a row is ever written, matching "fails to save, not fails at call time" precisely.
+      Promotion (`DRAFT → STAGING → PRODUCTION`, plus `ARCHIVED`) only moves forward — enforced on
+      the entity itself, not just at the service layer — and the fields that matter (type, prompt,
+      graph, tool bindings) are immutable from construction, not merely "immutable once promoted"
+- [x] Interpreter — `FlowGraphInterpreter`, built by *composing* `WorkflowExecutor` rather than
+      modifying it: the phase-ordering guarantee for whichever node actually runs comes entirely
+      from that unchanged class. One node runs per call, never a silent chain of several — a
+      `COMPLETED` node with a successor advances the interpreter's notion of the current node for
+      the *next* call, but this call still returns the node that actually ran's own result, exactly
+      as a caller already knows how to speak and log it for a single hand-coded workflow.
+      `NEEDS_INPUT`/`NEEDS_VERIFICATION`/`NEEDS_CONFIRMATION`/`REJECTED` park the conversation on the
+      same node — the same multi-turn-within-one-workflow pattern already used for a single run, just
+      tracked one level up; `HANDED_OFF` ends the flow outright, successor or not. Two more save-time
+      checks landed alongside it, both because the validator and interpreter must never disagree
+      about what a graph is allowed to look like: exactly one root node (the interpreter needs one
+      unambiguous place to start), and at most one outgoing edge per node (branching on a
+      `WorkflowResult` is real, unbuilt complexity — accepting a graph shape the interpreter cannot
+      correctly run would be worse than rejecting it early)
+- [x] Existing `LifecycleWorkflow` implementations reachable as built-in node types — not a separate
+      registration step, as it turns out: `FlowGraphInterpreter` resolves a node's `workflowKey`
+      through the same `LifecycleWorkflowRegistry` every hand-coded workflow already registers
+      itself into via `@Component` scanning, so anything `FlowGraphValidator` already accepts as a
+      known key, the interpreter can already run
+- [x] Wired into a live handler — `ConversationFlowRunner` (translates between real
+      `CallSession` state and the interpreter's stateless contract, the same relationship
+      `LifecycleConversationRouter` already has to `WorkflowExecutor`) and a new
+      `"flow.utterance"` event on `BankMediaStreamHandler`, additive and parallel to the existing
+      intent-classification path rather than merged into it. `CallSession` gained two small,
+      in-memory-only fields — `pendingFlowNodeId` and `awaitingFlowConfirmation` — matching the
+      existing `pendingWorkflowKey` precedent exactly: a session reload during a graph-driven call
+      loses this state, the same accepted tradeoff already made for the hand-coded path. Verified
+      with a real, three-turn conversation through the genuine `meter_reading_submission` workflow —
+      intake, confirmation, and completion — not just interpreter transitions in isolation.
+      `agentVersionId` is supplied on every message, not remembered on the session, since there is
+      still no tenant-level "active production agent" concept for a session to resolve on its own
+- [ ] Draft → Staging → Production promotion **endpoint** — the promotion logic exists and is
+      tested (`AgentVersionService.promote`); a REST surface for it does not, and belongs with
+      Stage 8's public API rather than being built ahead of the rest of that surface
+- [ ] A/B: route a configurable percentage of a tenant's calls to a second `PRODUCTION`-tagged
+      version, outcomes tagged for comparison in the Stage 4 analysis pipeline
+- [ ] Full evaluation-harness scenario suite re-run against the interpreter path — must pass
+      unchanged before Stage 1's old path is retired for any tenant. Unblocked now that the
+      interpreter exists, but not attempted yet: it needs a graph-based agent actually wired into
+      `ScenarioRunner`, which is separate integration work, not a property of the interpreter class
+      existing in isolation
+
+### Stage 3 — Knowledge base + tools (6–8 wk) — in progress
+Ingest pipeline, retrieval, and the remaining tool types. See production-readiness-delta.md,
+Slice 27, for the full account of what has landed.
+
+- [x] `knowledge_base` / `knowledge_base_chunk` tables (`V12__knowledge_base.sql`) — with the same
+      deliberate deviation as `V11`'s `agent_version`, and for the identical reason: no native
+      `pgvector` column, since H2 (every test in this suite) has no vector type at all and a native
+      column would work in production while being silently unexercised everywhere else.
+      `embedding_json` is a plain serialized array; similarity is computed in application code. A
+      real pgvector + HNSW adapter is later, separate work behind the same seam, not a redesign
+- [x] `EmbeddingPort` + `MockEmbeddingProvider` — the disabled-by-default-with-a-real-mock pattern
+      every other external integration in this codebase already follows. The mock is a deterministic
+      hashed bag-of-words vector, not a no-op: it captures shared vocabulary, not meaning, which is
+      a genuine and stated limitation, but enough to prove retrieval ranking is actually correct
+      rather than merely present
+- [x] `KnowledgeBaseService` — create, embed-and-store a chunk, and tenant-scoped similarity search.
+      **The tenant-isolation check reuses the exact "403 that confirms nothing" discipline
+      `TenantAccessResolver` already established**: a knowledge base owned by another tenant and one
+      that plain does not exist produce the identical error template, `"Unknown knowledge base: "` +
+      the id that was asked for — filtering by tenant before the lookup fails, not checking
+      ownership afterward and choosing a different message, is what makes that true rather than
+      merely intended. **Caught a flawed test, not a flawed implementation, while writing this
+      check's test:** comparing error text across two *different* ids will always differ, since the
+      id itself is embedded in the message — the property worth proving is that the message
+      *template* is identical for both causes of failure, not that two different inputs produce
+      identical text
+- [x] Chunker + text/URL ingest — `TextChunker` (sentence-aware, configurable size and overlap,
+      packs whole sentences rather than cutting mid-thought) and `KnowledgeBaseIngestService`
+      (`ingestText`, `ingestUrl`), both calling `KnowledgeBaseService.addChunk` per chunk exactly as
+      that class's own javadoc already named as the seam. **`SafeUrlFetcher` closes an SSRF hole
+      before URL ingestion has any caller at all**, not after: a "fetch this URL" feature is a
+      classic surface for reaching a private network on the caller's behalf (a cloud metadata
+      endpoint, an internal admin panel), so every fetch resolves the hostname and refuses loopback,
+      private, link-local, and multicast addresses, and refuses to follow a redirect rather than
+      re-validating a redirect chain. Real, stated gaps, not full production-grade hardening:
+      DNS-rebinding is not defended against, and a redirect is refused outright rather than followed.
+      **`SITE_CRAWL`, `PDF`, and `DOCX` are deliberately still not handled** — a crawler is
+      meaningfully more than a single fetch (link discovery, bounded depth/page count,
+      `robots.txt`), and PDF/DOCX each need their own parsing dependency (Apache PDFBox, Apache POI)
+      not yet added
+- [ ] Real embedding provider (Sarvam / self-hosted BGE-M3) behind `EmbeddingPort` — not started;
+      needs real credentials or a self-hosted model, the same class of decision as every other real
+      provider adapter in this codebase (Sarvam STT/TTS, Exotel, OpenAI Realtime)
+- [ ] Scheduled re-sync with diffing (don't re-embed unchanged chunks) — `KnowledgeBase.recordSync`
+      is called once per ingest run, so a knowledge base's freshness is now tracked; the *scheduled*
+      and *diffing* halves (don't re-embed unchanged chunks) are not attempted
+- [ ] Retrieval wired into the LLM-fallback path — not started; deterministic workflows correctly do
+      not gain a KB dependency they don't need, and this needs `IntentInferenceGateway`, not touched
+      yet in this rebuild
+- [x] Custom webhook tool type: tenant declares a JSON schema + endpoint, calls flow through the
+      existing `ToolAuthorizationService` gate unchanged — literally unchanged: the gate's
+      allow/deny/confirm rules are the same code path for a built-in tool and a tenant's custom one,
+      only what counts as a "registered tool" to look up got broader. `CustomToolDefinition` builds a
+      real `RegisteredTool` view (`toRegisteredTool()`), so it is checked by that record's own
+      construction-time invariant, not a second copy of it. A shared `PrivateAddressGuard` (extracted
+      from `SafeUrlFetcher`) backs both a light, tolerant registration-time check and the real,
+      always-current enforcement point at every call in `WebhookToolInvoker`
+- [x] Preset tools: DTMF injection, SMS send, warm transfer, end-call — `PresetToolExecutor`, built on
+      infrastructure already in this codebase (`SmsProviderPort`, `HumanHandoffService`) plus one new
+      disabled-by-default-with-mock port (`DtmfInjectionPort`, since no outbound-DTMF provider
+      integration exists yet)
+
+### Stage 4 — Post-call intelligence (6–7 wk) — in progress
+All three items were described as read-side work over the conversation event stream that already
+exists. **That premise was checked against the actual code before building on it, and it was false:**
+nothing published an event when a call ended — see the first item below, added to this checklist
+because closing that gap turned out to be Stage 4's real prerequisite, not pre-existing
+infrastructure.
+
+- [x] `CallCompleted` domain event, published from `BankingVoiceAgentService.endSession()` — the
+      event every item below actually keys off. Bounded and transcript-free by design (duration,
+      intent, escalation state, verification state only); consumers look up the full transcript from
+      `call_transcript_entries` by session id rather than carrying it in the event, the same
+      reasoning `HumanHandoffService.publish` already states for excluding transcript text from its
+      own payload
+- [ ] Post-call analysis: tenant-defined extraction schema (boolean/text/number/selector fields),
+      evaluated against the final transcript, delivered via webhook + stored for API/dashboard read
+    - [x] The schema half: `PostCallAnalysisSchema` (`V14__post_call_analysis_schema.sql`) — a
+          tenant-owned, named, JSON-validated field list (`ExtractionSchema`/`AnalysisField`,
+          validated by `ExtractionSchemaValidator` before a row is ever written, the same
+          save-time-gate discipline `AgentVersionService` already applies to `FlowGraph`). The
+          boolean/text/number/selector vocabulary is closed deliberately — whatever evaluates a
+          schema against a transcript needs a small, fixed set of shapes to prompt for and parse a
+          response into, not an open-ended type system
+    - [x] The evaluation half's deterministic gate: `PostCallExtractionGateway` — the first real
+          "send text, get structured JSON back" model boundary in this codebase, built by
+          structurally mirroring `IntentInferenceGateway`'s discipline (opt-in, one call, hard
+          timeout, bounded input, fails safe) applied to a different closed vocabulary — a schema's
+          declared fields rather than a fixed `CallIntent` enum. Every proposed value is validated
+          against its own field's declared type (a boolean must be `true`/`false`, a number must
+          parse, a selector value must be one of the field's declared options) before it is kept; a
+          value for a key the schema never declared, or one that fails its type check, is discarded —
+          that single field, not the whole result. Ships with `DisabledPostCallExtractionPort`, the
+          same disabled-by-default-with-a-real-mock-shape pattern every other provider boundary here
+          follows (this one has no mock, since there is nothing plausible to fabricate for an
+          open-ended extraction task — `Optional.empty()` is the honest default)
+    - [ ] A real LLM provider behind `PostCallExtractionPort` (needed before the gateway above ever
+          produces a non-empty result against a live call)
+    - [ ] Actually calling the gateway once a call completes — nothing yet listens for `CallCompleted`
+          and runs a tenant's registered schema against the finished transcript
+    - [ ] Delivering results via webhook (needs its own outbox-relay-shaped, retryable consumer —
+          `WebhookToolInvoker` is synchronous request-response and not that shape) and storing
+          results for API/dashboard read
+- [ ] AI QA: configurable sampling (by agent, date range, duration), weighted rubric scoring,
+      evidence linked to transcript offsets
+- [ ] Live call monitoring: streaming read model over the existing conversation event stream —
+      transcript, sentiment, and a configurable auto-action trigger (e.g. flag for review)
+
+### Stage 5 — Builder UI + console (10–14 wk)
+This is where the existing frontend assets get used.
+
+- [ ] React Flow graph editor reading/writing `agent_version.graph` directly (§8's schema is the
+      wire format, not just storage)
+- [ ] Call list, transcript viewer, cost-per-call breakdown (reads ClickHouse `call_summary`)
+- [ ] QA drill-down from portfolio score to individual flagged calls
+- [ ] Existing `web/` assets integrated as the marketing/demo shell around the console
+
+### Stage 6 — Telephony depth (6–8 wk)
+
+- [ ] SIP trunking via LiveKit Agents (native) or Jambonz
+- [ ] Batch calling: campaign entity, queue, concurrency management, conversion tracking
+- [ ] Warm transfer with live context handoff — extends `HumanHandoffService` from "speak and end"
+      to "speak, then bridge audio with state attached"
+- [ ] `1600`/`140` series number provisioning support
+
+### Stage 7 — Channels (6–8 wk)
+
+- [ ] Chat: same orchestration core, text transport in place of the media-runtime audio path
+- [ ] SMS via Exotel/Gupshup (India) and Twilio (Global) behind `SmsProviderPort`
+- [ ] **WhatsApp** via Gupshup official BSP (India) and Twilio WhatsApp Business API (Global) behind
+      `WhatsAppProviderPort` — no Retell equivalent; added because it outranks SMS in India
+
+### Stage 8 — Integrations + public surface (5–6 wk)
+
+- [ ] OpenAPI spec generated from the §9 surface; Node + Python SDKs generated from it
+- [ ] Zoho + LeadSquared sync first (India), HubSpot + Salesforce second (Global)
+- [ ] Make/n8n webhook-shaped integration
+- [ ] Self-serve signup, API key issuance, Razorpay billing wired to the Stage 0 metering ledger
+
+### Stage 9 — Enterprise (parallel, ongoing)
+
+- [ ] SSO (SAML/OIDC) via Spring Security
+- [ ] Finish `TENANT_ADMIN`/`AGENT_DESIGNER` RBAC enforcement (currently declared, not enforced)
+- [ ] On-prem packaging
+- [ ] DPDP DPA + CERT-In VAPT process — organisational work, tracked here for visibility, not code
+
+**Total: roughly 60–80 person-weeks**, sequenced so Stages 0–2 alone (~20–25 weeks) already produce
+a rebuilt, dual-market-priced, versioned-agent voice platform — sellable before the builder UI or the
+remaining channels exist.
+
+---
+
+## 11. Risk register
+
+| Risk | Mitigation |
+|---|---|
+| Media runtime split breaks live-call reliability during cutover | Run Python runtime alongside the existing Java path behind a per-tenant flag; migrate tenants one at a time, keep the Java path as rollback until Stage 1 is proven in production |
+| Graph interpreter (Stage 2) regresses the safety guarantees of hand-coded `LifecycleWorkflow` | The interpreter must enforce the same phase-ordering `WorkflowExecutor` already guarantees — this is a port of an invariant, not a redesign of it. Every existing scenario in the evaluation harness must still pass unchanged |
+| Solo-founder bandwidth against 60–80 weeks of work | Sequence (§10) is designed so Stages 0–2 alone are independently sellable; the plan does not require finishing before revenue |
+| STT/TTS quality on real 8kHz Indian telephony audio is unproven at this scope | Benchmark Sarvam and AI4Bharat against real call recordings before Stage 1 commits to a provider, per technology-stack.md's WER warning |
+
+---
+
+## 12. Status
+
+**Stage 0** is mostly done — package rename, usage metering end to end, the market-profile domain,
+and all five provider ports with safe defaults. Two items deliberately deferred rather than
+half-built: the Postgres→ClickHouse sink, and the market-profile startup validator. Full account in
+production-readiness-delta.md, Slice 19.
+
+**Stage 1** has four slices done. First: the proto contract (two real correlation/design gaps caught
+and fixed while building it, not left for later), the Python media runtime with mock providers, and
+a cross-language test proving the Java and Python codegen outputs agree on the wire format. Second:
+`MediaRuntimeRealtimeSessionClient`, a complete, tested `RealtimeSessionClient` implementation behind
+the same disabled-by-default pattern as every other provider. Third: `BankMediaStreamHandler` — the
+one handler already shared by the browser demo, Twilio, and Exotel — now runs an `"input_transcript"`
+event through `handleCustomerUtterance`, the same call a typed browser utterance already triggers.
+Fourth: `ShadowRoutingRealtimeSessionClient`, a per-tenant allowlist router between a candidate and
+fallback provider that deliberately does not auto-swap mid-session on failure — a shadow-run's job is
+to surface problems, not mask them. Full account in Slices 20 through 23.
+
+**Worth restating plainly, because it is the actual significance of the third slice:** for a real
+Twilio/Exotel call today, selecting `openai` never reaches this platform's own `WorkflowExecutor` —
+OpenAI Realtime decides the response server-side and this platform's own orchestration never sees
+the turn. Selecting `media-runtime` is the first realtime provider where that stops being true.
+
+**Two real bugs found and fixed while building the fourth slice, not after:** a genuine race in
+`MediaRuntimeRealtimeSessionClient` where a synchronous connection failure could emit its error
+before a sink was ever bound to hear it — the exact failure the shadow-run mechanism exists to catch
+— fixed by making `startSession` properly asynchronous and buffering any event emitted before a sink
+binds. And a real resource leak: the gRPC channel was never closed on shutdown, fixed with a
+`close()` default added to `RealtimeSessionClient` and wired to `@PreDestroy`.
+
+Not started, and not attempted yet: real LiveKit Agents integration, real STT/TTS adapters, semantic
+turn detection, actually routing real traffic through the shadow-run mechanism, and any live-traffic
+migration. Nothing touches the current, working, in-process audio path — `agent.realtime.provider`
+still defaults to `mock`, and an empty `shadow-run.tenant-allowlist` (the default) means selecting
+`shadow` routes every session to the fallback provider unchanged.
+
+Actually exercising the shadow-run mechanism — deploying `media-runtime/` somewhere reachable and
+opting a real tenant into it — needs something outside this repository (a running deployment) and is
+still open; Stage 2 work is not blocked on it, so it was picked up in parallel rather than waited on.
+
+**Stage 2** has two slices done. First: the schema (`V11__agent_versioning.sql`), the domain model
+(`AgentDefinition`/`AgentVersion`), and `FlowGraphValidator`, which re-earns the phase-ordering
+guarantee a data-defined graph loses for free the moment it stops being Java — including a same-phase
+cycle gap found while testing the validator itself, fixed with an explicit DFS check rather than
+narrowed away. `AgentVersionService` is the save-time gate this all serves. Second: `FlowGraphInterpreter`
+— the piece everything else in this stage actually depends on — built by *composing* the existing
+`WorkflowExecutor` rather than modifying it, so the phase-ordering guarantee for whichever node runs
+comes entirely from that unchanged class. One node runs per call, never a silent chain of several: a
+`COMPLETED` node with a successor advances the interpreter's notion of the current node for the next
+call, but this call still returns that node's own result — the same discipline that already governs a
+single hand-coded workflow's multi-turn interactions, just tracked one level up. Two more validator
+checks landed alongside it, both because the validator and interpreter must never disagree about what
+a graph is allowed to look like: exactly one root node, and at most one outgoing edge per node, since
+branching on a `WorkflowResult` is real, unbuilt complexity rather than something to fake. Full
+account in Slices 24 and 25.
+
+**Registering built-in workflows as invokable node types turned out not to be a separate task at
+all** — `FlowGraphInterpreter` resolves a node's `workflowKey` through the same
+`LifecycleWorkflowRegistry` every hand-coded workflow already registers itself into, so anything the
+validator already accepts as a known key, the interpreter can already run.
+
+**Third slice: wired into a live handler.** `ConversationFlowRunner` translates between real
+`CallSession` state and the interpreter's stateless contract — the same relationship
+`LifecycleConversationRouter` already has to `WorkflowExecutor`, one level up — and a new
+`"flow.utterance"` event on `BankMediaStreamHandler` reaches it, additive and parallel to the
+existing intent-classification path rather than merged into it. `CallSession` gained two small,
+in-memory-only fields (`pendingFlowNodeId`, `awaitingFlowConfirmation`) matching the existing
+`pendingWorkflowKey` precedent exactly. Verified with a real three-turn conversation — intake,
+confirmation, completion — through the genuine `meter_reading_submission` workflow, not just
+interpreter transitions in isolation. Full account in Slices 24 through 26.
+
+Not started: the promotion REST endpoint (belongs with Stage 8's public API), A/B routing (needs
+that endpoint and a second `PRODUCTION` version to route between), re-running the evaluation harness
+against the interpreter path (needs a graph-based agent registered with `ScenarioRunner`), and any
+tenant-level concept of "the active production agent for this tenant" — `agentVersionId` is still
+supplied by the caller on every turn, not resolved from the tenant.
+
+Stage 2's promotion endpoint and A/B routing remain backlog rather than blocking — a `DRAFT` version
+already runs correctly through the interpreter, so neither was required before moving on.
+
+**Stage 3** has its first slice done: `knowledge_base`/`knowledge_base_chunk`
+(`V12__knowledge_base.sql`, the same jsonb-as-text deviation as `V11` and for the identical
+H2-testability reason), `EmbeddingPort` + a mock that does real, deterministic, testable work rather
+than standing in as a no-op, and `KnowledgeBaseService` — create, embed-and-store, and tenant-scoped
+search. The tenant-isolation check reuses `TenantAccessResolver`'s exact "a cross-tenant attempt and
+a genuinely unknown id must be indistinguishable" discipline: filtering by tenant before the lookup
+fails is what makes that true, not a separately-thrown message. Full account in Slice 27.
+
+**Second slice: TEXT and URL ingestion.** `TextChunker` packs whole sentences up to a configurable
+size with configurable overlap, rather than cutting at a fixed offset — a chunk boundary landing
+mid-sentence would otherwise leave that sentence findable by neither neighbouring chunk.
+`KnowledgeBaseIngestService` calls it and stores the result through `KnowledgeBaseService.addChunk`.
+`SafeUrlFetcher` closes an SSRF hole *before* URL ingestion has any caller — a "fetch this URL"
+feature is a classic vector for reaching a private network on the tenant's behalf (a cloud metadata
+endpoint, an internal admin panel with no auth because it assumed only internal callers could reach
+it), so every fetch resolves the hostname and refuses loopback/private/link-local/multicast
+addresses and refuses to follow redirects rather than re-validating a redirect chain. DNS-rebinding
+is a stated, real gap, not a hidden one. Full account in Slice 28.
+
+**Third slice: both remaining tool types.** Custom webhook tools are declared, not coded:
+`CustomToolDefinition` (`V13__custom_tools.sql`) holds a tenant's own name, description, industries,
+endpoint, and the same authorization metadata a built-in `RegisteredTool` declares.
+`CustomToolDefinitionService.register` runs two gates before a tool can ever be authorized or
+called — a name collision check against the built-in `ToolRegistry` (a tenant can never shadow a
+platform tool, also re-checked live in `ToolAuthorizationService`'s resolution order, built-in
+first) and a light endpoint check reusing a newly-extracted `PrivateAddressGuard` (the same address
+predicate `SafeUrlFetcher` already enforced, now shared rather than duplicated). `ToolAuthorizationService`
+gained exactly one new thing: a `resolve()` step that falls back to a tenant's own custom tools when
+no built-in tool claims the name — every decision rule after that resolution (industry, auth level,
+confirmation) is the identical, unmodified code every built-in tool already runs through.
+`WebhookToolInvoker` is the real enforcement point — it re-resolves and re-checks the address on
+every actual call, not just once at registration, and refuses redirects the same way `SafeUrlFetcher`
+does.
+
+**A registration-time design correction found while writing its own tests, not a workaround:** the
+first cut of `CustomToolDefinitionService.register` hard-failed if the endpoint hostname could not be
+resolved right then. That is the wrong failure mode — DNS can be provisioned after registration, a
+transient DNS hiccup should not block onboarding, and a registration-time snapshot could not defend
+against a host that starts resolving to a private address later anyway (`WebhookToolInvoker`'s
+per-call check is what actually matters for that). Fixed to only reject a *resolvable* address that
+turns out private; an unresolvable one is let through, matching what security value the check can
+honestly provide.
+
+Preset tools are a new `PresetToolExecutor` built almost entirely on infrastructure this codebase
+already has: `send_sms` calls the existing `SmsProviderPort`, `warm_transfer` calls the existing
+`HumanHandoffService`. `end_call` and `send_dtmf` needed something new — `end_call` because the
+executor has no access to the transport that would actually hang up (only the live handler does), so
+it records the request on `CallSession` (`requestEndCall()`/`isEndCallRequested()`, the same
+"session records intent, handler owns the transport" split already used for `pendingFlowNodeId`) for
+the handler to act on; `send_dtmf` because no outbound-DTMF provider integration exists yet, so it
+gets a new `DtmfInjectionPort` behind the same disabled-by-default-with-mock pattern as every other
+external integration here. All four are state-changing, so all four require at least
+`ToolAuthLevel.IDENTIFIED` — `RegisteredTool`'s own construction-time invariant would reject `NONE`
+for a non-`READ_ONLY` tool, and that invariant is doing real work here too.
+
+**Both tool types are deliberately not yet wired into a live call.** The only live tool-dispatch path
+today, `WorkflowToolRouter`, is a fixed switch over the `CallIntent` enum, not an arbitrary
+model-proposed tool name — there is nowhere for a custom or preset tool call to arrive from during a
+real call yet. Generalizing that dispatch to let a model propose any registered or custom tool name is
+separate work, not attempted here. Full account in Slice 29.
+
+Not started: site crawling (meaningfully more than a single fetch — link discovery, bounded
+depth/page count, `robots.txt`), PDF/DOCX parsing (each needs its own new dependency), a real
+embedding provider behind `EmbeddingPort` (Sarvam or self-hosted BGE-M3), the scheduled/diffing half
+of re-sync (freshness tracking itself now exists), and wiring retrieval into the LLM-fallback path.
+
+**Next:** site crawling, or generalizing live tool dispatch beyond the fixed `CallIntent` switch so
+this slice's two tool types (and Stage 2's data-driven flow graphs) can actually be reached from a
+real call — both genuinely independent of what exists now.
+
+**Stage 4** has its prerequisite slice done. The plan's own framing — "all three items are read-side
+work over the conversation event stream that already exists" — was checked against
+`BankingVoiceAgentService.endSession()` before anything was built on top of it, and the premise did
+not hold: every call ended silently, with a durable transcript and a durable `call_sessions` row but
+no event fanned out anywhere. `endSession` now publishes one `CallCompleted` `DomainEvent` per call,
+carrying duration, final intent, escalation state, and verification state — deliberately not the
+transcript itself, the same "audit events fan out with different retention than the session store"
+reasoning `HumanHandoffService.publish` already applies to its own payload. A consumer that needs the
+full transcript looks it up from `call_transcript_entries` by session id.
+
+`EventPublisher` is a new, nullable constructor dependency on `BankingVoiceAgentService` — nullable
+because the legacy 7-argument test constructor still exists and intentionally leaves optional
+collaborators (`operationalMetrics`, `humanHandoffService`, `usageRecorder`, now `eventPublisher`)
+unset, the same pattern already used for the others, so `endSession` guards the publish call the same
+way it already guards `operationalMetrics`/`usageRecorder`. Verified that ending an already-ended
+session does not double-publish, and that a service built via the legacy constructor still ends a
+session cleanly with no listener attached. Full account in Slice 30.
+
+**Second slice: the tenant-defined extraction schema.** `PostCallAnalysisSchema`
+(`V14__post_call_analysis_schema.sql`) follows `CustomToolDefinition`'s shape closely — a tenant-owned,
+named entity, unique per `(tenant_id, name)`, the same "unowned and unknown are indistinguishable"
+natural key. Where it goes further: `CustomToolDefinition.requestSchemaJson` is validated for JSON
+syntax only, because an arbitrary tenant webhook's request shape is not this platform's to define.
+An extraction schema's field vocabulary *is* — `boolean`/`text`/`number`/`selector`, closed
+deliberately, because whatever evaluates a schema against a transcript needs a small, fixed set of
+shapes to prompt for and parse a response into. So `ExtractionSchema`/`AnalysisField` are real,
+structurally-validated data, not a JSON blob: each field's own local invariants (blank key/label, a
+selector needing at least two non-blank options, a non-selector declaring none) are enforced at
+construction on the record itself — the same "invariant a single class can enforce locally, enforce
+locally" reasoning `RegisteredTool` already applies — while `ExtractionSchemaValidator` checks only
+the two things that genuinely need the whole field list at once: at least one field, and no duplicate
+field keys. `PostCallAnalysisSchemaService.register` runs that validator *before* a row is written,
+mirroring `AgentVersionService`'s save-time gate for `FlowGraph` exactly.
+
+**Third slice: the deterministic model boundary for extraction.** `PostCallExtractionGateway` is
+`IntentInferenceGateway`'s discipline applied to a new closed vocabulary. That discipline —
+opt-in by default, one call, hard timeout via a cancellable `Future`, bounded input, fails safe on
+any exception — is structurally identical between the two; what differs is what "closed vocabulary"
+means for each. `IntentInferenceGateway` validates a proposal against a fixed `CallIntent` enum;
+`PostCallExtractionGateway` validates each proposed value against its *own field's* declared type
+from a tenant's schema — `AnalysisFieldType.BOOLEAN` accepts only `true`/`false`, `NUMBER` must
+parse, `SELECTOR` must land in that field's own declared option list, and a key the schema never
+declared is dropped before any type check even runs. Each field is validated independently, so one
+bad value costs that field, not the whole evaluation — a partial result, not a failure.
+
+`DisabledPostCallExtractionPort` is the shipped default, same as every other new provider boundary —
+but unlike a mock STT/TTS/SMS provider, there is nothing honest to fabricate for an open-ended
+extraction task, so the mock is simply "propose nothing," identical in shape to
+`DisabledIntentInferencePort`.
+
+Not started: a real LLM provider behind `PostCallExtractionPort` (the gateway above has nothing to
+validate against a live call until one exists), actually invoking the gateway when a `CallCompleted`
+event arrives (nothing listens for it yet), webhook delivery of results (the closest existing piece,
+`WebhookToolInvoker`, is synchronous request-response and not retryable, so post-call delivery needs
+its own outbox-relay-shaped consumer, reusing only the address-validation half via
+`PrivateAddressGuard`), storing results for API/dashboard read, AI QA, and live call monitoring.
+
+**Next:** a `CallCompleted` listener that loads a tenant's registered schema and actually calls
+`PostCallExtractionGateway` — the piece that turns this from "a validated boundary with nothing on
+the other side of it" into an evaluation that runs on a real completed call, even before a real LLM
+provider exists behind the port (the disabled default already proves the wiring end to end, just with
+an always-empty result).
+
+Full suite: 430/430, all green.

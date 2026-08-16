@@ -1,0 +1,636 @@
+package com.holos.config;
+
+import jakarta.validation.constraints.NotBlank;
+import java.time.Duration;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Map;
+import org.springframework.boot.context.properties.ConfigurationProperties;
+import org.springframework.validation.annotation.Validated;
+
+@Validated
+@ConfigurationProperties(prefix = "agent")
+public class AgentProperties {
+
+    @NotBlank
+    private String publicBaseUrl = "http://localhost:8080";
+
+    @NotBlank
+    private String bankName = "Holos";
+
+    private final Realtime realtime = new Realtime();
+    private final Voice voice = new Voice();
+    private final Security security = new Security();
+    private final Orchestration orchestration = new Orchestration();
+    private final Handoff handoff = new Handoff();
+    private final Observability observability = new Observability();
+
+    public String getPublicBaseUrl() {
+        return publicBaseUrl;
+    }
+
+    public void setPublicBaseUrl(String publicBaseUrl) {
+        this.publicBaseUrl = publicBaseUrl;
+    }
+
+    public String getBankName() {
+        return bankName;
+    }
+
+    public void setBankName(String bankName) {
+        this.bankName = bankName;
+    }
+
+    public Realtime getRealtime() {
+        return realtime;
+    }
+
+    public Voice getVoice() {
+        return voice;
+    }
+
+    public Security getSecurity() {
+        return security;
+    }
+
+    public Orchestration getOrchestration() {
+        return orchestration;
+    }
+
+    public Handoff getHandoff() {
+        return handoff;
+    }
+
+    public Observability getObservability() {
+        return observability;
+    }
+
+    public static class Observability {
+        /**
+         * Adds a tenant label to conversation metrics so one tenant's traffic can be read
+         * independently. Every distinct tenant multiplies the series count for each labelled metric,
+         * so an operator running many small tenants can turn this off and rely on the audit trail
+         * for per-tenant analysis instead.
+         */
+        private boolean tenantMetricLabel = true;
+
+        public boolean isTenantMetricLabel() {
+            return tenantMetricLabel;
+        }
+
+        public void setTenantMetricLabel(boolean tenantMetricLabel) {
+            this.tenantMetricLabel = tenantMetricLabel;
+        }
+    }
+
+    /** Where escalated conversations are sent. */
+    public static class Handoff {
+        /** Provider id; "logging" (the default) records the handoff without placing a transfer. */
+        private String provider = "logging";
+
+        /** PSTN, SIP, CCAAS, or CALLBACK_QUEUE. */
+        private String channel = "CALLBACK_QUEUE";
+
+        /** Destination for the chosen channel: a number, SIP URI, or queue id. */
+        private String destination = "";
+
+        public String getProvider() {
+            return provider;
+        }
+
+        public void setProvider(String provider) {
+            this.provider = provider;
+        }
+
+        public String getChannel() {
+            return channel;
+        }
+
+        public void setChannel(String channel) {
+            this.channel = channel;
+        }
+
+        public String getDestination() {
+            return destination;
+        }
+
+        public void setDestination(String destination) {
+            this.destination = destination;
+        }
+    }
+
+    public static class Orchestration {
+        private final IntentInference intentInference = new IntentInference();
+        private final TurnTaking turnTaking = new TurnTaking();
+
+        public IntentInference getIntentInference() {
+            return intentInference;
+        }
+
+        public TurnTaking getTurnTaking() {
+            return turnTaking;
+        }
+    }
+
+    /** Turn-taking and interruption limits. */
+    public static class TurnTaking {
+        /**
+         * Sustained customer speech required before the agent is interrupted. Short enough to feel
+         * responsive, long enough that a cough or a door does not cut the agent off mid-sentence.
+         */
+        private Duration bargeInThreshold = Duration.ofMillis(300);
+
+        public Duration getBargeInThreshold() {
+            return bargeInThreshold;
+        }
+
+        public void setBargeInThreshold(Duration bargeInThreshold) {
+            this.bargeInThreshold = bargeInThreshold;
+        }
+    }
+
+    /**
+     * Budget and safety limits for the optional model-backed intent proposal. Defaults are chosen so
+     * that leaving this untouched keeps the platform fully deterministic.
+     */
+    public static class IntentInference {
+        /** Provider id; "disabled" (the default) means no model is ever consulted. */
+        private String provider = "disabled";
+
+        /** Hard per-turn budget. A voice turn cannot afford to wait on a slow provider. */
+        private Duration timeout = Duration.ofMillis(400);
+
+        /** Utterance characters sent to the provider; longer input is truncated. */
+        private int maxUtteranceCharacters = 400;
+
+        /**
+         * Only consult the model when deterministic confidence is below this. Above it, keyword
+         * matching already has a clear answer and a model call would add latency for nothing.
+         */
+        private double deterministicConfidenceFloor = 0.6;
+
+        /**
+         * Ceiling applied to any model-reported confidence. Keeps a confident-sounding proposal from
+         * outranking deterministic matches or clearing the low-confidence escalation threshold.
+         */
+        private double maxProposalConfidence = 0.75;
+
+        public String getProvider() {
+            return provider;
+        }
+
+        public void setProvider(String provider) {
+            this.provider = provider;
+        }
+
+        public Duration getTimeout() {
+            return timeout;
+        }
+
+        public void setTimeout(Duration timeout) {
+            this.timeout = timeout;
+        }
+
+        public int getMaxUtteranceCharacters() {
+            return maxUtteranceCharacters;
+        }
+
+        public void setMaxUtteranceCharacters(int maxUtteranceCharacters) {
+            this.maxUtteranceCharacters = maxUtteranceCharacters;
+        }
+
+        public double getDeterministicConfidenceFloor() {
+            return deterministicConfidenceFloor;
+        }
+
+        public void setDeterministicConfidenceFloor(double deterministicConfidenceFloor) {
+            this.deterministicConfidenceFloor = deterministicConfidenceFloor;
+        }
+
+        public double getMaxProposalConfidence() {
+            return maxProposalConfidence;
+        }
+
+        public void setMaxProposalConfidence(double maxProposalConfidence) {
+            this.maxProposalConfidence = maxProposalConfidence;
+        }
+    }
+
+    public static class Realtime {
+        @NotBlank
+        private String provider = "mock";
+
+        @NotBlank
+        private String openaiModel = "gpt-realtime-1.5";
+
+        private String openaiApiKey = "";
+        private String openaiUrl = "wss://api.openai.com/v1/realtime";
+        private String openaiVoice = "cedar";
+        private String inputAudioFormat = "pcm16";
+        private String outputAudioFormat = "pcm16";
+
+        /** Where the Stage 1 media runtime (media-runtime/) is listening. See docs/holos-rebuild-plan.md §7. */
+        private String mediaRuntimeHost = "localhost";
+        private int mediaRuntimePort = 50061;
+
+        public String getProvider() {
+            return provider;
+        }
+
+        public void setProvider(String provider) {
+            this.provider = provider;
+        }
+
+        public String getOpenaiModel() {
+            return openaiModel;
+        }
+
+        public void setOpenaiModel(String openaiModel) {
+            this.openaiModel = openaiModel;
+        }
+
+        public String getOpenaiApiKey() {
+            return openaiApiKey;
+        }
+
+        public void setOpenaiApiKey(String openaiApiKey) {
+            this.openaiApiKey = openaiApiKey;
+        }
+
+        public String getOpenaiUrl() {
+            return openaiUrl;
+        }
+
+        public void setOpenaiUrl(String openaiUrl) {
+            this.openaiUrl = openaiUrl;
+        }
+
+        public String getOpenaiVoice() {
+            return openaiVoice;
+        }
+
+        public void setOpenaiVoice(String openaiVoice) {
+            this.openaiVoice = openaiVoice;
+        }
+
+        public String getInputAudioFormat() {
+            return inputAudioFormat;
+        }
+
+        public void setInputAudioFormat(String inputAudioFormat) {
+            this.inputAudioFormat = inputAudioFormat;
+        }
+
+        public String getOutputAudioFormat() {
+            return outputAudioFormat;
+        }
+
+        public void setOutputAudioFormat(String outputAudioFormat) {
+            this.outputAudioFormat = outputAudioFormat;
+        }
+
+        public String getMediaRuntimeHost() {
+            return mediaRuntimeHost;
+        }
+
+        public void setMediaRuntimeHost(String mediaRuntimeHost) {
+            this.mediaRuntimeHost = mediaRuntimeHost;
+        }
+
+        public int getMediaRuntimePort() {
+            return mediaRuntimePort;
+        }
+
+        public void setMediaRuntimePort(int mediaRuntimePort) {
+            this.mediaRuntimePort = mediaRuntimePort;
+        }
+    }
+
+    public static class Voice {
+        private boolean browserDemoEnabled = true;
+        private final Twilio twilio = new Twilio();
+        private final Exotel exotel = new Exotel();
+        private final OpenAi openai = new OpenAi();
+
+        public boolean isBrowserDemoEnabled() {
+            return browserDemoEnabled;
+        }
+
+        public void setBrowserDemoEnabled(boolean browserDemoEnabled) {
+            this.browserDemoEnabled = browserDemoEnabled;
+        }
+
+        public Twilio getTwilio() {
+            return twilio;
+        }
+
+        public Exotel getExotel() {
+            return exotel;
+        }
+
+        public OpenAi getOpenai() {
+            return openai;
+        }
+    }
+
+    public static class Twilio {
+        private boolean validateSignature = false;
+        private String accountSid = "";
+        private String authToken = "";
+        private String fromNumber = "";
+        private String demoToNumber = "";
+        private String inboundPath = "/voice/twilio/inbound";
+        private String statusCallbackPath = "/voice/twilio/status";
+
+        public boolean isValidateSignature() {
+            return validateSignature;
+        }
+
+        public void setValidateSignature(boolean validateSignature) {
+            this.validateSignature = validateSignature;
+        }
+
+        public String getAccountSid() {
+            return accountSid;
+        }
+
+        public void setAccountSid(String accountSid) {
+            this.accountSid = accountSid;
+        }
+
+        public String getAuthToken() {
+            return authToken;
+        }
+
+        public void setAuthToken(String authToken) {
+            this.authToken = authToken;
+        }
+
+        public String getFromNumber() {
+            return fromNumber;
+        }
+
+        public void setFromNumber(String fromNumber) {
+            this.fromNumber = fromNumber;
+        }
+
+        public String getDemoToNumber() {
+            return demoToNumber;
+        }
+
+        public void setDemoToNumber(String demoToNumber) {
+            this.demoToNumber = demoToNumber;
+        }
+
+        public String getInboundPath() {
+            return inboundPath;
+        }
+
+        public void setInboundPath(String inboundPath) {
+            this.inboundPath = inboundPath;
+        }
+
+        public String getStatusCallbackPath() {
+            return statusCallbackPath;
+        }
+
+        public void setStatusCallbackPath(String statusCallbackPath) {
+            this.statusCallbackPath = statusCallbackPath;
+        }
+    }
+
+    public static class Exotel {
+        private boolean validateSignature = false;
+        private String token = "";
+        private String inboundPath = "/voice/exotel/inbound";
+        private String statusCallbackPath = "/voice/exotel/status";
+
+        public boolean isValidateSignature() {
+            return validateSignature;
+        }
+
+        public void setValidateSignature(boolean validateSignature) {
+            this.validateSignature = validateSignature;
+        }
+
+        public String getToken() {
+            return token;
+        }
+
+        public void setToken(String token) {
+            this.token = token;
+        }
+
+        public String getInboundPath() {
+            return inboundPath;
+        }
+
+        public void setInboundPath(String inboundPath) {
+            this.inboundPath = inboundPath;
+        }
+
+        public String getStatusCallbackPath() {
+            return statusCallbackPath;
+        }
+
+        public void setStatusCallbackPath(String statusCallbackPath) {
+            this.statusCallbackPath = statusCallbackPath;
+        }
+    }
+
+    public static class OpenAi {
+        private boolean validateWebhook = false;
+        private String webhookSecret = "";
+        private String incomingPath = "/openai/realtime/incoming";
+
+        public boolean isValidateWebhook() {
+            return validateWebhook;
+        }
+
+        public void setValidateWebhook(boolean validateWebhook) {
+            this.validateWebhook = validateWebhook;
+        }
+
+        public String getWebhookSecret() {
+            return webhookSecret;
+        }
+
+        public void setWebhookSecret(String webhookSecret) {
+            this.webhookSecret = webhookSecret;
+        }
+
+        public String getIncomingPath() {
+            return incomingPath;
+        }
+
+        public void setIncomingPath(String incomingPath) {
+            this.incomingPath = incomingPath;
+        }
+    }
+
+    public static class Security {
+        private boolean enabled = true;
+        private boolean requireVerifiedCustomerForAccountData = true;
+        private boolean recordPiiInLogs = false;
+        private String serviceApiKeyHeader = "X-Service-Api-Key";
+        private String serviceApiKey = "";
+        private List<String> corsAllowedOrigins = List.of("http://localhost:8080");
+        /** JWT claim holding the tenant ids a principal may operate on. */
+        private String jwtTenantClaim = "tenants";
+        /** Tenant-bound integration credentials, keyed by tenant id. Supply via secret references only. */
+        private Map<String, String> tenantApiKeys = new LinkedHashMap<>();
+        private final Oauth2 oauth2 = new Oauth2();
+        private final Users users = new Users();
+
+        public String getJwtTenantClaim() {
+            return jwtTenantClaim;
+        }
+
+        public void setJwtTenantClaim(String jwtTenantClaim) {
+            this.jwtTenantClaim = jwtTenantClaim;
+        }
+
+        public Map<String, String> getTenantApiKeys() {
+            return tenantApiKeys;
+        }
+
+        public void setTenantApiKeys(Map<String, String> tenantApiKeys) {
+            this.tenantApiKeys = tenantApiKeys == null ? new LinkedHashMap<>() : tenantApiKeys;
+        }
+
+        public boolean isEnabled() {
+            return enabled;
+        }
+
+        public void setEnabled(boolean enabled) {
+            this.enabled = enabled;
+        }
+
+        public boolean isRequireVerifiedCustomerForAccountData() {
+            return requireVerifiedCustomerForAccountData;
+        }
+
+        public void setRequireVerifiedCustomerForAccountData(boolean requireVerifiedCustomerForAccountData) {
+            this.requireVerifiedCustomerForAccountData = requireVerifiedCustomerForAccountData;
+        }
+
+        public boolean isRecordPiiInLogs() {
+            return recordPiiInLogs;
+        }
+
+        public void setRecordPiiInLogs(boolean recordPiiInLogs) {
+            this.recordPiiInLogs = recordPiiInLogs;
+        }
+
+        public String getServiceApiKeyHeader() {
+            return serviceApiKeyHeader;
+        }
+
+        public void setServiceApiKeyHeader(String serviceApiKeyHeader) {
+            this.serviceApiKeyHeader = serviceApiKeyHeader;
+        }
+
+        public String getServiceApiKey() {
+            return serviceApiKey;
+        }
+
+        public void setServiceApiKey(String serviceApiKey) {
+            this.serviceApiKey = serviceApiKey;
+        }
+
+        public List<String> getCorsAllowedOrigins() {
+            return corsAllowedOrigins;
+        }
+
+        public void setCorsAllowedOrigins(List<String> corsAllowedOrigins) {
+            this.corsAllowedOrigins = corsAllowedOrigins;
+        }
+
+        public Oauth2 getOauth2() {
+            return oauth2;
+        }
+
+        public Users getUsers() {
+            return users;
+        }
+    }
+
+    public static class Oauth2 {
+        private String issuerUri = "";
+        private String jwkSetUri = "";
+        private String audience = "bank-voice-agent";
+
+        public String getIssuerUri() {
+            return issuerUri;
+        }
+
+        public void setIssuerUri(String issuerUri) {
+            this.issuerUri = issuerUri;
+        }
+
+        public String getJwkSetUri() {
+            return jwkSetUri;
+        }
+
+        public void setJwkSetUri(String jwkSetUri) {
+            this.jwkSetUri = jwkSetUri;
+        }
+
+        public String getAudience() {
+            return audience;
+        }
+
+        public void setAudience(String audience) {
+            this.audience = audience;
+        }
+    }
+
+    public static class Users {
+        private final User admin = new User("admin", "{noop}admin");
+        private final User support = new User("support", "{noop}support");
+        private final User operator = new User("operator", "{noop}operator");
+        private final User auditor = new User("auditor", "{noop}auditor");
+
+        public User getAdmin() {
+            return admin;
+        }
+
+        public User getSupport() {
+            return support;
+        }
+
+        public User getOperator() {
+            return operator;
+        }
+
+        public User getAuditor() {
+            return auditor;
+        }
+    }
+
+    public static class User {
+        private String username;
+        private String password;
+
+        public User(String username, String password) {
+            this.username = username;
+            this.password = password;
+        }
+
+        public String getUsername() {
+            return username;
+        }
+
+        public void setUsername(String username) {
+            this.username = username;
+        }
+
+        public String getPassword() {
+            return password;
+        }
+
+        public void setPassword(String password) {
+            this.password = password;
+        }
+    }
+}

@@ -1,0 +1,120 @@
+syntax = "proto3";
+
+package holos.media.v1;
+
+option java_multiple_files = true;
+option java_package = "com.holos.media.v1";
+option java_outer_classname = "MediaRuntimeProto";
+
+// The Java <-> Python contract, and the boundary rule it exists to enforce (see
+// docs/holos-rebuild-plan.md §7): this service converts audio to text and text to audio. It never
+// decides anything. The LLM call, the tool-authorization gate, and the workflow phase transition all
+// stay in the Java control plane. A message type on this contract that looks like a decision
+// (an intent, a tool call, a workflow transition) is out of scope by design, not by oversight.
+service MediaRuntime {
+  // Opens a session for one call. Must be called before any AudioFrame is streamed.
+  rpc StartSession(StartSessionRequest) returns (StartSessionResponse);
+
+  // Bidirectional: the control plane streams caller audio in and, once it has decided what to say,
+  // a synthesis request; the media runtime streams transcripts, turn-boundary/barge-in signals, and
+  // the resulting synthesized speech back. One stream per call.
+  rpc StreamAudio(stream ClientMessage) returns (stream MediaEvent);
+
+  // Explicit teardown, called even if the audio stream already closed, so provider-side resources
+  // (an open STT connection, a TTS session) are released deterministically rather than on timeout.
+  rpc EndSession(EndSessionRequest) returns (EndSessionResponse);
+}
+
+message StartSessionRequest {
+  string call_id = 1;
+  string tenant_id = 2;
+  ProviderBinding stt = 3;   // resolved by SttProviderPort before this call is made
+  ProviderBinding tts = 4;   // resolved by TtsProviderPort before this call is made
+  string language_hint = 5;  // e.g. "hi-en" for Hindi/English code-switching
+}
+
+message StartSessionResponse {
+  string session_id = 1;
+}
+
+// Mirrors com.holos.provider.ProviderBinding on the Java side.
+message ProviderBinding {
+  string provider = 1;              // "sarvam" | "indic_conformer" | "deepgram" | "mock"
+  map<string, string> config = 2;
+}
+
+// Everything the control plane sends on the StreamAudio stream. A oneof rather than two separate
+// RPCs because audio frames and a synthesis request must interleave on one ordered stream: Java
+// decides what to say while the caller's audio for the next turn may already be arriving.
+message ClientMessage {
+  oneof payload {
+    AudioFrame audio_frame = 1;
+    SynthesizeText synthesize = 2;
+  }
+}
+
+message AudioFrame {
+  // Required on every frame: StartSession and StreamAudio are separate RPCs, and gRPC gives no
+  // built-in way to correlate a bidi stream back to a prior unary call, so the session has to be
+  // carried explicitly rather than assumed from connection state.
+  string session_id = 1;
+  bytes pcm16 = 2;
+  int64 sequence = 3;
+}
+
+// The one piece of "what to say" that ever crosses this boundary. It is text the control plane has
+// already decided on — the deciding happened entirely in Java, upstream of this call.
+message SynthesizeText {
+  string session_id = 1;
+  string text = 2;
+}
+
+message MediaEvent {
+  oneof event {
+    PartialTranscript partial_transcript = 1;
+    FinalTranscript final_transcript = 2;
+    TurnBoundary turn_boundary = 3;
+    BargeIn barge_in = 4;
+    AudioOut audio_out = 5;
+    MediaError error = 6;
+  }
+}
+
+message PartialTranscript {
+  string text = 1;
+}
+
+message FinalTranscript {
+  string text = 1;
+  float confidence = 2;
+}
+
+// A semantic (model-based) endpointing decision, not a fixed-silence timer — see
+// technology-stack.md §1 on why this is the single biggest latency lever available.
+message TurnBoundary {
+  bool caller_finished = 1;
+}
+
+message BargeIn {
+  int64 at_frame = 1;
+}
+
+message AudioOut {
+  bytes pcm16 = 1;
+  bool is_final_chunk = 2;
+}
+
+// A provider-side failure (STT/TTS outage, malformed audio) reported as data on the stream rather
+// than a torn-down gRPC call, so one bad provider response does not have to mean tearing down and
+// reopening the whole session mid-call.
+message MediaError {
+  string message = 1;
+  bool recoverable = 2;
+}
+
+message EndSessionRequest {
+  string session_id = 1;
+}
+
+message EndSessionResponse {
+}

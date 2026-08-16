@@ -680,6 +680,849 @@ reads as covered. Both are now registered and verified against the list.
 
 Suite: 270 tests, all green.
 
+### Slice 18 — tenant utility policy: onboarding discom #2 without a code change
+
+The architecture already generalised across distribution companies — multi-tenancy, the typed
+lifecycle, vendor-neutral ports with three adapters. What did not generalise was **policy held as
+constants**:
+
+- `IMPLAUSIBLE_MONTHLY_INCREASE = 50_000` in the meter workflow
+- `NOTABLE_INCREASE = 1.3` in bill enquiry
+- an implicit assumption that every utility accepts a self-submitted reading
+- a fixed 3–8 digit meter length
+
+Each of these genuinely differs. An HT/industrial network's plausible month is an order of magnitude
+above a household's, so the domestic sanity check would reject Torrent Power's legitimate readings.
+Piped-gas distributors commonly read meters themselves, so accepting a customer's reading means
+quietly discarding it. Meter lengths vary by network. Onboarding a second discom therefore meant
+editing workflow code — which is the opposite of a platform.
+
+`UtilityPolicy` + `TenantPolicyProperties` + `TenantPolicyProvider` move these to
+`agent.utilities.tenants.<tenantId>.*`. Three decisions in that layer:
+
+- **Field-level fallback, not all-or-nothing.** A tenant that only needs a different consumption
+  threshold does not restate every other value, because a restated value is a value that drifts.
+- **Nullable boxed fields.** "Not configured" must not read as zero — an `implausible-increase` of 0
+  would reject every reading, so the record refuses it outright and tells you to leave it unset.
+- **An empty `enabled-workflows` means all, not none.** The dangerous reading of an unset list is
+  the one that takes a tenant silently off the phone.
+
+`LifecycleConversationRouter.resolve` now filters on `allows(workflowKey)`, so registration makes a
+workflow available to the *platform* and tenant policy decides whether it is available to *this
+caller*. `resume` deliberately does not filter: entry is where reachability is decided, and dropping
+an in-flight run because an operator edited configuration would strand a caller who has already
+given a slot.
+
+#### Two things found while building it
+
+**The digit bound was load-bearing and I nearly made it configurable without saying so.** The 8-digit
+cap was not a preference — it is what structurally prevents a payment card (13–19 digits) spoken by
+mistake from being captured as a meter reading. Making it a tenant setting would have let a
+configuration change quietly defeat a safety property. `UtilityPolicy.MAX_METER_DIGITS = 12` caps it
+below card length and the record throws at construction, so a bad deployment fails at startup rather
+than the first time a customer reads a card aloud.
+
+**My own worked example in `application.yml` had a typo, and the typo was invisible.** I wrote
+`outage_status`; the real key is `outage_status_by_address`. Because `allows()` treats an unmatched
+key as "not enabled", a misspelling does not error — it silently takes that workflow off the phone
+and nothing in the logs says why. `TenantPolicyValidator` now fails startup on an unknown key and
+names the real ones in the message, because the whole failure mode is an operator who believed they
+had spelled it right.
+
+**One pre-existing bug made live by this slice.** The fallback reply for an unhandled utilities
+intent says "let me connect you with a specialist" but returned `escalationRequired=false` — the
+agent promised a transfer and never summoned one. That path was near-dead before; policy-gating makes
+it routinely reachable, so `fallbackEscalationReason` now decides the promise and the escalation
+together rather than in two places that can drift.
+
+Proved by `TenantUtilityPolicyTest` (10) and `LifecycleRoutingPolicyTest` (5). Each policy test runs
+the *same* workflow instance for two tenants and asserts they behave differently — if any could pass
+with the thresholds back as constants, the layer would not be earning its place.
+
+Suite: 285 tests, all green (270 → 285, matching exactly the 15 added).
+
+### Slice 19 — rebuild Stage 0: package rename, metering, market profile, provider ports
+
+First slice of the Retell-parity rebuild (see holos-rebuild-plan.md). Foundations only — nothing
+here is user-facing, it is what every later stage bills and observes through.
+
+**Package rename, `com.bankvoiceagent` → `com.holos`.** Scoped to Java source, `pom.xml`
+groupId/artifactId, the Dockerfile jar name, and the two `application.yml` keys that are genuinely
+code-level (`spring.json.trusted.packages`, the logging level key). Deliberately *not* touched:
+`infra/k8s/**`, `infra/docker-compose.yml`, CI deploy config, and the `application.yml` defaults for
+the Kafka consumer group id, OAuth2 audience, the outbox relay topic, and the Redis key prefix — those
+name deployed, addressable resources (a namespace, an ingress host, a cert-manager certificate, a
+consumer group whose offset would reset, a Prometheus label a live alert might match on). Renaming an
+internal Java package is safe to do unilaterally; renaming what a deployment answers to is a separate
+decision.
+
+**Usage metering — the first concrete ticket the plan named.** `UsageEvent` (per-component: voice
+infra, telephony, STT, TTS, LLM, knowledge base, addon), a `usage_ledger` Postgres table that is the
+local source of truth regardless of provider configuration, `MeteringPort` (mock logs; `OpenMeterClient`
+is the real, disabled-by-default adapter), and `UsageRecorder` as the single entry point that
+persists to the ledger, publishes through the *existing* outbox (`EventPublisher`, not a new
+mechanism), and forwards to the port — with every one of those three steps individually allowed to
+fail without the others being affected or the call being disrupted. Wired at the one place a call
+already ends, `BankingVoiceAgentService.endSession`, computing fractional minutes so a 40-second call
+bills as 0.667 rather than 0.
+
+**`TenantMarketProfile`** — `INDIA`/`GLOBAL` per tenant, defaulting to `INDIA` for an unconfigured
+tenant, same "unconfigured must still behave sensibly" rule as `agent.utilities.tenants`. An invalid
+value fails at Spring's own config-binding step, before any call arrives.
+
+**Five provider ports, each with a safe default.** `SttProviderPort`/`TtsProviderPort` are
+deliberately *resolvers*, not "transcribe/synthesize this" interfaces — under the target
+architecture, speech itself runs in the Python media runtime (Stage 1), and the Java side's only job
+is choosing which provider binding to hand it. `SmsProviderPort`/`WhatsAppProviderPort`/`PaymentPort`
+are genuine action ports since they never cross the media-runtime boundary. `MockPaymentPort` is the
+one mock in this codebase that fails closed rather than degrading gracefully — a payment silently
+"succeeding" against nothing would tell a customer a bill was paid when no money moved, which is a
+worse failure than refusing the call.
+
+**ClickHouse — provisioned, not yet live.** Docker-compose service (opt-in `analytics` profile) and
+schema (`call_events`, a `call_summary_mv` materialized view) exist. The sink from the Postgres outbox
+into it does not exist yet — noted here explicitly rather than left to be discovered later, since
+"the schema exists" and "the pipeline is live" are different claims and only the first one is true.
+
+**Deferred, on purpose:** a bespoke startup validator cross-checking a tenant's `MarketProfile`
+against registered adapters. There is only one adapter per port today (the mock), so there is nothing
+yet for such a validator to catch beyond what Spring's own enum binding already guarantees. Building
+it now would be scaffolding with no real assertion behind it; it belongs with whichever stage first
+registers a second real adapter per port (Stage 1 for STT/TTS, Stage 7 for SMS/WhatsApp, Stage 8 for
+payments).
+
+Proved by `UsageRecorderTest` (8) plus the full existing suite re-run clean after the rename.
+
+Suite: 293 tests, all green (285 → 293, matching exactly the 8 added).
+
+### Slice 20 — rebuild Stage 1, first slice: the media-runtime contract and a working skeleton
+
+Highest-risk stage in the plan, sequenced first while the surface area is smallest. This slice
+establishes the contract and a working Python side; nothing touches the live call path yet.
+
+**The proto, and two gaps caught while actually building against it rather than left in a sketch.**
+`AudioFrame` originally had no way to say which session it belonged to — `StartSession` and
+`StreamAudio` are separate RPCs, and gRPC gives no built-in way to correlate a bidi stream back to a
+prior unary call. And there was no message type for the control plane to tell the runtime what text
+to synthesize at all — the original sketch had `AudioOut` flowing out with nothing modelling the
+"please say this" instruction flowing in. Both are exactly the kind of gap that a design doc's
+prose can hide and a compiler cannot: `ClientMessage` is now a `oneof` of `AudioFrame` and the new
+`SynthesizeText`, and every `AudioFrame` carries its `session_id`.
+
+**Codegen wired into both builds, verified by actually building.** `protobuf-maven-plugin` (Java)
+and `grpcio-tools` (Python) both compile from the single `proto/media.proto` at the repo root.
+Confirmed by generating and compiling on both sides, not by inspecting the plugin configuration.
+
+**The Python service — mock providers only, and said so everywhere it matters.** `session.py`
+implements the `MediaRuntime` servicer against `MockSttProvider`/`MockTtsProvider`/
+`MockTurnDetector`, each of which states in its own docstring what real adapter (Sarvam,
+IndicConformer, Silero + a semantic model) is not yet behind it. The servicer itself carries the
+boundary rule as a class-level comment: it never calls an LLM, never invokes a tool.
+
+**Verification, in increasing order of what it actually proves:** 6 pytest cases drive a real
+in-process gRPC server, not the Python classes directly, so what is under test is the wire contract.
+A manual smoke test started the real server process and connected a real client. And — the one that
+actually mattered for de-risking this stage — a Java test
+(`MediaRuntimeCrossLanguageTest`) starts the real Python server as a subprocess and drives it with
+the real Java-generated stub. Two independent codegen toolchains, one proto file, proven
+wire-compatible rather than assumed compatible. It skips rather than fails when the Python
+virtualenv is not provisioned, since media-runtime/ has no CI wiring of its own yet.
+
+**Deliberately not attempted in this slice, and why the boundary is exactly here:** the Java-side
+`MediaRuntimeClient`, wiring `TurnCoordinator` to consume it, the shadow-run, and any live-traffic
+migration. Each genuinely depends on the one before it — a client built ahead of knowing how
+`TurnCoordinator` needs to consume streamed events would be guessed at, and nothing should touch the
+current, working, in-process audio path until there is something real to shadow-test it against.
+Building these out of order would not have been faster; it would have meant redoing them once the
+real shape became clear.
+
+Proved by 6 Python tests, 1 Java cross-language test, plus the full existing suite re-run clean.
+
+Suite: 294 tests, all green (293 → 294, matching exactly the 1 added on the Java side — the Python
+suite runs separately, under `media-runtime/`, and is not part of this count).
+
+### Slice 21 — rebuild Stage 1, second slice: MediaRuntimeClient
+
+Builds the piece Slice 20 deliberately left open: a real Java-side client for the media runtime,
+shaped by the seam that already exists rather than invented fresh.
+
+**Found the right seam before writing a line of it.** `RealtimeSessionClient` is already the
+abstraction `BankingVoiceAgentService` depends on — `startSession`, `sendAgentText`, `sendAudio`,
+`endSession`, plus `bindOutput`/`unbindOutput` for a provider to report events back through
+`RealtimeOutputEvent`. `OpenAiRealtimeSessionClient` already calls `TurnCoordinator` directly for
+provider-confirmed speech onset, and already emits `"audio"`/`"transcript"`/`"error"`/`"interrupted"`
+through that same output-event channel. `MediaRuntimeRealtimeSessionClient` implements the identical
+interface, so it slots in behind `agent.realtime.provider=media-runtime` — disabled by default,
+exactly like every other provider — without touching `BankingVoiceAgentService` at all.
+
+**One boundary decision worth recording, because it would have been easy to get wrong.** OpenAI
+Realtime is speech-to-speech: the model itself decides the response, and this platform's own
+workflow logic never sees the turn. The media runtime is cascaded — audio in, text out; text in,
+audio out — so a caller's finished turn has to reach this platform's own orchestration as text, the
+same way it already does from any other source. `MediaRuntimeRealtimeSessionClient` does *not* call
+`BankingVoiceAgentService.handleCustomerUtterance` itself when a `FinalTranscript` arrives. It
+surfaces it as an `"input_transcript"` `RealtimeOutputEvent` instead, for whatever already decides
+when a transcript should become a call to orchestration (today, that is a browser/demo handler
+reading inbound JSON; for a live call it will be a telephony handler, not yet built). Deciding that
+here would have meant guessing at a responsibility that belongs somewhere else, and duplicating logic
+that already exists.
+
+`BargeIn` is the one exception, and deliberately so: it maps directly onto
+`TurnCoordinator.onProviderDetectedSpeechStart`, which exists precisely so a provider whose own
+voice-activity detection has already confirmed genuine speech does not have the sustained-speech
+threshold re-applied on top of it — the same call `OpenAiRealtimeSessionClient` already makes for the
+same reason.
+
+**Verification, deliberately without a new untested dependency.** The in-process gRPC transport with
+a direct executor delivers to callbacks synchronously on the calling thread, which meant the test
+suite did not need Awaitility or a polling loop — a dependency this codebase does not otherwise use —
+to observe an effect; a plain assertion right after triggering an event is sufficient and exercises
+the real asynchronous callback path rather than working around it. Ten tests exercise the client
+against a minimal in-JVM fake servicer: session start, transcript surfacing, barge-in reaching
+`TurnCoordinator`, turn-boundary surfacing without reaching orchestration, base64 round-tripping on
+outbound audio, error surfacing, outbound text becoming a synthesis request, outbound audio getting
+an incrementing sequence number, and — twice — that a provider-side failure on session teardown
+cannot propagate and break call cleanup.
+
+**Not attempted, and specifically what is missing to make it live:** per-tenant provider selection
+(`agent.realtime.provider` is still one global value), and an actual telephony or browser handler
+that selects this provider and acts on `"input_transcript"`/`"turn_boundary"`. This client working in
+isolation and a real call running through it are different claims; only the first one is true here.
+
+Proved by `MediaRuntimeRealtimeSessionClientTest` (10) plus the full existing suite re-run clean.
+
+Suite: 304 tests, all green (294 → 304, matching exactly the 10 added).
+
+### Slice 22 — rebuild Stage 1, third slice: wiring the client into a live handler
+
+Turns Slice 21's client from "works in isolation" into "a real call can run through it," without
+touching anything that runs today.
+
+**The handler was already provider-agnostic; the gap was one missing case.** `BankMediaStreamHandler`
+is a single `TextWebSocketHandler` already shared by the browser demo, Twilio, and Exotel, and its
+`sendRealtimeEvent` method already forwards whatever `RealtimeOutputEvent` a bound provider emits.
+Unhandled types fell through to a generic passthrough — meaning `"input_transcript"` was already
+inert-safe, just not doing anything. The fix was one new case, plus extracting the existing
+typed-text-to-orchestration logic (previously only reachable from a literal WebSocket JSON message)
+into a shared `runOrchestration` method both paths now call.
+
+**What this actually changes, stated plainly because it is easy to read past.** For a real
+Twilio/Exotel call today, selecting `openai` never reaches this platform's own `WorkflowExecutor` at
+all — OpenAI Realtime is speech-to-speech, the model decides the response server-side, and this
+platform's orchestration never sees the turn. `BankMediaStreamHandler`'s inbound-text-to-orchestration
+path has therefore been browser-demo-only in practice since it was written, even though nothing in it
+assumed that. `media-runtime` is the first realtime provider where a real phone call runs through this
+platform's own deterministic pipeline — the tool-authorization gate, the typed workflow lifecycle, all
+of it — rather than around it.
+
+**Safe by the same property every provider addition in this codebase has had.** `agent.realtime.provider`
+still defaults to `mock`; `openai` remains a deliberate choice. Only `MediaRuntimeRealtimeSessionClient`
+ever emits `"input_transcript"`, so the new case is unreachable for every currently-active
+configuration — it does nothing until a deployment explicitly selects `media-runtime`. Two small,
+unrelated log lines that hardcoded "OpenAI" in the audio-forwarding path were also corrected while
+working in that exact code, since they were about to become misleading now that a second provider can
+reach the same branch.
+
+**Zero test coverage existed for this handler before this slice** — worth recording plainly rather
+than leaving implicit. Rather than attempt full characterization of an untested 400-line class, the
+new test file scopes tightly to what changed: the new event case, the extracted shared method, and one
+test confirming the pre-existing typed-text path still works unchanged.
+
+Proved by `BankMediaStreamHandlerTest` (4) plus the full existing suite re-run clean.
+
+Suite: 308 tests, all green (304 → 308, matching exactly the 4 added).
+
+### Slice 23 — rebuild Stage 1, fourth slice: the shadow-run mechanism, and two bugs it found
+
+Builds the routing mechanism a shadow-run needs, and — while actually building and testing it rather
+than just wiring it — finds and fixes two real defects in the previous slice's client.
+
+**The rollout mechanism is a tenant allowlist, not a percentage.** This platform's tenants are named
+distribution companies and banks, not anonymous consumer traffic, so "why did this call take the new
+path" should have a deterministic, auditable, config-diff answer — not a coin flip a log line has to
+explain afterward. `ShadowRunProperties.tenantAllowlist` defaults to empty, meaning `agent.realtime.
+provider=shadow` with nothing else configured behaves identically to using the fallback provider
+directly: the safe default already established for every other opt-in mechanism in this codebase
+(`agent.utilities.tenants`, the market-profile ports).
+
+**The one design decision worth explaining, because the obvious alternative is worse.** A shadow
+router "should" fall back automatically when the candidate fails — but `MediaRuntimeRealtimeSessionClient`,
+like `OpenAiRealtimeSessionClient` before it, reports a connection failure asynchronously as an
+`"error"` event rather than throwing. There is no reliable synchronous signal to catch a failure and
+swap providers on, and faking one with a timeout risks the actually worse failure mode: silently
+downgrading a live call mid-stream, possibly after audio has already started, in a way nothing
+downstream expects. A shadow-run's entire purpose is to surface problems for review, so a candidate
+failure is left exactly as visible as it already would be, and separately counted
+(`recordShadowRunCandidateError`) rather than hidden. The fallback this mechanism actually provides
+is coarser and safer: a tenant not on the allowlist never touches the candidate at all.
+
+**Building the test for "a candidate failure is visible" surfaced a real race in the client this
+slice depends on — the exact failure this whole mechanism exists to catch.** `MediaRuntimeRealtimeSessionClient
+.startSession` used the blocking gRPC stub, so a synchronous connection failure could call `emit(...)`
+before the caller — following the real order, `startSession` then `bindOutput`, as
+`BankingVoiceAgentService`/`BankMediaStreamHandler` actually call it — had bound a sink to receive
+it. The event was silently dropped. Fixed at the root rather than in the test: `startSession` now
+uses the async stub, matching how `OpenAiRealtimeSessionClient`'s connection is already async and for
+the same reason, and any event emitted with no sink yet bound is buffered and flushed the moment one
+does bind — removing the ordering assumption entirely rather than merely restoring it.
+
+**The same test run surfaced a second, unrelated defect: a real resource leak, not a test
+artifact.** gRPC logged orphaned channels because `MediaRuntimeRealtimeSessionClient` never closed
+its `ManagedChannel`. In a long-running Spring application this leaks on every context restart, not
+just in tests. Fixed with a `close()` default method added to `RealtimeSessionClient` (a no-op for
+every provider that owns nothing beyond per-session state), overridden here and wired to
+`@PreDestroy` so it runs on ordinary application shutdown rather than depending on a caller to
+remember it. `ShadowRoutingRealtimeSessionClient` closes both the delegates it constructs, for the
+same reason.
+
+Proved by `ShadowRoutingRealtimeSessionClientTest` (5) — an allowlisted tenant reaching the candidate,
+a non-allowlisted tenant reaching the fallback, an empty allowlist reaching the fallback for everyone,
+a real (deliberately unreachable) connection failure arriving as a visible, separately-counted error,
+and `endSession` reaching whichever delegate actually served the call — plus the full existing suite
+re-run clean, including the previous slice's `MediaRuntimeRealtimeSessionClientTest` and
+`MediaRuntimeCrossLanguageTest` against the now-async `startSession`.
+
+Suite: 313 tests, all green (308 → 313, matching exactly the 5 added).
+
+### Slice 24 — rebuild Stage 2, first slice: MediaRuntimeClient's counterpart for agents — the schema and its invariant
+
+Opens Stage 2 with the piece the plan itself calls load-bearing: not the interpreter, which is a
+larger, separate task, but the data model and the safety property a data-defined graph has to
+re-earn once it stops being Java.
+
+**Two deliberate, documented deviations from the plan doc's own SQL sketch, both toward what this
+codebase already does.** The sketch specified `uuid` primary keys and native `jsonb` columns.
+`agent_definition`/`agent_version` instead use `BIGINT IDENTITY` with a separate opaque string id —
+the exact shape `outbox_events.event_id` already uses — and store `graph`/`tool_bindings`/
+`knowledge_base_refs` as plain text, matching `outbox_events.payload_json` rather than introducing a
+native-JSON-column dependency this codebase has never needed before. A planning doc's SQL is a
+summary, not an instruction; matching a real, already-proven pattern in the same codebase is the
+right call over a sketch written before the surrounding conventions were revisited.
+
+`knowledge_base`/`knowledge_base_chunk` — also in the plan doc's sketch — are deliberately not
+created in this migration. Those are Stage 3's; building them now would be schema shipped ahead of
+any code that reads or writes it.
+
+**`FlowGraphValidator` reuses `WorkflowPhase` directly rather than inventing a parallel phase
+vocabulary.** The whole point of the invariant is that a data-authored graph cannot express what a
+hand-coded `LifecycleWorkflow`'s method signatures already make impossible; using a second phase enum
+for graphs would let the two definitions drift apart, which is exactly the failure mode "reuse the
+existing gate" is meant to prevent. The rule: an edge may stay within a node's phase but may never
+move to an earlier one — narrower than "every edge must strictly advance," because several nodes in
+the same phase (asking for two different values during INTAKE, say) is a real, legitimate shape.
+
+**Writing the cycle test — not code review — found a real gap in the invariant's own claim.** The
+javadoc originally asserted that phase-ordering "structurally forbids cycles," reasoning that any
+cycle must eventually contain a backward edge to return to where it started. That is true only for a
+cycle spanning more than one phase: two nodes in the *same* phase pointing at each other never
+crosses a phase boundary, so it never trips the backward-edge check at all. The honest fix was not to
+narrow the claim to match the gap — a same-phase cycle is not a legitimate authoring pattern here (a
+retry is already handled one layer down, as a `NEEDS_INPUT` `WorkflowResult`, not by looping the
+graph) — so `FlowGraphValidator` gained a second, explicit check: a plain DFS with standard
+white/gray/black colouring, run after the phase check, rejecting any cycle regardless of whether it
+crosses a phase boundary.
+
+**`AgentVersionService` is the actual save-time gate**, not `FlowGraphValidator` in isolation: a
+`CONVERSATION_FLOW` version's graph is validated before `AgentVersionRepository.save` is ever called,
+so a malformed graph produces zero database rows, not a row that fails on first use. Promotion
+(`DRAFT → STAGING → PRODUCTION`, or `ARCHIVED`) is enforced on `AgentVersion` itself — ordinal
+comparison refuses a backward move, and an archived version refuses promotion outright — rather than
+left as a convention the service layer merely happens to follow. The fields that actually matter
+(type, prompt text, graph, tool bindings) were never mutable in the first place: nothing on the
+entity exposes a setter for them, so "immutable once promoted" is true from construction, not merely
+enforced at the promotion boundary.
+
+**What this slice deliberately does not attempt.** The interpreter — `WorkflowExecutor` reading a
+validated graph and actually running it — is a materially larger, separate task and is not started;
+neither is registering existing `LifecycleWorkflow`s as invokable node types (the validator already
+checks a referenced key is *registered*; nothing yet *runs* one from graph data), the promotion REST
+endpoint (belongs with Stage 8's public API surface, not built ahead of the rest of it), A/B routing,
+or re-running the evaluation harness against the interpreter path — which cannot happen before that
+interpreter exists to run it against.
+
+Proved by `FlowGraphValidatorTest` (9, plain unit tests against a real `LifecycleWorkflowRegistry`
+built from real utilities workflows) and `AgentVersionServiceTest` (10, a real `@SpringBootTest`
+exercising the actual Flyway migration and JPA mapping rather than an in-memory fake — the schema
+migrated cleanly to v11 and every round-trip, including a full graph serialize/deserialize
+comparison, matched) — plus the full existing suite re-run clean.
+
+Suite: 332 tests, all green (313 → 332, matching exactly the 19 added).
+
+### Slice 25 — rebuild Stage 2, second slice: the interpreter
+
+The piece the whole stage exists for: something that actually runs a validated graph. Built by
+composing the existing `WorkflowExecutor`, not modifying it — every guarantee for whichever node
+runs comes entirely from a class that has not changed.
+
+**One node runs per call, on purpose, even though "just keep running until you have to stop" was the
+obvious alternative.** When a node's `WorkflowResult` is `COMPLETED` and has a successor,
+`FlowGraphInterpreter` advances its notion of the current node for the *next* call — but the call
+that just happened still returns the node that actually ran's own result, exactly as a caller already
+knows how to speak and log it for a single hand-coded workflow. Silently chaining several `act()`
+calls with nothing said to the customer in between was rejected as a design, not just left undone:
+it is a confusing UX at best and, for a platform whose whole premise is that a model never authorises
+its own actions, arguably a safety regression to let a *sequence* of them run unobserved. `NEEDS_INPUT`/
+`NEEDS_VERIFICATION`/`NEEDS_CONFIRMATION`/`REJECTED` park the conversation on the same node — the
+identical multi-turn pattern that already governs a single workflow's own back-and-forth, just
+tracked one level up rather than reinvented. `HANDED_OFF` ends the flow outright, successor present
+or not: once a person is handling the call, there is nothing left for the interpreter to decide.
+
+**Two more validator checks landed in this slice, not the last one, because they only became real
+requirements once something needed to actually run the graph.** `FlowGraphValidator` now also
+requires exactly one node with no incoming edge (the interpreter needs one unambiguous place to
+start a new run) and at most one outgoing edge per node (branching on a `WorkflowResult` is real,
+unbuilt complexity, not something to fake by picking an edge arbitrarily). The validator and the
+interpreter must never disagree about what a graph is allowed to look like — accepting a shape the
+interpreter cannot correctly execute would be worse than refusing it at save time, which is the
+entire point of validating at save time in the first place.
+
+**A checklist item turned out to already be done.** "Registering built-in `LifecycleWorkflow`s as
+node types" reads as its own task in the plan, but `FlowGraphInterpreter` resolves a node's
+`workflowKey` through the same `LifecycleWorkflowRegistry` every hand-coded workflow already
+registers itself into via `@Component` scanning — so anything `FlowGraphValidator` already accepts
+as a known key, the interpreter can already run. Worth recording as a real finding rather than
+silently checking the box: the plan's own granularity was finer than the actual work turned out to
+require, once the design leaned on what already existed instead of rebuilding it.
+
+**Tested with controllable stub workflows, deliberately, rather than real utilities ones.** A stub
+whose `act()` returns a fixed result makes every transition exact — this slice is about the
+interpreter's own logic, not any particular workflow's auth or slot requirements, and wrangling real
+workflows' preconditions to coax out a specific `WorkflowStatus` would have tested the wrong thing.
+
+**What this slice does not attempt, and why each is a genuinely separate task, not a shortcut
+taken.** The promotion REST endpoint belongs with Stage 8's full public API surface, not built ahead
+of the rest of it. A/B routing needs the promotion endpoint and a real second `PRODUCTION` version to
+route between. Persisting which node a session is on across real HTTP/WebSocket turns is the same
+shape of state `CallSession.getPendingWorkflowKey()` already tracks for a single workflow — wiring it
+in is a live-handler integration slice, the same pattern Stage 1 took across its own four slices, not
+something to improvise inside the class that proves the interpreter's logic in isolation. Re-running
+the evaluation harness against the interpreter path is now unblocked but needs a graph-based agent
+actually registered with `ScenarioRunner` first.
+
+Proved by `FlowGraphInterpreterTest` (8) plus the two new `FlowGraphValidator` checks re-verified
+against the existing `FlowGraphValidatorTest` and `AgentVersionServiceTest` suites (19, unchanged,
+still green) — plus the full existing suite re-run clean.
+
+Suite: 340 tests, all green (332 → 340, matching exactly the 8 added).
+
+### Slice 26 — rebuild Stage 2, third slice: wiring the interpreter into a live handler
+
+Turns "the interpreter works, proved with stubs and a real Spring context" into "a real WebSocket
+turn can drive one," the same closing move Stage 1 made across its own third and fourth slices —
+build the piece, prove it in isolation, then wire it into a handler without touching what already
+works.
+
+**Found the right seam again, rather than inventing one.** `LifecycleConversationRouter` already
+has exactly the relationship to `WorkflowExecutor` that a new class needed to have to
+`FlowGraphInterpreter`: translate between real, mutable `CallSession` state and a stateless
+`(input, currentState) → result` contract. `ConversationFlowRunner` is that translation, one level
+up, and `BankMediaStreamHandler` gained one new event — `"flow.utterance"` — additive and parallel
+to the existing intent-classification path, not merged into it. Nothing about how a real Twilio,
+Exotel, or browser-demo call already works today changed to make this possible.
+
+**`CallSession` gained the minimum new state, matching a precedent already in the file rather than
+inventing a second pattern.** `pendingWorkflowKey` already exists specifically because a
+part-finished hand-coded workflow is conversation state that must not survive a session reload —
+"resuming it after a reload would ask the customer to confirm something they no longer remember
+saying," the file's own words. `pendingFlowNodeId` is the identical idea for a graph-driven run, and
+inherits the identical in-memory-only tradeoff without re-litigating it. `awaitingFlowConfirmation`
+is new rather than reusing `pendingConfirmationIntent`, and deliberately so: that field is typed to
+carry a `CallIntent`, and a graph-driven confirmation was never resolved from one — forcing a fake
+intent value in just to reuse the field would have been the wrong kind of consistency.
+
+**One real correctness nuance carried over on purpose, not simplified away.** The existing
+slot-capture path passes the *raw* utterance to a workflow's own `extractSlotValue`, not the
+redacted one — a meter reading is exactly the shape (5-8 digits) the redactor treats as a sensitive
+identifier and would otherwise strip. `ConversationFlowRunner` resolves the current node's
+underlying workflow from the graph and calls its `extractSlotValue` the same way, falling back to
+redacted text only when the workflow does not recognise the value. Skipping this would have made a
+graph-driven meter-reading conversation subtly worse than the hand-coded one it wraps.
+
+**Confirmation replies reuse `ConfirmationInterpreter` — deterministic keyword matching — rather
+than any model's reading of consent**, for the documented reason that class already exists: a
+consequential action must never be unlocked by an LLM's interpretation of what a customer meant. A
+decline and an unclear reply are treated identically on purpose: neither sets `customerConfirmed`,
+so the same node simply re-runs and its own confirmation gate asks again — the honest reading of
+"nothing affirmative was heard," not a guess at what "no" specifically implied for a graph run.
+
+**Verified with a real conversation, not just controlled inputs.** `ConversationFlowRunnerTest` wraps
+`meter_reading_submission` — a genuine utilities workflow, not a stub — in a one-node graph and runs
+it through three real turns: an empty first turn correctly asks for the reading, a supplied reading
+correctly reaches the workflow's own confirmation gate, and an affirmative reply correctly reaches
+`act()` and completes. This is a different claim than `FlowGraphInterpreterTest` proved with stubs —
+that the interpreter's own transitions are correct — and both were worth proving, not one standing in
+for the other.
+
+Proved by `ConversationFlowRunnerTest` (5, real Spring context, real workflow, real multi-turn
+conversation) and three new `BankMediaStreamHandlerTest` cases (the event routes to
+`ConversationFlowRunner` with the right arguments and speaks the result; a missing session is
+ignored rather than throwing; an unknown agent version is ignored rather than breaking the call) —
+plus the full existing suite re-run clean.
+
+Suite: 348 tests, all green (340 → 348, matching exactly the 8 added).
+
+### Slice 27 — Stage 3, first slice: knowledge base storage, embedding, and tenant-scoped search
+
+Opens Stage 3 with storage and retrieval, deliberately before ingestion — a knowledge base that can
+be searched correctly is worth proving before building the pipeline that fills it with real content.
+
+**The same jsonb-as-text deviation as `V11`, for the identical reason, applied without
+re-litigating it.** H2, which every test in this suite runs against, has no vector type at all. A
+native `pgvector` column would work in production and be silently unexercised everywhere else —
+exactly the risk the `agent_version.graph` decision already named. `embedding_json` is a plain
+serialized array; cosine similarity runs in application code. A real pgvector + HNSW adapter for
+production scale is later work behind the same seam, not a redesign of this table.
+
+**The mock embedding provider does real work, on purpose, matching how every other mock in this
+codebase behaves.** `MockEmbeddingProvider` is a deterministic hashed bag-of-words vector — it
+captures shared vocabulary, not meaning, and says so plainly in its own javadoc rather than letting
+that limitation be discovered later. What it preserves is enough to prove `KnowledgeBaseService`'s
+ranking logic is actually correct: a query sharing more words with a chunk scores higher, the same
+directional property a real embedding also has. Retrieval *quality* was never something a mock
+could stand in for, and the tests do not pretend otherwise — they prove ranking correctness, not
+retrieval relevance.
+
+**Tenant isolation reuses `TenantAccessResolver`'s discipline exactly, not a new version of it.**
+`requireOwnedByTenant` filters by tenant *before* the lookup can fail, rather than checking
+ownership afterward and throwing a different message for "wrong tenant" versus "does not exist" — so
+a cross-tenant attempt and a genuinely unknown id are structurally incapable of being distinguished
+by the caller, not merely written to look that way today.
+
+**Writing the test for that property caught a flawed test, not a flawed implementation.** The first
+draft compared error *text* across two different knowledge base ids and asserted the strings were
+identical — which can never be true, since each id is embedded in its own message. The property
+actually worth proving is that the message *template* — `"Unknown knowledge base: " + <id>`, and
+nothing more — is identical regardless of which of the two failure causes produced it. Fixed by
+asserting each message against its own expected template rather than against the other's literal
+text.
+
+Proved by `KnowledgeBaseServiceTest` (7): creation, chunk embedding, ranking by shared vocabulary
+with a strict top-result-outscores-the-rest check (not just "present"), `topK` respected,
+cross-tenant chunk-add rejected, cross-tenant search rejected, and the message-template equivalence
+above — plus the full existing suite re-run clean.
+
+Suite: 355 tests, all green (348 → 355, matching exactly the 7 added).
+
+### Slice 28 — Stage 3, second slice: text and URL ingestion, and the SSRF gate URL ingestion needed first
+
+Turns "a knowledge base that can be searched" into "a knowledge base with real content in it" for
+the two source types that need no new parsing dependency — `TEXT` directly, `URL` via one new,
+well-justified addition (Jsoup, for HTML-to-text extraction).
+
+**The chunker packs whole sentences, not fixed character offsets, and says why in its own
+javadoc.** A chunk boundary landing mid-sentence would leave that sentence unfindable by neither
+the chunk it was cut from nor the one it landed in. `TextChunker` accumulates sentences up to a
+configurable size, hard-splitting only the rare single sentence that alone exceeds it, and carries a
+configurable amount of trailing context from each chunk into the next — the same reasoning stated
+plainly rather than left for a reader to reverse-engineer from the code. Misconfiguring overlap
+larger than the chunk size fails at construction, not silently at chunk time, matching the
+fail-at-startup discipline `TenantPolicyValidator` already established elsewhere in this codebase.
+
+**A URL-fetching feature is a classic SSRF surface, and the guard was built before the feature had
+any caller, not after.** `SafeUrlFetcher` resolves a tenant-supplied hostname and refuses loopback,
+private, link-local, and multicast addresses — closing off the obvious path to a cloud metadata
+endpoint or an internal admin panel that assumed only internal callers could reach it. Redirects are
+refused outright rather than followed and re-validated hop by hop; DNS-rebinding is not defended
+against. Both are named as real, deliberate narrowings in the class's own javadoc, not gaps a reader
+has to discover independently.
+
+**Testing the guard surfaced the right test boundary, not a workaround.** A local stub server for
+integration-testing the fetch mechanics is necessarily bound to a loopback address — exactly what
+the guard exists to refuse. Rather than weakening the guard for testability, the guard logic
+(`isBlocked`) is tested directly against constructed addresses (no network needed), the HTTP
+mechanics (status handling, redirect refusal, body extraction) are tested against a real local
+server through a package-private method that deliberately bypasses the guard, and one further test
+proves the public path genuinely refuses a real loopback request end to end — three properties, each
+tested at the layer that actually owns it.
+
+**The same reasoning then decided `KnowledgeBaseIngestServiceTest`'s own `ingestUrl` test — mock
+the fetcher, don't stand up a second local server.** `SafeUrlFetcher` already has thorough real-HTTP
+coverage of its own, including the SSRF guard specifically. What this test needs to prove is
+different: does fetched HTML become correctly extracted, chunked, and stored text, attributed to the
+source URL — and a mock proves that without re-deriving coverage `SafeUrlFetcherTest` already has.
+
+**`SITE_CRAWL`, `PDF`, and `DOCX` remain deliberately unhandled, named explicitly rather than left to
+be discovered by a caller who tries one.** A crawler is meaningfully more than a single fetch — link
+discovery, bounded depth and page count, `robots.txt` — and PDF/DOCX each need their own parsing
+dependency not yet added. `KnowledgeBase.recordSync` is now called once per ingest run, so a
+knowledge base's freshness is tracked; the *scheduled* and *diffing* (don't re-embed unchanged
+chunks) halves of re-sync are not attempted.
+
+Proved by `TextChunkerTest` (6), `SafeUrlFetcherTest` (9, real local-server HTTP mechanics plus a
+real end-to-end loopback refusal), and `KnowledgeBaseIngestServiceTest` (5, including cross-tenant
+rejection and a full text-to-search round trip, not just a chunk count) — plus the full existing
+suite re-run clean.
+
+Suite: 375 tests, all green (355 → 375, matching exactly the 20 added).
+
+### Slice 29 — Stage 3, third slice: the two remaining tool types — custom webhooks and preset call-control
+
+Closes Stage 3's tool checklist. Both items reuse `ToolAuthorizationService` as the single deterministic
+gate rather than growing a second one, and both are deliberately left unwired from a live call — the
+reason why is its own finding, below.
+
+**Custom webhook tools are declared as data, and evaluated by the exact same code a built-in tool
+already runs through.** `CustomToolDefinition` (`V13__custom_tools.sql`) is a tenant-scoped row with
+the identical shape `RegisteredTool` declares — name, description, industries, auth level, PII class,
+idempotency, confirmation requirement, timeout, max attempts — plus an endpoint and a declared
+request-schema string. `CustomToolDefinition.toRegisteredTool()` is the seam that keeps this from
+becoming a parallel authorization system: it builds a real `RegisteredTool`, so a state-changing
+custom tool that forgets to require authentication is rejected by `RegisteredTool`'s own
+construction-time invariant — the identical check a hand-coded built-in tool is subject to, not a
+reimplementation of it, and `CustomToolDefinitionService.register` calls `toRegisteredTool()` once at
+registration specifically to fail fast rather than waiting for the first `authorize()` call to
+discover it.
+
+`ToolAuthorizationService` changed by exactly one seam: `authorize()` used to resolve a tool name
+through `ToolRegistry` alone; it now resolves through `ToolRegistry` first, falling back to the
+calling tenant's own custom tools only if no built-in tool claims the name. Every decision rule past
+that resolution — industry match, auth-level check, confirmation-required branch — is the same code,
+unmodified, that a built-in tool already runs through. Checking the built-in registry first, not
+just at registration but on every single resolution, is what makes a built-in tool's name
+un-shadowable even if a duplicate row somehow existed — belt-and-suspenders around the
+registration-time collision check, not redundant with it.
+
+**A shared `PrivateAddressGuard`, extracted from `SafeUrlFetcher`, backs two different SSRF checks
+now instead of two independently-maintained blocklists.** A tenant-declared webhook endpoint is the
+identical class of risk `SafeUrlFetcher` already closed for knowledge-base URL ingestion — a
+tenant-supplied address reaching a private network on the server's behalf. `WebhookToolInvoker`
+mirrors `SafeUrlFetcher`'s shape closely (resolve, refuse private/loopback/link-local/multicast,
+refuse redirects outright) but POSTs a JSON body instead of GETing text, and treats a non-2xx status
+as data to return to the caller rather than an error to throw — a webhook's 404 or 400 is a
+legitimate business response a tool caller needs to see, unlike a knowledge-base source that failed
+to load.
+
+**A registration-time design correction, found by the test that should have been trivial and instead
+kept failing for the wrong reason.** The first cut of `CustomToolDefinitionService.register`
+performed a live DNS resolution and hard-rejected the registration if the hostname would not resolve.
+Writing its own tests immediately surfaced why that is the wrong failure mode, not just an
+inconvenient one for a test fixture: DNS can be provisioned after registration; a transient DNS
+failure should not block onboarding a tool; and a registration-time snapshot could never have
+defended against DNS-rebinding anyway (a host resolving safely at registration and to a private
+address by the time it is actually called) — `WebhookToolInvoker`'s per-call re-resolution is the
+check that actually matters for that, and it already existed. Fixed to reject only a *resolvable*
+address that turns out private, and let an unresolvable one through — the check now claims exactly
+the security value it can honestly provide, not more.
+
+**Preset tools reuse existing infrastructure for two of four, and drew a real architectural line for
+the other two.** `PresetToolExecutor` is a new, thin dispatcher — `send_sms` calls the existing
+`SmsProviderPort`, `warm_transfer` calls the existing `HumanHandoffService`, both already built and
+tested in earlier stages. `end_call` cannot follow that pattern: the executor has no access to the
+transport (WebSocket session, telephony leg) that would actually terminate a call — only the live
+handler holding that transport does. Rather than reaching for a callback or a transport reference
+that does not belong on a tool executor, `end_call` records the request on `CallSession`
+(`requestEndCall()` / `isEndCallRequested()`), the identical "session records intent, handler owns
+the transport" split `pendingFlowNodeId` already established for graph-driven runs — the handler is
+expected to poll it after a turn, matching the existing precedent rather than inventing a new one.
+`send_dtmf` needed a genuinely new port, `DtmfInjectionPort` (+ `MockDtmfInjectionPort`), since no
+outbound-DTMF provider integration exists anywhere in this codebase yet — the same
+disabled-by-default-with-a-real-mock pattern every other external integration here follows, not a
+no-op stub. `DtmfInjectionRequest`'s digit string is validated against the touch-tone alphabet plus
+the pause character at construction, so a malformed digit string cannot reach a provider at all.
+
+**All four preset tools require `ToolAuthLevel.IDENTIFIED`, and that is a real, if narrow, gate.**
+Every one is state-changing (`ToolIdempotency.NON_IDEMPOTENT`), so `RegisteredTool`'s own
+construction-time invariant — a state-changing tool must require authentication — forbids
+`ToolAuthLevel.NONE` outright; `IDENTIFIED` is the floor. Worth naming plainly: `CallSession`
+synthesizes a `customerId` from the caller's phone number the moment a session is created, so
+`IDENTIFIED` — per `ToolAuthLevel`'s own javadoc, "caller identified but not strongly verified" — is
+met by any live call, verified or not. That is a correct reading of what "identified" means for a
+phone call (there is always a caller ID), not a loophole; it simply means these four tools are gated
+on *some* form of caller identity, not full verification, which matches how `HUMAN_ESCALATION`
+already behaves today for an unverified caller.
+
+**Both tool types are deliberately not reachable from a live call yet, named as a scope boundary
+rather than left for a reader to discover.** The only live tool-dispatch path today,
+`WorkflowToolRouter`, is a fixed `switch` over the `CallIntent` enum — there is no path for a model to
+propose an arbitrary tool name during a real call, so neither a custom webhook tool nor a preset tool
+has anywhere to be invoked from outside a direct test or a future caller. Generalizing that dispatch
+is separate, and non-trivial, work — the same honest boundary this codebase has already drawn more
+than once (`FlowGraphInterpreter` built before `ConversationFlowRunner` wired it into a live handler
+a slice later).
+
+Proved by two new assertions in the existing `ToolAuthorizationServiceTest` (a tenant's custom tool
+resolves when no built-in tool claims the name; a built-in tool's own rule wins over a same-named
+custom tool), `CustomToolDefinitionServiceTest` (9: registration, the built-in-name collision, the
+tenant-name collision, two tenants sharing a name, the private-address rejection, malformed-JSON
+rejection, the authentication invariant, disable/list, and cross-tenant disable rejection),
+`WebhookToolInvokerTest` (5, same real-local-server-plus-loopback-refusal layering as
+`SafeUrlFetcherTest`), `CustomToolExecutionServiceTest` (4, using the real `CustomToolDefinitionService`
+and `ToolAuthorizationService` beans with only the HTTP call mocked, so what is proved is that a
+custom tool actually flows through the real gate), and `PresetToolExecutorTest` (5) — plus the full
+existing suite re-run clean.
+
+Suite: 400 tests, all green (375 → 400, matching exactly the 25 added).
+
+### Slice 30 — Stage 4's prerequisite: a real `CallCompleted` event, closing a gap the plan doc's own framing had missed
+
+Stage 4's plan-doc entry opens with "all three items are read-side work over the conversation event
+stream that already exists." Before designing any of the three items on top of that claim, it was
+checked against the actual code — `BankingVoiceAgentService.endSession()` was read end to end, not
+skimmed — and the claim did not hold.
+
+**What actually happens today when a call ends, read directly rather than assumed:**
+`endSession()` removes the in-memory session, durably persists it (`CallSessionPersistence.complete`,
+writing to the already-existing `call_sessions` and `call_transcript_entries` tables from
+`V4__durable_calls_and_outbox_relay.sql`), records handling-time metrics, records billable usage
+minutes — and stops. No `eventPublisher.publish(...)` call exists anywhere in that method. The only
+place `"CallEnded"` appears in the codebase is as an unread `auditEventType` string on the `end_call`
+preset tool's `RegisteredTool` declaration from the previous slice — metadata nothing ever consumes.
+So "the event stream that already exists" was, for call completion specifically, a stream with no
+events in it. Post-call analysis, AI QA, and live monitoring cannot be "read-side work" over a stream
+that has nothing to read.
+
+**The fix is the actual first slice of Stage 4, not a footnote.** `endSession()` now publishes one
+`DomainEvent` of type `CallCompleted` per call, with `aggregateId` set to the session id (the natural
+aggregate for a call-level event, matching how `WorkflowExecutor.audit()` uses the workflow key as
+its own aggregate id) and a small, fixed payload: `durationSeconds`, `intent`, `escalationRequired`,
+`verification`, and `escalationReason` when one exists. The transcript is deliberately excluded —
+not an oversight, the same reasoning `HumanHandoffService.publish()` already states in its own
+comment for why its payload excludes transcript text: "audit events fan out to Kafka and other
+consumers with different retention than the session store." A Stage 4 consumer that needs the full
+transcript reads it from `call_transcript_entries` by session id, which already exists and is
+already durable. This also respects the outbox's real, structural constraint: `OutboxEvent.payloadJson`
+is a bounded `VARCHAR(4000)` column — a full transcript could not go through this pipe even if the
+design wanted it to.
+
+**`EventPublisher` became a new constructor dependency, threaded through the same nullable-optional-collaborator
+pattern this class already uses, not a new pattern.** `BankingVoiceAgentService` has two constructors:
+a legacy 7-argument one (still used by `BankingVoiceAgentServiceTest`, which predates
+`operationalMetrics`/`humanHandoffService`/`usageRecorder` and deliberately leaves each null rather
+than being rewritten), and the `@Autowired` 13-argument one Spring actually uses in production, now
+14. `eventPublisher` was appended following that same convention — nullable, guarded at the one call
+site the same way `operationalMetrics != null` and `usageRecorder != null` already guard their own
+optional work in `endSession()` — rather than forcing every existing direct-construction test to
+learn about events it does not care about.
+
+Proved by three new tests in `CallCompletedEventPublishingTest`: ending a session publishes exactly
+one `CallCompleted` event with the expected aggregate id, tenant id, and a payload that carries the
+bounded fields but never a `transcript` key; ending an already-ended session does not publish a
+second event (the existing `sessions.remove()` early-return already made this true — the test proves
+it stayed true, it did not have to be added); and a service built through the legacy 7-argument
+constructor (nullable `eventPublisher`) still ends a session cleanly rather than NPEing the moment
+nothing is listening. Two pre-existing direct-construction call sites in `EscalationHandoffWiringTest`
+picked up the new trailing constructor argument as `null` — no behavior in that file changed, since
+neither of its scenarios cares about the event stream.
+
+Not started: everything the plan doc actually meant by "Stage 4" — the tenant-defined extraction
+schema, an LLM-backed extraction/scoring client (there is no synchronous "send text, get structured
+JSON back" LLM client anywhere in this codebase; `IntentInferenceGateway`'s
+port-interface-plus-disabled-stub shape, with its closed-vocabulary/bounded-input/hard-timeout/fail-safe
+discipline, is the pattern worth copying, not code to invoke), retryable webhook delivery of results
+(the closest existing piece, `WebhookToolInvoker`, is synchronous, has no retry, and persists nothing
+about a failed attempt — post-call delivery needs its own outbox-relay-shaped consumer, reusing only
+`PrivateAddressGuard` for address validation), AI QA, and live call monitoring.
+
+Proved by `CallCompletedEventPublishingTest` (3) — plus the full existing suite re-run clean.
+
+Suite: 403 tests, all green (400 → 403, matching exactly the 3 added).
+
+### Slice 31 — Stage 4, second slice: the tenant-defined post-call extraction schema
+
+The schema half of Stage 4's "post-call analysis" checklist item — what a tenant declares wanting
+pulled out of a finished call, not yet how it gets evaluated or delivered.
+
+**Followed `CustomToolDefinition`'s shape, then deliberately validated harder than it does, for a
+reason specific to this data.** Both are a tenant-owned entity, unique per `(tenant_id, name)`,
+storing a bounded JSON string rather than a normalized child table — the same "no extra
+JSON-mapping infrastructure for a starting limit" choice already made twice (`agent_version.graph_json`,
+`custom_tool_definition.request_schema_json`). But `CustomToolDefinitionService` validates
+`requestSchemaJson` for JSON syntax only, and that is the right amount of validation there: an
+arbitrary tenant webhook's request shape is not this platform's concern to define semantically. An
+extraction schema's field vocabulary is a different case — this platform *does* own it, because
+whatever eventually evaluates a schema against a transcript (not built yet) needs to know, closed and
+in advance, the small set of shapes it has to prompt an LLM for and parse a response into. Settling
+for JSON-syntax-only validation here would just move a real, catchable-at-registration error (a
+selector with one option, a duplicate field key) into a failure discovered only when evaluation runs
+against a real call — worse for the tenant and harder to debug.
+
+**Split the validation itself the same way `FlowNode`/`FlowGraphValidator` already split theirs.** A
+single `AnalysisField`'s own local invariants — blank key or label, a `SELECTOR` field declaring
+fewer than two options (or any blank one), a non-`SELECTOR` field declaring options at all — are
+enforced in the record's own compact constructor, the same "an invariant a single class can enforce
+locally, enforce locally" reasoning `RegisteredTool` already applies to its own construction.
+`ExtractionSchemaValidator` checks only what genuinely needs the whole field list at once: at least
+one field, and no duplicate field keys. Neither validator could do the other's job without seeing
+information it does not have — a field cannot know if its own key collides with a sibling's, and the
+schema-level validator has no business re-deriving what "two non-blank options" means for a selector.
+
+**`PostCallAnalysisSchemaService.register` validates before anything is written**, mirroring
+`AgentVersionService.createConversationFlowVersion`'s save-time gate for `FlowGraph` exactly — a
+malformed schema (duplicate key, empty field list) never reaches the database, proved directly:
+registering one that fails validation leaves no row behind (`findEnabled` still finds nothing
+afterward, not just "the call threw").
+
+Proved by `AnalysisFieldTest` (5, each local invariant on the record itself),
+`ExtractionSchemaValidatorTest` (3, the two cross-field checks plus a well-formed multi-field schema
+passing cleanly), and `PostCallAnalysisSchemaServiceTest` (7: registration with a full field-type
+round trip through JSON, validation-failure-leaves-no-row, the tenant-name collision, two tenants
+sharing a name, and disable/list/cross-tenant-disable-rejection — the identical shape
+`CustomToolDefinitionServiceTest` already proved for its own tenant-scoped entity) — plus the full
+existing suite re-run clean.
+
+Not started: evaluating a registered schema against a real transcript (needs the first real
+synchronous LLM client in this codebase — text in, structured JSON out — which does not exist yet;
+`IntentInferenceGateway`'s port-interface-plus-disabled-stub shape, with its closed-vocabulary and
+hard-timeout discipline, is the pattern worth copying), webhook delivery of results (its own
+outbox-relay-shaped, retryable consumer — not `WebhookToolInvoker`, which is synchronous
+request-response with no retry or persisted attempt history), and storing results for an
+API/dashboard read path.
+
+Suite: 418 tests, all green (403 → 418, matching exactly the 15 added).
+
+### Slice 32 — Stage 4, third slice: the deterministic model boundary for post-call extraction
+
+The evaluation half of "post-call analysis" — not a real LLM call yet, but the gate every real LLM
+call will have to pass through, built and fully tested before a single line of real-provider code
+exists behind it.
+
+**Structurally copied `IntentInferenceGateway`, not reinvented from scratch, because the underlying
+problem is the same problem with a different closed vocabulary.** Read side by side, the two
+gateways share every safety property: opt-in via a `disabled`-by-default provider, exactly one call
+per evaluation with no retry loop, a hard timeout enforced via a cancellable `Future` (not a naive
+`Thread.sleep` race), transcript truncated to a configured bound before it leaves the process, and
+any exception — timeout, provider failure, malformed response — degrading to an empty/unchanged
+result rather than propagating. None of that had to be re-derived or re-argued; it was already
+correct and already tested for intent inference, and post-call extraction needed the identical
+shape.
+
+**Where the two genuinely differ is what "closed vocabulary" means, and that difference is the real
+design work in this slice.** `IntentInferenceGateway` validates one proposed value against one fixed
+enum (`CallIntent`). `PostCallExtractionGateway` validates a whole *map* of proposed values, each
+against a *different* rule depending on which field it claims to answer — a `BOOLEAN` field accepts
+only `true`/`false` (case-insensitively), a `NUMBER` field must parse via `Double.parseDouble`, a
+`SELECTOR` field's value must be a member of that specific field's own declared option list, and any
+key the schema never declared is dropped before a type check is even attempted. Each field's value is
+validated independently of every other field's — one hallucinated or malformed value costs exactly
+that field, not the whole evaluation, mirrored directly in `ExtractionResult` being a genuinely
+partial map rather than an all-or-nothing outcome.
+
+**`DisabledPostCallExtractionPort` breaks from the established mock pattern on purpose, and says
+so.** Every other disabled-by-default provider in this codebase (SMS, DTMF, STT/TTS) ships with a
+mock that does real, deterministic, testable work standing in for the real integration.  Extraction
+has no equivalent honest mock to write — fabricating plausible-looking field values for an
+open-ended, tenant-defined schema would be actively misleading, not a useful stand-in. So the
+disabled default is simply "propose nothing," identical in shape to `DisabledIntentInferencePort`,
+and that absence is deliberate rather than an oversight worth flagging later.
+
+Proved by `PostCallExtractionGatewayTest` (12), built by walking `IntentInferenceGatewayTest` test by
+test and asking "does the analogous property hold here": disabled-by-default (no provider call),
+empty field list short-circuits before any provider call, a well-formed value for every one of the
+four field types is accepted, an undeclared key is discarded, a malformed value is discarded per
+field type (non-boolean, non-numeric, out-of-option-list, and blank), a slow provider is abandoned
+within its configured timeout, a throwing provider degrades to an empty result, the transcript is
+truncated before it leaves the process, and the provider is called at most once per evaluation — plus
+the full existing suite re-run clean.
+
+Not started: a real LLM provider behind `PostCallExtractionPort` (this gateway has nothing to
+validate against a live call until one exists — `DisabledPostCallExtractionPort` proves the wiring,
+not the intelligence), a `CallCompleted` listener that actually invokes this gateway with a tenant's
+registered schema (nothing consumes the event yet), webhook delivery of results, and stored results
+for an API/dashboard read path.
+
+Suite: 430 tests, all green (418 → 430, matching exactly the 12 added).
+
+
 ## Implementation order
 
 Foundational first, because everything downstream depends on tenant context being trustworthy:
@@ -718,6 +1561,11 @@ Slices 1–5 are done (above). Remaining work, in the order I would take it:
   JSON schemas per tool; the record carries the governance metadata but not yet the schemas.
 - **`WorkflowToolRouter.industryForSession`** does a tenant lookup per turn and falls back to
   financial services for the demo tenant. It should read an industry resolved once at session start.
+- **Tenant policy is configuration, not tenant data.** `agent.utilities.tenants.*` lives in
+  deployment config because these are values an integrator tunes while standing a tenant up. Moving
+  them into the tenant record — so a discom can be onboarded through the platform API rather than a
+  redeploy — is the natural next step once the values stop changing weekly. Only the utilities
+  vertical has a policy layer; the other verticals still hold their thresholds as constants.
 - **The biller integration is still a mock.** `MockBillerClient` invents amounts; no BBPS or utility
   CIS/OMS adapter exists. Bill payment must not be pointed at a real payment rail as it stands.
 - **Safety-hazard guidance text is unreviewed.** `SafetyHazardDetector` short-circuits correctly,
