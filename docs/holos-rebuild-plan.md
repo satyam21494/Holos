@@ -757,7 +757,19 @@ infrastructure.
           harmlessly until an operator turns it on. A schema's webhook is configured separately from
           registration (`PostCallAnalysisSchemaService.configureWebhookDelivery`, its own tenant-scoped,
           address-validated step) since most schemas may exist purely for dashboard read
-    - [ ] An API/dashboard read path over the now-stored `post_call_analysis_result` rows
+    - [x] An API/dashboard read path over the now-stored `post_call_analysis_result` rows:
+          `PostCallAnalysisController`, entirely read-only and additive to `PostCallAnalysisRunner`
+          (the sole writer). Every route carries `{tenantId}`, so entitlement is enforced centrally
+          by the existing `TenantContextInterceptor` — no new authorization model, the same
+          convention `DashboardController`'s own tenant-scoped route already follows. Schemas
+          (`GET .../schemas`, `.../schemas/{name}`), results (`GET .../results[?sessionId=]`,
+          `.../results/{resultId}`), and a result's delivery attempts
+          (`GET .../results/{resultId}/deliveries`) are each tenant-scoped reads returning a 404, not
+          a 403, for both an unknown id and one belonging to another tenant — the same
+          "unowned and unknown are indistinguishable" natural-key discipline this codebase already
+          applies everywhere else, now via `jakarta.persistence.EntityNotFoundException` (the read
+          path's 404) rather than the write path's `IllegalArgumentException` (400), since the two
+          failure semantics are genuinely different for a read vs. a mutation
 - [ ] AI QA: configurable sampling (by agent, date range, duration), weighted rubric scoring,
       evidence linked to transcript offsets
     - [x] The rubric half: `QaRubric` (`V18__qa_rubric.sql`) — a tenant-owned, named,
@@ -1110,8 +1122,38 @@ checking (Slice 29's own correction, applied consistently rather than re-litigat
 after storing a result, keeping the actual network call off the already-synchronous call-teardown
 path for the same reason evaluation itself is timeout-bounded there.
 
-Not started: an API/dashboard read path over `post_call_analysis_result`, AI QA, and live call
-monitoring.
+**Seventh slice: the read path, closing "post-call analysis" as a checklist item entirely.**
+`PostCallAnalysisController` inherits `TenantContextInterceptor`'s existing entitlement enforcement
+for free, the same way `DashboardController`'s tenant-scoped route already does — every method here
+just takes `{tenantId}` as a path variable and trusts it, because the interceptor has already
+resolved and validated it before the method runs. No new authorization model was written, and none
+was needed.
+
+**A read path surfaced a real semantic gap between two exception types this codebase already had, not
+a new one to invent.** `PostCallAnalysisSchemaService.disable`/`configureWebhookDelivery` throw
+`IllegalArgumentException` for "unknown schema," which `ApiExceptionHandler` maps to 400 — correct
+for a mutation, since the caller sent a bad request. A *read* of an unknown or not-owned resource is
+a 404, not a 400 — a genuinely different HTTP semantic for a genuinely different situation, not
+inconsistency to paper over. The new read methods (`PostCallAnalysisSchemaService.require`,
+`PostCallAnalysisResultQueryService.requireForTenant`) throw `jakarta.persistence.EntityNotFoundException`
+instead, which `ApiExceptionHandler` already mapped to 404 — no controller advice changes were
+needed, only choosing the exception type that already meant the right thing.
+
+**Ownership checking for deliveries had nowhere to live at the repository layer, so it lives in the
+service instead, explicitly.** `PostCallAnalysisDeliveryRepository` has no `tenant_id` column of its
+own — a delivery's ownership is transitive, through the result it was generated from. Rather than
+adding a denormalized tenant column purely to make one query simpler,
+`PostCallAnalysisResultQueryService.deliveriesForResult` calls the already-tenant-scoped
+`requireForTenant` first and only queries deliveries by the now-verified result id — the ownership
+check happens once, explicitly, in the one place that needs it, not duplicated into the schema.
+
+**No pagination**, matching every existing list endpoint in this codebase (`TenantPlatformController`,
+`DashboardController` — none of them use `Pageable`/`Page<T>`, all return a full unpaged `List<T>`);
+`PostCallAnalysisResultRepository.findByTenantId` returning everything is consistent with that, not
+a gap specific to this endpoint, and not a decision this slice needed to revisit on its own.
+
+Post-call analysis itself (schema, evaluation, listener, real provider, delivery, and the read path)
+is now complete.
 
 **AI QA has its first slice done in parallel: the rubric.** `QaRubric` is `PostCallAnalysisSchema`
 read side by side and copied — tenant-owned, unique per `(tenant_id, name)`, a bounded JSON string
@@ -1129,7 +1171,12 @@ either. Date-range and duration sampling remain genuinely buildable — `started
 always populated for a completed call — but the sampling policy itself, the scoring gateway, the
 wiring into `CallCompleted`, storage, and a read path are all still ahead.
 
-**Next:** an API/dashboard read path over `post_call_analysis_result` (the last piece of post-call
-analysis itself) or the AI QA scoring gateway — genuinely independent of each other.
+Not started: the rest of AI QA (sampling policy, scoring gateway, `CallCompleted` wiring, storage,
+read path) and live call monitoring, untouched.
 
-Full suite: 469/469, all green.
+**Next:** the AI QA scoring gateway — an `IntentInferenceGateway`/`PostCallExtractionGateway`-shaped
+model boundary, but validating a numeric score against each criterion's own `maxScore` plus an
+evidence pointer against a real transcript entry, a genuinely new validation step neither existing
+gateway needed.
+
+Full suite: 477/477, all green.

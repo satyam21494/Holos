@@ -1717,6 +1717,69 @@ monitoring.
 
 Suite: 453 tests, all green (443 → 453, matching exactly the 10 added).
 
+### Slice 36 — Stage 4, seventh slice: the API/dashboard read path — post-call analysis is now complete
+
+Closes the last unchecked box under "post-call analysis" itself. Read-only, entirely additive:
+`PostCallAnalysisRunner` remains the sole writer of every table this slice reads from.
+
+**Read `TenantPlatformController` and `DashboardController` before writing a line of this, and found
+a fully centralized tenant-authorization mechanism already in place — so this slice adds zero
+authorization code.** `TenantContextInterceptor`, registered globally against `/api/**`, resolves and
+validates any `{tenantId}` path variable before a controller method ever runs, via
+`TenantAccessResolver` (platform-admin role, tenant-bound API key, or JWT claim — short-circuited to
+trust the path value only when `agent.security.enabled=false`, confirming this is deliberately an
+MVP-stage toggle, not a gap). Every route on the new `PostCallAnalysisController` simply names
+`{tenantId}` as a path variable and trusts it, the identical pattern `DashboardController`'s own
+tenant-scoped `/api/v1/tenants/{tenantId}/dashboard` route already uses, down to reusing its exact
+`/api/v1/tenants/{tenantId}/...` path convention (not the plan doc's own aspirational bare `/v1/...`
+sketch in §9, which is future public-API surface, not what any real controller in this codebase does
+today).
+
+**A read path surfaced a real semantic distinction between two exception types this codebase already
+had — worth resolving deliberately, not by accident.** `PostCallAnalysisSchemaService.disable` and
+`.configureWebhookDelivery` throw `IllegalArgumentException` for "unknown schema," and
+`ApiExceptionHandler` maps that to 400 — the right status for those two methods, since both are
+mutations and the caller supplied a bad name. A *read* of a resource that doesn't exist, or belongs
+to another tenant, is conventionally 404, not 400 — genuinely different HTTP semantics for a
+genuinely different kind of failure, not something to paper over by reusing the mutation path's
+exception type out of convenience. The two new query methods
+(`PostCallAnalysisSchemaService.require`, `PostCallAnalysisResultQueryService.requireForTenant`)
+throw `jakarta.persistence.EntityNotFoundException` instead — already mapped to 404 by the existing
+`ApiExceptionHandler`, so no controller-advice changes were needed at all, only picking the exception
+type that already meant the right thing for a read.
+
+**`PostCallAnalysisDeliveryRepository` has no `tenant_id` column, and the fix was to check ownership
+in the service layer once, not to denormalize a column purely to make one query simpler.** A
+delivery's ownership is transitive — through the result it was generated from, which does have a
+tenant column and a tenant-scoped repository method. `PostCallAnalysisResultQueryService
+.deliveriesForResult` calls the already-tenant-scoped `requireForTenant` first, and only queries
+deliveries by the now-verified result id afterward — the cross-tenant check happens exactly once,
+explicitly, in the one place it's needed, rather than being pushed down into a repository query that
+would need a schema change to express it.
+
+**No pagination, and that's consistency with the rest of the codebase, not a shortcut taken under
+this slice's own time pressure.** Neither `TenantPlatformController` nor `DashboardController` uses
+`Pageable`/`Page<T>` anywhere — every existing list endpoint in this codebase returns a full unpaged
+`List<T>`. `PostCallAnalysisResultRepository.findByTenantIdOrderByEvaluatedAtDesc` returning
+everything for a tenant matches that existing convention exactly; introducing pagination here alone
+would have made this endpoint inconsistent with every other list endpoint already in production, not
+more correct.
+
+Proved by `PostCallAnalysisApiTest` (8, real `@SpringBootTest`/`MockMvc` against real schemas
+registered through `PostCallAnalysisSchemaService` and real result/delivery rows saved directly
+through their repositories — the same "seed through the real write path, assert through the real
+HTTP path" shape `TenantPlatformApiTest` already established): an empty schema list for a tenant with
+none, a registered schema round-tripping its fields through JSON, a single schema read by name, an
+unknown schema name and a schema belonging to another tenant both correctly 404 (not 403 — the
+requesting tenant never learns whether the name exists elsewhere), results filtered by session id
+versus every result for a tenant, a single result read with its parsed field values, that result's
+delivery attempts, and a result belonging to another tenant correctly 404 — plus the full existing
+suite re-run clean.
+
+Not started: AI QA and live call monitoring — the two remaining Stage 4 items, neither started at all.
+
+Suite: 461 tests, all green (453 → 461, matching exactly the 8 added).
+
 ### Slice 37 — Stage 4: AI QA, first slice — the weighted scoring rubric
 
 Started AI QA the same way post-call analysis was started: the tenant-defined declaration first,
@@ -1773,7 +1836,7 @@ validation neither `IntentInferenceGateway` nor `PostCallExtractionGateway` need
 an evidence concept), a sampling policy (date-range/duration only, "by agent" not yet possible), the
 `CallCompleted` wiring, result storage, a read path, and live call monitoring — untouched.
 
-Suite: 469 tests, all green (453 → 469, matching exactly the 16 added).
+Suite: 477 tests, all green (461 → 477, matching exactly the 16 added).
 
 
 ## Implementation order
