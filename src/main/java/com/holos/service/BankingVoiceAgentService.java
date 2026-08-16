@@ -11,6 +11,8 @@ import com.holos.domain.CallSessionSnapshot;
 import com.holos.domain.ConversationMemory;
 import com.holos.domain.CustomerVerification;
 import com.holos.domain.EscalationReason;
+import com.holos.events.DomainEvent;
+import com.holos.events.EventPublisher;
 import com.holos.handoff.HandoffChannel;
 import com.holos.handoff.HumanHandoffService;
 import com.holos.metering.UsageComponent;
@@ -37,6 +39,7 @@ import java.time.Duration;
 import java.time.Instant;
 import java.util.Comparator;
 import java.util.Deque;
+import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
@@ -69,6 +72,7 @@ public class BankingVoiceAgentService {
     private final LifecycleConversationRouter lifecycleRouter;
     private final AgentProperties agentProperties;
     private final UsageRecorder usageRecorder;
+    private final EventPublisher eventPublisher;
     private final Map<String, CallSession> sessions = new ConcurrentHashMap<>();
     private final Deque<CallSessionSnapshot> completedSessions = new ConcurrentLinkedDeque<>();
 
@@ -105,6 +109,7 @@ public class BankingVoiceAgentService {
                 null,
                 new AgentProperties(),
                 null,
+                null,
                 null
         );
     }
@@ -124,7 +129,8 @@ public class BankingVoiceAgentService {
             HumanHandoffService humanHandoffService,
             AgentProperties agentProperties,
             LifecycleConversationRouter lifecycleRouter,
-            UsageRecorder usageRecorder
+            UsageRecorder usageRecorder,
+            EventPublisher eventPublisher
     ) {
         this.customerAuthService = customerAuthService;
         this.intentClassifier = intentClassifier;
@@ -140,6 +146,7 @@ public class BankingVoiceAgentService {
         this.agentProperties = agentProperties;
         this.lifecycleRouter = lifecycleRouter;
         this.usageRecorder = usageRecorder;
+        this.eventPublisher = eventPublisher;
     }
 
     public CallSession startSession(String sessionId, String callerPhoneNumber) {
@@ -443,8 +450,31 @@ public class BankingVoiceAgentService {
                         endedAt
                 ));
             }
+            if (eventPublisher != null) {
+                eventPublisher.publish(callCompletedEvent(session, endedAt));
+            }
             realtimeSessionClient.endSession(session);
         }
+    }
+
+    /**
+     * The one durable, fan-out-able signal that a call ended — Stage 4's post-call analysis, AI QA,
+     * and live-monitoring consumers all key off this rather than polling {@code call_sessions}. The
+     * transcript is deliberately not carried here: consumers look it up from
+     * {@code call_transcript_entries} by session id, the same "audit events fan out with different
+     * retention than the session store" reasoning {@code HumanHandoffService.publish} already states
+     * for why its own payload excludes the transcript.
+     */
+    private DomainEvent callCompletedEvent(CallSession session, Instant endedAt) {
+        Map<String, String> payload = new HashMap<>();
+        payload.put("durationSeconds", String.valueOf(Duration.between(session.getStartedAt(), endedAt).toSeconds()));
+        payload.put("intent", String.valueOf(session.getCurrentIntent()));
+        payload.put("escalationRequired", String.valueOf(session.isEscalationRequired()));
+        payload.put("verification", String.valueOf(session.getVerification()));
+        if (session.getEscalationReason() != null) {
+            payload.put("escalationReason", session.getEscalationReason().name());
+        }
+        return DomainEvent.forTenant("CallCompleted", session.getSessionId(), session.getTenantId(), payload);
     }
 
     /** Fractional minutes, to the ledger's own precision, so a 40-second call bills as 0.667 not 0. */

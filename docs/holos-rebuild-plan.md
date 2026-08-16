@@ -682,9 +682,19 @@ Slice 27, for the full account of what has landed.
       disabled-by-default-with-mock port (`DtmfInjectionPort`, since no outbound-DTMF provider
       integration exists yet)
 
-### Stage 4 — Post-call intelligence (6–7 wk)
-All three items are read-side work over the conversation event stream that already exists.
+### Stage 4 — Post-call intelligence (6–7 wk) — in progress
+All three items were described as read-side work over the conversation event stream that already
+exists. **That premise was checked against the actual code before building on it, and it was false:**
+nothing published an event when a call ended — see the first item below, added to this checklist
+because closing that gap turned out to be Stage 4's real prerequisite, not pre-existing
+infrastructure.
 
+- [x] `CallCompleted` domain event, published from `BankingVoiceAgentService.endSession()` — the
+      event every item below actually keys off. Bounded and transcript-free by design (duration,
+      intent, escalation state, verification state only); consumers look up the full transcript from
+      `call_transcript_entries` by session id rather than carrying it in the event, the same
+      reasoning `HumanHandoffService.publish` already states for excluding transcript text from its
+      own payload
 - [ ] Post-call analysis: tenant-defined extraction schema (boolean/text/number/selector fields),
       evaluated against the final transcript, delivered via webhook + stored for API/dashboard read
 - [ ] AI QA: configurable sampling (by agent, date range, duration), weighted rubric scoring,
@@ -897,4 +907,34 @@ of re-sync (freshness tracking itself now exists), and wiring retrieval into the
 this slice's two tool types (and Stage 2's data-driven flow graphs) can actually be reached from a
 real call — both genuinely independent of what exists now.
 
-Full suite: 400/400, all green.
+**Stage 4** has its prerequisite slice done. The plan's own framing — "all three items are read-side
+work over the conversation event stream that already exists" — was checked against
+`BankingVoiceAgentService.endSession()` before anything was built on top of it, and the premise did
+not hold: every call ended silently, with a durable transcript and a durable `call_sessions` row but
+no event fanned out anywhere. `endSession` now publishes one `CallCompleted` `DomainEvent` per call,
+carrying duration, final intent, escalation state, and verification state — deliberately not the
+transcript itself, the same "audit events fan out with different retention than the session store"
+reasoning `HumanHandoffService.publish` already applies to its own payload. A consumer that needs the
+full transcript looks it up from `call_transcript_entries` by session id.
+
+`EventPublisher` is a new, nullable constructor dependency on `BankingVoiceAgentService` — nullable
+because the legacy 7-argument test constructor still exists and intentionally leaves optional
+collaborators (`operationalMetrics`, `humanHandoffService`, `usageRecorder`, now `eventPublisher`)
+unset, the same pattern already used for the others, so `endSession` guards the publish call the same
+way it already guards `operationalMetrics`/`usageRecorder`. Verified that ending an already-ended
+session does not double-publish, and that a service built via the legacy constructor still ends a
+session cleanly with no listener attached. Full account in Slice 30.
+
+Not started: the tenant-defined extraction schema, the LLM-backed extraction/scoring client (there is
+no synchronous "send text, get structured JSON back" LLM client anywhere in this codebase yet —
+`IntentInferenceGateway`'s port-plus-disabled-stub shape is the pattern to follow, not code to reuse),
+webhook delivery of results (the closest existing piece, `WebhookToolInvoker`, is synchronous
+request-response and not retryable, so post-call delivery needs its own outbox-relay-shaped consumer,
+reusing only the address-validation half via `PrivateAddressGuard`), AI QA, and live call monitoring.
+
+**Next:** the tenant-defined extraction schema for post-call analysis, following `CustomToolDefinition`'s
+shape (a tenant-owned entity table, typed columns plus a bounded JSON string for the field list) —
+the natural next dependency, since AI QA and live monitoring both need `CallCompleted` to exist but
+not this schema.
+
+Full suite: 403/403, all green.

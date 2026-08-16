@@ -1353,6 +1353,70 @@ existing suite re-run clean.
 
 Suite: 400 tests, all green (375 → 400, matching exactly the 25 added).
 
+### Slice 30 — Stage 4's prerequisite: a real `CallCompleted` event, closing a gap the plan doc's own framing had missed
+
+Stage 4's plan-doc entry opens with "all three items are read-side work over the conversation event
+stream that already exists." Before designing any of the three items on top of that claim, it was
+checked against the actual code — `BankingVoiceAgentService.endSession()` was read end to end, not
+skimmed — and the claim did not hold.
+
+**What actually happens today when a call ends, read directly rather than assumed:**
+`endSession()` removes the in-memory session, durably persists it (`CallSessionPersistence.complete`,
+writing to the already-existing `call_sessions` and `call_transcript_entries` tables from
+`V4__durable_calls_and_outbox_relay.sql`), records handling-time metrics, records billable usage
+minutes — and stops. No `eventPublisher.publish(...)` call exists anywhere in that method. The only
+place `"CallEnded"` appears in the codebase is as an unread `auditEventType` string on the `end_call`
+preset tool's `RegisteredTool` declaration from the previous slice — metadata nothing ever consumes.
+So "the event stream that already exists" was, for call completion specifically, a stream with no
+events in it. Post-call analysis, AI QA, and live monitoring cannot be "read-side work" over a stream
+that has nothing to read.
+
+**The fix is the actual first slice of Stage 4, not a footnote.** `endSession()` now publishes one
+`DomainEvent` of type `CallCompleted` per call, with `aggregateId` set to the session id (the natural
+aggregate for a call-level event, matching how `WorkflowExecutor.audit()` uses the workflow key as
+its own aggregate id) and a small, fixed payload: `durationSeconds`, `intent`, `escalationRequired`,
+`verification`, and `escalationReason` when one exists. The transcript is deliberately excluded —
+not an oversight, the same reasoning `HumanHandoffService.publish()` already states in its own
+comment for why its payload excludes transcript text: "audit events fan out to Kafka and other
+consumers with different retention than the session store." A Stage 4 consumer that needs the full
+transcript reads it from `call_transcript_entries` by session id, which already exists and is
+already durable. This also respects the outbox's real, structural constraint: `OutboxEvent.payloadJson`
+is a bounded `VARCHAR(4000)` column — a full transcript could not go through this pipe even if the
+design wanted it to.
+
+**`EventPublisher` became a new constructor dependency, threaded through the same nullable-optional-collaborator
+pattern this class already uses, not a new pattern.** `BankingVoiceAgentService` has two constructors:
+a legacy 7-argument one (still used by `BankingVoiceAgentServiceTest`, which predates
+`operationalMetrics`/`humanHandoffService`/`usageRecorder` and deliberately leaves each null rather
+than being rewritten), and the `@Autowired` 13-argument one Spring actually uses in production, now
+14. `eventPublisher` was appended following that same convention — nullable, guarded at the one call
+site the same way `operationalMetrics != null` and `usageRecorder != null` already guard their own
+optional work in `endSession()` — rather than forcing every existing direct-construction test to
+learn about events it does not care about.
+
+Proved by three new tests in `CallCompletedEventPublishingTest`: ending a session publishes exactly
+one `CallCompleted` event with the expected aggregate id, tenant id, and a payload that carries the
+bounded fields but never a `transcript` key; ending an already-ended session does not publish a
+second event (the existing `sessions.remove()` early-return already made this true — the test proves
+it stayed true, it did not have to be added); and a service built through the legacy 7-argument
+constructor (nullable `eventPublisher`) still ends a session cleanly rather than NPEing the moment
+nothing is listening. Two pre-existing direct-construction call sites in `EscalationHandoffWiringTest`
+picked up the new trailing constructor argument as `null` — no behavior in that file changed, since
+neither of its scenarios cares about the event stream.
+
+Not started: everything the plan doc actually meant by "Stage 4" — the tenant-defined extraction
+schema, an LLM-backed extraction/scoring client (there is no synchronous "send text, get structured
+JSON back" LLM client anywhere in this codebase; `IntentInferenceGateway`'s
+port-interface-plus-disabled-stub shape, with its closed-vocabulary/bounded-input/hard-timeout/fail-safe
+discipline, is the pattern worth copying, not code to invoke), retryable webhook delivery of results
+(the closest existing piece, `WebhookToolInvoker`, is synchronous, has no retry, and persists nothing
+about a failed attempt — post-call delivery needs its own outbox-relay-shaped consumer, reusing only
+`PrivateAddressGuard` for address validation), AI QA, and live call monitoring.
+
+Proved by `CallCompletedEventPublishingTest` (3) — plus the full existing suite re-run clean.
+
+Suite: 403 tests, all green (400 → 403, matching exactly the 3 added).
+
 
 ## Implementation order
 
