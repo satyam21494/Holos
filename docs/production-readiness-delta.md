@@ -795,6 +795,52 @@ Proved by `UsageRecorderTest` (8) plus the full existing suite re-run clean afte
 
 Suite: 293 tests, all green (285 → 293, matching exactly the 8 added).
 
+### Slice 20 — rebuild Stage 1, first slice: the media-runtime contract and a working skeleton
+
+Highest-risk stage in the plan, sequenced first while the surface area is smallest. This slice
+establishes the contract and a working Python side; nothing touches the live call path yet.
+
+**The proto, and two gaps caught while actually building against it rather than left in a sketch.**
+`AudioFrame` originally had no way to say which session it belonged to — `StartSession` and
+`StreamAudio` are separate RPCs, and gRPC gives no built-in way to correlate a bidi stream back to a
+prior unary call. And there was no message type for the control plane to tell the runtime what text
+to synthesize at all — the original sketch had `AudioOut` flowing out with nothing modelling the
+"please say this" instruction flowing in. Both are exactly the kind of gap that a design doc's
+prose can hide and a compiler cannot: `ClientMessage` is now a `oneof` of `AudioFrame` and the new
+`SynthesizeText`, and every `AudioFrame` carries its `session_id`.
+
+**Codegen wired into both builds, verified by actually building.** `protobuf-maven-plugin` (Java)
+and `grpcio-tools` (Python) both compile from the single `proto/media.proto` at the repo root.
+Confirmed by generating and compiling on both sides, not by inspecting the plugin configuration.
+
+**The Python service — mock providers only, and said so everywhere it matters.** `session.py`
+implements the `MediaRuntime` servicer against `MockSttProvider`/`MockTtsProvider`/
+`MockTurnDetector`, each of which states in its own docstring what real adapter (Sarvam,
+IndicConformer, Silero + a semantic model) is not yet behind it. The servicer itself carries the
+boundary rule as a class-level comment: it never calls an LLM, never invokes a tool.
+
+**Verification, in increasing order of what it actually proves:** 6 pytest cases drive a real
+in-process gRPC server, not the Python classes directly, so what is under test is the wire contract.
+A manual smoke test started the real server process and connected a real client. And — the one that
+actually mattered for de-risking this stage — a Java test
+(`MediaRuntimeCrossLanguageTest`) starts the real Python server as a subprocess and drives it with
+the real Java-generated stub. Two independent codegen toolchains, one proto file, proven
+wire-compatible rather than assumed compatible. It skips rather than fails when the Python
+virtualenv is not provisioned, since media-runtime/ has no CI wiring of its own yet.
+
+**Deliberately not attempted in this slice, and why the boundary is exactly here:** the Java-side
+`MediaRuntimeClient`, wiring `TurnCoordinator` to consume it, the shadow-run, and any live-traffic
+migration. Each genuinely depends on the one before it — a client built ahead of knowing how
+`TurnCoordinator` needs to consume streamed events would be guessed at, and nothing should touch the
+current, working, in-process audio path until there is something real to shadow-test it against.
+Building these out of order would not have been faster; it would have meant redoing them once the
+real shape became clear.
+
+Proved by 6 Python tests, 1 Java cross-language test, plus the full existing suite re-run clean.
+
+Suite: 294 tests, all green (293 → 294, matching exactly the 1 added on the Java side — the Python
+suite runs separately, under `media-runtime/`, and is not part of this count).
+
 
 ## Implementation order
 

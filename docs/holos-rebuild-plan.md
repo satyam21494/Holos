@@ -490,16 +490,30 @@ production-readiness-delta.md, Slice 19, for the full account.
       to catch beyond what Spring's own config binding already guarantees; belongs with whichever
       stage first registers a second real adapter per port
 
-### Stage 1 — Media runtime split (8–10 wk)
+### Stage 1 — Media runtime split (8–10 wk) — in progress
 The highest-risk stage — the one place the plan asks you to replace a working system rather than
-extend one, so it is sequenced first while the surface area is smallest.
+extend one, so it is sequenced first while the surface area is smallest. See
+production-readiness-delta.md, Slice 20, for the full account of what has landed.
 
-- [ ] `proto/media.proto` finalised (§7) and codegen wired into both the Maven and Python builds
-- [ ] `media-runtime/` Python service: LiveKit Agents session lifecycle, Sarvam STT/TTS adapters,
-      Silero VAD + semantic turn detection
-- [ ] Java-side gRPC client replacing the current in-process audio path, behind a per-tenant flag
+- [x] `proto/media.proto` finalised and codegen wired into both builds — protobuf-maven-plugin on
+      the Java side, `grpcio-tools` on the Python side, both compiling from the same file at the
+      repo root. Two real gaps in the original sketch were caught and fixed while wiring this up:
+      `AudioFrame` had no `session_id` (nothing correlated a `StreamAudio` call back to a prior
+      `StartSession`), and there was no message type for Java to tell the runtime what text to
+      synthesize. Both would have been discovered the hard way once real wiring began; better here
+- [x] `media-runtime/` Python service — but mock providers only. LiveKit Agents session lifecycle,
+      Sarvam STT/TTS adapters, and Silero VAD + semantic turn detection are not built yet. What
+      exists (`session.py`, the three mock providers, `server.py`) is verified: 6 Python tests
+      against a real in-process server, a manual smoke test against a real running process, and —
+      the one that actually matters for this stage — a Java test that starts the real Python server
+      as a subprocess and drives it with the real Java-generated stub, proving the two independently
+      generated codegen outputs agree on the wire format rather than assuming it
+- [ ] Java-side gRPC client replacing the current in-process audio path, behind a per-tenant flag —
+      not started. Deliberately: its shape depends on how `TurnCoordinator` actually needs to
+      consume it, which is design work that belongs with that wiring task, not something to guess at
+      ahead of it
 - [ ] `TurnCoordinator` updated to consume `TurnBoundary`/`BargeIn` events from the gRPC stream
-      instead of the current heuristic — same class, new event source
+      instead of the current heuristic
 - [ ] Shadow-run: route a subset of real Exotel calls through the new path with the old path as
       fallback; compare latency and transcript quality before any tenant is fully cut over
 - [ ] Per-tenant migration, one at a time, old path stays live as rollback until proven
@@ -600,15 +614,25 @@ remaining channels exist.
 
 ## 12. Status
 
-Stage 0 is mostly done — package rename, usage metering end to end, the market-profile domain, and
-all five provider ports with safe defaults, all compiling clean against the full existing suite
-(293/293). Full account in production-readiness-delta.md, Slice 19.
+**Stage 0** is mostly done — package rename, usage metering end to end, the market-profile domain,
+and all five provider ports with safe defaults. Two items deliberately deferred rather than
+half-built: the Postgres→ClickHouse sink, and the market-profile startup validator. Full account in
+production-readiness-delta.md, Slice 19.
 
-Two items remain, both deliberately deferred rather than half-built: the Postgres→ClickHouse sink
-(the schema exists, the pipeline does not), and the market-profile startup validator (nothing to
-validate yet with only one adapter per port). Neither blocks Stage 1.
+**Stage 1** has its first slice done: the proto contract is finalised (two real correlation/design
+gaps caught and fixed while building it, not left for later), the Python media runtime runs with
+mock providers, and a genuine cross-language test proves the Java and Python codegen outputs agree on
+the wire format. Full account in Slice 20.
 
-**Next:** the media-runtime split (§10, Stage 1) — the highest-risk stage in the plan, which is why
-it is sequenced next while the surface area is still small. First concrete piece: finalise
-`proto/media.proto` (§7) and stand up the `media-runtime/` Python service skeleton with the mock STT/
-TTS providers, before any real provider or any live-traffic cutover.
+Not started in Stage 1, and not attempted this slice: real LiveKit Agents integration, real STT/TTS
+adapters, semantic turn detection, the Java-side client wired into `TurnCoordinator`, the shadow-run,
+and any live-traffic migration. Each depends on the last in a way that makes building them out of
+order riskier than building them slowly in order — in particular, nothing touches the current,
+working, in-process audio path until there is something real on the other side of the gRPC boundary
+to shadow-test against.
+
+**Next:** design and build the Java-side `MediaRuntimeClient` — its shape should follow from how
+`TurnCoordinator` actually needs to consume streamed events, so that design work happens with the
+wiring, not ahead of it.
+
+Full suite: 294/294, all green.
