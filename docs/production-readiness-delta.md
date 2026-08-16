@@ -1470,6 +1470,58 @@ API/dashboard read path.
 
 Suite: 418 tests, all green (403 → 418, matching exactly the 15 added).
 
+### Slice 32 — Stage 4, third slice: the deterministic model boundary for post-call extraction
+
+The evaluation half of "post-call analysis" — not a real LLM call yet, but the gate every real LLM
+call will have to pass through, built and fully tested before a single line of real-provider code
+exists behind it.
+
+**Structurally copied `IntentInferenceGateway`, not reinvented from scratch, because the underlying
+problem is the same problem with a different closed vocabulary.** Read side by side, the two
+gateways share every safety property: opt-in via a `disabled`-by-default provider, exactly one call
+per evaluation with no retry loop, a hard timeout enforced via a cancellable `Future` (not a naive
+`Thread.sleep` race), transcript truncated to a configured bound before it leaves the process, and
+any exception — timeout, provider failure, malformed response — degrading to an empty/unchanged
+result rather than propagating. None of that had to be re-derived or re-argued; it was already
+correct and already tested for intent inference, and post-call extraction needed the identical
+shape.
+
+**Where the two genuinely differ is what "closed vocabulary" means, and that difference is the real
+design work in this slice.** `IntentInferenceGateway` validates one proposed value against one fixed
+enum (`CallIntent`). `PostCallExtractionGateway` validates a whole *map* of proposed values, each
+against a *different* rule depending on which field it claims to answer — a `BOOLEAN` field accepts
+only `true`/`false` (case-insensitively), a `NUMBER` field must parse via `Double.parseDouble`, a
+`SELECTOR` field's value must be a member of that specific field's own declared option list, and any
+key the schema never declared is dropped before a type check is even attempted. Each field's value is
+validated independently of every other field's — one hallucinated or malformed value costs exactly
+that field, not the whole evaluation, mirrored directly in `ExtractionResult` being a genuinely
+partial map rather than an all-or-nothing outcome.
+
+**`DisabledPostCallExtractionPort` breaks from the established mock pattern on purpose, and says
+so.** Every other disabled-by-default provider in this codebase (SMS, DTMF, STT/TTS) ships with a
+mock that does real, deterministic, testable work standing in for the real integration.  Extraction
+has no equivalent honest mock to write — fabricating plausible-looking field values for an
+open-ended, tenant-defined schema would be actively misleading, not a useful stand-in. So the
+disabled default is simply "propose nothing," identical in shape to `DisabledIntentInferencePort`,
+and that absence is deliberate rather than an oversight worth flagging later.
+
+Proved by `PostCallExtractionGatewayTest` (12), built by walking `IntentInferenceGatewayTest` test by
+test and asking "does the analogous property hold here": disabled-by-default (no provider call),
+empty field list short-circuits before any provider call, a well-formed value for every one of the
+four field types is accepted, an undeclared key is discarded, a malformed value is discarded per
+field type (non-boolean, non-numeric, out-of-option-list, and blank), a slow provider is abandoned
+within its configured timeout, a throwing provider degrades to an empty result, the transcript is
+truncated before it leaves the process, and the provider is called at most once per evaluation — plus
+the full existing suite re-run clean.
+
+Not started: a real LLM provider behind `PostCallExtractionPort` (this gateway has nothing to
+validate against a live call until one exists — `DisabledPostCallExtractionPort` proves the wiring,
+not the intelligence), a `CallCompleted` listener that actually invokes this gateway with a tenant's
+registered schema (nothing consumes the event yet), webhook delivery of results, and stored results
+for an API/dashboard read path.
+
+Suite: 430 tests, all green (418 → 430, matching exactly the 12 added).
+
 
 ## Implementation order
 

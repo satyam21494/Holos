@@ -704,8 +704,22 @@ infrastructure.
           boolean/text/number/selector vocabulary is closed deliberately — whatever evaluates a
           schema against a transcript needs a small, fixed set of shapes to prompt for and parse a
           response into, not an open-ended type system
-    - [ ] Evaluating a schema against a final transcript (needs the first real LLM-backed
-          text-in/structured-JSON-out client in this codebase — none exists yet)
+    - [x] The evaluation half's deterministic gate: `PostCallExtractionGateway` — the first real
+          "send text, get structured JSON back" model boundary in this codebase, built by
+          structurally mirroring `IntentInferenceGateway`'s discipline (opt-in, one call, hard
+          timeout, bounded input, fails safe) applied to a different closed vocabulary — a schema's
+          declared fields rather than a fixed `CallIntent` enum. Every proposed value is validated
+          against its own field's declared type (a boolean must be `true`/`false`, a number must
+          parse, a selector value must be one of the field's declared options) before it is kept; a
+          value for a key the schema never declared, or one that fails its type check, is discarded —
+          that single field, not the whole result. Ships with `DisabledPostCallExtractionPort`, the
+          same disabled-by-default-with-a-real-mock-shape pattern every other provider boundary here
+          follows (this one has no mock, since there is nothing plausible to fabricate for an
+          open-ended extraction task — `Optional.empty()` is the honest default)
+    - [ ] A real LLM provider behind `PostCallExtractionPort` (needed before the gateway above ever
+          produces a non-empty result against a live call)
+    - [ ] Actually calling the gateway once a call completes — nothing yet listens for `CallCompleted`
+          and runs a tenant's registered schema against the finished transcript
     - [ ] Delivering results via webhook (needs its own outbox-relay-shaped, retryable consumer —
           `WebhookToolInvoker` is synchronous request-response and not that shape) and storing
           results for API/dashboard read
@@ -953,15 +967,33 @@ the two things that genuinely need the whole field list at once: at least one fi
 field keys. `PostCallAnalysisSchemaService.register` runs that validator *before* a row is written,
 mirroring `AgentVersionService`'s save-time gate for `FlowGraph` exactly.
 
-Not started: evaluating a schema against a final transcript (needs the first real LLM-backed
-"send text, get structured JSON back" client in this codebase — none exists yet;
-`IntentInferenceGateway`'s port-plus-disabled-stub shape is the pattern to follow, not code to reuse),
-webhook delivery of results (the closest existing piece, `WebhookToolInvoker`, is synchronous
-request-response and not retryable, so post-call delivery needs its own outbox-relay-shaped consumer,
-reusing only the address-validation half via `PrivateAddressGuard`), storing results for API/dashboard
-read, AI QA, and live call monitoring.
+**Third slice: the deterministic model boundary for extraction.** `PostCallExtractionGateway` is
+`IntentInferenceGateway`'s discipline applied to a new closed vocabulary. That discipline —
+opt-in by default, one call, hard timeout via a cancellable `Future`, bounded input, fails safe on
+any exception — is structurally identical between the two; what differs is what "closed vocabulary"
+means for each. `IntentInferenceGateway` validates a proposal against a fixed `CallIntent` enum;
+`PostCallExtractionGateway` validates each proposed value against its *own field's* declared type
+from a tenant's schema — `AnalysisFieldType.BOOLEAN` accepts only `true`/`false`, `NUMBER` must
+parse, `SELECTOR` must land in that field's own declared option list, and a key the schema never
+declared is dropped before any type check even runs. Each field is validated independently, so one
+bad value costs that field, not the whole evaluation — a partial result, not a failure.
 
-**Next:** the LLM-backed evaluator that actually runs a registered schema against a transcript — the
-natural next dependency, since webhook delivery and stored results both need something to deliver.
+`DisabledPostCallExtractionPort` is the shipped default, same as every other new provider boundary —
+but unlike a mock STT/TTS/SMS provider, there is nothing honest to fabricate for an open-ended
+extraction task, so the mock is simply "propose nothing," identical in shape to
+`DisabledIntentInferencePort`.
 
-Full suite: 418/418, all green.
+Not started: a real LLM provider behind `PostCallExtractionPort` (the gateway above has nothing to
+validate against a live call until one exists), actually invoking the gateway when a `CallCompleted`
+event arrives (nothing listens for it yet), webhook delivery of results (the closest existing piece,
+`WebhookToolInvoker`, is synchronous request-response and not retryable, so post-call delivery needs
+its own outbox-relay-shaped consumer, reusing only the address-validation half via
+`PrivateAddressGuard`), storing results for API/dashboard read, AI QA, and live call monitoring.
+
+**Next:** a `CallCompleted` listener that loads a tenant's registered schema and actually calls
+`PostCallExtractionGateway` — the piece that turns this from "a validated boundary with nothing on
+the other side of it" into an evaluation that runs on a real completed call, even before a real LLM
+provider exists behind the port (the disabled default already proves the wiring end to end, just with
+an always-empty result).
+
+Full suite: 430/430, all green.
