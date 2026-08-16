@@ -45,6 +45,9 @@ class PostCallAnalysisRunnerTest {
     private PostCallAnalysisResultRepository resultRepository;
 
     @Autowired
+    private PostCallAnalysisDeliveryRepository deliveryRepository;
+
+    @Autowired
     private ObjectMapper objectMapper;
 
     @Test
@@ -102,6 +105,45 @@ class PostCallAnalysisRunnerTest {
     }
 
     @Test
+    void aSchemaWithNoWebhookConfiguredNeverEnqueuesADelivery() {
+        schemaService.register(TENANT, "standard-qa", null, List.of(
+                new AnalysisField("outcome", "Outcome", AnalysisFieldType.TEXT, List.of())
+        ));
+        saveTranscriptEntry("call-1", 1, "customer", "hello");
+        PostCallExtractionGateway gateway = mock(PostCallExtractionGateway.class);
+        when(gateway.evaluate(anyList(), anyString())).thenReturn(new ExtractionResult(Map.of("outcome", "resolved")));
+
+        runner(gateway).runForCompletedCall(TENANT, "call-1");
+
+        PostCallAnalysisResult stored = resultRepository.findBySessionId("call-1").get(0);
+        assertThat(deliveryRepository.findByResultId(stored.getResultId())).isEmpty();
+    }
+
+    @Test
+    void aSchemaWithAConfiguredWebhookEnqueuesAPendingDeliveryCarryingTheExtractedFields() {
+        schemaService.register(TENANT, "standard-qa", null, List.of(
+                new AnalysisField("outcome", "Outcome", AnalysisFieldType.TEXT, List.of())
+        ));
+        schemaService.configureWebhookDelivery(TENANT, "standard-qa", "https://api.example.com/hook");
+        saveTranscriptEntry("call-1", 1, "customer", "hello");
+        PostCallExtractionGateway gateway = mock(PostCallExtractionGateway.class);
+        when(gateway.evaluate(anyList(), anyString())).thenReturn(new ExtractionResult(Map.of("outcome", "resolved")));
+
+        runner(gateway).runForCompletedCall(TENANT, "call-1");
+
+        PostCallAnalysisResult stored = resultRepository.findBySessionId("call-1").get(0);
+        List<PostCallAnalysisDelivery> deliveries = deliveryRepository.findByResultId(stored.getResultId());
+        assertThat(deliveries).hasSize(1);
+        PostCallAnalysisDelivery delivery = deliveries.get(0);
+        assertThat(delivery.getStatus()).isEqualTo(PostCallAnalysisDeliveryStatus.PENDING);
+        assertThat(delivery.getWebhookUrl()).isEqualTo("https://api.example.com/hook");
+        assertThat(delivery.getTenantId()).isEqualTo(TENANT);
+        assertThat(delivery.getPayloadJson())
+                .contains("resultId", stored.getResultId())
+                .contains("outcome", "resolved");
+    }
+
+    @Test
     void disabledSchemasAreNotEvaluated() {
         schemaService.register(TENANT, "standard-qa", null, List.of(
                 new AnalysisField("outcome", "Outcome", AnalysisFieldType.TEXT, List.of())
@@ -122,6 +164,7 @@ class PostCallAnalysisRunnerTest {
     }
 
     private PostCallAnalysisRunner runner(PostCallExtractionGateway gateway) {
-        return new PostCallAnalysisRunner(schemaService, gateway, transcriptEntryRepository, resultRepository, objectMapper);
+        return new PostCallAnalysisRunner(
+                schemaService, gateway, transcriptEntryRepository, resultRepository, deliveryRepository, objectMapper);
     }
 }

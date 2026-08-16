@@ -1655,6 +1655,68 @@ Not started: webhook delivery of results, an API/dashboard read path over
 
 Suite: 443 tests, all green (435 → 443, matching exactly the 8 added).
 
+### Slice 35 — Stage 4, sixth slice: webhook delivery of post-call analysis results
+
+Closes "needs its own outbox-relay-shaped, retryable consumer" — the exact words this gap was named
+with two slices ago. Two reuse decisions did most of the actual work; very little here is new logic.
+
+**`PostCallAnalysisDeliveryRelay` is `KafkaOutboxRelay` read side by side and applied to a different
+destination, not a new design.** Same shape: `@Scheduled`, disabled by default via
+`@ConditionalOnProperty`, lock a batch of `PENDING` rows with `PESSIMISTIC_WRITE` so two relay
+instances can't double-send the same delivery, attempt each, mark success or failure. `KafkaOutboxRelayTest`
+was read first and `PostCallAnalysisDeliveryRelayTest` was written by walking it test by test —
+the same "publishes and marks published" / "fails and marks failed after max attempts" shape, plus
+one this codebase's own precedent didn't need to cover: `WebhookToolInvoker` (unlike
+`KafkaTemplate.send`) doesn't throw on a non-2xx response, it returns it as data, so a third test
+proves a 500 response is treated as a failure to retry, not silently accepted as delivered.
+
+**`PostCallAnalysisDelivery`'s `status`/`attempts`/`lastError` columns mirror `OutboxEvent`'s
+`status`/`publishAttempts`/`failureReason` on purpose, down to the retry rule: `markFailed` stays
+`PENDING` (so the next scheduled run retries it) until `attempts` reaches `maxAttempts`, only then
+does it become terminally `FAILED`.** That rule was already correct and already tested for the
+outbox; re-deriving it for a second retry queue would have been redundant work maintained in two
+places, prone to drifting apart over time for no reason.
+
+**Reused `WebhookToolInvoker` for the actual HTTP call rather than building a third independent
+SSRF-guarded POST client.** A tenant-configured delivery endpoint is the identical address-validation
+risk a custom tool's endpoint already is (Slice 29) — the same tenant-supplied-address-reaching-a-
+server-on-its-behalf shape `PrivateAddressGuard` exists to close, and `WebhookToolInvoker` already
+closes it correctly, with its own thorough test coverage. What this slice's relay adds on top is
+exactly the piece `WebhookToolInvoker` deliberately doesn't do itself — durable, scheduled retry
+bookkeeping across multiple attempts — not a re-implementation of the HTTP or SSRF-guard mechanics.
+
+**A schema's webhook is configured as its own step, not folded into `register()`, and that avoided
+touching thirteen existing call sites across two test files for no real benefit.** Most schemas may
+exist purely for dashboard read; delivery is opt-in per schema. `PostCallAnalysisSchema` gained a
+`configureWebhook(String)` state-transition method — the same shape `disable()` already established,
+not a generic setter — and `PostCallAnalysisSchemaService.configureWebhookDelivery` is a new,
+separate, tenant-scoped method reusing the *tolerant* endpoint validation
+`CustomToolDefinitionService`'s own registration-time check settled on after Slice 29's design
+correction: reject only an address that resolves right now and turns out private, let an
+unresolvable one through, since `WebhookToolInvoker` re-validates on every actual delivery attempt
+anyway. Applying that same lesson here rather than re-deriving (or worse, re-loosening) it is the
+point.
+
+**`PostCallAnalysisRunner` enqueues, it does not deliver.** Right after storing a
+`PostCallAnalysisResult`, if the schema that produced it has a configured webhook, a `PENDING`
+`PostCallAnalysisDelivery` row is saved — no HTTP call happens on this path. Keeping the actual
+network attempt off the already-synchronous call-teardown path is the same reasoning that keeps
+extraction itself timeout-bounded there rather than unbounded; adding a second unbounded network
+call to the same hot path would have undone that discipline immediately.
+
+Proved by `PostCallAnalysisDeliveryRelayTest` (4: delivered-and-marked, failed-and-retried-until-max,
+a non-2xx status treated as failure not silent success, and staying `PENDING` for retry before the
+max is reached), four new tests in `PostCallAnalysisSchemaServiceTest` (configuring and clearing a
+webhook, the loopback-address rejection, configuring against an unknown schema), and two new tests in
+`PostCallAnalysisRunnerTest` (no webhook configured enqueues nothing; a configured webhook enqueues
+exactly one `PENDING` delivery carrying the extracted field values) — plus the full existing suite
+re-run clean.
+
+Not started: an API/dashboard read path over `post_call_analysis_result`, AI QA, and live call
+monitoring.
+
+Suite: 453 tests, all green (443 → 453, matching exactly the 10 added).
+
 
 ## Implementation order
 

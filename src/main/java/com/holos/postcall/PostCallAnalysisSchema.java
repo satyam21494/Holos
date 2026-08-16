@@ -43,6 +43,14 @@ public class PostCallAnalysisSchema {
     @Column(nullable = false)
     private boolean enabled = true;
 
+    /**
+     * Nullable and configured separately from registration, not a constructor argument: most
+     * schemas may exist purely for dashboard read, and attaching delivery is its own later step,
+     * not a required part of declaring a schema.
+     */
+    @Column(name = "webhook_url", length = 1000)
+    private String webhookUrl;
+
     @Column(name = "created_at", nullable = false, updatable = false)
     private Instant createdAt;
 
@@ -64,6 +72,10 @@ public class PostCallAnalysisSchema {
 
     public void disable() {
         this.enabled = false;
+    }
+
+    public void configureWebhook(String webhookUrl) {
+        this.webhookUrl = webhookUrl;
     }
 
     public Long getId() {
@@ -92,6 +104,10 @@ public class PostCallAnalysisSchema {
 
     public boolean isEnabled() {
         return enabled;
+    }
+
+    public String getWebhookUrl() {
+        return webhookUrl;
     }
 
     public Instant getCreatedAt() {

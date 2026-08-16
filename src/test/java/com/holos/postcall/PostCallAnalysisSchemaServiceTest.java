@@ -101,4 +101,44 @@ class PostCallAnalysisSchemaServiceTest {
                 .isInstanceOf(IllegalArgumentException.class)
                 .hasMessageContaining("Unknown schema");
     }
+
+    @Test
+    void configuringAWebhookAttachesItToTheSchema() {
+        service.register(TENANT_A, "standard-qa", null,
+                List.of(new AnalysisField("outcome", "Outcome", AnalysisFieldType.TEXT, List.of())));
+
+        service.configureWebhookDelivery(TENANT_A, "standard-qa", "https://api.example.com/hook");
+
+        assertThat(service.findEnabled(TENANT_A, "standard-qa").get().getWebhookUrl())
+                .isEqualTo("https://api.example.com/hook");
+    }
+
+    @Test
+    void clearingAWebhookSetsItBackToNull() {
+        service.register(TENANT_A, "standard-qa", null,
+                List.of(new AnalysisField("outcome", "Outcome", AnalysisFieldType.TEXT, List.of())));
+        service.configureWebhookDelivery(TENANT_A, "standard-qa", "https://api.example.com/hook");
+
+        service.configureWebhookDelivery(TENANT_A, "standard-qa", null);
+
+        assertThat(service.findEnabled(TENANT_A, "standard-qa").get().getWebhookUrl()).isNull();
+    }
+
+    @Test
+    void aWebhookPointedAtALoopbackAddressIsRejected() {
+        service.register(TENANT_A, "standard-qa", null,
+                List.of(new AnalysisField("outcome", "Outcome", AnalysisFieldType.TEXT, List.of())));
+
+        assertThatThrownBy(() -> service.configureWebhookDelivery(TENANT_A, "standard-qa", "http://127.0.0.1:8080/hook"))
+                .isInstanceOf(IllegalArgumentException.class)
+                .hasMessageContaining("Refusing to configure");
+        assertThat(service.findEnabled(TENANT_A, "standard-qa").get().getWebhookUrl()).isNull();
+    }
+
+    @Test
+    void configuringAWebhookForAnUnknownSchemaIsRejected() {
+        assertThatThrownBy(() -> service.configureWebhookDelivery(TENANT_A, "no-such-schema", "https://example.com/hook"))
+                .isInstanceOf(IllegalArgumentException.class)
+                .hasMessageContaining("Unknown schema");
+    }
 }

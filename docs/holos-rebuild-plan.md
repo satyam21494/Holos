@@ -746,8 +746,17 @@ infrastructure.
           content that isn't an object) degrades to `Optional.empty()` behind one outer catch, per
           the port's own contract — proved by seven of eight new tests, each asserting empty rather
           than an exception
-    - [ ] Delivering results via webhook (needs its own outbox-relay-shaped, retryable consumer —
-          `WebhookToolInvoker` is synchronous request-response and not that shape)
+    - [x] Delivering results via webhook: `PostCallAnalysisDeliveryRelay`, structurally
+          `KafkaOutboxRelay` applied to a tenant's webhook instead of Kafka — `PENDING`/`DELIVERED`/
+          `FAILED` bookkeeping mirroring `OutboxEvent`'s own status/attempts/failure-reason shape
+          exactly. Reuses `WebhookToolInvoker` for the actual POST rather than a third independent
+          SSRF-guarded HTTP client; adds exactly what that class deliberately doesn't do itself —
+          durable retry bookkeeping on a schedule. Disabled by default
+          (`agent.post-call.delivery.enabled=false`), the same opt-in discipline every scheduled
+          relay in this codebase already follows; pending deliveries accumulate durably and
+          harmlessly until an operator turns it on. A schema's webhook is configured separately from
+          registration (`PostCallAnalysisSchemaService.configureWebhookDelivery`, its own tenant-scoped,
+          address-validated step) since most schemas may exist purely for dashboard read
     - [ ] An API/dashboard read path over the now-stored `post_call_analysis_result` rows
 - [ ] AI QA: configurable sampling (by agent, date range, duration), weighted rubric scoring,
       evidence linked to transcript offsets
@@ -1058,13 +1067,32 @@ well-formed response whose `content` field isn't itself valid JSON, and a `conte
 JSON but isn't a JSON *object* (a bare array) each get their own test — four genuinely different ways
 a real API response can go wrong, not one generic "throws → empty" check standing in for all of them.
 
-Not started: webhook delivery of results (the closest existing piece, `WebhookToolInvoker`, is
-synchronous request-response and not retryable, so post-call delivery needs its own
-outbox-relay-shaped consumer, reusing only the address-validation half via `PrivateAddressGuard`),
-an API/dashboard read path over `post_call_analysis_result`, AI QA, and live call monitoring.
+**Sixth slice: webhook delivery, reusing rather than re-deriving two things this codebase already
+got right.** `PostCallAnalysisDeliveryRelay` is `KafkaOutboxRelay` applied to a different
+destination — same shape, same disabled-by-default opt-in, same "lock a batch of `PENDING` rows,
+attempt each, mark delivered or retry" scheduled loop. `PostCallAnalysisDelivery`'s
+`status`/`attempts`/`lastError` columns mirror `OutboxEvent`'s `status`/`publishAttempts`/
+`failureReason` deliberately — the retry discipline already proven correct there needed no
+reinvention here. The actual HTTP call reuses `WebhookToolInvoker` directly rather than building a
+third independent SSRF-guarded POST client (the first two are `SafeUrlFetcher` and
+`WebhookToolInvoker` itself) — a tenant-configured delivery webhook is the identical address-validation
+risk a custom tool's endpoint already is. What this slice adds is exactly the part
+`WebhookToolInvoker` deliberately doesn't do itself: durable, scheduled retry bookkeeping across
+multiple attempts, not one synchronous call.
 
-**Next:** webhook delivery of results, or an API/dashboard read path over
-`post_call_analysis_result` — both genuinely independent of what exists now, since a result is
-already durably stored regardless of which consumer reads it next.
+A schema's webhook is attached as its own step, deliberately not a `register()` parameter —
+`PostCallAnalysisSchemaService.configureWebhookDelivery` reuses the exact tolerant-of-unresolvable,
+reject-if-resolvable-and-private validation `configureWebhookDelivery`'s registration-time sibling
+in `CustomToolDefinitionService` already established as the right amount of registration-time
+checking (Slice 29's own correction, applied consistently rather than re-litigated).
+`PostCallAnalysisRunner` enqueues a `PENDING` delivery — never calls the webhook itself — right
+after storing a result, keeping the actual network call off the already-synchronous call-teardown
+path for the same reason evaluation itself is timeout-bounded there.
 
-Full suite: 443/443, all green.
+Not started: an API/dashboard read path over `post_call_analysis_result`, AI QA, and live call
+monitoring.
+
+**Next:** an API/dashboard read path over `post_call_analysis_result` — the last piece of "post-call
+analysis" itself, before moving to AI QA or live call monitoring.
+
+Full suite: 453/453, all green.

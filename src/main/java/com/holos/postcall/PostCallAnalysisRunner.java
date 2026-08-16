@@ -2,6 +2,7 @@ package com.holos.postcall;
 
 import com.fasterxml.jackson.core.JsonProcessingException;
 import com.fasterxml.jackson.databind.ObjectMapper;
+import com.fasterxml.jackson.databind.node.ObjectNode;
 import com.holos.postcall.extraction.ExtractionResult;
 import com.holos.postcall.extraction.PostCallExtractionGateway;
 import com.holos.sessions.CallTranscriptEntryRepository;
@@ -38,6 +39,7 @@ public class PostCallAnalysisRunner {
     private final PostCallExtractionGateway extractionGateway;
     private final CallTranscriptEntryRepository transcriptEntryRepository;
     private final PostCallAnalysisResultRepository resultRepository;
+    private final PostCallAnalysisDeliveryRepository deliveryRepository;
     private final ObjectMapper objectMapper;
 
     public PostCallAnalysisRunner(
@@ -45,12 +47,14 @@ public class PostCallAnalysisRunner {
             PostCallExtractionGateway extractionGateway,
             CallTranscriptEntryRepository transcriptEntryRepository,
             PostCallAnalysisResultRepository resultRepository,
+            PostCallAnalysisDeliveryRepository deliveryRepository,
             ObjectMapper objectMapper
     ) {
         this.schemaService = schemaService;
         this.extractionGateway = extractionGateway;
         this.transcriptEntryRepository = transcriptEntryRepository;
         this.resultRepository = resultRepository;
+        this.deliveryRepository = deliveryRepository;
         this.objectMapper = objectMapper;
     }
 
@@ -85,8 +89,38 @@ public class PostCallAnalysisRunner {
     private void evaluateOne(String tenantId, String sessionId, PostCallAnalysisSchema schema, String transcript) {
         ExtractionResult result = extractionGateway.evaluate(schemaService.readFields(schema), transcript);
         PostCallAnalysisResult entity = new PostCallAnalysisResult(
-                tenantId, sessionId, schema.getSchemaId(), writeJson(result));
+                tenantId, sessionId, schema.getSchemaId(), writeJson(result.fieldValues()));
         resultRepository.save(entity);
+
+        if (schema.getWebhookUrl() != null && !schema.getWebhookUrl().isBlank()) {
+            enqueueDelivery(entity, schema, result);
+        }
+    }
+
+    /**
+     * Queues a delivery row rather than calling the webhook here: an actual HTTP call belongs to
+     * {@link PostCallAnalysisDeliveryRelay}'s own scheduled, retryable path, not this
+     * already-synchronous call-teardown path — the same reasoning that keeps this class from calling
+     * a slow provider without a bound in the first place.
+     */
+    private void enqueueDelivery(PostCallAnalysisResult result, PostCallAnalysisSchema schema, ExtractionResult extracted) {
+        deliveryRepository.save(new PostCallAnalysisDelivery(
+                result.getResultId(), result.getTenantId(), schema.getWebhookUrl(),
+                writeJson(deliveryPayload(result, schema, extracted))
+        ));
+    }
+
+    private ObjectNode deliveryPayload(
+            PostCallAnalysisResult result, PostCallAnalysisSchema schema, ExtractionResult extracted
+    ) {
+        ObjectNode payload = objectMapper.createObjectNode();
+        payload.put("resultId", result.getResultId());
+        payload.put("sessionId", result.getSessionId());
+        payload.put("schemaId", schema.getSchemaId());
+        payload.put("schemaName", schema.getName());
+        payload.put("evaluatedAt", result.getEvaluatedAt().toString());
+        payload.putPOJO("fieldValues", extracted.fieldValues());
+        return payload;
     }
 
     private String loadTranscript(String sessionId) {
@@ -95,11 +129,11 @@ public class PostCallAnalysisRunner {
                 .collect(Collectors.joining("\n"));
     }
 
-    private String writeJson(ExtractionResult result) {
+    private String writeJson(Object value) {
         try {
-            return objectMapper.writeValueAsString(result.fieldValues());
+            return objectMapper.writeValueAsString(value);
         } catch (JsonProcessingException exception) {
-            throw new IllegalStateException("Unable to serialize extraction result.", exception);
+            throw new IllegalStateException("Unable to serialize post-call analysis data.", exception);
         }
     }
 }
