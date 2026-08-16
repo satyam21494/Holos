@@ -1,0 +1,93 @@
+package com.holos.sessions;
+
+import jakarta.persistence.Column;
+import jakarta.persistence.Entity;
+import jakarta.persistence.GeneratedValue;
+import jakarta.persistence.GenerationType;
+import jakarta.persistence.Id;
+import jakarta.persistence.PrePersist;
+import jakarta.persistence.Table;
+import java.time.Instant;
+
+@Entity
+@Table(name = "call_recording_metadata")
+public class CallRecordingMetadata {
+
+    @Id
+    @GeneratedValue(strategy = GenerationType.IDENTITY)
+    private Long id;
+
+    @Column(nullable = false, length = 120)
+    private String sessionId;
+
+    @Column(nullable = false, length = 40)
+    private String provider;
+
+    @Column(nullable = false, length = 160)
+    private String providerRecordingId;
+
+    @Column(length = 500)
+    private String storageUri;
+
+    @Column
+    private Long durationSeconds;
+
+    @Column(nullable = false)
+    private boolean consentCaptured;
+
+    @Column
+    private Instant consentCapturedAt;
+
+    @Column(nullable = false)
+    private boolean encryptedStorage;
+
+    @Column(length = 120)
+    private String encryptionKeyId;
+
+    @Column
+    private Instant retentionUntil;
+
+    @Column
+    private Instant deletionRequestedAt;
+
+    @Column
+    private Instant exportRequestedAt;
+
+    @Column(nullable = false)
+    private Instant createdAt;
+
+    protected CallRecordingMetadata() {
+    }
+
+    public CallRecordingMetadata(
+            String sessionId,
+            String provider,
+            String providerRecordingId,
+            String storageUri,
+            Long durationSeconds,
+            boolean consentCaptured
+    ) {
+        this.sessionId = sessionId;
+        this.provider = provider;
+        this.providerRecordingId = providerRecordingId;
+        this.storageUri = storageUri;
+        this.durationSeconds = durationSeconds;
+        this.consentCaptured = consentCaptured;
+        this.consentCapturedAt = consentCaptured ? Instant.now() : null;
+        this.encryptedStorage = true;
+        this.encryptionKeyId = System.getenv().getOrDefault("RECORDING_ENCRYPTION_KEY_ID", "oci-vault-required");
+    }
+
+    @PrePersist
+    void prePersist() {
+        this.createdAt = Instant.now();
+    }
+
+    public void markExportRequested(Instant requestedAt) {
+        this.exportRequestedAt = requestedAt;
+    }
+
+    public void markDeletionRequested(Instant requestedAt) {
+        this.deletionRequestedAt = requestedAt;
+    }
+}

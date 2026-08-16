@@ -39,7 +39,7 @@ spring:
       group-id: ${KAFKA_CONSUMER_GROUP_ID:bank-voice-agent}
       auto-offset-reset: earliest
       properties:
-        spring.json.trusted.packages: com.bankvoiceagent.events
+        spring.json.trusted.packages: com.holos.events
     producer:
       acks: all
       retries: 3
@@ -51,7 +51,7 @@ logging:
     level: "%5p [correlationId=%X{correlationId:-},traceId=%X{traceId:-},spanId=%X{spanId:-}]"
   level:
     root: ${LOG_LEVEL_ROOT:INFO}
-    com.bankvoiceagent: ${LOG_LEVEL_APP:INFO}
+    com.holos: ${LOG_LEVEL_APP:INFO}
 
 management:
   server:

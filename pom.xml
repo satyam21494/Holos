@@ -11,11 +11,11 @@
         <relativePath/>
     </parent>
 
-    <groupId>com.bankvoiceagent</groupId>
-    <artifactId>bank-voice-agent</artifactId>
+    <groupId>com.holos</groupId>
+    <artifactId>holos</artifactId>
     <version>0.1.0-SNAPSHOT</version>
-    <name>Bank Voice Agent</name>
-    <description>Realtime AI voice-agent starter for banking customer care calls.</description>
+    <name>Holos</name>
+    <description>Multi-tenant, multi-industry realtime AI voice-agent platform.</description>
 
     <properties>
         <java.version>21</java.version>

@@ -1,0 +1,172 @@
+package com.holos.security;
+
+import com.holos.config.AgentProperties;
+import java.util.Arrays;
+import java.util.List;
+import org.springframework.context.annotation.Bean;
+import org.springframework.context.annotation.Configuration;
+import org.springframework.security.config.Customizer;
+import org.springframework.security.config.annotation.web.builders.HttpSecurity;
+import org.springframework.security.config.annotation.web.configuration.EnableWebSecurity;
+import org.springframework.security.config.annotation.method.configuration.EnableMethodSecurity;
+import org.springframework.security.config.annotation.web.configurers.AbstractHttpConfigurer;
+import org.springframework.security.config.http.SessionCreationPolicy;
+import org.springframework.security.core.userdetails.User;
+import org.springframework.security.core.userdetails.UserDetailsService;
+import org.springframework.security.oauth2.jwt.JwtDecoder;
+import org.springframework.security.oauth2.jwt.JwtDecoders;
+import org.springframework.security.oauth2.jwt.NimbusJwtDecoder;
+import org.springframework.security.provisioning.InMemoryUserDetailsManager;
+import org.springframework.security.web.SecurityFilterChain;
+import org.springframework.security.web.authentication.UsernamePasswordAuthenticationFilter;
+import org.springframework.web.cors.CorsConfiguration;
+import org.springframework.web.cors.CorsConfigurationSource;
+import org.springframework.web.cors.UrlBasedCorsConfigurationSource;
+
+@Configuration
+@EnableWebSecurity
+@EnableMethodSecurity
+public class SecurityConfig {
+
+    private final AgentProperties properties;
+
+    public SecurityConfig(AgentProperties properties) {
+        this.properties = properties;
+    }
+
+    @Bean
+    SecurityFilterChain securityFilterChain(HttpSecurity http) throws Exception {
+        AgentProperties.Security security = properties.getSecurity();
+        if (!security.isEnabled()) {
+            return http
+                    .csrf(AbstractHttpConfigurer::disable)
+                    .authorizeHttpRequests(authorize -> authorize.anyRequest().permitAll())
+                    .build();
+        }
+
+        http
+                .csrf(AbstractHttpConfigurer::disable)
+                .cors(Customizer.withDefaults())
+                .sessionManagement(session -> session.sessionCreationPolicy(SessionCreationPolicy.STATELESS))
+                .httpBasic(Customizer.withDefaults())
+                .addFilterBefore(
+                        new ServiceApiKeyAuthenticationFilter(security),
+                        UsernamePasswordAuthenticationFilter.class
+                )
+                .authorizeHttpRequests(authorize -> authorize
+                        .requestMatchers("/health", "/actuator/health/**").permitAll()
+                        .requestMatchers(
+                                "/voice/twilio/inbound",
+                                "/voice/twilio/status",
+                                "/voice/exotel/inbound",
+                                "/voice/exotel/status",
+                                "/openai/realtime/incoming",
+                                "/media-stream/**"
+                        ).permitAll()
+                        .requestMatchers(
+                                "/",
+                                "/index.html",
+                                "/industries/**",
+                                "/industries/consumer-services",
+                                "/consumer-services.html",
+                                "/financial-services.html",
+                                "/healthcare.html",
+                                "/hotels.html",
+                                "/insurance.html",
+                                "/retail.html",
+                                "/utilities.html",
+                                "/restaurants.html",
+                                "/industry-solution.html",
+                                "/voice/demo",
+                                "/voice-demo.html",
+                                "/assets/**",
+                                "/favicon.ico",
+                                "/robots.txt",
+                                "/sitemap.xml"
+                        ).permitAll()
+                        .requestMatchers("/admin/dashboard", "/dashboard.html", "/api/v1/admin/**")
+                        .hasAnyRole("ADMIN", "OPERATOR", "AUDITOR")
+                        .requestMatchers("/swagger-ui.html", "/swagger-ui/**", "/api-docs/**")
+                        .hasRole("ADMIN")
+                        .requestMatchers("/actuator/prometheus", "/actuator/metrics/**")
+                        .hasAnyRole("ADMIN", "OPERATOR")
+                        .requestMatchers("/api/v1/card-block-requests", "/api/v1/balance-inquiries", "/api/v1/loan-emi-inquiries")
+                        .hasAnyRole("ADMIN", "SUPPORT_AGENT", "SERVICE")
+                        .requestMatchers("/api/v1/ai/**", "/api/v1/auth/**")
+                        .hasAnyRole("ADMIN", "SUPPORT_AGENT", "SERVICE")
+                        // Tenant-scoped routes additionally pass through TenantContextInterceptor,
+                        // which verifies the principal is entitled to the specific tenant in the path.
+                        .requestMatchers("/api/v1/platform/**")
+                        .hasAnyRole("PLATFORM_ADMIN", "ADMIN", "OPERATOR", "SERVICE")
+                        .requestMatchers("/api/v1/tenants/**")
+                        .hasAnyRole("PLATFORM_ADMIN", "TENANT_ADMIN", "AGENT_DESIGNER", "ADMIN", "OPERATOR",
+                                "SUPPORT_AGENT", "INTEGRATION_SERVICE", "SERVICE")
+                        .anyRequest().authenticated()
+                );
+
+        if (oauth2Configured(security.getOauth2())) {
+            http.oauth2ResourceServer(oauth2 -> oauth2.jwt(Customizer.withDefaults()));
+        }
+
+        return http.build();
+    }
+
+    @Bean
+    UserDetailsService userDetailsService() {
+        AgentProperties.Users users = properties.getSecurity().getUsers();
+        // The built-in admin is the platform operator for local and demo use. Tenant-scoped roles
+        // (TENANT_ADMIN, AGENT_DESIGNER) are granted through JWT claims in a real deployment; they
+        // are declared here so authorization rules can reference them consistently.
+        return new InMemoryUserDetailsManager(
+                User.withUsername(users.getAdmin().getUsername())
+                        .password(users.getAdmin().getPassword())
+                        .roles("PLATFORM_ADMIN", "ADMIN", "OPERATOR", "SUPPORT_AGENT", "AUDITOR")
+                        .build(),
+                User.withUsername(users.getSupport().getUsername())
+                        .password(users.getSupport().getPassword())
+                        .roles("SUPPORT_AGENT")
+                        .build(),
+                User.withUsername(users.getOperator().getUsername())
+                        .password(users.getOperator().getPassword())
+                        .roles("OPERATOR")
+                        .build(),
+                User.withUsername(users.getAuditor().getUsername())
+                        .password(users.getAuditor().getPassword())
+                        .roles("AUDITOR")
+                        .build()
+        );
+    }
+
+    @Bean
+    CorsConfigurationSource corsConfigurationSource() {
+        CorsConfiguration configuration = new CorsConfiguration();
+        configuration.setAllowedOrigins(properties.getSecurity().getCorsAllowedOrigins());
+        configuration.setAllowedMethods(List.of("GET", "POST", "OPTIONS"));
+        configuration.setAllowedHeaders(List.of("Authorization", "Content-Type", "X-Correlation-Id", "X-Service-Api-Key"));
+        configuration.setExposedHeaders(List.of("X-Correlation-Id"));
+        configuration.setAllowCredentials(false);
+
+        UrlBasedCorsConfigurationSource source = new UrlBasedCorsConfigurationSource();
+        source.registerCorsConfiguration("/**", configuration);
+        return source;
+    }
+
+    @Bean
+    JwtDecoder jwtDecoder() {
+        AgentProperties.Oauth2 oauth2 = properties.getSecurity().getOauth2();
+        if (oauth2.getJwkSetUri() != null && !oauth2.getJwkSetUri().isBlank()) {
+            return NimbusJwtDecoder.withJwkSetUri(oauth2.getJwkSetUri()).build();
+        }
+        if (oauth2.getIssuerUri() != null && !oauth2.getIssuerUri().isBlank()) {
+            return JwtDecoders.fromIssuerLocation(oauth2.getIssuerUri());
+        }
+        return token -> {
+            throw new IllegalStateException("JWT decoder is not configured. Set OAUTH2_ISSUER_URI or OAUTH2_JWK_SET_URI.");
+        };
+    }
+
+    private boolean oauth2Configured(AgentProperties.Oauth2 oauth2) {
+        return (oauth2.getIssuerUri() != null && !oauth2.getIssuerUri().isBlank())
+                || (oauth2.getJwkSetUri() != null && !oauth2.getJwkSetUri().isBlank());
+    }
+}
