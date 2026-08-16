@@ -1953,6 +1953,58 @@ monitoring.
 
 Suite: 499 tests, all green (490 → 499, matching exactly the 9 added).
 
+### Slice 40 — Stage 4: AI QA, fourth slice — `CallCompleted` wiring, result storage, and a weighted overall score
+
+Closes the gap post-call extraction closed two slices ago with `PostCallAnalysisRunner`, in the
+identical shape: `QaRunner` is called directly from `BankingVoiceAgentService.endSession()`, right
+alongside `postCallAnalysisRunner`, both nullable optional constructor dependencies following the
+same pattern already established for `operationalMetrics`/`humanHandoffService`/`usageRecorder`. No
+new wiring pattern was invented for a second consumer of the same moment — the plan doc's own note
+that "post-call analysis, AI QA, and live-monitoring consumers all key off this" (moment, not a
+shared listener abstraction) held exactly as stated.
+
+**`CallTranscriptEntry` needed one new getter, and only one.** `getSequenceNumber()` didn't exist —
+the entity only exposed `getSpeaker()`/`getRedactedText()`/`isEncryptedStorage()` before this, since
+no prior consumer needed the raw sequence number itself (`PostCallAnalysisRunner` only ever *joins*
+transcript text, never cites a specific line). `QaRunner` needs it to build `TranscriptLine` records
+carrying real sequence numbers through to `QaScoringGateway` — the same numbers `OpenAiQaScoringPort`
+already puts in front of the model as citable line numbers. Adding the one missing getter was the
+whole change; nothing else about the entity needed to move.
+
+**The one genuinely new computation this slice needed: an overall score, because a rubric's whole
+point — unlike a typed-field extraction schema — is producing one QA number for the call, not a set
+of independent field values with no relationship to each other.** `PostCallAnalysisResult` stores
+raw field values with nothing derived from them; there is nothing to derive for typed fields with no
+inherent relationship. A rubric's criteria, by contrast, are explicitly weighted against each other,
+so *not* computing a combined number would have left the "weighted" half of "weighted rubric
+scoring" sitting unused in the domain model. `QaRunner.computeOverallScore` normalizes each
+surviving criterion's score to a `[0, 1]` fraction of its own `maxScore` before applying its weight
+— proved directly, not just asserted: a test rubric with a 5-point criterion scored 5/5 and a
+4-point criterion scored 2/4 (a raw-number average of `(5+2)/2 = 3.5` would be meaningless across two
+different scales) computes to `75.00`, the correct weighted-fraction result
+(`(1.0×1.0 + 1.0×0.5) / 2.0 × 100`), confirming the normalization is actually happening and not
+silently degenerating into a raw average.
+
+**`overallScore` is `null`, not `0`, when nothing survived validation — a real, deliberate distinction,
+not an arbitrary default.** A rubric where every criterion's proposed score failed `QaScoringGateway`'s
+validation (bad range, missing or hallucinated evidence) has produced no honest score to report.
+Storing `0` would misreport "nothing could be scored" as indistinguishable from "scored the worst
+possible outcome on every criterion" — two situations a QA dashboard would need to treat completely
+differently. `anOverallScoreIsNullWhenNoCriterionSurvivedValidation` proves this directly.
+
+Proved by `QaRunnerTest` (5, mirroring `PostCallAnalysisRunnerTest`'s exact shape: the no-rubric fast
+path with `verifyNoInteractions`, a full evaluate-and-store round trip with the correct weighted
+overall score, the null-overall-score case, the failing-rubric-does-not-block-another property, and
+a disabled rubric being skipped) and one new test in `CallCompletedEventPublishingTest`
+(`endingASessionRunsAiQaWhenARunnerIsConfigured`, proving the wiring into
+`BankingVoiceAgentService` itself) — plus the full existing suite re-run clean, including the two
+pre-existing direct-construction call sites in `EscalationHandoffWiringTest` that picked up the new
+trailing constructor argument as `null` with no behavior change.
+
+Not started: a sampling policy, a read path, and live call monitoring.
+
+Suite: 505 tests, all green (499 → 505, matching exactly the 6 added).
+
 
 ## Implementation order
 

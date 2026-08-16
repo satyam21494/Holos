@@ -27,6 +27,7 @@ import com.holos.orchestration.SentimentAnalyzer;
 import com.holos.orchestration.inference.DisabledIntentInferencePort;
 import com.holos.orchestration.inference.IntentInferenceGateway;
 import com.holos.postcall.PostCallAnalysisRunner;
+import com.holos.qa.QaRunner;
 import com.holos.realtime.RealtimeSessionClient;
 import com.holos.sessions.CallSessionPersistence;
 import com.holos.tools.ToolAuthLevel;
@@ -75,6 +76,7 @@ public class BankingVoiceAgentService {
     private final UsageRecorder usageRecorder;
     private final EventPublisher eventPublisher;
     private final PostCallAnalysisRunner postCallAnalysisRunner;
+    private final QaRunner qaRunner;
     private final Map<String, CallSession> sessions = new ConcurrentHashMap<>();
     private final Deque<CallSessionSnapshot> completedSessions = new ConcurrentLinkedDeque<>();
 
@@ -113,6 +115,7 @@ public class BankingVoiceAgentService {
                 null,
                 null,
                 null,
+                null,
                 null
         );
     }
@@ -134,7 +137,8 @@ public class BankingVoiceAgentService {
             LifecycleConversationRouter lifecycleRouter,
             UsageRecorder usageRecorder,
             EventPublisher eventPublisher,
-            PostCallAnalysisRunner postCallAnalysisRunner
+            PostCallAnalysisRunner postCallAnalysisRunner,
+            QaRunner qaRunner
     ) {
         this.customerAuthService = customerAuthService;
         this.intentClassifier = intentClassifier;
@@ -152,6 +156,7 @@ public class BankingVoiceAgentService {
         this.usageRecorder = usageRecorder;
         this.eventPublisher = eventPublisher;
         this.postCallAnalysisRunner = postCallAnalysisRunner;
+        this.qaRunner = qaRunner;
     }
 
     public CallSession startSession(String sessionId, String callerPhoneNumber) {
@@ -460,6 +465,9 @@ public class BankingVoiceAgentService {
             }
             if (postCallAnalysisRunner != null) {
                 postCallAnalysisRunner.runForCompletedCall(session.getTenantId(), session.getSessionId());
+            }
+            if (qaRunner != null) {
+                qaRunner.runForCompletedCall(session.getTenantId(), session.getSessionId());
             }
             realtimeSessionClient.endSession(session);
         }

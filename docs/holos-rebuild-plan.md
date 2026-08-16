@@ -811,7 +811,17 @@ infrastructure.
           as an object is skipped individually — the rest of the response still parses, the same
           "one bad entry costs that entry, not the whole call" handling the gateway's own per-field
           validation already applies one layer up
-    - [ ] Wiring into a completed call, storing results, and a read path
+    - [x] Wiring into a completed call and storing results: `QaRunner`, the exact
+          `PostCallAnalysisRunner` shape — called directly from
+          `BankingVoiceAgentService.endSession()` right alongside it, loads the tenant's enabled
+          rubrics first (most tenants have none, the cheap common path), scores each independently
+          through `QaScoringGateway`, and stores one `QaResult` (`V19__qa_result.sql`) per rubric.
+          Also computes and stores one derived number per result: `overallScore`, a weighted
+          average across whichever criteria actually survived validation, each first normalized to
+          a 0–1 fraction of its own `maxScore` so criteria on different scales combine fairly rather
+          than a larger scale silently dominating — `null` when nothing survived, since there is
+          nothing honest to average
+    - [ ] A read path
 - [ ] Live call monitoring: streaming read model over the existing conversation event stream —
       transcript, sentiment, and a configurable auto-action trigger (e.g. flag for review)
 
@@ -1212,11 +1222,28 @@ value is — so a single malformed criterion reply is skipped without discarding
 response, the same per-entry resilience the gateway's own field-level validation already has one
 layer up.
 
-Not started: a sampling policy, `CallCompleted` wiring, result storage, a read path, and live call
-monitoring — all untouched.
+**AI QA's fourth slice: `CallCompleted` wiring and result storage, closing the gap post-call
+extraction closed with `PostCallAnalysisRunner` — the same shape, called right alongside it.**
+`QaRunner` loads a tenant's enabled rubrics first and returns immediately if there are none (most
+tenants), never touching the transcript store or `QaScoringGateway`. When rubrics exist, it scores
+each independently and stores one `QaResult` per rubric — one failing rubric is logged and does not
+block another, the same discipline `PostCallAnalysisRunner` already established for its own risky
+call.
 
-**Next:** `CallCompleted` wiring and result storage — the piece that turns AI QA from "a validated,
-provider-backed boundary with nothing on the other side of it" into scores that actually run against
-real completed calls, the same gap post-call extraction closed with `PostCallAnalysisRunner`.
+**One genuinely new computation this slice needed that extraction's runner never did: an overall
+score.** `PostCallAnalysisResult` stores raw field values with no derived summary — there's nothing
+to summarize for typed fields. A rubric's whole point is producing one QA number for the call, so
+`QaRunner` computes a weighted average across whichever criteria actually survived
+`QaScoringGateway`'s validation, each first normalized to a 0–1 fraction of its own `maxScore` before
+weighting — a criterion scored 5/5 and one scored 2/4 don't average as `(5+2)/2`; they average as
+`((5/5)*weight + (2/4)*weight) / totalWeight`, so a criterion on a larger scale can't silently
+dominate one on a smaller scale just because its raw numbers are bigger. `null`, not `0`, when no
+criterion survived validation at all — there is nothing honest to average, and `0` would misreport
+"scored zero" as indistinguishable from "nothing could be scored."
 
-Full suite: 499/499, all green.
+Not started: a sampling policy, a read path, and live call monitoring — all untouched.
+
+**Next:** a read path over `qa_result` — the same shape `PostCallAnalysisController` already
+established for post-call analysis results, closing AI QA's storage-to-read loop the identical way.
+
+Full suite: 505/505, all green.

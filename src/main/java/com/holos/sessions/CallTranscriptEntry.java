@@ -77,6 +77,10 @@ public class CallTranscriptEntry {
         this.createdAt = Instant.now();
     }
 
+    public int getSequenceNumber() {
+        return sequenceNumber;
+    }
+
     public String getSpeaker() {
         return speaker;
     }
