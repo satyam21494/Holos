@@ -697,6 +697,18 @@ infrastructure.
       own payload
 - [ ] Post-call analysis: tenant-defined extraction schema (boolean/text/number/selector fields),
       evaluated against the final transcript, delivered via webhook + stored for API/dashboard read
+    - [x] The schema half: `PostCallAnalysisSchema` (`V14__post_call_analysis_schema.sql`) — a
+          tenant-owned, named, JSON-validated field list (`ExtractionSchema`/`AnalysisField`,
+          validated by `ExtractionSchemaValidator` before a row is ever written, the same
+          save-time-gate discipline `AgentVersionService` already applies to `FlowGraph`). The
+          boolean/text/number/selector vocabulary is closed deliberately — whatever evaluates a
+          schema against a transcript needs a small, fixed set of shapes to prompt for and parse a
+          response into, not an open-ended type system
+    - [ ] Evaluating a schema against a final transcript (needs the first real LLM-backed
+          text-in/structured-JSON-out client in this codebase — none exists yet)
+    - [ ] Delivering results via webhook (needs its own outbox-relay-shaped, retryable consumer —
+          `WebhookToolInvoker` is synchronous request-response and not that shape) and storing
+          results for API/dashboard read
 - [ ] AI QA: configurable sampling (by agent, date range, duration), weighted rubric scoring,
       evidence linked to transcript offsets
 - [ ] Live call monitoring: streaming read model over the existing conversation event stream —
@@ -925,16 +937,31 @@ way it already guards `operationalMetrics`/`usageRecorder`. Verified that ending
 session does not double-publish, and that a service built via the legacy constructor still ends a
 session cleanly with no listener attached. Full account in Slice 30.
 
-Not started: the tenant-defined extraction schema, the LLM-backed extraction/scoring client (there is
-no synchronous "send text, get structured JSON back" LLM client anywhere in this codebase yet —
+**Second slice: the tenant-defined extraction schema.** `PostCallAnalysisSchema`
+(`V14__post_call_analysis_schema.sql`) follows `CustomToolDefinition`'s shape closely — a tenant-owned,
+named entity, unique per `(tenant_id, name)`, the same "unowned and unknown are indistinguishable"
+natural key. Where it goes further: `CustomToolDefinition.requestSchemaJson` is validated for JSON
+syntax only, because an arbitrary tenant webhook's request shape is not this platform's to define.
+An extraction schema's field vocabulary *is* — `boolean`/`text`/`number`/`selector`, closed
+deliberately, because whatever evaluates a schema against a transcript needs a small, fixed set of
+shapes to prompt for and parse a response into. So `ExtractionSchema`/`AnalysisField` are real,
+structurally-validated data, not a JSON blob: each field's own local invariants (blank key/label, a
+selector needing at least two non-blank options, a non-selector declaring none) are enforced at
+construction on the record itself — the same "invariant a single class can enforce locally, enforce
+locally" reasoning `RegisteredTool` already applies — while `ExtractionSchemaValidator` checks only
+the two things that genuinely need the whole field list at once: at least one field, and no duplicate
+field keys. `PostCallAnalysisSchemaService.register` runs that validator *before* a row is written,
+mirroring `AgentVersionService`'s save-time gate for `FlowGraph` exactly.
+
+Not started: evaluating a schema against a final transcript (needs the first real LLM-backed
+"send text, get structured JSON back" client in this codebase — none exists yet;
 `IntentInferenceGateway`'s port-plus-disabled-stub shape is the pattern to follow, not code to reuse),
 webhook delivery of results (the closest existing piece, `WebhookToolInvoker`, is synchronous
 request-response and not retryable, so post-call delivery needs its own outbox-relay-shaped consumer,
-reusing only the address-validation half via `PrivateAddressGuard`), AI QA, and live call monitoring.
+reusing only the address-validation half via `PrivateAddressGuard`), storing results for API/dashboard
+read, AI QA, and live call monitoring.
 
-**Next:** the tenant-defined extraction schema for post-call analysis, following `CustomToolDefinition`'s
-shape (a tenant-owned entity table, typed columns plus a bounded JSON string for the field list) —
-the natural next dependency, since AI QA and live monitoring both need `CallCompleted` to exist but
-not this schema.
+**Next:** the LLM-backed evaluator that actually runs a registered schema against a transcript — the
+natural next dependency, since webhook delivery and stored results both need something to deliver.
 
-Full suite: 403/403, all green.
+Full suite: 418/418, all green.

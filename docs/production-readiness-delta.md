@@ -1417,6 +1417,59 @@ Proved by `CallCompletedEventPublishingTest` (3) — plus the full existing suit
 
 Suite: 403 tests, all green (400 → 403, matching exactly the 3 added).
 
+### Slice 31 — Stage 4, second slice: the tenant-defined post-call extraction schema
+
+The schema half of Stage 4's "post-call analysis" checklist item — what a tenant declares wanting
+pulled out of a finished call, not yet how it gets evaluated or delivered.
+
+**Followed `CustomToolDefinition`'s shape, then deliberately validated harder than it does, for a
+reason specific to this data.** Both are a tenant-owned entity, unique per `(tenant_id, name)`,
+storing a bounded JSON string rather than a normalized child table — the same "no extra
+JSON-mapping infrastructure for a starting limit" choice already made twice (`agent_version.graph_json`,
+`custom_tool_definition.request_schema_json`). But `CustomToolDefinitionService` validates
+`requestSchemaJson` for JSON syntax only, and that is the right amount of validation there: an
+arbitrary tenant webhook's request shape is not this platform's concern to define semantically. An
+extraction schema's field vocabulary is a different case — this platform *does* own it, because
+whatever eventually evaluates a schema against a transcript (not built yet) needs to know, closed and
+in advance, the small set of shapes it has to prompt an LLM for and parse a response into. Settling
+for JSON-syntax-only validation here would just move a real, catchable-at-registration error (a
+selector with one option, a duplicate field key) into a failure discovered only when evaluation runs
+against a real call — worse for the tenant and harder to debug.
+
+**Split the validation itself the same way `FlowNode`/`FlowGraphValidator` already split theirs.** A
+single `AnalysisField`'s own local invariants — blank key or label, a `SELECTOR` field declaring
+fewer than two options (or any blank one), a non-`SELECTOR` field declaring options at all — are
+enforced in the record's own compact constructor, the same "an invariant a single class can enforce
+locally, enforce locally" reasoning `RegisteredTool` already applies to its own construction.
+`ExtractionSchemaValidator` checks only what genuinely needs the whole field list at once: at least
+one field, and no duplicate field keys. Neither validator could do the other's job without seeing
+information it does not have — a field cannot know if its own key collides with a sibling's, and the
+schema-level validator has no business re-deriving what "two non-blank options" means for a selector.
+
+**`PostCallAnalysisSchemaService.register` validates before anything is written**, mirroring
+`AgentVersionService.createConversationFlowVersion`'s save-time gate for `FlowGraph` exactly — a
+malformed schema (duplicate key, empty field list) never reaches the database, proved directly:
+registering one that fails validation leaves no row behind (`findEnabled` still finds nothing
+afterward, not just "the call threw").
+
+Proved by `AnalysisFieldTest` (5, each local invariant on the record itself),
+`ExtractionSchemaValidatorTest` (3, the two cross-field checks plus a well-formed multi-field schema
+passing cleanly), and `PostCallAnalysisSchemaServiceTest` (7: registration with a full field-type
+round trip through JSON, validation-failure-leaves-no-row, the tenant-name collision, two tenants
+sharing a name, and disable/list/cross-tenant-disable-rejection — the identical shape
+`CustomToolDefinitionServiceTest` already proved for its own tenant-scoped entity) — plus the full
+existing suite re-run clean.
+
+Not started: evaluating a registered schema against a real transcript (needs the first real
+synchronous LLM client in this codebase — text in, structured JSON out — which does not exist yet;
+`IntentInferenceGateway`'s port-interface-plus-disabled-stub shape, with its closed-vocabulary and
+hard-timeout discipline, is the pattern worth copying), webhook delivery of results (its own
+outbox-relay-shaped, retryable consumer — not `WebhookToolInvoker`, which is synchronous
+request-response with no retry or persisted attempt history), and storing results for an
+API/dashboard read path.
+
+Suite: 418 tests, all green (403 → 418, matching exactly the 15 added).
+
 
 ## Implementation order
 
