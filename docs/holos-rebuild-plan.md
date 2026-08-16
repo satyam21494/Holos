@@ -463,22 +463,32 @@ Sequenced so the riskiest architectural change happens earliest while the surfac
 and so nothing later depends on something not yet built. Each stage lists why it is sequenced where
 it is, then the concrete task checklist.
 
-### Stage 0 — Foundations (4–5 wk)
-Nothing user-facing yet; this is what every later stage bills and observes through.
+### Stage 0 — Foundations (4–5 wk) — in progress
+Nothing user-facing yet; this is what every later stage bills and observes through. See
+production-readiness-delta.md, Slice 19, for the full account.
 
-- [ ] `com.bankvoiceagent` → `com.holos` package rename (mechanical, do it now or never cheaply)
-- [ ] `UsageEvent` domain: tenant, call, component enum (`VOICE_INFRA`, `TELEPHONY`, `STT`, `TTS`,
-      `LLM`, `KNOWLEDGE_BASE`, `ADDON`), quantity, unit, timestamp — append-only ledger table
-- [ ] `MeteringPort` interface + `OpenMeterClient` adapter + mock, wired to emit from the existing
-      conversation-event outbox rather than a new hook
-- [ ] ClickHouse stood up; `call_events` sink from the outbox; `call_summary` materialized view
-      (duration, cost breakdown, outcome) — this is what the Stage 5 console reads
-- [ ] `TenantMarketProfile` domain (§5) — extends the `TenantPolicyProvider` field-fallback pattern
-- [ ] Provider port interfaces for everything in §5's table, each `@ConditionalOnProperty`
-      disabled-by-default with a mock: `SttProviderPort`, `TtsProviderPort`, `SmsProviderPort`,
-      `WhatsAppProviderPort`, `PaymentPort`
-- [ ] `TenantPolicyValidator`-style startup validation extended to the new ports: a `MarketProfile`
-      naming a provider with no registered adapter fails startup, not a live call
+- [x] `com.bankvoiceagent` → `com.holos` package rename — scoped to Java source, `pom.xml`, the
+      Dockerfile jar name, and the two `application.yml` keys that are genuinely code-level.
+      Deliberately not touched: `infra/k8s/**`, `infra/docker-compose.yml`, CI deploy config, and the
+      `application.yml` defaults naming deployed resources (Kafka consumer group, OAuth2 audience,
+      outbox topic, Redis key prefix) — that rename is a separate decision, not a code cleanup
+- [x] `UsageEvent` domain: tenant, call, component enum (`VOICE_INFRA`, `TELEPHONY`, `STT`, `TTS`,
+      `LLM`, `KNOWLEDGE_BASE`, `ADDON`), quantity, unit, timestamp — append-only `usage_ledger` table
+- [x] `MeteringPort` interface + `OpenMeterClient` adapter + mock, wired through `UsageRecorder` at
+      `BankingVoiceAgentService.endSession` — publishes via the *existing* `EventPublisher` outbox,
+      not a new mechanism
+- [ ] ClickHouse — docker-compose service and `call_events`/`call_summary_mv` schema exist
+      (`infra/analytics/clickhouse-init/`); the sink from the Postgres outbox into it is not wired yet
+- [x] `TenantMarketProfile` domain (§5) — `INDIA`/`GLOBAL`, defaults to `INDIA` unconfigured, same
+      rule as `TenantPolicyProvider`
+- [x] Provider port interfaces, each with a safe default: `SttProviderPort`/`TtsProviderPort` as
+      binding *resolvers* (speech itself runs in the Stage 1 media runtime, not here),
+      `SmsProviderPort`/`WhatsAppProviderPort`/`PaymentPort` as genuine action ports.
+      `MockPaymentPort` fails closed rather than degrading — a payment cannot silently "succeed"
+- [ ] `TenantPolicyValidator`-style startup validation for the new ports — deliberately deferred.
+      Only one adapter exists per port today (the mock), so there is nothing yet for such a validator
+      to catch beyond what Spring's own config binding already guarantees; belongs with whichever
+      stage first registers a second real adapter per port
 
 ### Stage 1 — Media runtime split (8–10 wk)
 The highest-risk stage — the one place the plan asks you to replace a working system rather than
@@ -588,11 +598,17 @@ remaining channels exist.
 
 ---
 
-## 12. Immediate next action
+## 12. Status
 
-Stage 0 has no dependency on anything else and no risk of disrupting a live call path — it is
-additive (new tables, new disabled-by-default ports, a mechanical rename). It is the correct place to
-start.
+Stage 0 is mostly done — package rename, usage metering end to end, the market-profile domain, and
+all five provider ports with safe defaults, all compiling clean against the full existing suite
+(293/293). Full account in production-readiness-delta.md, Slice 19.
 
-**First concrete ticket, if you say go:** `UsageEvent` entity + `MeteringPort`/mock + wiring to the
-existing outbox. Everything else in Stage 0 can proceed in parallel or immediately after.
+Two items remain, both deliberately deferred rather than half-built: the Postgres→ClickHouse sink
+(the schema exists, the pipeline does not), and the market-profile startup validator (nothing to
+validate yet with only one adapter per port). Neither blocks Stage 1.
+
+**Next:** the media-runtime split (§10, Stage 1) — the highest-risk stage in the plan, which is why
+it is sequenced next while the surface area is still small. First concrete piece: finalise
+`proto/media.proto` (§7) and stand up the `media-runtime/` Python service skeleton with the mock STT/
+TTS providers, before any real provider or any live-traffic cutover.

@@ -312,6 +312,14 @@ agent:
   # what stops a card read aloud from being captured as a reading. Startup fails if it is exceeded.
   utilities:
     tenants: {}
+  # Per-component usage metering (Stage 0 of the rebuild plan). The mock provider still writes the
+  # full local ledger — only the external forward is a no-op — so nothing depends on this being
+  # configured before it is chargeable to anyone.
+  metering:
+    provider: ${METERING_PROVIDER:mock}
+    openmeter:
+      base-url: ${OPENMETER_BASE_URL:}
+      api-key: ${OPENMETER_API_KEY:}
   voice:
     browser-demo-enabled: ${VOICE_BROWSER_DEMO_ENABLED:false}
     twilio:

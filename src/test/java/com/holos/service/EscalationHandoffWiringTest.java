@@ -82,6 +82,7 @@ class EscalationHandoffWiringTest {
                 ),
                 new HumanHandoffService(port, event -> { }),
                 properties,
+                null,
                 null
         );
     }
@@ -155,6 +156,7 @@ class EscalationHandoffWiringTest {
                 ),
                 new HumanHandoffService(throwing, event -> { }),
                 properties,
+                null,
                 null
         );
         fragile.startSession("call-4", "+15551234567");

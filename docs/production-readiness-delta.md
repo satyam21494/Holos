@@ -741,6 +741,60 @@ with the thresholds back as constants, the layer would not be earning its place.
 
 Suite: 285 tests, all green (270 → 285, matching exactly the 15 added).
 
+### Slice 19 — rebuild Stage 0: package rename, metering, market profile, provider ports
+
+First slice of the Retell-parity rebuild (see holos-rebuild-plan.md). Foundations only — nothing
+here is user-facing, it is what every later stage bills and observes through.
+
+**Package rename, `com.bankvoiceagent` → `com.holos`.** Scoped to Java source, `pom.xml`
+groupId/artifactId, the Dockerfile jar name, and the two `application.yml` keys that are genuinely
+code-level (`spring.json.trusted.packages`, the logging level key). Deliberately *not* touched:
+`infra/k8s/**`, `infra/docker-compose.yml`, CI deploy config, and the `application.yml` defaults for
+the Kafka consumer group id, OAuth2 audience, the outbox relay topic, and the Redis key prefix — those
+name deployed, addressable resources (a namespace, an ingress host, a cert-manager certificate, a
+consumer group whose offset would reset, a Prometheus label a live alert might match on). Renaming an
+internal Java package is safe to do unilaterally; renaming what a deployment answers to is a separate
+decision.
+
+**Usage metering — the first concrete ticket the plan named.** `UsageEvent` (per-component: voice
+infra, telephony, STT, TTS, LLM, knowledge base, addon), a `usage_ledger` Postgres table that is the
+local source of truth regardless of provider configuration, `MeteringPort` (mock logs; `OpenMeterClient`
+is the real, disabled-by-default adapter), and `UsageRecorder` as the single entry point that
+persists to the ledger, publishes through the *existing* outbox (`EventPublisher`, not a new
+mechanism), and forwards to the port — with every one of those three steps individually allowed to
+fail without the others being affected or the call being disrupted. Wired at the one place a call
+already ends, `BankingVoiceAgentService.endSession`, computing fractional minutes so a 40-second call
+bills as 0.667 rather than 0.
+
+**`TenantMarketProfile`** — `INDIA`/`GLOBAL` per tenant, defaulting to `INDIA` for an unconfigured
+tenant, same "unconfigured must still behave sensibly" rule as `agent.utilities.tenants`. An invalid
+value fails at Spring's own config-binding step, before any call arrives.
+
+**Five provider ports, each with a safe default.** `SttProviderPort`/`TtsProviderPort` are
+deliberately *resolvers*, not "transcribe/synthesize this" interfaces — under the target
+architecture, speech itself runs in the Python media runtime (Stage 1), and the Java side's only job
+is choosing which provider binding to hand it. `SmsProviderPort`/`WhatsAppProviderPort`/`PaymentPort`
+are genuine action ports since they never cross the media-runtime boundary. `MockPaymentPort` is the
+one mock in this codebase that fails closed rather than degrading gracefully — a payment silently
+"succeeding" against nothing would tell a customer a bill was paid when no money moved, which is a
+worse failure than refusing the call.
+
+**ClickHouse — provisioned, not yet live.** Docker-compose service (opt-in `analytics` profile) and
+schema (`call_events`, a `call_summary_mv` materialized view) exist. The sink from the Postgres outbox
+into it does not exist yet — noted here explicitly rather than left to be discovered later, since
+"the schema exists" and "the pipeline is live" are different claims and only the first one is true.
+
+**Deferred, on purpose:** a bespoke startup validator cross-checking a tenant's `MarketProfile`
+against registered adapters. There is only one adapter per port today (the mock), so there is nothing
+yet for such a validator to catch beyond what Spring's own enum binding already guarantees. Building
+it now would be scaffolding with no real assertion behind it; it belongs with whichever stage first
+registers a second real adapter per port (Stage 1 for STT/TTS, Stage 7 for SMS/WhatsApp, Stage 8 for
+payments).
+
+Proved by `UsageRecorderTest` (8) plus the full existing suite re-run clean after the rename.
+
+Suite: 293 tests, all green (285 → 293, matching exactly the 8 added).
+
 
 ## Implementation order
 

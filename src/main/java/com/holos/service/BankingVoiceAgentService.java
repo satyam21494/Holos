@@ -13,6 +13,9 @@ import com.holos.domain.CustomerVerification;
 import com.holos.domain.EscalationReason;
 import com.holos.handoff.HandoffChannel;
 import com.holos.handoff.HumanHandoffService;
+import com.holos.metering.UsageComponent;
+import com.holos.metering.UsageEvent;
+import com.holos.metering.UsageRecorder;
 import com.holos.observability.OperationalMetrics;
 import com.holos.config.AgentProperties;
 import com.holos.orchestration.LanguageDetector;
@@ -28,6 +31,9 @@ import com.holos.workflow.LifecycleConversationRouter;
 import com.holos.workflow.LifecycleWorkflow;
 import com.holos.workflow.WorkflowResult;
 import com.holos.workflow.WorkflowStatus;
+import java.math.BigDecimal;
+import java.math.RoundingMode;
+import java.time.Duration;
 import java.time.Instant;
 import java.util.Comparator;
 import java.util.Deque;
@@ -62,6 +68,7 @@ public class BankingVoiceAgentService {
     private final HumanHandoffService humanHandoffService;
     private final LifecycleConversationRouter lifecycleRouter;
     private final AgentProperties agentProperties;
+    private final UsageRecorder usageRecorder;
     private final Map<String, CallSession> sessions = new ConcurrentHashMap<>();
     private final Deque<CallSessionSnapshot> completedSessions = new ConcurrentLinkedDeque<>();
 
@@ -97,6 +104,7 @@ public class BankingVoiceAgentService {
                 ),
                 null,
                 new AgentProperties(),
+                null,
                 null
         );
     }
@@ -115,7 +123,8 @@ public class BankingVoiceAgentService {
             OrchestrationPipeline orchestrationPipeline,
             HumanHandoffService humanHandoffService,
             AgentProperties agentProperties,
-            LifecycleConversationRouter lifecycleRouter
+            LifecycleConversationRouter lifecycleRouter,
+            UsageRecorder usageRecorder
     ) {
         this.customerAuthService = customerAuthService;
         this.intentClassifier = intentClassifier;
@@ -130,6 +139,7 @@ public class BankingVoiceAgentService {
         this.humanHandoffService = humanHandoffService;
         this.agentProperties = agentProperties;
         this.lifecycleRouter = lifecycleRouter;
+        this.usageRecorder = usageRecorder;
     }
 
     public CallSession startSession(String sessionId, String callerPhoneNumber) {
@@ -424,8 +434,23 @@ public class BankingVoiceAgentService {
                         session.isEscalationRequired()
                 );
             }
+            if (usageRecorder != null) {
+                usageRecorder.record(UsageEvent.minutes(
+                        session.getTenantId(),
+                        session.getSessionId(),
+                        UsageComponent.VOICE_INFRA,
+                        callMinutes(session.getStartedAt(), endedAt),
+                        endedAt
+                ));
+            }
             realtimeSessionClient.endSession(session);
         }
+    }
+
+    /** Fractional minutes, to the ledger's own precision, so a 40-second call bills as 0.667 not 0. */
+    private BigDecimal callMinutes(Instant startedAt, Instant endedAt) {
+        return BigDecimal.valueOf(Duration.between(startedAt, endedAt).toMillis())
+                .divide(BigDecimal.valueOf(60_000), 6, RoundingMode.HALF_UP);
     }
 
     public PromptPolicy promptPolicy(String sessionId) {
