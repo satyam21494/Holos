@@ -2448,6 +2448,45 @@ than remembering where an author dragged each node.
 
 Suite: 558 tests, all green (unchanged — frontend-only slice).
 
+### Slice 48 — Stage 5: promoting a version from the canvas; the graph editor checklist item is now complete
+
+Closes the last gap the previous slice named explicitly. A "Promote to"/"Promoted by" control sits
+next to the version selector; picking a target and clicking Promote calls the same
+`POST .../versions/{versionId}/promote` `AgentController` route the backend slice built two slices
+ago, which until now had no caller anywhere in the console.
+
+**Acts on the selected version directly, not on whatever the canvas currently holds.** Promoting and
+editing a graph are unrelated operations — `AgentController`'s own javadoc already states there is no
+in-place edit at all, only create-and-promote, so a "promote the canvas" button would have been the
+wrong mental model regardless of implementation. The promote control reads `versionId` (the picked
+row in the version dropdown), not `nodes`/`edges` (the canvas's live editing state), and stays usable
+even before or after loading a graph onto the canvas.
+
+**`DRAFT` is excluded from the promotion-target dropdown client-side, not left in for the server to
+reject.** Every version is created as `DRAFT`; offering it as a promotion target would only ever
+produce a 409 with no useful information a client couldn't have already known. The other three
+`AgentVersionStatus` values (`STAGING`, `PRODUCTION`, `ARCHIVED`) are all offered — the client does
+not try to further second-guess which one is currently reachable from the version's present status;
+`AgentVersionPromotionException`'s own message already tells the caller exactly why an attempt was
+rejected, so pre-filtering beyond "not DRAFT" would be guessing at business logic already correctly
+enforced server-side, not adding real value.
+
+**The version list updates in place after a successful promotion, not via a full re-fetch.** The
+promote handler replaces the matching entry in the existing `versions` array with the response
+`AgentController` already returned, the same "the mutation response is authoritative, don't
+re-query to confirm what the server just told you" pattern the save handler already uses for a newly
+created draft.
+
+Proved by manual verification against a real seeded version, the same "actually load the page"
+discipline the previous slice's two bug-finds already demonstrated is not optional for this kind of
+work: promoted DRAFT → STAGING (200, version dropdown and the "currently ..." hint both updated to
+STAGING), STAGING → PRODUCTION (200), then attempted PRODUCTION → STAGING and got back — verbatim, in
+the panel, not just in a network tab — "Cannot promote version ver_... from PRODUCTION to STAGING —
+promotion only moves forward." No new backend code, so the suite count is unchanged from the previous
+slice.
+
+Suite: 558 tests, all green (unchanged — frontend-only slice).
+
 
 ## Implementation order
 

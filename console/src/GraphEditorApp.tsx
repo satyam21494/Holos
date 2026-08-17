@@ -20,12 +20,19 @@ import {
   getVersion,
   listAgents,
   listVersions,
+  promoteVersion,
   type AgentDefinitionDto,
   type AgentVersionDto,
+  type AgentVersionStatus,
   type FlowEdgeDto,
   type FlowNodeDto,
   type WorkflowPhase,
 } from "./api";
+
+// AgentVersion.promoteTo only ever moves forward; DRAFT is never a valid promotion target (a
+// version is already created as DRAFT), so it's excluded here rather than left in for the server
+// to reject with a 409 on every possible selection.
+const PROMOTABLE_STATUSES: AgentVersionStatus[] = ["STAGING", "PRODUCTION", "ARCHIVED"];
 
 // Mirrors com.holos.agent.FlowNode / WorkflowPhase — the same order the server enforces phases
 // must only ever advance through (see FlowGraphValidator).
@@ -81,11 +88,18 @@ export function GraphEditorApp() {
   const [newNodePhase, setNewNodePhase] = useState<WorkflowPhase>("INTAKE");
   const [newNodeWorkflowKey, setNewNodeWorkflowKey] = useState("");
 
+  const [promoteTarget, setPromoteTarget] = useState<AgentVersionStatus>("STAGING");
+  const [promotedBy, setPromotedBy] = useState("");
+
   const [status, setStatus] = useState<{ kind: "idle" | "busy" | "error" | "success"; message: string }>(
     { kind: "idle", message: "" },
   );
 
   const selectedAgent = useMemo(() => agents.find((a) => a.agentId === agentId), [agents, agentId]);
+  const selectedVersion = useMemo(
+    () => versions.find((v) => v.versionId === versionId),
+    [versions, versionId],
+  );
 
   const onNodesChange = useCallback(
     (changes: NodeChange[]) => setNodes((current) => applyNodeChanges(changes, current)),
@@ -245,14 +259,43 @@ export function GraphEditorApp() {
     }
   }, [tenantId, agentId, nodes, edges]);
 
+  /**
+   * Acts on the selected version directly, not on whatever happens to be on the canvas —
+   * promoting and editing are unrelated operations (see AgentController's own javadoc: there is no
+   * in-place edit at all, only create-and-promote). A disallowed transition (an archived version,
+   * or promoting backward) comes back as a 409 through AgentVersionPromotionException; its own
+   * message is shown directly rather than a generic client-side guess at why it failed.
+   */
+  const handlePromote = useCallback(async () => {
+    if (!versionId) {
+      setStatus({ kind: "error", message: "Select a version to promote first." });
+      return;
+    }
+    if (!promotedBy.trim()) {
+      setStatus({ kind: "error", message: "promotedBy is required to promote a version." });
+      return;
+    }
+    setStatus({ kind: "busy", message: `Promoting to ${promoteTarget}…` });
+    try {
+      const promoted = await promoteVersion(tenantId.trim(), agentId, versionId, promoteTarget, promotedBy.trim());
+      setVersions((current) => current.map((v) => (v.versionId === promoted.versionId ? promoted : v)));
+      setStatus({
+        kind: "success",
+        message: `Version ${promoted.versionNumber} promoted to ${promoted.status} by ${promoted.promotedBy}.`,
+      });
+    } catch (error) {
+      setStatus({ kind: "error", message: error instanceof ApiError ? error.message : String(error) });
+    }
+  }, [tenantId, agentId, versionId, promoteTarget, promotedBy]);
+
   return (
     <div className="graph-editor">
       <div className="graph-editor-banner">
         <strong>Wired to the real agent_version.graph API.</strong>
         <span>
-          Loading and saving create real rows through <code>AgentController</code>. Not yet built:
-          promoting a version from here, and node layout is not persisted server-side (a loaded
-          graph is re-laid-out left to right every time).
+          Loading, saving, and promoting create real rows through <code>AgentController</code>. Not
+          yet persisted: node layout server-side (a loaded graph is re-laid-out left to right every
+          time) — <code>FlowGraph</code> itself carries no position data.
         </span>
       </div>
 
@@ -318,6 +361,36 @@ export function GraphEditorApp() {
           <button type="button" onClick={handleSaveAsNewVersion} disabled={!agentId}>
             Save canvas as new draft
           </button>
+        </div>
+
+        <div className="graph-editor-field-row">
+          <label>
+            Promote to
+            <select
+              value={promoteTarget}
+              onChange={(e) => setPromoteTarget(e.target.value as AgentVersionStatus)}
+              disabled={!versionId}
+            >
+              {PROMOTABLE_STATUSES.map((s) => (
+                <option key={s} value={s}>
+                  {s}
+                </option>
+              ))}
+            </select>
+          </label>
+          <label>
+            Promoted by
+            <input
+              value={promotedBy}
+              onChange={(e) => setPromotedBy(e.target.value)}
+              placeholder="ops@holos"
+              disabled={!versionId}
+            />
+          </label>
+          <button type="button" onClick={handlePromote} disabled={!versionId}>
+            Promote
+          </button>
+          {selectedVersion && <span className="graph-editor-hint">currently {selectedVersion.status}</span>}
         </div>
 
         {status.kind !== "idle" && (

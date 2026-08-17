@@ -37,11 +37,13 @@ export interface AgentDefinitionDto {
   createdAt: string;
 }
 
+export type AgentVersionStatus = "DRAFT" | "STAGING" | "PRODUCTION" | "ARCHIVED";
+
 export interface AgentVersionDto {
   versionId: string;
   agentId: string;
   versionNumber: number;
-  status: "DRAFT" | "STAGING" | "PRODUCTION" | "ARCHIVED";
+  status: AgentVersionStatus;
   agentType: "SINGLE_PROMPT" | "CONVERSATION_FLOW";
   promptText: string | null;
   graph: FlowGraphDto | null;
@@ -107,4 +109,23 @@ export function createConversationFlowVersion(
     method: "POST",
     body: JSON.stringify({ agentType: "CONVERSATION_FLOW", graph }),
   });
+}
+
+// AgentVersion.promoteTo only ever moves forward (or to ARCHIVED from anywhere non-archived) — see
+// AgentVersion's own javadoc. A disallowed transition comes back as a 409 with the domain's own
+// message via ApiError, not a special case this client needs to predict client-side.
+export function promoteVersion(
+  tenantId: string,
+  agentId: string,
+  versionId: string,
+  target: AgentVersionStatus,
+  promotedBy: string,
+): Promise<AgentVersionDto> {
+  return request(
+    `/api/v1/tenants/${encodeURIComponent(tenantId)}/agents/${encodeURIComponent(agentId)}/versions/${encodeURIComponent(versionId)}/promote`,
+    {
+      method: "POST",
+      body: JSON.stringify({ target, promotedBy }),
+    },
+  );
 }

@@ -926,9 +926,21 @@ This is where the existing frontend assets get used.
           compositor frame) — not an application bug, since XyFlow depends on `ResizeObserver` to
           mark nodes measured before showing them, and real browsers fire it promptly; noted here
           rather than silently worked around, since a workaround for a testing-tool artifact has no
-          business in application code. Still not built: promoting a version from the canvas, and
-          node layout is not persisted server-side, so a loaded graph is re-laid-out left to right
-          every time rather than remembering where an author dragged each node
+          business in application code. Node layout is not persisted server-side, so a loaded graph
+          is re-laid-out left to right every time rather than remembering where an author dragged
+          each node — `FlowGraph` itself carries no position data, so this is a real, named gap, not
+          a UI oversight
+    - [x] Promoting a version from the canvas — acts on the selected version directly, not on
+          whatever happens to be on the canvas (promoting and editing are unrelated operations, the
+          same "no in-place edit, only create-and-promote" shape `AgentController`'s own javadoc
+          already states). `DRAFT` is excluded from the promotion-target dropdown client-side —
+          it is never a valid target since a version is already created as `DRAFT`, so there is no
+          reason to let an author pick it just to watch the server reject it. A disallowed
+          transition (an archived version, or promoting backward) surfaces
+          `AgentVersionPromotionException`'s own message directly, verified end to end in a
+          browser: promoted a real seeded version DRAFT → STAGING → PRODUCTION, then attempted
+          PRODUCTION → STAGING and got back exactly "Cannot promote version ... from PRODUCTION to
+          STAGING — promotion only moves forward." in the panel, not just in a network tab
 - [ ] Call list, transcript viewer, cost-per-call breakdown (reads ClickHouse `call_summary`)
 - [ ] QA drill-down from portfolio score to individual flagged calls
 - [ ] Existing `web/` assets integrated as the marketing/demo shell around the console
@@ -1511,8 +1523,18 @@ application bug, since XyFlow depends on `ResizeObserver` to mark a node "measur
 it, and a real browser fires that callback promptly. Documented here rather than silently coded
 around, since a workaround for a testing-tool artifact has no business shipping in application code.
 
-Still not built: promoting a version from the canvas (the API exists; the UI for it doesn't yet), and
-node layout is not persisted server-side, so a loaded graph is re-laid-out left to right every time
-rather than remembering where an author actually dragged each node.
+**Promoting a version from the canvas is now built too, closing the graph editor checklist item
+entirely.** A "Promote to"/"Promoted by" control acts on the selected version directly — promoting
+and editing are unrelated operations, the same "no in-place edit, only create-and-promote" shape
+`AgentController` already established. `DRAFT` is excluded from the target dropdown client-side,
+since a version is already created as `DRAFT` and offering it as a promotion target would only ever
+produce a rejection. A disallowed transition — an archived version, or promoting backward — surfaces
+`AgentVersionPromotionException`'s own message directly in the panel; verified end to end against a
+real seeded version: DRAFT → STAGING → PRODUCTION succeeded, then PRODUCTION → STAGING came back
+with exactly "Cannot promote version ... from PRODUCTION to STAGING — promotion only moves forward."
+
+Node layout is still not persisted server-side, so a loaded graph is re-laid-out left to right every
+time rather than remembering where an author actually dragged each node — `FlowGraph` itself carries
+no position data, a real, named gap rather than an oversight.
 
 Full suite: 558/558, all green (no backend tests changed this slice — frontend-only).
