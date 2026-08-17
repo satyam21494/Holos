@@ -221,6 +221,10 @@ agent:
       token: ${EXOTEL_TOKEN:}
       inbound-path: /voice/exotel/inbound
       status-callback-path: /voice/exotel/status
+      api-key: ${EXOTEL_API_KEY:}
+      api-token: ${EXOTEL_API_TOKEN:}
+      account-sid: ${EXOTEL_ACCOUNT_SID:}
+      subdomain: ${EXOTEL_SUBDOMAIN:api.in.exotel.com}
     openai:
       validate-webhook: ${OPENAI_VALIDATE_WEBHOOK:false}
       webhook-secret: ${OPENAI_WEBHOOK_SECRET:}
@@ -272,6 +276,11 @@ agent:
     # against the local self-hosted LiveKit stack (docker compose --profile telephony) without
     # extra setup. Never use this value, or one derived the same way, outside a local machine.
     api-secret: ${LIVEKIT_API_SECRET:3f9c2a7e5b1d4f6890c3a2e7b5d1f4a6c9e2b7d5f1a4c6e9b2d7f5a1c4e6b9d2}
+  telephony-provisioning:
+    # Off by default: unlike most feature flags in this file, flipping this on lets an API call
+    # actually rent a real phone number from Exotel, a real cost-incurring action against a live
+    # provider account.
+    enabled: ${TELEPHONY_PROVISIONING_ENABLED:false}
   sessions:
     redis-enabled: ${SESSION_REDIS_ENABLED:false}
     redis-key-prefix: ${SESSION_REDIS_KEY_PREFIX:bank-voice-agent:call-session:}

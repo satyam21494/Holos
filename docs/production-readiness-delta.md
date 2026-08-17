@@ -3106,6 +3106,63 @@ own since it requires a real running LiveKit server actually attempting real HTT
 Suite: 580 → 585, all green, matching exactly the 5 tests added. Python suite unchanged (no Python
 code touched this slice).
 
+### Slice 57 — Stage 6: `1600`/`140` series number provisioning support
+
+Closes the last Stage 6 checklist item. Built against Exotel, not Twilio: `docs/technology-stack.md`'s
+own telephony section already names Exotel as the "Primary CPaaS" for India, and Twilio's own
+numbering scheme has no equivalent to the TRAI `1600`/`140` distinction this item is actually about
+— adding a second provider client to force-fit that distinction onto Twilio would have been the
+wrong call.
+
+**Researched Exotel's real, published REST API before writing any code, not guessed at.** A
+search-then-purchase pair: `GET /v2_beta/Accounts/{sid}/AvailablePhoneNumbers/{country}/{type}`
+finds real, purchasable numbers; `POST /v2_beta/Accounts/{sid}/IncomingPhoneNumbers` buys one.
+HTTP Basic Auth (API key/token embedded in the request). Confirmed by reading the actual API
+reference that **no explicit "series" or "category" filter exists anywhere in this contract** —
+`1600` and `140` turn out to be distinguished purely by a number's own digit prefix, not something
+any provider field exposes. `PhoneNumberSeries.getSearchPrefix()` maps each series to the exact
+substring Exotel's own `Contains` search parameter needs — the only mechanism the real API actually
+offers, not an invented workaround.
+
+**`TenantPhoneNumber` is one row per number, not one row per tenant — a deliberate departure from
+this codebase's other single-row-per-tenant config tables.** Checked `CallFlagPolicy` first as the
+closest precedent (one row per tenant, `tenant_id` unique) and concluded it doesn't fit: a tenant
+can reasonably hold both a transactional `1600` number and a promotional `140` number
+simultaneously, so `tenant_id` alone isn't a natural key here the way it is for a single flagging
+policy. `V23__tenant_phone_numbers.sql` indexes `tenant_id` instead of uniquing it.
+
+**Gated behind `agent.telephony-provisioning.enabled` for a reason none of Stage 6's other new
+integrations share.** A webhook listener or an outbound-call placer is comparatively low-stakes to
+leave reachable; a successful `POST /api/v1/tenants/{tenantId}/phone-numbers` here is a real,
+cost-incurring action — Exotel begins billing monthly rental the moment a number is purchased. This
+stays behind an explicit flag specifically so it can never be one misconfigured environment
+variable away from an accidental real purchase, a stronger bar than the plain "disabled by default"
+already applied to every other new integration this rebuild has added.
+
+**Verified live within the honest limit of what's possible here — no real Exotel account exists in
+this environment, the same limitation already named for the SIP-trunking and warm-transfer slices'
+own provider testing.** Started the app with `agent.telephony-provisioning.enabled=true` and
+confirmed clean bean wiring (no missing dependencies), then called `GET .../phone-numbers` directly
+and got back a real, correct empty list for an unprovisioned tenant, then called
+`POST .../phone-numbers` and got back a genuine `502 Bad Gateway` — `HttpExotelPhoneNumberClient`'s
+own real error-mapping path firing because there is no real Exotel account behind the configured
+credentials, not a wiring or configuration failure. That is the honest limit of what live
+verification can prove without a real provider account: the full path from HTTP request through the
+real client class demonstrably works, right up to where an actual account would be needed to go
+further.
+
+Proved by 3 new tests in `HttpExotelPhoneNumberClientTest` (the real wire contract for both
+`searchAvailable` and `purchase` against a real local `HttpServer`, plus a non-success status
+throwing `ExotelApiException` rather than failing silently) and 3 new tests in
+`NumberProvisioningApiTest` (a successful provision persists the number and returns it in the
+tenant's list, seeded and read back through the real repository and Spring context, only the
+external Exotel boundary mocked — the same shape `TwilioDemoCallApiTest` already established; no
+available number returns `409 Conflict`, not a server error; a tenant with nothing provisioned sees
+a real empty list rather than an error) — plus the full existing suite re-run clean, plus the live
+verification described above.
+
+Suite: 585 → 591, all green, matching exactly the 6 tests added.
+
 ## Implementation order
 
 Foundational first, because everything downstream depends on tenant context being trustworthy:
