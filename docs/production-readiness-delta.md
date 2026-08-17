@@ -3106,6 +3106,81 @@ own since it requires a real running LiveKit server actually attempting real HTT
 Suite: 580 → 585, all green, matching exactly the 5 tests added. Python suite unchanged (no Python
 code touched this slice).
 
+### Slice 57 — Stage 6: warm transfer with live context handoff
+
+Closes the Stage 6 checklist item extending `HumanHandoffService` from "speak and end" to "speak,
+then bridge audio with state attached." Checked the premise first, not assumed: the Stage 6
+SIP-trunking slices above already established that a LiveKit-native call has no conversation flowing
+through it yet, so building warm transfer against LiveKit would have produced a mechanism with
+nothing real to attach it to. Twilio is the only call transport that actually carries a live
+customer conversation today — this slice is built against that.
+
+**Twilio's own warm-transfer shape, not invented here.** `TwilioWarmTransferAdapter` (a new
+`HumanHandoffPort` implementation, selected via the existing `agent.handoff.provider` switch —
+`twilio-warm-transfer`, opt-in like every other new integration in this codebase, matching
+`ClickHouseOutboxRelay`'s and `LiveKitWebhookController`'s own `@ConditionalOnProperty` shape)
+redirects the customer's already-connected call into a named conference via Twilio's "Update a Call"
+REST API, then places a second outbound call to the human agent's number into the same conference.
+Twilio bridges every participant's audio automatically once both legs are in the same conference —
+no media handling of our own is needed, a genuine structural difference from what a LiveKit-based
+bridge would require.
+
+**No new correlation mechanism needed — the session id already is the Twilio `CallSid`.** Checked
+`VoiceCallController`'s existing inbound webhooks before assuming this: every one of them passes the
+provider's own `CallSid` straight through as `BankingVoiceAgentService.startSession`'s session id.
+The conference name is derived directly from `HandoffSummary.sessionId()`
+(`"conf-" + sessionId`), so `TwilioWarmTransferAdapter` never has to look up or store a separate
+call identifier anywhere.
+
+**A real, named partial-failure gap — not silently ignored, and not over-engineered away either.**
+If redirecting the customer into the conference succeeds but dialing the human agent then fails, the
+customer is left in an empty conference with no automatic fallback to move them back out — they hear
+conference hold audio until an operator intervenes or the call eventually times out. A real
+production concern for a later slice (either roll the customer's leg back to the original flow, or
+retry the agent dial against a different number), named explicitly here rather than either quietly
+accepted as fine or built out speculatively before anyone has asked for that specific resilience
+behavior.
+
+**Also closed a real, pre-existing gap found only because this slice touched the same client class.**
+`HttpTwilioOutboundCallClient.createCall` — used in production for every outbound demo call and now
+also for dialing the human agent — had no wire-level test at all before this slice. Every existing
+test (`TwilioDemoCallApiTest`) mocked `TwilioOutboundCallClient` away entirely rather than exercising
+the real HTTP contract, so the actual request shape (path, Basic-auth header, form-encoded body)
+had never actually been verified. Added a real local-`HttpServer` test class covering both
+`createCall` and the new `updateCall`, the same "test the wire contract, not a reimplementation"
+discipline `HttpClickHouseSinkClient`'s own test already established — which required adding a
+package-private constructor overload (`HttpTwilioOutboundCallClient(ObjectMapper, String baseUrl)`)
+so a test could point the client at a local server instead of the real `api.twilio.com`. Adding that
+second constructor broke Spring's implicit single-constructor autowiring (Spring silently falls back
+to requiring a no-arg constructor once a class has more than one, rather than picking the "real"
+public one) — caught immediately by the existing Spring context tests, not by anything specific to
+this slice's own new tests, and fixed with an explicit `@Autowired` on the constructor meant for
+production use.
+
+**Verified live, within the honest limit of what's actually possible here.** No real Twilio account
+exists in this environment — the same limitation already named for the SIP-trunking slices' carrier
+testing above, not new to this slice. Started the real application with
+`agent.handoff.provider=twilio-warm-transfer` and confirmed `TwilioWarmTransferAdapter` wires up
+with no missing dependencies (a real Spring context failure would have surfaced immediately, since
+the earlier constructor-ambiguity bug proves this class of failure is real, not hypothetical), then
+called the new `/voice/twilio/conference/{conferenceName}` endpoint directly against the running
+server and got back a correct, real `<Dial><Conference>conf-test123</Conference></Dial>` TwiML
+response.
+
+Proved by 5 new tests in `TwilioWarmTransferAdapterTest` (a successful transfer bridges the caller
+and dials the agent into the same conference; a non-`PSTN` channel is rejected rather than
+misdialing the destination as if it were a phone number; a blank destination is rejected; a failure
+bridging the caller never triggers a wasted dial to the agent; a failure dialing the agent after the
+caller was already bridged is reported as a rejection, honestly asserting the named partial-failure
+behavior above rather than a fixed one), 3 new tests in `HttpTwilioOutboundCallClientTest` (the real
+wire contract for both `createCall` and `updateCall`, plus a non-success status throwing rather than
+failing silently), and 1 new test confirming the conference TwiML endpoint's exact response — plus
+the full existing suite re-run clean, plus the live verification described above.
+
+Suite: 585 → 594, all green, matching exactly the 9 tests added (5 + 3 + 1). Branched off `main`
+before Slice 56 merged; rebased on top of it once it did, so this slice's own real numbers are
+relative to Slice 56's 585, not the 580 baseline this branch started from.
+
 ## Implementation order
 
 Foundational first, because everything downstream depends on tenant context being trustworthy:
