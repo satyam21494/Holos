@@ -2382,6 +2382,72 @@ save a real agent's graph is the next slice, not this one.
 
 Suite: 546 tests, all green (546 → 558, matching exactly the 12 added).
 
+### Slice 47 — Stage 5: wiring the graph editor scaffold to the `agent_version.graph` API
+
+Closes the graph editor checklist item entirely: the previous two slices built a working canvas
+scaffold and a working API with nothing connecting them; this one connects them.
+
+**A thin `api.ts` fetch client, typed to match `AgentController`'s DTOs exactly, plain-fetch same as
+`/assets/dashboard.js` already does — no new library, no new pattern.** `GraphEditorApp` gained an
+agent/version panel: enter a tenant id and list its agents, create a new agent, select one and its
+versions load, pick a version and load its graph onto the canvas, or save the current canvas as a
+new draft. Node data on the canvas now carries real `phase`/`workflowKey` fields (not just a display
+label) so a save can round-trip a structurally real `FlowNode`/`FlowEdge` pair back through
+`AgentController`. `ApiError`'s message — `FlowGraphValidator`'s own rejection text, or
+`AgentController`'s "graph is required"/"promptText is required" checks — is shown directly in the
+panel rather than translated or only visible in a network tab, the same "show the real validator
+message" choice already made for the backend API's own design in the previous slice.
+
+**Two real bugs, both found only by loading the page in an actual browser and exercising the full
+round trip — not by `npm run build`, which stayed green through both, and not by any automated
+test, since none of this is backend code a JUnit suite would touch.**
+
+First, a genuine CSS regression introduced by this slice's own panel markup.
+`.graph-editor-canvas` (XyFlow's direct parent) was styled `flex: 1; min-height: 520px`, which
+depends on its flex-column ancestor (`.graph-editor`) having a *definite* height for the
+percentage-height chain XyFlow's own root div relies on (`height: 100%`) to resolve against. Before
+this slice, `.graph-editor` had almost no other content above the canvas, so the chain happened to
+resolve. Once the agent/version panel and node-authoring form landed above the canvas, the flex
+column's own height became ambiguous, and XyFlow's root container silently collapsed to
+`height: 0` — nodes still appeared (positioned via a CSS `transform` that doesn't depend on the
+parent's resolved height at all), but every edge disappeared with no console error, no thrown
+exception, nothing to grep for. Diagnosed by directly reading `getBoundingClientRect()` on
+`.react-flow` in the running page and finding `height: 0` in the returned rect. Fixed by giving
+`.graph-editor-canvas` an explicit `height: 600px` instead of asking a percentage-height chain
+spanning several ancestors to resolve correctly — the same "don't ask the browser to solve an
+ambiguity, remove the ambiguity" instinct that shows up throughout this codebase's backend code too.
+
+Second, and unrelated to the first: even after the CSS fix, edges still didn't render in the
+specific headless browser pane used to verify this slice. Chased through `useNodesInitialized`,
+pre-seeding `Node.measured`, and removing `fitView`, none of which changed anything — every newly
+mounted node stayed marked `visibility: hidden` in its own inline style indefinitely. Isolated with
+a minimal, completely unrelated test: `const div = document.createElement('div'); div.style.width =
+'100px'; div.style.height = '100px'; document.body.appendChild(div); new
+ResizeObserver(() => { fired = true; }).observe(div);` — `fired` stayed `false` for over three
+seconds, for a plain static div with no XyFlow involved at all. The callback only ran once a
+`computer.screenshot` action forced a real compositor frame — a documented category of headless-
+Chrome behavior where `ResizeObserver`/`IntersectionObserver`/`requestAnimationFrame` callbacks can
+be queued but never flushed for a page that's never actually been composited. XyFlow depends on
+`ResizeObserver` to mark a node "measured" before revealing it, so this pane-specific quirk
+manifested as invisible nodes and absent edges — but a real browser, which fires `ResizeObserver`
+for any element with real layout, does not have this problem, and no application code was changed
+to work around it. Documented here instead of silently patched, since a fix for a testing-tool
+artifact has no business shipping in the product.
+
+Proved by manual verification in the browser pane (forcing a compositor frame via screenshot,
+confirming the same round trip a real browser's ordinary render loop would complete on its own):
+create an agent, add two nodes with a real `workflowKey`, save fails with `FlowGraphValidator`'s own
+"more than one root" message when no edge connects them (confirmed via the real HTTP 400 response,
+inspected directly), then loading a version seeded via the real API round-trips its graph onto the
+canvas with the edge visibly connecting both nodes — plus the full existing suite re-run clean
+(558/558; this slice touches no backend code, so the count is unchanged from the previous slice).
+
+Not built yet: promoting a version from the canvas (the API exists; no UI button calls it), and node
+layout is not persisted server-side, so a loaded graph is re-laid-out left to right every time rather
+than remembering where an author dragged each node.
+
+Suite: 558 tests, all green (unchanged — frontend-only slice).
+
 
 ## Implementation order
 

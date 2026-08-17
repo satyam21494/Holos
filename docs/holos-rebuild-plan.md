@@ -878,7 +878,7 @@ infrastructure.
 ### Stage 5 — Builder UI + console (10–14 wk)
 This is where the existing frontend assets get used.
 
-- [ ] React Flow graph editor reading/writing `agent_version.graph` directly (§8's schema is the
+- [x] React Flow graph editor reading/writing `agent_version.graph` directly (§8's schema is the
       wire format, not just storage)
     - [x] The frontend scaffold — checked both of this item's premises against the real codebase
           first: no React project existed anywhere (the root `package.json` only bundles marketing
@@ -908,8 +908,27 @@ This is where the existing frontend assets get used.
           Promotion conflicts (an archived version, or promoting backward) come back as 409, via a
           new `AgentVersionPromotionException` — deliberately narrower than a blanket
           `IllegalStateException → 409` handler, since several existing services throw plain
-          `IllegalStateException` for genuine internal failures that must stay a 500. The frontend
-          scaffold above is still not wired to this — that connection is the next slice, not this one
+          `IllegalStateException` for genuine internal failures that must stay a 500.
+    - [x] Wiring the scaffold to the API — the canvas now creates real `AgentDefinition`s, lists
+          and loads a tenant's agents/versions, populates the canvas from a loaded
+          `CONVERSATION_FLOW` version's real graph, and saves the canvas as a new draft version
+          through `AgentController`, surfacing `FlowGraphValidator`'s own rejection message inline
+          when a graph is invalid. Two real bugs found only by loading the page in a browser and
+          exercising the full round trip, not by `npm run build` or the automated suite: (1) a
+          genuine CSS bug — `.graph-editor-canvas` relied on `flex:1`/`height:100%` resolving
+          against an ancestor's height, which broke once the new agent/version panels sat above the
+          canvas with no fixed-height ancestor to resolve against, collapsing XyFlow's own root
+          container to `height:0` and silently hiding every node and edge; fixed with an explicit
+          height on the canvas wrapper instead of asking a percentage chain to resolve correctly.
+          (2) A `ResizeObserver` starvation quirk specific to the headless browser pane used for
+          verification — confirmed with a standalone test (`new ResizeObserver(...).observe(div)`
+          never fired its callback at all, even for a static div, until a screenshot forced a real
+          compositor frame) — not an application bug, since XyFlow depends on `ResizeObserver` to
+          mark nodes measured before showing them, and real browsers fire it promptly; noted here
+          rather than silently worked around, since a workaround for a testing-tool artifact has no
+          business in application code. Still not built: promoting a version from the canvas, and
+          node layout is not persisted server-side, so a loaded graph is re-laid-out left to right
+          every time rather than remembering where an author dragged each node
 - [ ] Call list, transcript viewer, cost-per-call breakdown (reads ClickHouse `call_summary`)
 - [ ] QA drill-down from portfolio score to individual flagged calls
 - [ ] Existing `web/` assets integrated as the marketing/demo shell around the console
@@ -1472,7 +1491,28 @@ throws `AgentVersionPromotionException` (a subclass of `IllegalStateException`, 
 test asserting `isInstanceOf(IllegalStateException.class)` still passes unchanged), and only that
 specific subclass maps to 409.
 
-The frontend scaffold from the previous slice is still not wired to this API — that connection,
-making the canvas actually load and save a real agent's graph, is the next slice.
+**The frontend scaffold is now wired to this API, closing out the graph editor checklist item.**
+Create an agent, list an tenant's agents and their versions, load a `CONVERSATION_FLOW` version's
+real graph onto the canvas, and save the canvas as a new draft — all through `AgentController`, with
+`FlowGraphValidator`'s own rejection message shown inline when a graph is invalid rather than only
+visible in a network tab.
 
-Full suite: 558/558, all green.
+**Two real bugs, both found only by actually loading the page and exercising the full round trip —
+`npm run build` and the automated suite both stayed green through both of them.** First, a genuine
+CSS bug: `.graph-editor-canvas` relied on `flex:1`/`height:100%` resolving against an ancestor's
+definite height, which broke the moment the new agent/version panels sat above the canvas with no
+fixed-height ancestor in the chain — XyFlow's own root container silently collapsed to `height:0`,
+hiding every node and edge with no console error at all. Fixed with an explicit height on the canvas
+wrapper instead of asking a percentage chain to resolve correctly. Second, a `ResizeObserver`
+starvation quirk specific to the headless browser pane used to verify this slice — confirmed with a
+standalone test (`new ResizeObserver(cb).observe(div)` on a plain, freshly created div never fired
+`cb` at all, even after 3 seconds, until a screenshot action forced a real compositor frame) — not an
+application bug, since XyFlow depends on `ResizeObserver` to mark a node "measured" before revealing
+it, and a real browser fires that callback promptly. Documented here rather than silently coded
+around, since a workaround for a testing-tool artifact has no business shipping in application code.
+
+Still not built: promoting a version from the canvas (the API exists; the UI for it doesn't yet), and
+node layout is not persisted server-side, so a loaded graph is re-laid-out left to right every time
+rather than remembering where an author actually dragged each node.
+
+Full suite: 558/558, all green (no backend tests changed this slice — frontend-only).
