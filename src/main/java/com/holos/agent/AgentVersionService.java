@@ -2,6 +2,8 @@ package com.holos.agent;
 
 import com.fasterxml.jackson.core.JsonProcessingException;
 import com.fasterxml.jackson.databind.ObjectMapper;
+import jakarta.persistence.EntityNotFoundException;
+import java.util.List;
 import org.springframework.stereotype.Service;
 
 /**
@@ -32,6 +34,35 @@ public class AgentVersionService {
 
     public AgentDefinition createAgent(String tenantId, String name, String industry) {
         return agentDefinitionRepository.save(new AgentDefinition(tenantId, name, industry));
+    }
+
+    public List<AgentDefinition> listAgents(String tenantId) {
+        return agentDefinitionRepository.findByTenantId(tenantId);
+    }
+
+    /**
+     * Filters by tenant and id together (see {@link AgentDefinitionRepository#findByAgentIdAndTenantId}),
+     * so an agent belonging to another tenant 404s exactly like one that was never created.
+     */
+    public AgentDefinition requireAgent(String tenantId, String agentId) {
+        return agentDefinitionRepository.findByAgentIdAndTenantId(agentId, tenantId)
+                .orElseThrow(() -> new EntityNotFoundException("Unknown agent: " + agentId));
+    }
+
+    public List<AgentVersion> listVersions(AgentDefinition agentDefinition) {
+        return agentVersionRepository.findByAgentDefinitionOrderByVersionNumberDesc(agentDefinition);
+    }
+
+    /**
+     * Scoped to the given {@code agentDefinition} (already tenant-checked by the caller via
+     * {@link #requireAgent}) rather than a bare {@code findByVersionId} — a version id that belongs
+     * to a different agent must 404 here exactly like one that doesn't exist, not leak that it
+     * exists under some other agent.
+     */
+    public AgentVersion requireVersion(AgentDefinition agentDefinition, String versionId) {
+        return agentVersionRepository.findByVersionId(versionId)
+                .filter(version -> version.getAgentDefinition().getId().equals(agentDefinition.getId()))
+                .orElseThrow(() -> new EntityNotFoundException("Unknown agent version: " + versionId));
     }
 
     /** Validates {@code graph} before writing anything — a malformed graph never reaches the database. */

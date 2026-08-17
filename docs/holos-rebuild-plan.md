@@ -895,6 +895,21 @@ This is where the existing frontend assets get used.
           working — add nodes, drag them, connect edges — but explicitly not wired to any agent's
           data, with a banner saying so directly on the page, since the backend half of this item
           does not exist yet
+    - [x] The `agent_version.graph` read/write API — `AgentController`
+          (`/api/v1/tenants/{tenantId}/agents/...`), the tenant-scoped create/read/promote surface
+          over `AgentVersionService`. "Write" means "author a new draft version," never "edit a
+          version's graph in place" — `AgentVersion`'s type/prompt/graph/tool-bindings fields have
+          no setters and never did, a versioning discipline that predates this slice, not one it
+          introduced; a create-and-promote API is the only shape the entity actually allows. A
+          `CONVERSATION_FLOW` version's graph still runs through `FlowGraphValidator` before a row is
+          ever written — the create endpoint changed nothing about that gate, it only gave HTTP
+          callers a way to reach it, and a rejected graph now comes back as a 400 with
+          `FlowGraphValidator`'s own message instead of only ever being enforced from Java code.
+          Promotion conflicts (an archived version, or promoting backward) come back as 409, via a
+          new `AgentVersionPromotionException` — deliberately narrower than a blanket
+          `IllegalStateException → 409` handler, since several existing services throw plain
+          `IllegalStateException` for genuine internal failures that must stay a 500. The frontend
+          scaffold above is still not wired to this — that connection is the next slice, not this one
 - [ ] Call list, transcript viewer, cost-per-call breakdown (reads ClickHouse `call_summary`)
 - [ ] QA drill-down from portfolio score to individual flagged calls
 - [ ] Existing `web/` assets integrated as the marketing/demo shell around the console
@@ -1426,4 +1441,38 @@ The canvas itself is real and working — nodes render, "Add node" adds one, edg
 dragging — but it is honestly, visibly not wired to any agent's data: a banner says so directly on
 the page. Wiring it to a real `agent_version.graph` read/write API is the next slice, not this one.
 
-Full suite: 546/546, all green.
+**The `agent_version.graph` read/write API is done.** `AgentController`
+(`/api/v1/tenants/{tenantId}/agents/...`) is the tenant-scoped surface over `AgentVersionService` —
+create an `AgentDefinition`, list/read it, create a new `AgentVersion` (`SINGLE_PROMPT` or
+`CONVERSATION_FLOW`), list/read versions, and promote one forward through its lifecycle.
+
+**"Write" means "author a new draft version," never "edit a version's graph in place" — and that
+was already true before this slice, not a constraint it introduced.** `AgentVersion`'s
+type/prompt/graph/tool-bindings fields have had no setters since Stage 2; a version is immutable
+once created by design, so a create-and-promote API is the only shape the entity actually allows.
+Checking that against the checklist's "reading/writing `agent_version.graph` directly" phrasing
+mattered: it would have been easy to read "writing" as "PATCH a version's graph" and either build an
+endpoint the entity can't honestly support or quietly weaken the entity's own immutability to make
+one fit. Neither happened — the API matches what the domain already enforces.
+
+**A rejected graph reaches a caller as an actionable 400, not a 500, without changing what gets
+validated or when.** `FlowGraphValidator` already ran inside `AgentVersionService
+.createConversationFlowVersion` before this slice; a malformed graph never reached the database
+either way. What was missing was an HTTP-facing translation of that failure —
+`ApiExceptionHandler.handleFlowGraphValidation` maps `FlowGraphValidationException` to 400 with the
+validator's own message, so a builder UI can show a caller exactly which phase-ordering or unknown-
+workflow-key problem it needs to fix.
+
+**Promotion conflicts needed their own exception type, not a blanket handler.** An archived version,
+or a promotion moving backward, is a real client-facing conflict (409), but `AgentVersion.promoteTo`
+previously threw a plain `IllegalStateException` — and several other services (`QaRubricService`,
+`PostCallAnalysisSchemaService`) throw that same type for genuine internal failures (a JSON payload
+that fails to deserialize) that must stay a 500. Rather than reclassify all of those, `promoteTo` now
+throws `AgentVersionPromotionException` (a subclass of `IllegalStateException`, so every existing
+test asserting `isInstanceOf(IllegalStateException.class)` still passes unchanged), and only that
+specific subclass maps to 409.
+
+The frontend scaffold from the previous slice is still not wired to this API — that connection,
+making the canvas actually load and save a real agent's graph, is the next slice.
+
+Full suite: 558/558, all green.

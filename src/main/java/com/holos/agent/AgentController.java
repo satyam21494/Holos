@@ -1,0 +1,125 @@
+package com.holos.agent;
+
+import jakarta.validation.Valid;
+import java.util.List;
+import org.springframework.http.HttpStatus;
+import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.PathVariable;
+import org.springframework.web.bind.annotation.PostMapping;
+import org.springframework.web.bind.annotation.RequestBody;
+import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.ResponseStatus;
+import org.springframework.web.bind.annotation.RestController;
+
+/**
+ * Stage 5's builder API: the read/write path for {@link AgentDefinition}/{@link AgentVersion} the
+ * graph editor scaffold (Stage 5's first slice) was built ahead of and explicitly labeled as not
+ * yet wired to. "Write" here always means "author a new version" — {@link AgentVersion} is
+ * immutable once created (see its own javadoc: type, prompt, graph, and tool bindings have no
+ * setters), so there is no in-place edit endpoint to build, only create-and-promote, the same
+ * versioning shape the entity already enforces.
+ *
+ * <p>Every route carries {@code {tenantId}}; entitlement is enforced centrally by
+ * {@code TenantContextInterceptor} before any method here runs, the same convention every other
+ * tenant-scoped route in this codebase already follows. Unlike the read-only controllers Stage 4
+ * built (post-call analysis, AI QA), this one genuinely writes, so it follows
+ * {@code TenantPlatformController}'s shape instead — {@code @Valid @RequestBody} request records,
+ * {@code 201 Created} on creation — since that is the one existing controller in this codebase that
+ * already does real authoring writes over HTTP.
+ */
+@RestController
+@RequestMapping("/api/v1/tenants/{tenantId}/agents")
+public class AgentController {
+
+    private final AgentVersionService agentVersionService;
+
+    public AgentController(AgentVersionService agentVersionService) {
+        this.agentVersionService = agentVersionService;
+    }
+
+    @PostMapping
+    @ResponseStatus(HttpStatus.CREATED)
+    public AgentDefinitionResponse createAgent(
+            @PathVariable String tenantId, @Valid @RequestBody AgentDefinitionCreateRequest request
+    ) {
+        AgentDefinition agent = agentVersionService.createAgent(tenantId, request.name(), request.industry());
+        return AgentDefinitionResponse.from(agent);
+    }
+
+    @GetMapping
+    public List<AgentDefinitionResponse> agents(@PathVariable String tenantId) {
+        return agentVersionService.listAgents(tenantId).stream()
+                .map(AgentDefinitionResponse::from)
+                .toList();
+    }
+
+    @GetMapping("/{agentId}")
+    public AgentDefinitionResponse agent(@PathVariable String tenantId, @PathVariable String agentId) {
+        return AgentDefinitionResponse.from(agentVersionService.requireAgent(tenantId, agentId));
+    }
+
+    @GetMapping("/{agentId}/versions")
+    public List<AgentVersionResponse> versions(@PathVariable String tenantId, @PathVariable String agentId) {
+        AgentDefinition agent = agentVersionService.requireAgent(tenantId, agentId);
+        return agentVersionService.listVersions(agent).stream()
+                .map(version -> AgentVersionResponse.from(version, graphOrNull(version)))
+                .toList();
+    }
+
+    @GetMapping("/{agentId}/versions/{versionId}")
+    public AgentVersionResponse version(
+            @PathVariable String tenantId, @PathVariable String agentId, @PathVariable String versionId
+    ) {
+        AgentDefinition agent = agentVersionService.requireAgent(tenantId, agentId);
+        AgentVersion version = agentVersionService.requireVersion(agent, versionId);
+        return AgentVersionResponse.from(version, graphOrNull(version));
+    }
+
+    /**
+     * Always creates a new draft — see the class javadoc for why there is no edit-in-place
+     * endpoint. Exactly one of {@code promptText}/{@code graph} is required, matching
+     * {@code request.agentType()}; the graph, if present, is validated by
+     * {@link FlowGraphValidator} inside {@link AgentVersionService#createConversationFlowVersion}
+     * before anything is written — a malformed graph never reaches the database, and the caller
+     * gets back exactly why (see {@code ApiExceptionHandler.handleFlowGraphValidation}).
+     */
+    @PostMapping("/{agentId}/versions")
+    @ResponseStatus(HttpStatus.CREATED)
+    public AgentVersionResponse createVersion(
+            @PathVariable String tenantId, @PathVariable String agentId, @Valid @RequestBody AgentVersionCreateRequest request
+    ) {
+        AgentDefinition agent = agentVersionService.requireAgent(tenantId, agentId);
+        AgentVersion version = switch (request.agentType()) {
+            case CONVERSATION_FLOW -> {
+                if (request.graph() == null) {
+                    throw new IllegalArgumentException("graph is required for a CONVERSATION_FLOW version.");
+                }
+                yield agentVersionService.createConversationFlowVersion(agent, request.graph());
+            }
+            case SINGLE_PROMPT -> {
+                if (request.promptText() == null || request.promptText().isBlank()) {
+                    throw new IllegalArgumentException("promptText is required for a SINGLE_PROMPT version.");
+                }
+                yield agentVersionService.createSinglePromptVersion(agent, request.promptText());
+            }
+        };
+        return AgentVersionResponse.from(version, graphOrNull(version));
+    }
+
+    @PostMapping("/{agentId}/versions/{versionId}/promote")
+    public AgentVersionResponse promote(
+            @PathVariable String tenantId,
+            @PathVariable String agentId,
+            @PathVariable String versionId,
+            @Valid @RequestBody AgentVersionPromoteRequest request
+    ) {
+        AgentDefinition agent = agentVersionService.requireAgent(tenantId, agentId);
+        AgentVersion version = agentVersionService.requireVersion(agent, versionId);
+        AgentVersion promoted = agentVersionService.promote(version, request.target(), request.promotedBy());
+        return AgentVersionResponse.from(promoted, graphOrNull(promoted));
+    }
+
+    private FlowGraph graphOrNull(AgentVersion version) {
+        return version.getAgentType() == AgentType.CONVERSATION_FLOW ? agentVersionService.readGraph(version) : null;
+    }
+}

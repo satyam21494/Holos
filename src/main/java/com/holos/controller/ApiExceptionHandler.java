@@ -1,5 +1,7 @@
 package com.holos.controller;
 
+import com.holos.agent.AgentVersionPromotionException;
+import com.holos.agent.FlowGraphValidationException;
 import com.holos.bankapi.BankApiException;
 import com.holos.auth.CustomerAuthenticationException;
 import com.holos.tenant.context.TenantAccessDeniedException;
@@ -93,6 +95,30 @@ public class ApiExceptionHandler {
     @ExceptionHandler(IllegalArgumentException.class)
     ProblemDetail handleIllegalArgument(IllegalArgumentException exception) {
         ProblemDetail problem = ProblemDetail.forStatusAndDetail(HttpStatus.BAD_REQUEST, exception.getMessage());
+        decorate(problem);
+        return problem;
+    }
+
+    @ExceptionHandler(FlowGraphValidationException.class)
+    ProblemDetail handleFlowGraphValidation(FlowGraphValidationException exception) {
+        ProblemDetail problem = ProblemDetail.forStatusAndDetail(HttpStatus.BAD_REQUEST, exception.getMessage());
+        problem.setTitle("Invalid conversation flow graph");
+        decorate(problem);
+        return problem;
+    }
+
+    /**
+     * Narrower than a blanket {@code IllegalStateException} handler on purpose: several services
+     * (e.g. {@code QaRubricService}, {@code PostCallAnalysisSchemaService}) throw plain
+     * {@code IllegalStateException} for genuine internal failures — a JSON payload that fails to
+     * deserialize — and those must stay a 500, not be reported to a caller as a 409 conflict they
+     * could do something about. {@link AgentVersionPromotionException} is the one case that
+     * actually is a client-facing conflict (an archived version, or promotion moving backward), so
+     * {@code AgentVersion.promoteTo} throws that specific subclass rather than the raw type.
+     */
+    @ExceptionHandler(AgentVersionPromotionException.class)
+    ProblemDetail handleAgentVersionPromotion(AgentVersionPromotionException exception) {
+        ProblemDetail problem = ProblemDetail.forStatusAndDetail(HttpStatus.CONFLICT, exception.getMessage());
         decorate(problem);
         return problem;
     }

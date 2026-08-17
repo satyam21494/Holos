@@ -2314,6 +2314,74 @@ existing suite re-run clean.
 
 Suite: 543 tests, all green (543 → 546, matching exactly the 3 added).
 
+### Slice 46 — Stage 5: the `agent_version.graph` read/write API
+
+The backend half of Stage 5's first checklist item, following directly on the frontend scaffold —
+`AgentController` (`/api/v1/tenants/{tenantId}/agents/...`), a tenant-scoped create/read/promote
+surface over the `AgentDefinition`/`AgentVersion` domain Stage 2 already built.
+
+**"Write" means "author a new draft version" — never "edit a version's graph in place" — and
+that constraint predates this slice, it doesn't introduce it.** `AgentVersion`'s type, prompt,
+graph, and tool-bindings fields have had no setters since Stage 2 (`graph_json` is even
+`updatable = false` at the JPA column level); a version is immutable once created, superseded by a
+new one rather than mutated. Checking the checklist's "reading/writing `agent_version.graph`
+directly" phrasing against that fact mattered before writing any code: reading "writing" as "PATCH a
+version's graph" would have meant either building an endpoint the entity structurally cannot support,
+or weakening its immutability to make one fit — both worse than recognizing up front that
+create-and-promote is the only shape the domain actually allows, and building exactly that.
+
+**Copied `TenantPlatformController`'s shape, not the read-only controllers Stage 4 built.**
+`QaController`/`PostCallAnalysisController` are read-only, so neither offered a template for a
+controller that genuinely writes. `TenantPlatformController` (`POST /api/v1/platform/tenants`) is
+the one existing controller in this codebase that already does real authoring writes over HTTP —
+`@Valid @RequestBody` request records, `201 Created` on creation — so `AgentController` follows that
+shape instead: `AgentDefinitionCreateRequest`/`AgentVersionCreateRequest`/`AgentVersionPromoteRequest`
+are dedicated request records, not the domain entities themselves, matching
+`TenantOnboardingRequest`'s own separation from `TenantRecord`.
+
+**One cross-field rule with no bean-validation annotation to express it, so it's checked in code.**
+`AgentVersionCreateRequest` carries both `promptText` and `graph`, but exactly one is required
+depending on `agentType` — `SINGLE_PROMPT` needs `promptText`, `CONVERSATION_FLOW` needs `graph`.
+`AgentController.createVersion` checks this explicitly and throws `IllegalArgumentException` (→ 400)
+naming the missing field, the same "validate in code, not in an annotation that can't express a
+cross-field rule" choice `QaRubricService.configureSampling` already makes for its own bounds
+checking.
+
+**A malformed graph was already rejected before a row was written — this slice only gave that
+rejection an HTTP-facing shape.** `FlowGraphValidator` has run inside
+`AgentVersionService.createConversationFlowVersion` since Stage 2; nothing about when or what it
+validates changed here. What was missing was `ApiExceptionHandler` mapping
+`FlowGraphValidationException` to a 400 with the validator's own message — previously this exception
+had no HTTP surface at all, since no controller ever called the method that could throw it. The same
+gap existed for `RubricValidationException` in AI QA (never mapped, because `QaController` never
+exposes a write path that could trigger it) — this slice is the first controller in the codebase to
+actually need one of these validation-exception mappings, not the first slice to discover the gap.
+
+**Promotion conflicts needed a narrower fix than the obvious one.** An archived version, or a
+promotion that would move backward, is a genuine client-facing conflict — 409, not 400 or 500. But
+`AgentVersion.promoteTo` threw a plain `IllegalStateException` for both cases, and a blanket
+`IllegalStateException -> 409` handler in `ApiExceptionHandler` would have also reclassified every
+other `IllegalStateException` in this codebase — several of which (`QaRubricService`,
+`PostCallAnalysisResultQueryService`, `PostCallAnalysisSchemaService`) mean "a JSON payload failed to
+serialize or deserialize," a genuine internal failure that must stay a 500, not be reported to a
+caller as something they can fix by retrying. Introduced `AgentVersionPromotionException` instead —
+a subclass of `IllegalStateException`, so the three existing `AgentVersionServiceTest` cases
+asserting `isInstanceOf(IllegalStateException.class)` kept passing unchanged — and mapped only that
+specific subclass to 409.
+
+Proved by `AgentApiTest` (12: create and list agents scoped by tenant; an unknown or another
+tenant's agent 404s; a `SINGLE_PROMPT` version round-trips its prompt text with `graph: null`; a
+`CONVERSATION_FLOW` version round-trips its graph; both version types reject a request missing their
+required field with a 400 naming it; an invalid graph is rejected with the validator's own message
+and never reaches the database — confirmed by re-listing versions and finding none; versions list
+newest-first; a version id from another agent 404s exactly like an unknown one; a version promotes
+forward through `STAGING`/`PRODUCTION`; promoting backward and promoting an archived version both
+return 409 with the domain's own message) — plus the full existing suite re-run clean. The frontend
+scaffold from the previous slice is still not wired to this API; making the canvas actually load and
+save a real agent's graph is the next slice, not this one.
+
+Suite: 546 tests, all green (546 → 558, matching exactly the 12 added).
+
 
 ## Implementation order
 
