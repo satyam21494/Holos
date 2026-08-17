@@ -3430,6 +3430,84 @@ above.
 
 Suite: 627 → 635, all green, matching exactly the 8 tests added (3 + 2 + 1 + 2).
 
+### Slice 61 — Stage 7: SMS via Exotel (India) / Twilio (Global), routed by `TenantMarketProfile`
+
+Closes the second Stage 7 item: `SmsProviderPort`'s real implementation. Checked the codebase
+before writing anything, the same discipline every slice this stretch has followed: `SmsProviderPort`,
+`SmsMessage`, and `MockSmsProviderPort` already existed (built during the Stage 3 preset-tools
+slice), and `TenantMarketProfileProvider`/`MarketProfile` already existed too (since Stage 0) — but
+nothing routed through the market provider yet. This slice is genuinely the first real consumer of
+that plumbing, not a rebuild of it.
+
+**Exotel, not Gupshup, for the India leg — a deliberate choice, not an oversight of the plan doc's
+"Exotel/Gupshup" phrasing.** `HttpExotelPhoneNumberClient` (Stage 6's number-provisioning slice)
+already established a working Exotel account integration; Exotel's SMS API is part of the same
+account and API family, not a separate product needing its own credentials, and
+`docs/technology-stack.md` already names Exotel the "Primary CPaaS" for India. Adding Gupshup as a
+second India adapter is real, deferred work — named here, not silently treated as unnecessary.
+
+**Researched both real, published REST APIs before writing any code.** Exotel's Send SMS API:
+`POST /v1/Accounts/{sid}/Sms/send.json`, HTTP Basic Auth (the same `api-key`/`api-token` credentials
+`HttpExotelPhoneNumberClient` already uses), form fields `From`/`To`/`Body`, response wrapped under
+an `SMSMessage` key (`{"SMSMessage":{"Sid":"...","Status":"queued",...}}`) — confirmed by fetching
+Exotel's actual API documentation, not assumed from the voice-calling API's shape. Twilio's Messages
+resource: `POST /2010-04-01/Accounts/{sid}/Messages.json`, the identical Basic Auth and account
+credentials (`account-sid`/`auth-token`/`from-number`) `HttpTwilioOutboundCallClient` already uses
+for outbound calls — confirmed against Twilio's own SMS reference material rather than guessed from
+familiarity with the Calls API alone.
+
+**`ExotelSmsClient` and `TwilioSmsClient`** are plain, always-registered `@Component` classes (not
+`SmsProviderPort` beans themselves — that would create Spring wiring ambiguity the moment two
+concrete implementations exist) following the exact "plain `java.net.http.HttpClient` over a vendor
+SDK, package-private baseUrl-override constructor so a test can point it at a real local
+`HttpServer`" shape every other provider client in this codebase already uses.
+**`MarketRoutedSmsProviderPort`** is the actual `SmsProviderPort` bean, gated behind
+`agent.provider.sms=market-routed` (disabled by default; `MockSmsProviderPort`'s `matchIfMissing`
+stays the default, the same posture as every other new provider integration this rebuild has
+added) — it resolves a message's tenant through `TenantMarketProfileProvider.marketProfileFor` and
+dispatches to the matching client. `INDIA` and unconfigured tenants (the provider's own documented
+default) get Exotel; `GLOBAL` tenants get Twilio.
+
+**India's DLT requirement is real and unavoidable, not something to default around.** Exotel's own
+API reference states a commercial sender id "should be linked with the SMS template as registered
+on DLT portal." `ExotelSmsClient` sends `DltEntityId`/`DltTemplateId` only when both are configured
+non-blank (`agent.voice.exotel.sms-dlt-entity-id`/`sms-dlt-template-id`) — a tenant without real DLT
+registration cannot legally send commercial SMS in India regardless of what this codebase does, so
+omitting fabricated values and requiring real configuration is the honest choice, not a gap to
+paper over with a plausible-looking default.
+
+**A pre-existing gap found while tracing where `send_sms` is actually invoked from — not introduced
+by this slice, and not fixed by it either.** Nothing in the live orchestration path
+(`WorkflowToolRouter`, `BankingVoiceAgentService`) calls `PresetToolExecutor` today: it exists, is
+registered in `ToolRegistry`, and is fully unit-tested (`PresetToolExecutorTest`), but no customer
+utterance in a real conversation currently reaches it. The Stage 3 checklist item that marked
+`PresetToolExecutor` "done" was about the executor and its ports existing, not about live dispatch
+from an actual turn. Closing that gap is genuinely separate work from "which real provider sends
+the SMS once something decides to" — this slice's actual scope — so it is named here as a real,
+deferred item rather than silently assumed already fixed or expanded into this slice.
+
+**Verified live, within the honest limit that gap creates.** Since no live HTTP path currently
+reaches `send_sms`, the strongest live verification available is the same class of check that has
+already caught two real bugs earlier this stage: started the real app with
+`agent.provider.sms=market-routed` and real Exotel and Twilio credentials configured, and confirmed
+clean Spring context startup — no missing dependency, no ambiguous-constructor bug (the exact
+failure mode that broke `HttpTwilioOutboundCallClient` and `HttpExotelPhoneNumberClient` earlier
+this stage before each was caught and fixed). The real HTTP wire contracts for both clients are
+proved directly by `ExotelSmsClientTest`/`TwilioSmsClientTest` against real local `HttpServer`
+instances, the same discipline `HttpExotelPhoneNumberClientTest`/`HttpTwilioOutboundCallClientTest`
+already established — not a live phone-conversation-triggered send, since no live path to trigger
+one exists yet.
+
+Proved by 7 new tests: 2 in `TwilioSmsClientTest` (the real wire contract — endpoint, Basic Auth,
+form fields — and a non-success status throwing `SmsApiException` rather than failing silently), 3
+in `ExotelSmsClientTest` (the real wire contract; `DltEntityId`/`DltTemplateId` included only when
+both are configured, omitted otherwise; a non-success status throwing), and 2 in
+`MarketRoutedSmsProviderPortTest` (an `INDIA` tenant routes to Exotel and never touches Twilio; a
+`GLOBAL` tenant routes to Twilio and never touches Exotel) — plus the full existing suite re-run
+clean, plus the live Spring-context verification described above.
+
+Suite: 635 → 642, all green, matching exactly the 7 tests added (2 + 3 + 2).
+
 ## Implementation order
 
 Foundational first, because everything downstream depends on tenant context being trustworthy:

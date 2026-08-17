@@ -225,10 +225,18 @@ agent:
       api-token: ${EXOTEL_API_TOKEN:}
       account-sid: ${EXOTEL_ACCOUNT_SID:}
       subdomain: ${EXOTEL_SUBDOMAIN:api.in.exotel.com}
+      sms-sender-id: ${EXOTEL_SMS_SENDER_ID:}
+      sms-dlt-entity-id: ${EXOTEL_SMS_DLT_ENTITY_ID:}
+      sms-dlt-template-id: ${EXOTEL_SMS_DLT_TEMPLATE_ID:}
     openai:
       validate-webhook: ${OPENAI_VALIDATE_WEBHOOK:false}
       webhook-secret: ${OPENAI_WEBHOOK_SECRET:}
       incoming-path: /openai/realtime/incoming
+  provider:
+    # mock (default): logs only, sends nothing. market-routed: real Exotel (India tenants) /
+    # Twilio (Global tenants) sends via MarketRoutedSmsProviderPort, keyed by each tenant's own
+    # market (agent.market.tenants.<tenantId>: INDIA|GLOBAL, unconfigured tenants default INDIA).
+    sms: ${SMS_PROVIDER:mock}
   security:
     enabled: ${APP_SECURITY_ENABLED:true}
     require-verified-customer-for-account-data: true
