@@ -2066,6 +2066,62 @@ Not started: a read path and live call monitoring — the only two Stage 4 items
 
 Suite: 517 tests, all green (505 → 517, matching exactly the 12 added).
 
+### Slice 42 — Stage 4: AI QA, sixth and final slice — the read path; AI QA is now complete
+
+Closes AI QA entirely. Read-only, entirely additive to `QaRunner` (the sole writer of every table
+this slice reads from) — the exact same closing move `PostCallAnalysisController` made for post-call
+analysis two slices ago, now made for AI QA.
+
+**Copied `PostCallAnalysisController` down to the literal route convention, not just the general
+shape, because there was no reason for the two to diverge.** `QaController` sits at
+`/api/v1/tenants/{tenantId}/qa/...`, inheriting `TenantContextInterceptor`'s centralized entitlement
+enforcement for free the same way every other tenant-scoped route in this codebase does — no new
+authorization code was written, the same true statement made for `PostCallAnalysisController` and
+`DashboardController` before it. `QaRubricService.require` and the new
+`QaResultQueryService.requireForTenant` both throw `jakarta.persistence.EntityNotFoundException` for
+an unknown-or-not-owned resource, reusing the exact 404-not-400 distinction
+`PostCallAnalysisController`'s own slice already settled between a read (404, resource doesn't
+exist for you) and a mutation (400, you supplied a bad name) — a decision worth making once and
+reapplying, not re-litigating per subsystem.
+
+**One genuine, deliberate divergence from the template: no deliveries sub-resource.**
+`PostCallAnalysisController` exposes `GET .../results/{resultId}/deliveries` because post-call
+analysis has a real webhook-delivery subsystem with its own retry state worth surfacing. AI QA has
+no delivery concept at all — nothing to poll, nothing to show. Adding an empty or stubbed deliveries
+endpoint here purely for symmetry with the template would have been copying the shape past the point
+it still meant something; the right move was recognizing where the analogy stops, not extending it
+mechanically.
+
+**`QaResultResponse` needed one small design decision `PostCallAnalysisResultResponse` didn't:
+what to do with a structured, typed payload instead of a flat string map.** A post-call analysis
+result's field values are `Map<String,String>` — trivial to expose as-is. A QA result's
+`criterionResultsJson` deserializes to `Map<String,CriterionResult>`, where `CriterionResult` is
+itself a two-field record (`score`, `evidenceSequenceNumber`) — `QaResultQueryService
+.readCriterionResults` deserializes with a `TypeReference<Map<String,CriterionResult>>` rather than
+the plain `Map<String,String>` `PostCallAnalysisResultQueryService.readFieldValues` uses, so the API
+response carries real per-criterion score-and-evidence structure a client can use directly instead
+of a second parsing step.
+
+Proved by `QaApiTest` (9, following `PostCallAnalysisApiTest`'s exact "seed through the real write
+path, assert through the real HTTP path" shape, each test using its own tenant id): an empty rubric
+list for a tenant with none, a registered rubric round-tripping its criteria and sampling
+configuration through JSON, a single rubric read by name, an unknown rubric name and a rubric
+belonging to another tenant both correctly 404, results filtered by session id versus every result
+for a tenant (including the nested per-criterion score structure surviving the round trip), a
+single result read by id, a result with a `null` overall score correctly serializing as JSON `null`
+rather than an omitted field or a `0`, and a result belonging to another tenant correctly 404 — plus
+the full existing suite re-run clean.
+
+**With this, AI QA is complete end to end**: the rubric (Slice 37), the evaluation gateway with
+evidence-linked validation (Slice 38), a real LLM provider (Slice 39), `CallCompleted` wiring with a
+weighted overall score (Slice 40), configurable sampling (Slice 41), and now a read path. Both of
+Stage 4's original two remaining items — post-call analysis and AI QA — are done. Live call
+monitoring is the only item left in the entire stage.
+
+Not started: live call monitoring.
+
+Suite: 526 tests, all green (517 → 526, matching exactly the 9 added).
+
 
 ## Implementation order
 

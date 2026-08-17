@@ -831,7 +831,13 @@ infrastructure.
           a 0–1 fraction of its own `maxScore` so criteria on different scales combine fairly rather
           than a larger scale silently dominating — `null` when nothing survived, since there is
           nothing honest to average
-    - [ ] A read path
+    - [x] A read path: `QaController`, `/api/v1/tenants/{tenantId}/qa/...` — the identical shape
+          `PostCallAnalysisController` already established, down to the exact route convention
+          (`.../rubrics`, `.../rubrics/{name}`, `.../results[?sessionId=]`, `.../results/{resultId}`),
+          the same centralized `TenantContextInterceptor` entitlement, and the same 404-not-400
+          convention for an unknown or not-owned resource via `EntityNotFoundException`. No
+          deliveries sub-resource — AI QA has no webhook delivery concept, so there was nothing to
+          mirror there
 - [ ] Live call monitoring: streaming read model over the existing conversation event stream —
       transcript, sentiment, and a configurable auto-action trigger (e.g. flag for review)
 
@@ -1266,10 +1272,27 @@ threshold, so a config diff still explains the outcome. "By agent" sampling rema
 was — genuinely impossible without a schema change neither this slice nor the ones before it made,
 and it stays named as a real gap rather than quietly dropped from the checklist line.
 
-Not started: a read path and live call monitoring — the only two Stage 4 items left.
+**AI QA's sixth and final slice: the read path, closing AI QA entirely as a checklist item.**
+`QaController` is `PostCallAnalysisController` copied down to the exact route convention —
+`/api/v1/tenants/{tenantId}/qa/rubrics`, `.../rubrics/{name}`, `.../results[?sessionId=]`,
+`.../results/{resultId}` — inheriting `TenantContextInterceptor`'s entitlement enforcement for
+free, and reusing the same 404-not-400 read-vs-mutation exception distinction
+`PostCallAnalysisController` settled two slices ago (`QaRubricService.require`/
+`QaResultQueryService.requireForTenant` throw `EntityNotFoundException`, not the
+`IllegalArgumentException` the write-path methods still correctly throw for a bad mutation). One
+genuine difference, not an oversight: no deliveries sub-resource, since AI QA has no webhook
+delivery concept to expose — mirroring a route that doesn't apply here would have been copying the
+shape past the point it still fit.
 
-**Next:** a read path over `qa_result` — the same shape `PostCallAnalysisController` already
-established for post-call analysis results, closing AI QA's storage-to-read loop the identical way
-and finishing AI QA as a checklist item entirely.
+With this, **AI QA is complete end to end**: rubric, evaluation gateway with evidence-linked
+validation, a real LLM provider, `CallCompleted` wiring with a weighted overall score, configurable
+sampling, and now a read path. Both of Stage 4's remaining items from the original plan doc —
+post-call analysis and AI QA — are done. Only live call monitoring is left in the entire stage.
 
-Full suite: 517/517, all green.
+Not started: live call monitoring — the only Stage 4 item left, untouched from the start.
+
+**Next:** live call monitoring — a streaming read model over the existing conversation event stream
+(transcript, sentiment, a configurable auto-action trigger), architecturally distinct from the other
+two Stage 4 items since it concerns *in-progress* calls, not completed ones.
+
+Full suite: 526/526, all green.
