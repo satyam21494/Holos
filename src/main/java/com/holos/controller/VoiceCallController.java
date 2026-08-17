@@ -1,5 +1,6 @@
 package com.holos.controller;
 
+import com.holos.campaign.CampaignConversionResolver;
 import com.holos.config.AgentProperties;
 import com.holos.domain.CallSession;
 import com.holos.observability.OperationalMetrics;
@@ -35,19 +36,22 @@ public class VoiceCallController {
     private final TelephonySignatureValidator signatureValidator;
     private final TwilioDemoCallService twilioDemoCallService;
     private final OperationalMetrics operationalMetrics;
+    private final CampaignConversionResolver campaignConversionResolver;
 
     public VoiceCallController(
             AgentProperties properties,
             BankingVoiceAgentService bankingVoiceAgentService,
             TelephonySignatureValidator signatureValidator,
             TwilioDemoCallService twilioDemoCallService,
-            OperationalMetrics operationalMetrics
+            OperationalMetrics operationalMetrics,
+            CampaignConversionResolver campaignConversionResolver
     ) {
         this.properties = properties;
         this.bankingVoiceAgentService = bankingVoiceAgentService;
         this.signatureValidator = signatureValidator;
         this.twilioDemoCallService = twilioDemoCallService;
         this.operationalMetrics = operationalMetrics;
+        this.campaignConversionResolver = campaignConversionResolver;
     }
 
     @GetMapping("/health")
@@ -114,11 +118,14 @@ public class VoiceCallController {
             HttpServletRequest request
     ) {
         validateTwilioIfConfigured(form, signature, request);
+        String callSid = firstOrDefault(form, "CallSid", "");
+        String callStatus = firstOrDefault(form, "CallStatus", "");
+        campaignConversionResolver.resolve(callSid, callStatus, form.getFirst("CallDuration"));
         return Map.of(
                 "status", "accepted",
                 "provider", VoiceProvider.TWILIO.name(),
-                "callSid", firstOrDefault(form, "CallSid", ""),
-                "callStatus", firstOrDefault(form, "CallStatus", "")
+                "callSid", callSid,
+                "callStatus", callStatus
         );
     }
 

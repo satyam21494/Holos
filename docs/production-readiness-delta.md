@@ -3181,6 +3181,114 @@ Suite: 585 → 594, all green, matching exactly the 9 tests added (5 + 3 + 1). B
 before Slice 56 merged; rebased on top of it once it did, so this slice's own real numbers are
 relative to Slice 56's 585, not the 580 baseline this branch started from.
 
+### Slice 58 — Stage 6: batch calling, closing out the Stage 6 checklist
+
+Closes the last open Stage 6 item: campaign entity, dial queue, concurrency management, and
+conversion tracking. A new `com.holos.campaign` package end to end — entities, repository,
+service, scheduled dispatcher, conversion resolver, and a tenant-scoped controller — deliberately
+built to reuse existing infrastructure rather than invent a parallel one.
+
+**The dial queue reuses `OutboxEventRepository`'s own claim shape.**
+`CampaignTargetRepository.lockPendingBatch` is the identical
+`@Lock(LockModeType.PESSIMISTIC_WRITE)` batch-claim query `OutboxEventRepository.lockBatchUnsyncedToClickHouse`
+already established, so two concurrent dispatcher polls can never double-dial the same number — not
+a new concurrency primitive, the same one already proven correct elsewhere in this codebase.
+
+**`CampaignDispatcher` reuses `TwilioDemoCallService`'s own webhook wiring, not a new call path.**
+Each poll claims `PENDING` targets up to a campaign's own remaining headroom
+(`maxConcurrentCalls - currently CALLING targets`) and dials them through the existing
+`TwilioOutboundCallClient.createCall`, pointed at the exact same `inboundPath`/`statusCallbackPath`
+URLs the demo-call flow already uses. An answered campaign call flows into the real
+`BankingVoiceAgentService` conversation engine exactly like a demo call or a genuine inbound call
+does — batch calling is a new way to *originate* a call, not a second way to *handle* one.
+Disabled by default (`agent.campaign-dispatcher.enabled`), the same "off until an operator opts in"
+posture as `NumberProvisioningController`, since a scheduled component that places real outbound
+calls is a real, cost-incurring action the moment it's turned on — a stronger bar than most
+disabled-by-default flags in this codebase, matching the reasoning already given for Exotel number
+provisioning.
+
+**Conversion tracking closes the loop through the existing status webhook, not a new one.**
+`CampaignConversionResolver` is called from `/voice/twilio/status` — the same endpoint every
+inbound and demo call already reports through — and resolves a `CampaignTarget` by `CallSid` when
+one exists; a `CallSid` belonging to a demo call or a direct inbound call is a silent no-op, not an
+error, since that endpoint has no way to know in advance which calls are campaign-originated.
+"Converted" is this codebase's own judgment call, named explicitly as such: a `completed` call only
+counts as `ANSWERED_CONVERTED` once its `CallDuration` clears
+`agent.campaign-dispatcher.converted-min-duration-seconds` (default 30s) — the working assumption
+being that a call answered and hung up in a few seconds was probably not a real engagement, not a
+fact Twilio reports.
+
+**A Jackson gotcha caught only by a failing controller test, not by inspection.**
+`CampaignConversionSummary.conversionRate` was originally a derived method computed from the
+record's other components — mirroring the shape of `QaResultQueryService`'s null-when-nothing-to-
+average discipline, but not its actual mechanism. Jackson's record serialization only emits
+*canonical* components; a same-shaped but non-canonical accessor method on a record is silently
+skipped, so `conversionRate` vanished from the JSON response even though the Java-side value was
+correct — the automated controller test caught the gap immediately (`No results for path:
+$['conversionRate']`), unit tests around the plain Java object would not have. Fixed by making
+`conversionRate` a genuine 4th stored record component, computed once via a
+`CampaignConversionSummary.of(...)` factory — the same "store the derived value, don't compute it
+on read" shape `QaPortfolioSummary.averageScore` already uses for exactly this reason.
+
+**A real scheduling-config bug found only by starting the app, not by any test.** The initial
+`agent.campaign-dispatcher.fixed-delay` default in `application.yml` used Spring Boot's own
+convenience `Duration` shorthand (`10s`), the same syntax that binds cleanly to
+`CampaignDispatcherProperties.fixedDelay` (a plain `Duration` field). But `@Scheduled`'s own
+`fixedDelayString` attribute is resolved by Spring's core scheduling infrastructure, not Boot's
+relaxed binder, and only accepts a plain millisecond integer or ISO-8601 duration syntax — `10s`
+failed context startup outright with `NumberFormatException: For input string: "10s"`. No test in
+this suite starts a real `ApplicationContext` with the dispatcher's `@ConditionalOnProperty` flipped
+on, so nothing in `mvn test` could have caught this; only starting the actual app with
+`agent.campaign-dispatcher.enabled=true` surfaced it. Fixed by switching the default to `PT10S`,
+matching the ISO-8601 format `ClickHouseOutboxRelay`'s own `agent.clickhouse-relay.fixed-delay`
+already uses for the identical reason.
+
+**A real attempt-counting gap found live, not by any test, then covered by one.** With the
+scheduling bug fixed and the app actually dialing out, `attemptCount` stayed `0` on a target whose
+dial attempt failed — `CampaignTarget.markCalling` (the only method that incremented it) is only
+called after `TwilioOutboundCallClient.createCall` succeeds; a thrown exception skips straight to
+`markDialFailed`, which never touched the counter. Not a crash and not user-visible in this slice
+(a `FAILED` target is terminal, so nothing retries it today), but a real accounting error a future
+retry mechanism would depend on being correct. Fixed by incrementing `attemptCount` inside
+`markDialFailed` too, with a new assertion added to the existing dispatcher-failure test to lock in
+the fix.
+
+**Verified live, within the honest limit already established for every Stage 6 provider
+integration.** No real Twilio account exists in this environment. Started the real application with
+`agent.campaign-dispatcher.enabled=true`, confirmed clean bean wiring (no missing dependency, no
+ambiguous constructor — the exact class of bug that broke `HttpTwilioOutboundCallClient` and
+`HttpExotelPhoneNumberClient` earlier this stage), onboarded a real tenant and created a real
+campaign through the live HTTP API (`POST /api/v1/tenants/{tenantId}/campaigns`), started it, and
+watched the real scheduled dispatcher reach the real `HttpTwilioOutboundCallClient` on its own poll
+cycle: the first attempt hit a genuine `Connection refused` (no outbound network path configured in
+this sandbox), and once that cleared, a genuine Twilio `20404` — "the requested resource
+`/2010-04-01/Accounts//Calls.json` was not found" — because no real `accountSid` is configured here.
+Both are real provider-level rejections, not a stub silently succeeding or silently doing nothing;
+confirmed the target was correctly marked `FAILED` with `outcome=FAILED` through the same
+`GET /api/v1/tenants/{tenantId}/campaigns/{id}/targets` endpoint a real operator would use.
+
+Proved by 27 new tests: 2 in `CampaignTargetRepositoryTest` (the real JPQL claim query against a
+real database, including that a claim size smaller than the queue only returns that many rows), 6 in
+`CampaignServiceTest` (creation queues one target per number; start/pause transitions; tenant
+isolation on `require`; conversion summary is null before anything completes and correctly computed
+once some targets resolve), 5 in `CampaignDispatcherTest` (dials up to headroom and marks targets
+`CALLING`; a failed dial marks a target `FAILED` with `attemptCount` incremented; a campaign with no
+remaining headroom is skipped entirely; a campaign with nothing left to claim is marked `COMPLETED`;
+the outbound call reuses the exact demo-call webhook URLs), 7 in `CampaignConversionResolverTest`
+(every `CallStatus` → outcome mapping, a non-terminal status doing nothing, and a `CallSid` that
+doesn't belong to any campaign target being silently ignored), 5 in `CampaignApiTest` (create,
+start, tenant isolation returning 404 not 403, listing targets, and a null conversion rate before
+anything completes), and 2 in `CampaignConversionWebhookApiTest` confirming the real
+`/voice/twilio/status` endpoint resolves a matching target end to end and safely ignores a `CallSid`
+it doesn't recognize — plus the full existing suite re-run clean, plus the live verification
+described above.
+
+Suite: 594 → 621, all green, matching exactly the 27 tests added
+(2 + 6 + 5 + 7 + 5 + 2). This closes every item on the Stage 6 checklist opened in this stretch of
+work: Java control-plane wiring for LiveKit SIP calls (Slice 56), Twilio warm transfer (Slice 57),
+Exotel number provisioning (a separate branch, not yet merged as of this slice), and batch calling
+(this slice).
+
 ## Implementation order
 
 Foundational first, because everything downstream depends on tenant context being trustworthy:

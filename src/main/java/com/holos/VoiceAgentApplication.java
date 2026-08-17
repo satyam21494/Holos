@@ -1,5 +1,6 @@
 package com.holos;
 
+import com.holos.campaign.CampaignDispatcherProperties;
 import com.holos.config.AgentProperties;
 import com.holos.config.BankApiProperties;
 import com.holos.config.CustomerAuthProperties;
@@ -17,7 +18,8 @@ import org.springframework.scheduling.annotation.EnableScheduling;
         BankApiProperties.class,
         IciciBankApiProperties.class,
         CustomerAuthProperties.class,
-        OutboxRelayProperties.class
+        OutboxRelayProperties.class,
+        CampaignDispatcherProperties.class
 })
 public class VoiceAgentApplication {
 
