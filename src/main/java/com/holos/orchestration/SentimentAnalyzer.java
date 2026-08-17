@@ -1,5 +1,6 @@
 package com.holos.orchestration;
 
+import com.holos.domain.SentimentSignal;
 import java.util.List;
 import java.util.Locale;
 import org.springframework.stereotype.Component;

@@ -4,6 +4,7 @@ import com.holos.domain.CallIntent;
 import com.holos.domain.CallSession;
 import com.holos.domain.CustomerVerification;
 import com.holos.domain.EscalationReason;
+import com.holos.domain.SentimentSignal;
 import com.holos.service.IntentClassifier;
 import com.holos.service.IntentDetection;
 import com.holos.service.PolicyGuardrailService;

@@ -1,7 +1,9 @@
 package com.holos.service;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyString;
+import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
@@ -21,8 +23,10 @@ import com.holos.orchestration.SentimentAnalyzer;
 import com.holos.orchestration.inference.DisabledIntentInferencePort;
 import com.holos.orchestration.inference.IntentInferenceGateway;
 import com.holos.postcall.PostCallAnalysisRunner;
+import com.holos.qa.QaRunner;
 import com.holos.realtime.RealtimeSessionClient;
 import com.holos.sessions.CallSessionPersistence;
+import java.time.Duration;
 import java.time.Instant;
 import java.util.ArrayList;
 import java.util.List;
@@ -86,7 +90,7 @@ class CallCompletedEventPublishingTest {
     @Test
     void endingASessionRunsPostCallAnalysisWhenARunnerIsConfigured() {
         PostCallAnalysisRunner runner = mock(PostCallAnalysisRunner.class);
-        BankingVoiceAgentService service = serviceWithEventPublisher(event -> { }, runner);
+        BankingVoiceAgentService service = serviceWithEventPublisher(event -> { }, runner, null);
         service.startSession("call-1", "+15551234567");
 
         service.endSession("call-1");
@@ -94,12 +98,23 @@ class CallCompletedEventPublishingTest {
         verify(runner).runForCompletedCall(CallSession.DEFAULT_TENANT_ID, "call-1");
     }
 
+    @Test
+    void endingASessionRunsAiQaWhenARunnerIsConfigured() {
+        QaRunner runner = mock(QaRunner.class);
+        BankingVoiceAgentService service = serviceWithEventPublisher(event -> { }, null, runner);
+        service.startSession("call-1", "+15551234567");
+
+        service.endSession("call-1");
+
+        verify(runner).runForCompletedCall(eq(CallSession.DEFAULT_TENANT_ID), eq("call-1"), any(Duration.class));
+    }
+
     private BankingVoiceAgentService serviceWithEventPublisher(EventPublisher eventPublisher) {
-        return serviceWithEventPublisher(eventPublisher, null);
+        return serviceWithEventPublisher(eventPublisher, null, null);
     }
 
     private BankingVoiceAgentService serviceWithEventPublisher(
-            EventPublisher eventPublisher, PostCallAnalysisRunner postCallAnalysisRunner
+            EventPublisher eventPublisher, PostCallAnalysisRunner postCallAnalysisRunner, QaRunner qaRunner
     ) {
         AgentProperties properties = new AgentProperties();
         return new BankingVoiceAgentService(
@@ -125,7 +140,9 @@ class CallCompletedEventPublishingTest {
                 null,
                 null,
                 eventPublisher,
-                postCallAnalysisRunner
+                postCallAnalysisRunner,
+                qaRunner,
+                null
         );
     }
 

@@ -15,6 +15,7 @@ import com.holos.events.DomainEvent;
 import com.holos.events.EventPublisher;
 import com.holos.handoff.HandoffChannel;
 import com.holos.handoff.HumanHandoffService;
+import com.holos.flagging.CallFlagPolicyService;
 import com.holos.metering.UsageComponent;
 import com.holos.metering.UsageEvent;
 import com.holos.metering.UsageRecorder;
@@ -27,6 +28,7 @@ import com.holos.orchestration.SentimentAnalyzer;
 import com.holos.orchestration.inference.DisabledIntentInferencePort;
 import com.holos.orchestration.inference.IntentInferenceGateway;
 import com.holos.postcall.PostCallAnalysisRunner;
+import com.holos.qa.QaRunner;
 import com.holos.realtime.RealtimeSessionClient;
 import com.holos.sessions.CallSessionPersistence;
 import com.holos.tools.ToolAuthLevel;
@@ -75,6 +77,8 @@ public class BankingVoiceAgentService {
     private final UsageRecorder usageRecorder;
     private final EventPublisher eventPublisher;
     private final PostCallAnalysisRunner postCallAnalysisRunner;
+    private final QaRunner qaRunner;
+    private final CallFlagPolicyService callFlagPolicyService;
     private final Map<String, CallSession> sessions = new ConcurrentHashMap<>();
     private final Deque<CallSessionSnapshot> completedSessions = new ConcurrentLinkedDeque<>();
 
@@ -113,6 +117,8 @@ public class BankingVoiceAgentService {
                 null,
                 null,
                 null,
+                null,
+                null,
                 null
         );
     }
@@ -134,7 +140,9 @@ public class BankingVoiceAgentService {
             LifecycleConversationRouter lifecycleRouter,
             UsageRecorder usageRecorder,
             EventPublisher eventPublisher,
-            PostCallAnalysisRunner postCallAnalysisRunner
+            PostCallAnalysisRunner postCallAnalysisRunner,
+            QaRunner qaRunner,
+            CallFlagPolicyService callFlagPolicyService
     ) {
         this.customerAuthService = customerAuthService;
         this.intentClassifier = intentClassifier;
@@ -152,6 +160,8 @@ public class BankingVoiceAgentService {
         this.usageRecorder = usageRecorder;
         this.eventPublisher = eventPublisher;
         this.postCallAnalysisRunner = postCallAnalysisRunner;
+        this.qaRunner = qaRunner;
+        this.callFlagPolicyService = callFlagPolicyService;
     }
 
     public CallSession startSession(String sessionId, String callerPhoneNumber) {
@@ -208,6 +218,12 @@ public class BankingVoiceAgentService {
         // TODO: tenant default language should be resolved once at session start rather than being
         // left null here; the same applies to WorkflowToolRouter.industryForSession.
         OrchestrationDecision decision = orchestrationPipeline.decide(session, redactedUtterance, null);
+        // Captured unconditionally, before any branch below returns, so live call monitoring sees
+        // every turn's read regardless of which path the turn actually takes.
+        session.updateSentiment(decision.sentiment());
+        if (callFlagPolicyService != null) {
+            callFlagPolicyService.evaluate(session);
+        }
 
         if (decision.isSafetyHazard()) {
             return handleSafetyHazard(session, decision.safetyHazard());
@@ -461,17 +477,24 @@ public class BankingVoiceAgentService {
             if (postCallAnalysisRunner != null) {
                 postCallAnalysisRunner.runForCompletedCall(session.getTenantId(), session.getSessionId());
             }
+            if (qaRunner != null) {
+                qaRunner.runForCompletedCall(
+                        session.getTenantId(), session.getSessionId(), Duration.between(session.getStartedAt(), endedAt));
+            }
             realtimeSessionClient.endSession(session);
         }
     }
 
     /**
-     * The one durable, fan-out-able signal that a call ended — Stage 4's post-call analysis, AI QA,
-     * and live-monitoring consumers all key off this rather than polling {@code call_sessions}. The
-     * transcript is deliberately not carried here: consumers look it up from
-     * {@code call_transcript_entries} by session id, the same "audit events fan out with different
-     * retention than the session store" reasoning {@code HumanHandoffService.publish} already states
-     * for why its own payload excludes the transcript.
+     * The one durable, fan-out-able signal that a call ended — Stage 4's post-call analysis and AI
+     * QA consumers key off this rather than polling {@code call_sessions}. Live call monitoring
+     * does not: it concerns *in-progress* calls, so it reads {@link #findSession} while a call is
+     * still active, not this end-of-call event — a correction to what this javadoc claimed before
+     * live monitoring was actually built and the claim was checked against what it turned out to
+     * need. The transcript is deliberately not carried in this event's payload: consumers look it
+     * up from {@code call_transcript_entries} by session id, the same "audit events fan out with
+     * different retention than the session store" reasoning {@code HumanHandoffService.publish}
+     * already states for why its own payload excludes the transcript.
      */
     private DomainEvent callCompletedEvent(CallSession session, Instant endedAt) {
         Map<String, String> payload = new HashMap<>();

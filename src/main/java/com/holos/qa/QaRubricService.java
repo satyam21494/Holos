@@ -3,6 +3,7 @@ package com.holos.qa;
 import com.fasterxml.jackson.core.JsonProcessingException;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import jakarta.persistence.EntityNotFoundException;
+import java.time.Instant;
 import java.util.List;
 import java.util.Optional;
 import org.springframework.stereotype.Service;
@@ -63,6 +64,35 @@ public class QaRubricService {
         QaRubric entity = repository.findByTenantIdAndName(tenantId, name)
                 .orElseThrow(() -> new IllegalArgumentException("Unknown rubric: " + name));
         entity.disable();
+        repository.save(entity);
+    }
+
+    /**
+     * Attaches (or replaces) a rubric's sampling policy — a separate step from {@link #register},
+     * the same reasoning {@code configureWebhookDelivery} already applies to a schema's webhook: a
+     * rubric with no policy configured keeps evaluating every call, unchanged. Any argument left
+     * {@code null} clears that dimension of sampling rather than leaving a stale value in place.
+     */
+    public void configureSampling(
+            String tenantId,
+            String name,
+            Integer sampleRatePercent,
+            Integer minDurationSeconds,
+            Instant effectiveFrom,
+            Instant effectiveUntil
+    ) {
+        QaRubric entity = repository.findByTenantIdAndName(tenantId, name)
+                .orElseThrow(() -> new IllegalArgumentException("Unknown rubric: " + name));
+        if (sampleRatePercent != null && (sampleRatePercent < 1 || sampleRatePercent > 100)) {
+            throw new IllegalArgumentException("sampleRatePercent must be between 1 and 100.");
+        }
+        if (minDurationSeconds != null && minDurationSeconds < 0) {
+            throw new IllegalArgumentException("minDurationSeconds must not be negative.");
+        }
+        if (effectiveFrom != null && effectiveUntil != null && !effectiveFrom.isBefore(effectiveUntil)) {
+            throw new IllegalArgumentException("Sampling effectiveFrom must be before effectiveUntil.");
+        }
+        entity.configureSampling(sampleRatePercent, minDurationSeconds, effectiveFrom, effectiveUntil);
         repository.save(entity);
     }
 

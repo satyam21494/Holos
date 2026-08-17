@@ -43,6 +43,26 @@ public class QaRubric {
     @Column(nullable = false)
     private boolean enabled = true;
 
+    /**
+     * All four sampling columns are nullable and configured separately from registration, the same
+     * "attached as its own step" pattern already used for {@code webhookUrl} on
+     * {@code PostCallAnalysisSchema} — a rubric with no sampling policy configured evaluates every
+     * call, unchanged from before sampling existed. {@code sampleRatePercent} is deterministic, not
+     * a coin flip: a call is bucketed by hashing its own session id, so the same call always lands
+     * on the same side of the threshold and a config diff, not a die roll, explains why.
+     */
+    @Column(name = "sample_rate_percent")
+    private Integer sampleRatePercent;
+
+    @Column(name = "min_duration_seconds")
+    private Integer minDurationSeconds;
+
+    @Column(name = "sampling_effective_from")
+    private Instant samplingEffectiveFrom;
+
+    @Column(name = "sampling_effective_until")
+    private Instant samplingEffectiveUntil;
+
     @Column(name = "created_at", nullable = false, updatable = false)
     private Instant createdAt;
 
@@ -64,6 +84,15 @@ public class QaRubric {
 
     public void disable() {
         this.enabled = false;
+    }
+
+    public void configureSampling(
+            Integer sampleRatePercent, Integer minDurationSeconds, Instant effectiveFrom, Instant effectiveUntil
+    ) {
+        this.sampleRatePercent = sampleRatePercent;
+        this.minDurationSeconds = minDurationSeconds;
+        this.samplingEffectiveFrom = effectiveFrom;
+        this.samplingEffectiveUntil = effectiveUntil;
     }
 
     public Long getId() {
@@ -92,6 +121,22 @@ public class QaRubric {
 
     public boolean isEnabled() {
         return enabled;
+    }
+
+    public Integer getSampleRatePercent() {
+        return sampleRatePercent;
+    }
+
+    public Integer getMinDurationSeconds() {
+        return minDurationSeconds;
+    }
+
+    public Instant getSamplingEffectiveFrom() {
+        return samplingEffectiveFrom;
+    }
+
+    public Instant getSamplingEffectiveUntil() {
+        return samplingEffectiveUntil;
     }
 
     public Instant getCreatedAt() {

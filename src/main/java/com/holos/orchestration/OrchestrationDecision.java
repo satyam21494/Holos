@@ -2,6 +2,7 @@ package com.holos.orchestration;
 
 import com.holos.domain.CallIntent;
 import com.holos.domain.EscalationReason;
+import com.holos.domain.SentimentSignal;
 import com.holos.service.SafetyHazardMatch;
 
 /**

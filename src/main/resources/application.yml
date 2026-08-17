@@ -197,6 +197,15 @@ agent:
         api-key: ${POST_CALL_EXTRACTION_OPENAI_API_KEY:${OPENAI_API_KEY:}}
         model: ${POST_CALL_EXTRACTION_OPENAI_MODEL:gpt-4o-mini}
         url: ${POST_CALL_EXTRACTION_OPENAI_URL:https://api.openai.com/v1/chat/completions}
+  qa:
+    scoring:
+      provider: ${QA_SCORING_PROVIDER:disabled}
+      timeout: ${QA_SCORING_TIMEOUT:8s}
+      max-transcript-characters: ${QA_SCORING_MAX_TRANSCRIPT_CHARACTERS:12000}
+      openai:
+        api-key: ${QA_SCORING_OPENAI_API_KEY:${OPENAI_API_KEY:}}
+        model: ${QA_SCORING_OPENAI_MODEL:gpt-4o-mini}
+        url: ${QA_SCORING_OPENAI_URL:https://api.openai.com/v1/chat/completions}
   voice:
     browser-demo-enabled: ${VOICE_BROWSER_DEMO_ENABLED:true}
     twilio:

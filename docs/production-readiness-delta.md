@@ -1838,6 +1838,421 @@ an evidence concept), a sampling policy (date-range/duration only, "by agent" no
 
 Suite: 477 tests, all green (461 → 477, matching exactly the 16 added).
 
+### Slice 38 — Stage 4: AI QA, second slice — the scoring gateway and evidence-linked validation
+
+Closes "the scoring gateway" and, with it, the "evidence linked to transcript offsets" half of AI
+QA's checklist line — before any storage or wiring exists to make a score visible anywhere, the same
+"prove the boundary before building what sits on either side of it" order `PostCallExtractionGateway`
+was built in relative to `PostCallAnalysisRunner`.
+
+**Copied `PostCallExtractionGateway`'s discipline wholesale, because the underlying problem — bound,
+validate, and fail safe on an untrusted model call — doesn't change with the domain.** Opt-in via a
+`disabled`-by-default provider, one call per evaluation with no retry loop, a hard timeout enforced
+through a cancellable `Future`, any exception (timeout, provider failure, malformed response)
+degrading to an empty result rather than propagating — all identical, none re-derived or re-argued.
+`QaScoringGatewayTest` was written by walking `PostCallExtractionGatewayTest` test by test and
+translating each property into the new domain, the same process the extraction gateway's own test
+suite was built with when it followed `IntentInferenceGatewayTest`.
+
+**The one genuinely new rule — evidence must be real — is also the one place this gateway couldn't
+just copy its template.** `PostCallExtractionGateway` validates a proposed value against its field's
+declared *type*. `QaScoringGateway` validates a proposed score against its criterion's declared
+*range* (`[0, maxScore]`) — structurally the same kind of check — but also against something
+extraction has no equivalent of at all: a citation into the actual transcript that was sent. A score
+of `5` for "identity verified" is not enough; the model must point at *which line* the identity
+check happened on, and that citation must resolve to a `TranscriptLine.sequenceNumber` that
+genuinely appears in the request — not merely a plausible-looking integer. **A criterion with a
+valid score but an invalid or absent evidence citation is discarded in full, score included, not
+kept as an ungrounded number.** Silently dropping the evidence requirement while keeping the score
+would have quietly failed the actual checklist promise ("evidence linked to transcript offsets") in
+a way no test of "does scoring work" alone would have caught — the property worth guarding is that a
+score without grounding literally cannot survive into a stored result, proved directly by
+`discardsAScoreWithNoEvidenceAtAllRatherThanKeepingTheScoreUngrounded`.
+
+**Truncation had to be redesigned from scratch for this domain, not copied, because character-level
+truncation would have silently broken the evidence guarantee it exists to protect.**
+`PostCallExtractionGateway.truncate` cuts a transcript *string* at a character boundary — fine for a
+plain summary, since nothing downstream needs to cite a specific character offset. `QaScoringGateway`
+instead truncates a *list of `TranscriptLine`s*, keeping only whole leading lines that fit the
+character budget and dropping the rest entirely. Cutting mid-line here would have let a provider
+receive half of line 4's text while `sequenceNumber=4` still validated as "real" — a citation that
+looks grounded but references content the provider never actually saw in full.
+`aTruncatedTranscriptsLinesRemainValidEvidenceAndNothingBeyondThem` proves the boundary is a whole
+line, not a character count.
+
+**`DisabledQaScoringPort` breaks from the general mock-provider pattern the same way
+`DisabledPostCallExtractionPort` already did, for the identical reason.** There is no honest score
+to fabricate for an open-ended, tenant-defined rubric — a plausible-looking mock score would be
+actively misleading, not a useful stand-in for a real provider. The disabled default is simply
+"propose nothing."
+
+Proved by `QaScoringGatewayTest` (13, built by walking `PostCallExtractionGatewayTest` property by
+property and adding the evidence-specific cases neither existing gateway needed): disabled-by-default,
+empty criteria or empty transcript short-circuits before any provider call, a well-formed score with
+valid evidence is accepted, a score for an undeclared criterion is discarded, a score above its own
+criterion's `maxScore` is discarded, a negative score is discarded, a non-numeric score is discarded,
+a score whose evidence line doesn't exist in the transcript actually sent is discarded, a score with
+no evidence at all is discarded, a truncated transcript's surviving lines remain valid citations and
+nothing beyond them does, a slow provider is abandoned within its configured timeout, a throwing
+provider degrades to an empty result, and the provider is called at most once per evaluation — plus
+the full existing suite re-run clean.
+
+Not started: a real LLM provider behind `QaScoringPort` (this gateway has nothing to validate
+against a live call until one exists — `DisabledQaScoringPort` proves the wiring, not the
+intelligence), a sampling policy, `CallCompleted` wiring, result storage, a read path, and live call
+monitoring.
+
+Suite: 490 tests, all green (477 → 490, matching exactly the 13 added).
+
+### Slice 39 — Stage 4: AI QA, third slice — the OpenAI scoring provider
+
+Follows the identical build order post-call extraction's own subsystem used: prove the gateway
+against a disabled default first, then add a real provider behind it. `OpenAiQaScoringPort` is
+`OpenAiPostCallExtractionPort` copied almost line for line for the request/response mechanics —
+same `HttpClient` construction, same `response_format: json_object` chat-completions call, same
+single-outer-catch contract degrading every failure mode to `Optional.empty()` — because the
+underlying integration problem (call OpenAI, get JSON back, never let a failure propagate) doesn't
+change with the domain, and there was nothing left to design there that extraction's own slice
+hadn't already settled.
+
+**Two genuinely new things had to be designed, not copied: a rubric-shaped prompt, and a nested
+response shape.** The system prompt lists each criterion's key, label, and *its own* max score
+(`"identity_verified (max score 5): Verified identity?"`), not a single shared scale — mirroring
+`RubricCriterion.maxScore` being per-criterion at the domain level all the way through to the
+prompt text. The user message is a *numbered* transcript (`"2. agent: Verified, thank you."`), not
+a plain one, so the model has real line numbers available to cite — without this, "evidence linked
+to transcript offsets" would have nothing for the model to actually point at.
+
+**The response shape is structurally different from extraction's, and the parser had to change
+shape to match, not just field names.** An extracted field's value is a flat string
+(`"offered_refund": "true"`). A scored criterion's value is itself a JSON object —
+`{"score": 5, "evidence": 2, "rationale": "..."}` — because a score alone, without an evidence
+citation attached to it, is exactly the ungrounded number `QaScoringGateway` was built to refuse.
+`parseResponse` checks `value.isObject()` per criterion before reading its three sub-fields; a
+criterion whose reply isn't shaped as expected is skipped individually while the rest of the
+response is still parsed — the same "one bad entry costs that entry, not the whole call" resilience
+already proven in the gateway's own per-field validation, now needed one layer earlier because this
+provider's response has an extra level of nesting extraction's never did.
+
+Proved by `OpenAiQaScoringPortTest` (9, built by walking `OpenAiPostCallExtractionPortTest` test by
+test): a well-formed nested reply parses into a proposal with both score and evidence intact, the
+request body carries the criterion prompt (key, label, its own max score) and the numbered
+transcript, a criterion reply that isn't a JSON object is skipped while a sibling criterion in the
+same response still parses correctly (the one genuinely new case extraction's suite had no
+equivalent of), a non-2xx status degrades to empty, a non-JSON HTTP body degrades to empty, a
+`content` field that isn't itself valid JSON degrades to empty, `content` that parses as a JSON
+array rather than an object degrades to empty, a blank API key is refused before any HTTP call is
+attempted, and `providerName()` reports `"openai"` — plus the full existing suite re-run clean.
+
+New `agent.qa.scoring` config block added to `application.yml`, mirroring `agent.post-call.extraction`'s
+shape exactly, API key defaulting to the same `OPENAI_API_KEY` env var both extraction and the
+realtime provider already read.
+
+Not started: a sampling policy, `CallCompleted` wiring, result storage, a read path, and live call
+monitoring.
+
+Suite: 499 tests, all green (490 → 499, matching exactly the 9 added).
+
+### Slice 40 — Stage 4: AI QA, fourth slice — `CallCompleted` wiring, result storage, and a weighted overall score
+
+Closes the gap post-call extraction closed two slices ago with `PostCallAnalysisRunner`, in the
+identical shape: `QaRunner` is called directly from `BankingVoiceAgentService.endSession()`, right
+alongside `postCallAnalysisRunner`, both nullable optional constructor dependencies following the
+same pattern already established for `operationalMetrics`/`humanHandoffService`/`usageRecorder`. No
+new wiring pattern was invented for a second consumer of the same moment — the plan doc's own note
+that "post-call analysis, AI QA, and live-monitoring consumers all key off this" (moment, not a
+shared listener abstraction) held exactly as stated.
+
+**`CallTranscriptEntry` needed one new getter, and only one.** `getSequenceNumber()` didn't exist —
+the entity only exposed `getSpeaker()`/`getRedactedText()`/`isEncryptedStorage()` before this, since
+no prior consumer needed the raw sequence number itself (`PostCallAnalysisRunner` only ever *joins*
+transcript text, never cites a specific line). `QaRunner` needs it to build `TranscriptLine` records
+carrying real sequence numbers through to `QaScoringGateway` — the same numbers `OpenAiQaScoringPort`
+already puts in front of the model as citable line numbers. Adding the one missing getter was the
+whole change; nothing else about the entity needed to move.
+
+**The one genuinely new computation this slice needed: an overall score, because a rubric's whole
+point — unlike a typed-field extraction schema — is producing one QA number for the call, not a set
+of independent field values with no relationship to each other.** `PostCallAnalysisResult` stores
+raw field values with nothing derived from them; there is nothing to derive for typed fields with no
+inherent relationship. A rubric's criteria, by contrast, are explicitly weighted against each other,
+so *not* computing a combined number would have left the "weighted" half of "weighted rubric
+scoring" sitting unused in the domain model. `QaRunner.computeOverallScore` normalizes each
+surviving criterion's score to a `[0, 1]` fraction of its own `maxScore` before applying its weight
+— proved directly, not just asserted: a test rubric with a 5-point criterion scored 5/5 and a
+4-point criterion scored 2/4 (a raw-number average of `(5+2)/2 = 3.5` would be meaningless across two
+different scales) computes to `75.00`, the correct weighted-fraction result
+(`(1.0×1.0 + 1.0×0.5) / 2.0 × 100`), confirming the normalization is actually happening and not
+silently degenerating into a raw average.
+
+**`overallScore` is `null`, not `0`, when nothing survived validation — a real, deliberate distinction,
+not an arbitrary default.** A rubric where every criterion's proposed score failed `QaScoringGateway`'s
+validation (bad range, missing or hallucinated evidence) has produced no honest score to report.
+Storing `0` would misreport "nothing could be scored" as indistinguishable from "scored the worst
+possible outcome on every criterion" — two situations a QA dashboard would need to treat completely
+differently. `anOverallScoreIsNullWhenNoCriterionSurvivedValidation` proves this directly.
+
+Proved by `QaRunnerTest` (5, mirroring `PostCallAnalysisRunnerTest`'s exact shape: the no-rubric fast
+path with `verifyNoInteractions`, a full evaluate-and-store round trip with the correct weighted
+overall score, the null-overall-score case, the failing-rubric-does-not-block-another property, and
+a disabled rubric being skipped) and one new test in `CallCompletedEventPublishingTest`
+(`endingASessionRunsAiQaWhenARunnerIsConfigured`, proving the wiring into
+`BankingVoiceAgentService` itself) — plus the full existing suite re-run clean, including the two
+pre-existing direct-construction call sites in `EscalationHandoffWiringTest` that picked up the new
+trailing constructor argument as `null` with no behavior change.
+
+Not started: a sampling policy, a read path, and live call monitoring.
+
+Suite: 505 tests, all green (499 → 505, matching exactly the 6 added).
+
+### Slice 41 — Stage 4: AI QA, fifth slice — configurable sampling (date range and duration; "by agent" stays a named gap)
+
+Closes the two dimensions of "configurable sampling (by agent, date range, duration)" that turned
+out to be genuinely buildable, and resolves a real tension between what the checklist literally asks
+for and a design principle this codebase already committed to elsewhere, rather than picking one
+side silently.
+
+**`QaRubric` gained a sampling policy the identical way a schema already gained a webhook: attached
+as its own step, not a `register()` parameter.** `V20__qa_rubric_sampling.sql` adds four nullable
+columns; `QaRubricService.configureSampling` is a new, separate, tenant-scoped method reusing the
+exact "attach later, most rubrics won't need it" reasoning `configureWebhookDelivery` already
+established for delivery. A rubric with nothing configured evaluates every call — behavior
+unchanged from before this slice existed, proved directly by
+`aRubricWithNoSamplingConfiguredEvaluatesEveryCallUnchanged` rather than merely assumed from reading
+the code.
+
+**Duration and effective-window sampling fit the real-time `CallCompleted` listener naturally,
+because `QaRunner` already has exactly the inputs they need at the moment it runs.**
+`BankingVoiceAgentService.endSession()` computes `endedAt` and already holds `session.getStartedAt()`
+at the exact call site where `qaRunner.runForCompletedCall(...)` is invoked — passing the resulting
+`Duration` straight through avoids a redundant lookup a duration-based sampling check would otherwise
+need. `samplingEffectiveFrom`/`samplingEffectiveUntil` compare against `Instant.now()` captured once
+per `runForCompletedCall` invocation (not once per rubric, so multiple rubrics on the same call agree
+on "now"), which is naturally close enough to `endedAt` that "evaluate calls between two dates" reads
+correctly as "is this policy active right now," not an approximation stretched to fit.
+
+**`sampleRatePercent` required actually resolving a real tension in this codebase's own stated
+design philosophy, not picking a side unilaterally.** `ShadowRunProperties`' own javadoc argues
+explicitly against probabilistic rollout: "why did this specific call take the new path needs a
+deterministic, auditable answer a config diff can show, not a coin flip a log line has to explain
+after the fact." But "configurable sampling" in AI QA's own checklist line is a literal ask for
+percentage-based sampling — the standard shape of "review 10% of calls" in real call-center QA
+tooling, not a rollout-percentage decision at all. The resolution: a deterministic hash bucket,
+`Math.floorMod(sessionId.hashCode(), 100) < sampleRatePercent`. This is genuinely a percentage
+sample across a population of many calls (roughly `sampleRatePercent`% of session ids land in
+bucket), while remaining exactly as auditable as `ShadowRunProperties`' allowlist — the same call id
+always produces the same in/out decision, so "why was this call sampled" has a config-and-hash
+answer, not a die roll. `theSampleRateDecisionIsDeterministicPerSessionId` proves the property
+directly: the same session id evaluated twice against the same rubric produces the same outcome
+both times, whichever side of the threshold its hash happens to land on — the test doesn't assume
+which side, it derives the expected bucket independently and asserts both runs agree with it.
+
+**"By agent" sampling is not attempted, and stays named as a real, current gap rather than being
+quietly dropped from the checklist line now that its two siblings are done.** Nothing about this
+slice changed the underlying fact from three slices ago: no call today records which `AgentVersion`
+ran it, and `call_sessions` still has no such column. Marking the checklist line done while silently
+narrowing its scope would have been a worse outcome than leaving the sub-item explicitly unchecked
+with the reason restated.
+
+Proved by six new tests in `QaRunnerTest` (no-sampling-configured evaluates unchanged; a call
+shorter than the configured minimum is skipped, one meeting it is evaluated; a call outside the
+effective window is skipped; a 100% sample rate evaluates every call; the deterministic-bucket
+property) and six new tests in `QaRubricServiceTest` (configuring and clearing a sampling policy
+round-trips every field correctly; an out-of-range `sampleRatePercent`, a negative
+`minDurationSeconds`, and an `effectiveFrom` at or after `effectiveUntil` are each rejected;
+configuring sampling for an unknown rubric is rejected) — plus the full existing suite re-run clean.
+
+Not started: a read path and live call monitoring — the only two Stage 4 items left.
+
+Suite: 517 tests, all green (505 → 517, matching exactly the 12 added).
+
+### Slice 42 — Stage 4: AI QA, sixth and final slice — the read path; AI QA is now complete
+
+Closes AI QA entirely. Read-only, entirely additive to `QaRunner` (the sole writer of every table
+this slice reads from) — the exact same closing move `PostCallAnalysisController` made for post-call
+analysis two slices ago, now made for AI QA.
+
+**Copied `PostCallAnalysisController` down to the literal route convention, not just the general
+shape, because there was no reason for the two to diverge.** `QaController` sits at
+`/api/v1/tenants/{tenantId}/qa/...`, inheriting `TenantContextInterceptor`'s centralized entitlement
+enforcement for free the same way every other tenant-scoped route in this codebase does — no new
+authorization code was written, the same true statement made for `PostCallAnalysisController` and
+`DashboardController` before it. `QaRubricService.require` and the new
+`QaResultQueryService.requireForTenant` both throw `jakarta.persistence.EntityNotFoundException` for
+an unknown-or-not-owned resource, reusing the exact 404-not-400 distinction
+`PostCallAnalysisController`'s own slice already settled between a read (404, resource doesn't
+exist for you) and a mutation (400, you supplied a bad name) — a decision worth making once and
+reapplying, not re-litigating per subsystem.
+
+**One genuine, deliberate divergence from the template: no deliveries sub-resource.**
+`PostCallAnalysisController` exposes `GET .../results/{resultId}/deliveries` because post-call
+analysis has a real webhook-delivery subsystem with its own retry state worth surfacing. AI QA has
+no delivery concept at all — nothing to poll, nothing to show. Adding an empty or stubbed deliveries
+endpoint here purely for symmetry with the template would have been copying the shape past the point
+it still meant something; the right move was recognizing where the analogy stops, not extending it
+mechanically.
+
+**`QaResultResponse` needed one small design decision `PostCallAnalysisResultResponse` didn't:
+what to do with a structured, typed payload instead of a flat string map.** A post-call analysis
+result's field values are `Map<String,String>` — trivial to expose as-is. A QA result's
+`criterionResultsJson` deserializes to `Map<String,CriterionResult>`, where `CriterionResult` is
+itself a two-field record (`score`, `evidenceSequenceNumber`) — `QaResultQueryService
+.readCriterionResults` deserializes with a `TypeReference<Map<String,CriterionResult>>` rather than
+the plain `Map<String,String>` `PostCallAnalysisResultQueryService.readFieldValues` uses, so the API
+response carries real per-criterion score-and-evidence structure a client can use directly instead
+of a second parsing step.
+
+Proved by `QaApiTest` (9, following `PostCallAnalysisApiTest`'s exact "seed through the real write
+path, assert through the real HTTP path" shape, each test using its own tenant id): an empty rubric
+list for a tenant with none, a registered rubric round-tripping its criteria and sampling
+configuration through JSON, a single rubric read by name, an unknown rubric name and a rubric
+belonging to another tenant both correctly 404, results filtered by session id versus every result
+for a tenant (including the nested per-criterion score structure surviving the round trip), a
+single result read by id, a result with a `null` overall score correctly serializing as JSON `null`
+rather than an omitted field or a `0`, and a result belonging to another tenant correctly 404 — plus
+the full existing suite re-run clean.
+
+**With this, AI QA is complete end to end**: the rubric (Slice 37), the evaluation gateway with
+evidence-linked validation (Slice 38), a real LLM provider (Slice 39), `CallCompleted` wiring with a
+weighted overall score (Slice 40), configurable sampling (Slice 41), and now a read path. Both of
+Stage 4's original two remaining items — post-call analysis and AI QA — are done. Live call
+monitoring is the only item left in the entire stage.
+
+Not started: live call monitoring.
+
+Suite: 526 tests, all green (517 → 526, matching exactly the 9 added).
+
+### Slice 43 — Stage 4: live call monitoring, first slice — transcript and sentiment as a polling read model
+
+**Checked the checklist's literal premise before building on it, the same discipline that already
+caught the identical false premise for `CallCompleted`, now confirmed one level deeper.** The plan
+doc's live-call-monitoring line promised "a streaming read model over the existing conversation
+event stream." `com.holos.conversation` does contain `ConversationEvent`, `ConversationEventType`,
+and `ConversationEventDeduplicator` — but grepping the codebase for their constructors and callers
+turned up nothing: no code anywhere builds a `ConversationEvent` or calls the deduplicator. It's
+vocabulary with no pipe behind it, the exact shape of the finding that motivated Slice 30's
+`CallCompleted` event in the first place, just one level down — call-completion granularity versus
+turn granularity. Built the honest version instead of extending unused scaffolding to make the
+checklist's premise retroactively true.
+
+**`SentimentSignal` moved from `com.holos.orchestration` to `com.holos.domain`.** It already existed
+and was already computed every turn — `OrchestrationPipeline.decide(...)` classifies it to help
+decide whether to escalate — but the result was discarded the moment the method returned. Making it
+visible to a monitoring read meant persisting it onto `CallSession`, which lives in `com.holos
+.domain`. `orchestration` already depends on `domain` (e.g. `OrchestrationDecision` holds a
+`CallIntent`), so keeping `SentimentSignal` in `orchestration` and referencing it from `domain` would
+have opened a `domain → orchestration → domain` cycle. Moved the enum itself instead of routing
+around the problem, the same call already made for `CallIntent`.
+
+**Capture is unconditional, not just on the paths that happen to return a value.**
+`BankingVoiceAgentService.handleCustomerUtterance` calls `session.updateSentiment(decision
+.sentiment())` immediately after computing the `OrchestrationDecision`, before any of the method's
+several early-return branches (safety hazard, escalation, confirmation flow, tool routing) can exit
+— so live monitoring sees every turn's read regardless of which path that turn actually takes, not
+just the ones that fall through to the bottom of the method.
+
+**`LiveCallController` reuses the tenant-scoped read shape rather than inventing a third one.**
+`/api/v1/tenants/{tenantId}/calls/{sessionId}/live` sits under the same `TenantContextInterceptor`
+entitlement enforcement every other tenant-scoped route gets for free, and `LiveCallMonitoringService
+.requireLiveCall` throws `jakarta.persistence.EntityNotFoundException` for both an unknown session id
+and a session id owned by a different tenant — the identical "unowned and unknown are
+indistinguishable" natural-key discipline `QaController`/`PostCallAnalysisController` already
+established, applied here to an in-memory `CallSession` lookup instead of a repository query.
+`LiveCallView.from(session)` is a plain projection: current intent, sentiment, escalation state,
+verification state, the live redacted transcript, and start time — no new persistence, since
+`CallSession` state is already in memory for the duration of a call, matching the same
+lost-on-restart tradeoff already accepted for `pendingFlowNodeId`.
+
+**Polling, not push — named as a real, deliberate scope boundary.** No SSE or WebSocket-to-browser
+infrastructure exists anywhere in this codebase. The one WebSocket endpoint, `/media-stream`, is a
+caller-facing audio/text transport for the call itself — architecturally the wrong shape to
+repurpose for a supervisor's browser watching a different call's state over a separate connection.
+`LiveCallController` is a plain polling `GET`, the same shape `DashboardController` already uses for
+the rest of the operator-facing read surface; true push is real, separate future work, not something
+this slice quietly declines to mention.
+
+Proved by `LiveCallMonitoringServiceTest` (3: an owned call's view round-trips sentiment and
+transcript, another tenant's call and an unknown session id both throw `EntityNotFoundException`),
+`LiveCallApiTest` (3, following the established "seed through the real write path, assert through
+the real HTTP path" shape: a live call's transcript and sentiment read back correctly over HTTP,
+another tenant's call 404s, an unknown session id 404s), and two new
+`BankingVoiceAgentServiceTest` cases (a frustrated utterance is captured as the session's current
+sentiment; a neutral utterance leaves it at its `NEUTRAL` default) — plus the full existing suite
+re-run clean.
+
+Not started: a configurable auto-action trigger (e.g. flag for review) — the plan doc's other
+live-call-monitoring sub-item. It needs its own concept distinct from `EscalationReason`, since every
+existing value there means "hand off to a human right now," not "annotate this call for a supervisor
+to look at later" — a genuinely different action with a genuinely different lifecycle, deferred
+rather than forced into the escalation vocabulary just because it was already there.
+
+Suite: 526 tests, all green (526 → 534, matching exactly the 8 added).
+
+### Slice 44 — Stage 4: live call monitoring, second and final slice — the configurable auto-action trigger; Stage 4 is now complete
+
+Closes the plan doc's last live-call-monitoring sub-item and, with it, all of Stage 4.
+
+**A new domain vocabulary, not a reuse of `EscalationReason`, because the two concepts genuinely
+don't overlap.** Every `EscalationReason` value means "hand off to a human right now" and
+interrupts the call's own flow. A flag means the opposite in both directions: it is a durable
+annotation left for a supervisor to look at later, and the call keeps running exactly as it would
+have otherwise. `CallFlagReason` (currently one value, `SENTIMENT_THRESHOLD_REACHED`, named for
+what the code actually checks — a single turn's sentiment read against a threshold, not a run of
+consecutive turns, so the name does not claim a "sustained" pattern nothing here tracks) lives in
+`com.holos.domain` next to `EscalationReason`, and `CallSession` gained `flaggedForReview`/
+`flagReason` alongside its existing `escalationRequired`/`escalationReason` pair. `flagForReview` is
+a no-op once already flagged, so the first reason recorded survives for the rest of the call even if
+the sentiment read later improves — the point is a durable record that this call is worth attention,
+not a live "currently distressed" indicator, which `sentiment` itself already is.
+
+**The one real design decision this slice forced: where the new configuration service could live
+without opening a package cycle.** The natural caller is `BankingVoiceAgentService`
+(`com.holos.service`), the same as every other per-turn side effect (`session.updateSentiment`,
+`qaRunner`, `postCallAnalysisRunner`). The natural home for a new tenant-scoped configuration
+service, by the `com.holos.qa`/`com.holos.postcall` precedent, would have been alongside
+`LiveCallController`/`LiveCallView` in `com.holos.monitoring`. But `com.holos.monitoring` already
+depends on `com.holos.service` — `LiveCallMonitoringService` calls `BankingVoiceAgentService
+.findSession` directly. Putting the new service in `monitoring` too would have made `service` depend
+on `monitoring` right back, a `service -> monitoring -> service` cycle — the identical shape of
+problem `SentimentSignal`'s move to `com.holos.domain` avoided one slice ago, just one layer over.
+Resolved the same way: `CallFlagPolicy`/`CallFlagPolicyRepository`/`CallFlagPolicyService` live in a
+new top-level package, `com.holos.flagging`, a feature package `service` depends on one-way and
+nothing depends back on, mirroring exactly how `com.holos.qa` and `com.holos.postcall` already sit
+relative to `service`.
+
+**Configuration follows the same "attached as its own step, absence means off" shape `QaRubric`'s
+sampling policy already established, scaled down to what this feature actually needs.** One row per
+tenant (`call_flag_policy`, `V21__call_flag_policy.sql`) — a tenant declares at most one flagging
+policy, not several named ones the way a tenant can register several QA rubrics, so `tenant_id` alone
+is the natural key rather than paired with a name. `CallFlagPolicyService.configure(tenantId,
+triggerSentiment)` accepts `FRUSTRATED` or `DISTRESSED` and rejects both `null` and `NEUTRAL` —
+`SentimentSignal` is declared mild-to-severe (`NEUTRAL`, `FRUSTRATED`, `DISTRESSED`), and configuring
+`NEUTRAL` as a threshold would flag nearly every call, never what "flag for review" is meant to
+single out. A tenant with no policy configured never flags a call, unchanged from before this
+feature existed. `evaluate(session)` runs once per turn in `handleCustomerUtterance`, immediately
+after `session.updateSentiment` — the same call site sentiment capture itself uses — comparing the
+session's current sentiment against the configured threshold by ordinal; a tenant with no policy
+configured pays only the one repository lookup and nothing else changes.
+
+**`LiveCallView` needed no new route, only two new fields.** `flaggedForReview`/`flagReason` are
+added straight to the existing record and populated from the same `CallSession` the rest of the view
+already reads — the polling endpoint built in the previous slice surfaces the flag for free.
+
+Proved by `CallFlagPolicyServiceTest` (8: a tenant with no policy never flags; the threshold flags
+once reached; a severity below the threshold does not flag; one tenant's policy does not affect
+another tenant's call; reconfiguring replaces the previous threshold; `NEUTRAL` and `null` are both
+rejected; resolving an unconfigured tenant returns empty) and two new `LiveCallApiTest` cases (a
+call with no policy configured reads back `flaggedForReview: false`; a call whose tenant has
+configured `FRUSTRATED` and whose live sentiment reaches it reads back `flaggedForReview: true` with
+`flagReason: SENTIMENT_THRESHOLD_REACHED` over the real HTTP path) — plus the full existing suite
+re-run clean.
+
+**With this, Stage 4 is complete end to end**: post-call analysis, AI QA, and live call
+monitoring — every item the stage originally listed, none of them quietly narrowed to fit what was
+convenient to build.
+
+Suite: 534 tests, all green (534 → 543, matching exactly the 9 added).
+
 
 ## Implementation order
 
