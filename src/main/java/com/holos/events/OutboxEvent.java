@@ -65,6 +65,17 @@ public class OutboxEvent {
     @Column(nullable = false, updatable = false, length = 64)
     private String immutableHash;
 
+    /**
+     * Independent of {@link #status}/{@link #publishAttempts} on purpose — see the migration that
+     * added this column. {@code null} means not yet synced to ClickHouse; non-null is the sync
+     * timestamp. There is no separate "failed" state: a sync failure simply leaves this
+     * {@code null} and the row is retried on {@code ClickHouseOutboxRelay}'s next scheduled poll,
+     * indefinitely — an analytics sink has a different failure tolerance than the audit-critical
+     * Kafka topic {@link #markFailed} exists for, so there is no dead-lettering here.
+     */
+    @Column
+    private Instant clickhouseSyncedAt;
+
     protected OutboxEvent() {
     }
 
@@ -153,6 +164,14 @@ public class OutboxEvent {
 
     public String getImmutableHash() {
         return immutableHash;
+    }
+
+    public Instant getClickhouseSyncedAt() {
+        return clickhouseSyncedAt;
+    }
+
+    public void markClickHouseSynced(Instant syncedAt) {
+        this.clickhouseSyncedAt = Objects.requireNonNull(syncedAt, "syncedAt");
     }
 
     public void markPublished() {

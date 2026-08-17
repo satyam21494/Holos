@@ -2487,6 +2487,101 @@ slice.
 
 Suite: 558 tests, all green (unchanged — frontend-only slice).
 
+### Slice 49 — Stage 0 (finally): the ClickHouse sink
+
+Closes the item deferred all the way back in Stage 0's own status entry: "the sink from the Postgres
+outbox into it is not wired yet." `ClickHouseOutboxRelay` (`com.holos.events`) drains outbox rows
+into `holos_analytics.call_events`, the schema `infra/analytics/clickhouse-init/001_call_events.sql`
+already fixed as a target for exactly this work.
+
+**Structurally `KafkaOutboxRelay` applied to a second, independent destination — same shape, on
+purpose, not a coincidence.** `@Component`, `@ConditionalOnProperty(prefix =
+"agent.clickhouse-relay", name = "enabled", havingValue = "true")` (disabled by default, the same
+opt-in discipline every scheduled relay and every new provider integration in this codebase already
+follows), `@Scheduled` + `@Transactional`, a pessimistic-write-locked batch claim. The transport is
+ClickHouse's plain HTTP interface (port 8123) via `java.net.http.HttpClient`
+(`HttpClickHouseSinkClient`) rather than a JDBC driver — no new Maven dependency, the same "plain
+HTTP client over a vendor SDK" choice already made for `HttpTwilioOutboundCallClient`/
+`CoreBankingHttpGateway`, and correct for a sink that only ever needs to send one kind of request.
+`ClickHouseSinkClient` is a small interface between the relay and the transport, the same
+"the relay owns retry bookkeeping, the client owns the wire protocol" split
+`PostCallAnalysisDeliveryRelay`/`WebhookToolInvoker` already establish — lets the relay's
+polling/marking-synced logic be unit-tested against a mock without a real ClickHouse server.
+
+**A genuine second cursor over `outbox_events`, not a shared one — this was the one real design
+decision this slice required, not a mechanical copy of the Kafka relay.** `status`/
+`publishAttempts`/`publishedAt`/`failedAt` already track delivery to the Kafka audit topic
+specifically; reusing them for a second, independent destination would mean one relay marking a row
+delivered could make it invisible to the other relay's own polling query — a genuine collision, not
+a hypothetical one, since both relays would otherwise be racing to claim the same `PENDING` rows for
+two unrelated purposes. `V22__outbox_clickhouse_sync.sql` adds a new nullable
+`clickhouse_synced_at` column instead: `null` means unsynced, retried indefinitely on the relay's
+next scheduled poll, with no attempt-count/dead-letter bookkeeping the way `markFailed` gives the
+Kafka relay — an analytics row that keeps failing has a different failure tolerance than a
+permanently lost audit record, so there is no equivalent "give up after N attempts" here.
+
+**Only call-lifecycle event types are synced, not every outbox row — checked against the actual
+schema before wiring blindly, the same discipline applied throughout this rebuild.**
+`OutboxEvent.aggregateId` is a generic field reused across every event type this codebase
+publishes — a session id for `CallCompleted`, an authentication id for
+`CustomerAuthenticationStarted`, a billing case id for `CardBlocked`, and so on. `call_events.call_id`
+and `call_summary_mv`'s `GROUP BY (tenant_id, call_id)` only mean anything if every row sharing a
+`call_id` is actually an event about that call; syncing every outbox row regardless of type would
+have silently corrupted the aggregation with non-call ids the moment a second event type existed.
+`CALL_SCOPED_EVENT_TYPES` is an explicit allowlist, today exactly one entry: `CallCompleted`, the
+only call-lifecycle event that exists.
+
+**Two real gaps this slice inherits from the current event vocabulary rather than manufactures or
+hides.** First: there is no `CallStarted` counterpart to `CallCompleted`, so `call_summary_mv`'s
+`minState`/`maxState` per call currently coincide — both equal the single completion timestamp
+rather than spanning a real call duration. `CallCompleted`'s own payload already carries
+`durationSeconds` directly (queryable via `JSONExtractFloat(payload, 'durationSeconds')`), so the
+sink still has real analytical value; the materialized view just has less to aggregate until a wider
+event vocabulary exists — publishing new lifecycle events is a separate, larger change, not
+attempted here. Second: `call_events` is a plain `MergeTree`, not a `ReplacingMergeTree`, so this is
+at-least-once delivery into a table with no dedup key. The insert order — write to ClickHouse first,
+mark synced in Postgres second, the same order `KafkaOutboxRelay` already uses for its own
+destination — favors a duplicate `event_id` row over a lost event if this process crashes between
+the two steps, the safer failure mode for an analytics sink, but means a downstream query that
+doesn't de-duplicate by `event_id` (e.g. via `argMax`/`any`) would over-count.
+
+**Verified against a real ClickHouse instance, not only mocks — Docker was available in this
+environment, and this slice used it rather than settling for what unit tests alone could prove.**
+Started `clickhouse` (`docker compose --profile analytics up -d`) and `postgres` together, ran the
+application against both with `CLICKHOUSE_RELAY_ENABLED=true`, and inserted a real `CallCompleted`
+outbox row directly in Postgres: within one scheduled poll it appeared in
+`holos_analytics.call_events` with every field correctly mapped (`event_id`, `tenant_id`, `call_id`,
+`event_type`, `occurred_at`, `payload` all verified via a direct ClickHouse query), and
+`call_summary_mv` queried back exactly as the named gap above predicts (`started_at` == `ended_at`).
+A second row of a different, non-call-scoped type (`CardBlocked`) was confirmed to stay unsynced in
+Postgres (`clickhouse_synced_at` still `null`) and never reach `call_events` at all — the allowlist
+filter proven against real rows in a real database, not only a mocked repository call.
+
+**One real bug, found only by actually enabling the relay against a live database — the unit test
+suite never instantiates a disabled-by-default bean at all, so it could not have caught this.**
+`@Scheduled(fixedDelayString = "...")` resolves its placeholder as a raw string from the Spring
+Environment and only accepts a plain millisecond value or ISO-8601 duration format (`PT10S`) — not
+Spring Boot's relaxed config-binding shorthand (`10s`) that a `Duration`-typed
+`@ConfigurationProperties` field accepts elsewhere in the very same `application.yml`. The app
+crashed on startup with `NumberFormatException: For input string: "10s"` the first time the relay
+was actually enabled. Fixed by changing `agent.clickhouse-relay.fixed-delay`'s default to `PT10S`.
+The identical bug already existed in `agent.outbox-relay.fixed-delay` (default `5s`, consumed by the
+pre-existing `KafkaOutboxRelay`) — invisible until now because that relay has apparently never been
+enabled in any test or real run either. Flagged as a separate follow-up rather than fixed here,
+since it belongs to a different feature this slice did not otherwise touch.
+
+Proved by `ClickHouseOutboxRelayTest` (3: a claimed batch is synced and every row marked;
+the batch is left unsynced when the sink throws; an empty batch never calls the sink client),
+`HttpClickHouseSinkClientTest` (3, against a real local `HttpServer`: the insert query, auth
+headers, and one-JSON-line-per-row body are all correct; an empty row list sends no request at all;
+a non-2xx response throws `ClickHouseSinkException` with the response body in the message), and
+`OutboxEventRepositoryTest` (2, against the real persistence path: only unsynced events of a
+matching type are returned; an empty type set matches nothing) — plus the full existing suite
+re-run clean, plus the live-ClickHouse verification described above, which none of these automated
+tests could have performed on their own.
+
+Suite: 558 tests, all green (558 → 566, matching exactly the 8 added).
+
 
 ## Implementation order
 
