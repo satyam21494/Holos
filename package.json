@@ -4,6 +4,8 @@
   "scripts": {
     "build:web": "esbuild web/home-motion.mjs web/architecture-scene.mjs web/product-motion.mjs web/finance-vault.mjs web/healthcare-helix.mjs web/telecom-network.mjs web/hotels-scene.mjs web/insurance-scene.mjs web/retail-scene.mjs web/utilities-scene.mjs web/consumer-services-scene.mjs web/restaurants-motion.mjs --bundle --minify --target=es2020 --format=iife --legal-comments=none --outdir=src/main/resources/static/assets --entry-names=[name]",
     "build:web:watch": "npm run build:web -- --watch",
+    "build:console": "npm --prefix console install --no-audit --no-fund && npm --prefix console run build",
+    "build:site": "npm run build:web && npm run build:console",
     "check:web": "node --check web/home-motion.mjs && node --check web/product-motion.mjs && node --check web/finance-vault.mjs && node --check web/healthcare-helix.mjs && node --check web/telecom-network.mjs && node --check web/hotels-scene.mjs && node --check web/insurance-scene.mjs && node --check web/retail-scene.mjs && node --check web/utilities-scene.mjs && node --check web/consumer-services-scene.mjs && node --check web/restaurants-motion.mjs && npm run build:web"
   },
   "dependencies": {

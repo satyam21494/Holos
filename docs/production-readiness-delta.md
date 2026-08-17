@@ -2487,6 +2487,64 @@ slice.
 
 Suite: 558 tests, all green (unchanged — frontend-only slice).
 
+### Slice 49 — Stage 5: existing `web/` assets integrated as the marketing/demo shell around the console
+
+Closes the last Stage 5 checklist item. Checked what "integrated" actually meant against the real
+site before touching anything — the marketing homepage (`index.html`) already linked to
+`/admin/dashboard` in three places, so the checklist's premise of "the console isn't reachable from
+the marketing site" only half held. The real, narrower gaps: nothing on the homepage linked to the
+graph editor; none of the three console pages (`dashboard.html`, `graph-editor.html`,
+`voice-demo.html`) had a footer at all, even though the marketing homepage does; nothing on any
+console page linked back into an industry page; and `console/`'s Vite build lived entirely outside
+the root `npm run build:web` pipeline as a manual, undocumented step.
+
+**A second CTA, not a new tab.** `/admin/graph-editor` is now linked from the homepage's
+operations-band close, right beside the existing "Open the dashboard" button, styled `.btn-outline`
+to read as secondary. The homepage's three platform tabs (Voice / Reasoning / Operations) have no
+natural fourth slot for a "Build" concept, and inventing marketing copy for one to house a single
+link would have been disproportionate to what this checklist line actually asked for.
+
+**One shared, minimal footer, not the homepage's marketing footer.** `dashboard.html`,
+`graph-editor.html`, and `voice-demo.html` each now render a `.product-footer` — brand mark, links
+back into the homepage's own `#solutions` / `#trust` / `#contact` anchors plus `/api-docs.html`, and
+a copyright line — styled in `product-shell.css`, the shared stylesheet all three pages already load.
+Deliberately not the homepage's full multi-column `site-footer` grid: these are app-like console
+surfaces, not landing pages, and porting that grid over would misrepresent what they are.
+
+**`console/`'s Vite build is now one command, not two undocumented ones.** Two new root
+`package.json` scripts — `build:console` (`npm --prefix console install && npm --prefix console run
+build`) and `build:site` (`build:web` then `build:console`) — because `console/vite.config.ts`
+already emits `graph-editor.js`/`graph-editor.css` straight into
+`src/main/resources/static/assets`, the same directory `build:web`'s esbuild bundles land in; no
+new copy step was needed, only a script that runs both builds in order. Verified by running
+`npm run build:site` from a clean state and confirming both the esbuild bundles and the Vite bundle
+rebuilt successfully in one invocation.
+
+**Found and fixed a real, pre-existing stale-copy bug on `graph-editor.html`, unrelated to this
+slice's own scope but surfaced by it.** Loading the page to verify the new footer, its static copy
+still read "Not yet wired to any agent's real data — there is no read/write API for it yet" directly
+above the React app's own banner reading "Wired to the real `agent_version.graph` API" — leftover
+from Slice 45 (the frontend scaffold), never updated when Slice 46/47 actually wired the API two
+slices ago. Fixed the paragraph, the stale "Scaffold only" header badge (now "Live API"), and the
+"first slice" kicker (now "second slice"). `GraphEditorApiTest.servesTheGraphEditorScaffoldPage`
+asserted the old stale string directly (`.contains("Not yet wired to any agent's real")`), so it
+needed updating too — renamed to `servesTheGraphEditorPage` and repointed at
+`.contains("wired to a real read/write API")`, since "scaffold" stopped being an accurate name for
+the test two slices ago as well. This bug predates this slice; it was only found because verifying
+a footer addition meant actually loading the page it was added to.
+
+**Deliberately not attempted:** an "industries" hub page — no such page exists anywhere in this
+codebase, so the footer's "Industries" link points at the homepage's own `#solutions` anchor instead
+of a page that would have to be invented from nothing. `web/telecom-globe-data.mjs`, a two-line,
+unbuilt, unreferenced file noticed during research for this slice, was left untouched — genuinely
+unrelated dead code, not part of "integrating the web assets," and out of scope for a slice about
+linking existing pages together rather than removing unrelated cruft.
+
+One existing test's assertion changed (the stale-copy fix above); no tests were added, since this
+slice is HTML/CSS/build-script only with no new Spring MVC route.
+
+Suite: 558 tests, all green (unchanged in count — one existing assertion updated, none added).
+
 
 ## Implementation order
 

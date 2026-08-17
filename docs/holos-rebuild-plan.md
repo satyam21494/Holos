@@ -943,7 +943,43 @@ This is where the existing frontend assets get used.
           STAGING — promotion only moves forward." in the panel, not just in a network tab
 - [ ] Call list, transcript viewer, cost-per-call breakdown (reads ClickHouse `call_summary`)
 - [ ] QA drill-down from portfolio score to individual flagged calls
-- [ ] Existing `web/` assets integrated as the marketing/demo shell around the console
+- [x] Existing `web/` assets integrated as the marketing/demo shell around the console — checked
+      what "integrated" actually meant against the real site first, since the marketing homepage
+      (`index.html`) already linked to `/admin/dashboard` in three places before this slice; the real
+      gaps were narrower than "wire up the console," specifically: no link anywhere on the homepage
+      to the graph editor, none of the three console pages (`dashboard.html`, `graph-editor.html`,
+      `voice-demo.html`) had a footer at all (only the marketing homepage did), no link from any
+      console page back into an industry page, and `console/`'s Vite build was a manual, undocumented
+      step outside the root `npm run build:web` pipeline. Addressed each narrowly rather than
+      reworking the homepage's information architecture:
+      - Added a second CTA (`Open the graph editor`, `.btn-outline`) beside the existing "Open the
+        dashboard" button at the close of the operations-band section — deliberately not a new tab or
+        new marketing copy block, since the existing three-tab structure (Voice/Reasoning/Operations)
+        has no natural home for a fourth "Build" concept without inventing content nothing asked for.
+      - Added one shared `.product-footer` (brand mark, Industries/Trust/API-docs/Start-a-pilot links
+        back into the marketing homepage's own anchors, copyright) to all three console pages, styled
+        minimally in `product-shell.css` — deliberately not the marketing homepage's full multi-column
+        footer grid, since these are app-like console surfaces, not landing pages, and a heavy
+        marketing footer would misrepresent what they are.
+      - Wired `console/`'s Vite build into the root pipeline via two new npm scripts —
+        `build:console` (`npm --prefix console install && npm --prefix console run build`) and
+        `build:site` (`build:web` then `build:console`) — so one command now builds every static asset
+        the site serves; previously this was two separate, undocumented manual steps.
+      - Found and fixed a real, load-bearing stale-copy bug while touching `graph-editor.html`: its
+        page copy still read "Not yet wired to any agent's real data — there is no read/write API for
+        it yet," directly above the React app's own banner reading "Wired to the real
+        `agent_version.graph` API" — leftover from the first slice, never updated when the second
+        slice actually wired the API. Fixed the copy, the stale "Scaffold only" header badge (now
+        "Live API"), and the "first slice" kicker (now "second slice"); `GraphEditorApiTest` asserted
+        the old stale string directly, so it needed updating too (also renamed
+        `servesTheGraphEditorScaffoldPage` → `servesTheGraphEditorPage`, since "scaffold" was no longer
+        accurate either). This was a pre-existing bug on `main`, not something this slice introduced —
+        it surfaced only because this slice's own verification pass required loading that exact page.
+      - Deliberately not attempted: an "industries" hub page (footer links point at the homepage's own
+        `#solutions` anchor instead, since no such hub exists anywhere in the codebase and inventing
+        one is out of scope for this slice); `web/telecom-globe-data.mjs`, a near-empty, unbuilt,
+        unreferenced file noted during research — left untouched as genuinely unrelated dead code, not
+        part of "integrating the web assets," flagged separately rather than folded in here.
 
 ### Stage 6 — Telephony depth (6–8 wk)
 
