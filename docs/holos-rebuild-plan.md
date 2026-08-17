@@ -1299,7 +1299,46 @@ This is where the existing frontend assets get used.
       log that no `MockRealtimeSessionClient` line appeared for any of this session's turns (every
       voice session's log is full of them), the direct, observable proof the skip logic actually
       runs, not just something a mock assertion claims.
-- [ ] SMS via Exotel/Gupshup (India) and Twilio (Global) behind `SmsProviderPort`
+- [x] SMS via Exotel (India) and Twilio (Global) behind `SmsProviderPort`, routed by
+      `TenantMarketProfile` — the first real consumer of that provider, which existed since Stage 0
+      with nothing routing through it. Built Exotel, not Gupshup, for the India leg: this
+      codebase's own `HttpExotelPhoneNumberClient` already established a working Exotel account
+      integration (same credentials, same API family — Exotel's SMS API is part of the same
+      account, not a separate product), and `docs/technology-stack.md` already names Exotel the
+      "Primary CPaaS." Adding Gupshup as a second India adapter is real, deferred work, not
+      something this slice's checklist item required.
+
+      `MarketRoutedSmsProviderPort` (the real, disabled-by-default `agent.provider.sms=market-routed`
+      mode; `MockSmsProviderPort` stays the default) resolves each tenant's `MarketProfile` via
+      `TenantMarketProfileProvider` and routes to a plain `ExotelSmsClient` (India) or
+      `TwilioSmsClient` (Global) — the same "plain `java.net.http.HttpClient` over a vendor SDK,
+      package-private baseUrl-override constructor for tests" shape every other provider client in
+      this codebase already follows. Researched both real, published APIs before writing any code:
+      Exotel's `POST /v1/Accounts/{sid}/Sms/send.json` (Basic Auth, `From`/`To`/`Body` form fields,
+      response wrapped under an `SMSMessage` key) and Twilio's `POST /2010-04-01/Accounts/{sid}/Messages.json`
+      (the same Basic Auth and account credentials this codebase's outbound-call client already
+      uses).
+
+      India's DLT (Distributed Ledger Technology) requirement — every commercial SMS sender id must
+      be linked to a carrier-registered template — is real and unavoidable, not something to
+      default around: `ExotelSmsClient` sends `DltEntityId`/`DltTemplateId` only when both are
+      configured non-blank, since a tenant without real DLT registration cannot legally send
+      commercial SMS in India regardless of what this codebase does.
+
+      A pre-existing gap, found while tracing where `send_sms` would actually be invoked from, not
+      introduced by this slice: nothing in the live orchestration path (`WorkflowToolRouter`,
+      `BankingVoiceAgentService`) actually calls `PresetToolExecutor` yet — it exists, is registered
+      in `ToolRegistry`, and is fully unit-tested, but no customer utterance today reaches it. That
+      gap predates this slice (the Stage 3 checklist item marking `PresetToolExecutor` "done" was
+      about the executor and its ports existing, not about live dispatch), and closing it is
+      genuinely separate work from "which real provider sends the SMS once something decides to" —
+      named here rather than silently assumed fixed or expanded into this slice's scope.
+
+      Verified live: started the real app with `agent.provider.sms=market-routed` and real Exotel
+      and Twilio credentials configured, confirmed clean Spring context startup with no missing
+      dependency or ambiguous-constructor bug — the exact class of failure that broke
+      `HttpTwilioOutboundCallClient` and `HttpExotelPhoneNumberClient` earlier this stage, caught
+      here before it could recur a third time.
 - [ ] **WhatsApp** via Gupshup official BSP (India) and Twilio WhatsApp Business API (Global) behind
       `WhatsAppProviderPort` — no Retell equivalent; added because it outranks SMS in India
 

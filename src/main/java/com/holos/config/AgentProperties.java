@@ -424,6 +424,19 @@ public class AgentProperties {
          * docs/technology-stack.md). Singapore is api.exotel.com. */
         private String subdomain = "api.in.exotel.com";
 
+        // SMS (com.holos.provider.sms.ExotelSmsClient), same account as the outbound API
+        // credentials above -- Exotel's SMS API is part of the same account, not a separate
+        // product with its own credentials.
+        private String smsSenderId = "";
+        /** DLT template linkage: India requires every commercial SMS sender id to be registered on
+         * a carrier DLT (Distributed Ledger Technology) portal with its exact message template
+         * pre-approved. Exotel's own API docs state the sender id "should be linked with the SMS
+         * template as registered on DLT portal" -- both fields are sent to Exotel only when
+         * non-blank, since a tenant without DLT registration cannot legally send commercial SMS in
+         * India at all, not something this codebase can default around. */
+        private String smsDltEntityId = "";
+        private String smsDltTemplateId = "";
+
         public String getApiKey() {
             return apiKey;
         }
@@ -486,6 +499,30 @@ public class AgentProperties {
 
         public void setStatusCallbackPath(String statusCallbackPath) {
             this.statusCallbackPath = statusCallbackPath;
+        }
+
+        public String getSmsSenderId() {
+            return smsSenderId;
+        }
+
+        public void setSmsSenderId(String smsSenderId) {
+            this.smsSenderId = smsSenderId;
+        }
+
+        public String getSmsDltEntityId() {
+            return smsDltEntityId;
+        }
+
+        public void setSmsDltEntityId(String smsDltEntityId) {
+            this.smsDltEntityId = smsDltEntityId;
+        }
+
+        public String getSmsDltTemplateId() {
+            return smsDltTemplateId;
+        }
+
+        public void setSmsDltTemplateId(String smsDltTemplateId) {
+            this.smsDltTemplateId = smsDltTemplateId;
         }
     }
 
