@@ -1339,8 +1339,40 @@ This is where the existing frontend assets get used.
       dependency or ambiguous-constructor bug — the exact class of failure that broke
       `HttpTwilioOutboundCallClient` and `HttpExotelPhoneNumberClient` earlier this stage, caught
       here before it could recur a third time.
-- [ ] **WhatsApp** via Gupshup official BSP (India) and Twilio WhatsApp Business API (Global) behind
-      `WhatsAppProviderPort` — no Retell equivalent; added because it outranks SMS in India
+- [x] **WhatsApp** via Gupshup official BSP (India) and Twilio WhatsApp Business API (Global) behind
+      `WhatsAppProviderPort` — no Retell equivalent; added because it outranks SMS in India. The
+      exact same `MarketRoutedSmsProviderPort` shape this rebuild already established for SMS,
+      applied to a second port: `MarketRoutedWhatsAppProviderPort` resolves each tenant's
+      `MarketProfile` via the same `TenantMarketProfileProvider` and dispatches to
+      `GupshupWhatsAppClient` (India) or `TwilioWhatsAppClient` (Global).
+
+      Researched both real APIs before writing code, and found a genuinely different shape than
+      SMS: Gupshup's `POST /wa/api/v1/msg` authenticates with a single `apikey` header (not Basic
+      Auth) and its form body carries the actual message as a JSON object in a `message` field
+      (`{"type":"text","text":"..."}`), not a bare string — confirmed by reading Gupshup's own API
+      reference rather than assumed to match Twilio/Exotel's SMS conventions. Twilio's WhatsApp leg
+      reuses the exact Messages resource `TwilioSmsClient` already posts to, just with every address
+      prefixed `whatsapp:` — the same account credentials, a new `whatsapp-from-number` field since a
+      WhatsApp sender must be individually registered with Meta and is rarely the same number a
+      Twilio account uses for voice calls.
+
+      A real constraint named explicitly rather than engineered around speculatively: WhatsApp
+      Business Platform policy (Meta's rule, identical for both Gupshup and Twilio as the underlying
+      transport) requires a pre-approved, Meta-reviewed content template for any business-initiated
+      message sent more than 24 hours after the customer's last inbound message. Both new clients
+      send free-text only — building template support (registering templates, mapping named
+      variables) is real, deferred work this checklist item didn't ask for, not a corner silently
+      cut.
+
+      The same pre-existing gap already named for SMS applies here too, and is not re-litigated:
+      nothing in the live orchestration path calls a WhatsApp-sending tool today — `WhatsAppProviderPort`
+      has no consumer at all yet, not even a preset tool, unlike `SmsProviderPort`'s existing
+      (also-unwired) `send_sms`. Wiring an actual "send WhatsApp" action into orchestration is
+      separate future work.
+
+      Verified live: started the real app with `agent.provider.whatsapp=market-routed` and real
+      Gupshup/Twilio credentials configured, confirmed clean Spring context startup with no missing
+      dependency or ambiguous-constructor bug.
 
 ### Stage 8 — Integrations + public surface (5–6 wk)
 
