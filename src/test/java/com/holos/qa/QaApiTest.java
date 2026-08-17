@@ -142,4 +142,57 @@ class QaApiTest {
         mockMvc.perform(get("/api/v1/tenants/qa-api-result-not-owner/qa/results/" + result.getResultId()))
                 .andExpect(status().isNotFound());
     }
+
+    @Test
+    void portfolioAveragesOnlyScoredResultsAndCountsThoseBelowThreshold() throws Exception {
+        String tenant = "qa-api-portfolio";
+        resultRepository.save(new QaResult(tenant, "call-1", "qar_1", "{}", new BigDecimal("80.00")));
+        resultRepository.save(new QaResult(tenant, "call-2", "qar_1", "{}", new BigDecimal("40.00")));
+        resultRepository.save(new QaResult(tenant, "call-3", "qar_1", "{}", null));
+
+        mockMvc.perform(get("/api/v1/tenants/" + tenant + "/qa/portfolio").param("threshold", "70"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.totalResults", is(3)))
+                .andExpect(jsonPath("$.scoredResults", is(2)))
+                .andExpect(jsonPath("$.averageScore", is(60.00)))
+                .andExpect(jsonPath("$.threshold", is(70.0)))
+                .andExpect(jsonPath("$.flaggedCount", is(1)));
+    }
+
+    @Test
+    void aTenantWithNoScoredResultsHasANullPortfolioAverage() throws Exception {
+        String tenant = "qa-api-portfolio-empty";
+        resultRepository.save(new QaResult(tenant, "call-1", "qar_1", "{}", null));
+
+        mockMvc.perform(get("/api/v1/tenants/" + tenant + "/qa/portfolio"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.scoredResults", is(0)))
+                .andExpect(jsonPath("$.averageScore").value(nullValue()))
+                .andExpect(jsonPath("$.flaggedCount", is(0)));
+    }
+
+    @Test
+    void flaggedDrillDownReturnsOnlyBelowThresholdWorstFirst() throws Exception {
+        String tenant = "qa-api-flagged";
+        resultRepository.save(new QaResult(tenant, "call-good", "qar_1", "{}", new BigDecimal("90.00")));
+        resultRepository.save(new QaResult(tenant, "call-bad", "qar_1", "{}", new BigDecimal("30.00")));
+        resultRepository.save(new QaResult(tenant, "call-worse", "qar_1", "{}", new BigDecimal("10.00")));
+        resultRepository.save(new QaResult(tenant, "call-unscored", "qar_1", "{}", null));
+
+        mockMvc.perform(get("/api/v1/tenants/" + tenant + "/qa/portfolio/flagged").param("threshold", "70"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$", hasSize(2)))
+                .andExpect(jsonPath("$[0].sessionId", is("call-worse")))
+                .andExpect(jsonPath("$[1].sessionId", is("call-bad")));
+    }
+
+    @Test
+    void flaggedDrillDownIsTenantScoped() throws Exception {
+        resultRepository.save(new QaResult(
+                "qa-api-flagged-owner", "call-1", "qar_1", "{}", new BigDecimal("10.00")));
+
+        mockMvc.perform(get("/api/v1/tenants/qa-api-flagged-not-owner/qa/portfolio/flagged"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$", hasSize(0)));
+    }
 }

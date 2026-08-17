@@ -974,7 +974,21 @@ This is where the existing frontend assets get used.
           key — so `CallHistoryService.transcriptForCall` calls `requireCall` first specifically so
           a transcript can only ever be reached through a session id this tenant is confirmed to
           own, the same discipline the usage endpoint already established for `usage_ledger`
-- [ ] QA drill-down from portfolio score to individual flagged calls
+- [x] QA drill-down from portfolio score to individual flagged calls — `QaController`'s
+      `/qa/portfolio` and `/qa/portfolio/flagged`. Checked first whether "portfolio score" already
+      meant something in this codebase: it didn't — zero hits anywhere beyond this checklist line
+      itself, so the aggregate (an average of every `QaResult.overallScore` the tenant has, null-
+      score results excluded from the average the same "null, not zero" way `QaRunner` already
+      treats a single result) had to be defined from scratch, not re-derived. `threshold` (default
+      `70` on the same 0–100 scale `QaRunner` already scores on) is a plain query parameter, not new
+      persisted per-tenant config — the smallest thing that makes drill-down real. **A genuinely
+      different "flagged" from `com.holos.flagging`'s own** — that mechanism flags a *live* call in
+      real time from sentiment and never persists past the call ending (confirmed: `call_sessions`
+      has no `flagged_for_review` column, and `CallSessionRecord.apply` never copies
+      `session.isFlaggedForReview()`); a call-level flag from live monitoring is not durably
+      queryable at all, so drill-down here means something else entirely — a completed call whose
+      stored AI QA score fell below a threshold, which the durable `qa_result` table already
+      supports with no new persistence needed
 - [ ] Existing `web/` assets integrated as the marketing/demo shell around the console
 
 ### Stage 6 — Telephony depth (6–8 wk)
@@ -1666,3 +1680,37 @@ server: real customer/agent turns, redacted, in the correct sequence order, with
 confirmed 404 for another tenant's call.
 
 Full suite: 566/566 → 568/568, all green, matching exactly the 2 tests added.
+
+**QA drill-down is built, and it needed a genuine design decision before any code, not just a
+premise check.** "Portfolio score" had no prior definition anywhere in this codebase — zero hits
+beyond the checklist line itself, so it had to be defined, not re-derived: an average of every
+`QaResult.overallScore` a tenant has (null-score results excluded from the average, the same "null,
+not zero" discipline `QaRunner.computeOverallScore` already applies to one result — there's nothing
+honest to average from a row that was never scored). Combined across every rubric a tenant has
+rather than broken down per rubric — every `overallScore` is already normalized to the same 0–100
+scale regardless of which rubric produced it, so the average stays numerically coherent even mixing
+rubrics; a per-rubric breakdown is real, deferred work, not attempted here.
+
+**The harder question: what does "flagged calls" even mean, given `com.holos.flagging` already
+uses that exact word for something else entirely?** Checked before writing anything: `CallFlagPolicy`
+flags a *live* call in real time from its sentiment, and — confirmed by reading
+`CallSessionRecord.apply` line by line — that state is never copied into the persisted
+`call_sessions` row at all; `call_sessions` has no `flagged_for_review` column, full stop. A call
+flagged by live monitoring stops being queryable the instant the call ends and the in-memory
+`CallSession` is discarded. Building "individual flagged calls" against *that* mechanism would have
+meant either fabricating persistence nothing asked for, or quietly admitting the drill-down could
+only ever show calls flagged in the last few minutes. Neither was necessary: AI QA's own durable
+`qa_result` table already supports a genuinely different, genuinely persistent "flagged" — a
+completed call whose stored score fell below a threshold — with zero new persistence. `threshold`
+is a plain query parameter (default `70`), not new per-tenant config; the smallest thing that makes
+the drill-down real without inventing a table nothing has asked for yet. The class javadoc on
+`QaController` says explicitly that these are two unrelated concepts sharing one English word, so a
+future reader doesn't confuse them the way the checklist line itself invites.
+
+Verified live against a running server: portfolio and flagged-drill-down endpoints both return
+correct, honest empty-state responses (`averageScore: null`, `flaggedCount: 0`, empty list) for a
+tenant with no results, with the `threshold` query parameter correctly reflected back — the
+substantive aggregation/sorting/tenant-scoping behavior is covered by real repository-backed tests,
+not just this smoke check.
+
+Full suite: 558/558 → 562/562, all green, matching exactly the 4 tests added.
