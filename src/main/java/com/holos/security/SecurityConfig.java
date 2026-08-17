@@ -84,7 +84,11 @@ public class SecurityConfig {
                                 "/robots.txt",
                                 "/sitemap.xml"
                         ).permitAll()
-                        .requestMatchers("/admin/dashboard", "/dashboard.html", "/api/v1/admin/**")
+                        .requestMatchers(
+                                "/admin/dashboard", "/dashboard.html",
+                                "/admin/graph-editor", "/graph-editor.html",
+                                "/api/v1/admin/**"
+                        )
                         .hasAnyRole("ADMIN", "OPERATOR", "AUDITOR")
                         .requestMatchers("/swagger-ui.html", "/swagger-ui/**", "/api-docs/**")
                         .hasRole("ADMIN")

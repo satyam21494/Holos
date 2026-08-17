@@ -2253,6 +2253,67 @@ convenient to build.
 
 Suite: 534 tests, all green (534 → 543, matching exactly the 9 added).
 
+### Slice 45 — Stage 5: the frontend scaffold for the React Flow graph editor
+
+First slice of a new stage, and a different kind of work than anything in Stages 0–4: the first
+frontend code in this repo beyond the marketing site's motion scenes.
+
+**Checked the checklist item's premise before building on it, the same discipline Stage 4 applied
+repeatedly.** "React Flow graph editor reading/writing `agent_version.graph` directly" bundles two
+separate gaps, and both are real: no React project exists anywhere in the repo (the root
+`package.json` only bundles `web/*.mjs` marketing motion scenes with `esbuild` — no `tsconfig.json`,
+no `@types/react`, nothing), and no read/write HTTP API exists yet for `agent_version.graph`
+(`com.holos.agent.AgentVersionService` has no `@RestController` in front of it — `FlowGraph`/
+`FlowNode`/`FlowEdge` are used internally by `ConversationFlowRunner`, never exposed). Building a
+graph editor against a data source that doesn't exist would have meant either faking the data or
+quietly deciding the checklist item was smaller than it says. Built the honest first half instead:
+the scaffold, clearly labeled as not yet wired to anything real.
+
+**`console/` is a deliberately separate toolchain from the marketing site's `esbuild` bundle, not
+merged into the same `package.json`.** The two build entirely different things — Vite + React +
+TypeScript + `@xyflow/react` for an interactive canvas versus `esbuild` bundling static motion
+scripts — and gain nothing from sharing tooling or a lockfile. `vite.config.ts` uses library mode to
+produce one fixed-name IIFE bundle (`graph-editor.js`/`graph-editor.css`) written directly into
+`src/main/resources/static/assets/`, deliberately not Vite's default app mode (which generates its
+own `index.html`): every other page on this site is a hand-authored static HTML file loading one
+`<script>` tag pointed at a bundle, and `graph-editor.html` follows that same convention rather than
+introducing a second one just because this particular bundle happens to be built with a different
+tool.
+
+**`graph-editor.html` reuses the existing product shell wholesale — same header, same nav
+component, same CSS files — rather than starting a new visual language for one page.**
+`GraphEditorController` (`/admin/graph-editor`) is the same "redirect to a static page" shape
+`DashboardController` already established, and `SecurityConfig` gates it behind the identical
+`ADMIN`/`OPERATOR`/`AUDITOR` role set already applied to `/admin/dashboard` — no new authorization
+concept, the same role model reused because there was no reason for a builder page to need a
+different one yet.
+
+**One real bug, caught only because the page was actually loaded in a browser and not just built.**
+`npm run build` succeeded cleanly on the first attempt, but the page rendered a blank canvas with
+`Uncaught ReferenceError: process is not defined` in the console — React reads
+`process.env.NODE_ENV` directly, and Vite's library mode (unlike its default app mode) does not
+define that global. Fixed with an explicit `define` in `vite.config.ts`. The fix had a second,
+unplanned benefit: with `NODE_ENV` correctly set to `production`, dead-code elimination could strip
+React's development-mode branches, and the bundle shrank from 665KB to 328KB in the same build. This
+is the concrete version of a rule already stated for every backend slice in this codebase — "verify
+the UI in a browser, not just that the build passed" — and it caught a real, 100%-of-users-affected
+bug that a green build and a passing test suite both missed.
+
+**The canvas itself is real and working, not a static mockup: nodes render, "Add node" adds one at
+runtime, dragging a node moves it, dragging between two node handles creates an edge.** But it holds
+no real agent's data and never calls any API — a banner directly on the page says so, in the same
+plain language this codebase uses everywhere else a limitation is real rather than glossing over it.
+Wiring this canvas to an actual `agent_version.graph` read/write endpoint is the next slice.
+
+Proved by `GraphEditorApiTest` (2: the page and its built JS/CSS bundle are served correctly, and
+the page's banner text is present) and a new `protectsGraphEditor` case in `SecurityConfigTest`
+(unauthenticated is rejected, `OPERATOR` is admitted, `SUPPORT` is forbidden — the identical pattern
+`protectsAdminDashboard` already established) — plus manual verification in a real browser (the
+`process is not defined` bug above was found this way, not by the automated suite) and the full
+existing suite re-run clean.
+
+Suite: 543 tests, all green (543 → 546, matching exactly the 3 added).
+
 
 ## Implementation order
 
