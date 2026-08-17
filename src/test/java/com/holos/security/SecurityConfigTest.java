@@ -86,6 +86,20 @@ class SecurityConfigTest {
     }
 
     @Test
+    void protectsGraphEditor() throws Exception {
+        mockMvc.perform(get("/admin/graph-editor"))
+                .andExpect(status().isUnauthorized());
+
+        mockMvc.perform(get("/admin/graph-editor")
+                        .with(httpBasic("operator", "operator-pass")))
+                .andExpect(status().is3xxRedirection());
+
+        mockMvc.perform(get("/admin/graph-editor")
+                        .with(httpBasic("support", "support-pass")))
+                .andExpect(status().isForbidden());
+    }
+
+    @Test
     void protectsAdminDashboardApi() throws Exception {
         mockMvc.perform(get("/api/v1/admin/dashboard"))
                 .andExpect(status().isUnauthorized());

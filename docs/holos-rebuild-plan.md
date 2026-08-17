@@ -880,6 +880,21 @@ This is where the existing frontend assets get used.
 
 - [ ] React Flow graph editor reading/writing `agent_version.graph` directly (§8's schema is the
       wire format, not just storage)
+    - [x] The frontend scaffold — checked both of this item's premises against the real codebase
+          first: no React project existed anywhere (the root `package.json` only bundles marketing
+          motion scenes with `esbuild`), and no read/write API exists yet for `agent_version.graph`
+          (`com.holos.agent.AgentVersionService` has no `@RestController` in front of it). Stood up
+          `console/` — Vite + React + TypeScript + `@xyflow/react` — as a genuinely separate
+          toolchain from the marketing bundle rather than merged into the same `package.json`, since
+          the two build completely different things. `vite.config.ts` builds a single fixed-name
+          IIFE bundle (`graph-editor.js`/`.css`) straight into `static/assets/`, matching every
+          other page's "one hand-authored HTML file, one `<script>` tag" convention instead of
+          inventing a second one. `graph-editor.html` reuses the existing product shell chrome
+          (`GraphEditorController`, `/admin/graph-editor`, gated by the same
+          `ADMIN`/`OPERATOR`/`AUDITOR` roles as the dashboard). The canvas itself is real and
+          working — add nodes, drag them, connect edges — but explicitly not wired to any agent's
+          data, with a banner saying so directly on the page, since the backend half of this item
+          does not exist yet
 - [ ] Call list, transcript viewer, cost-per-call breakdown (reads ClickHouse `call_summary`)
 - [ ] QA drill-down from portfolio score to individual flagged calls
 - [ ] Existing `web/` assets integrated as the marketing/demo shell around the console
@@ -1383,4 +1398,32 @@ surfaces the flag with no new route needed.
 **With this, Stage 4 is complete end to end:** post-call analysis, AI QA, and live call monitoring —
 every item the stage originally listed.
 
-Full suite: 543/543, all green.
+**Stage 5 has begun: the frontend scaffold for the React Flow graph editor.** Checked the item's own
+premise before building on it, the same discipline applied throughout Stage 4: no React project
+existed anywhere in the repo (the root `package.json` only bundles marketing motion scenes with
+`esbuild` — no `@types/react`, no `tsconfig.json`, nothing), and no read/write API exists yet for
+`agent_version.graph` (`AgentVersionService` has no controller in front of it). Both gaps are real,
+not just unbuilt.
+
+`console/` is a genuinely separate toolchain — Vite + React + TypeScript + `@xyflow/react` — from the
+marketing site's `esbuild` bundle, on purpose: the two build entirely different things and gain
+nothing from sharing a `package.json`. `vite.config.ts` builds a single fixed-name IIFE bundle
+(`graph-editor.js`/`.css`) directly into `static/assets/`, matching the "one hand-authored HTML page,
+one `<script>` tag" convention every other page on this site already follows, rather than letting
+Vite generate its own `index.html` and starting a second convention. `graph-editor.html` reuses the
+existing product shell chrome, and `GraphEditorController` (`/admin/graph-editor`) is gated by the
+same `ADMIN`/`OPERATOR`/`AUDITOR` roles `SecurityConfig` already applies to the dashboard.
+
+**One real bug caught by actually loading the page in a browser, not just running the build:** React
+reads `process.env.NODE_ENV` directly, and Vite's library mode — unlike its default app mode — does
+not define it, so the first build threw `process is not defined` the instant the bundle loaded (and
+shipped React's much larger development-mode code paths in the meantime: 665KB before the fix, 328KB
+after). Fixed with an explicit `define` in `vite.config.ts`. Caught only because this slice was
+verified the same way every UI change in this codebase must be: started the app, loaded the page,
+checked the browser console, not just a green `npm run build`.
+
+The canvas itself is real and working — nodes render, "Add node" adds one, edges connect by
+dragging — but it is honestly, visibly not wired to any agent's data: a banner says so directly on
+the page. Wiring it to a real `agent_version.graph` read/write API is the next slice, not this one.
+
+Full suite: 546/546, all green.
