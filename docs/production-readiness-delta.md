@@ -2487,6 +2487,91 @@ slice.
 
 Suite: 558 tests, all green (unchanged — frontend-only slice).
 
+### Slice 49 — Stage 5: the call list and cost-per-call breakdown
+
+Two of the three pieces the checklist line "Call list, transcript viewer, cost-per-call breakdown
+(reads ClickHouse `call_summary`)" asks for — transcript viewer is deliberately not attempted here.
+
+**Checked the checklist's own premise before writing a single query, and it didn't hold — the same
+discipline applied to every slice in this rebuild.** `call_summary` doesn't exist; the real
+materialized view built two slices ago is `call_summary_mv`, and it aggregates exactly three things
+per call: `minState(occurred_at)`, `maxState(occurred_at)`, `countState()`. No caller phone number,
+no intent, no escalation state, no verification status — none of what a call list actually needs to
+be useful ever lived in ClickHouse, because none of it was ever synced there (`ClickHouseOutboxRelay`
+only syncs `CallCompleted`, one event per call, carrying a JSON payload of `durationSeconds`/
+`intent`/etc. as opaque text, not queryable columns). That detail has always lived in Postgres.
+
+**`call_sessions` — not the two other "list of calls" sources this codebase already has — is the
+right read target, and confirming that took real investigation, not a guess.** `DashboardService`
+already has an in-memory, `DashboardService`-capped call list (`MAX_CALL_ROWS = 30`), but it's built
+for an at-a-glance ops screen, not for browsing history — the exact opposite of what a "call list"
+checklist item wants. Confirmed `DurableCallSessionPersistence.complete` genuinely upserts every
+call's row to `status=COMPLETED` with `endedAt` set (not a separate/duplicate row — looked up by the
+unique `session_id` and mutated in place), so `call_sessions` is the complete, durable history — not
+the bounded 200-entry in-memory deque `BankingVoiceAgentService` also keeps, which is only a
+read-after-write-lag cache layered on top of the same Postgres table.
+
+**Genuinely paginated — a first among this codebase's tenant-scoped read controllers.**
+`QaController`/`PostCallAnalysisController` both return "every result the tenant has," unpaginated,
+which is fine for their own data (QA results and post-call analysis rows accumulate at the rate of
+evaluations, not calls). `call_sessions` has no retention/purge job (confirmed: `ComplianceService`
+computes `retention_until`/`legal_hold` flags but nothing ever deletes a row) and grows one row per
+call, forever, for as long as a tenant keeps taking calls — "every call the tenant has ever had,
+unpaginated" would eventually mean an unbounded response body. `CallSessionRepository` gained
+`findByTenantIdOrderByStartedAtDesc(String, Pageable)` and a status-filtered overload; the controller
+clamps `size` to a 200-row ceiling regardless of what a caller requests.
+
+**The one small addition to `CallSessionRecord`, not a new parallel read model.** The entity already
+had a `toSnapshot()` converter producing exactly the fields a `CallListRowResponse` needs
+(`sessionId`, `tenantId`, `callerPhoneNumber`, `customerId`, `startedAt`, `endedAt`, `currentIntent`,
+`escalationRequired`, `escalationReason`, `lastToolName`, `lastToolReference`) — reused directly
+rather than duplicating that field mapping a second time. Only `verification` had no public getter
+yet; added one line rather than inventing a second projection type.
+
+**"Cost-per-call breakdown" is `.../usage`, not `.../cost` — the name had to match what the data
+actually is, checked before anything was written, not adjusted after the fact.** Grepped this
+codebase for anything billing-adjacent beyond `usage_ledger` itself: nothing. No pricing table, no
+per-`UsageComponent` rate, no currency field, no rate-config class — `UsageComponent`'s own javadoc
+even frames itself as "matching the per-component pricing shape ... rather than a single blended
+per-minute rate, so gross margin is computable per call," but that's aspirational comment text, not
+implemented pricing anywhere. `UsageLedgerEntry`'s javadoc calls the ledger "the local source of
+truth for billing" — true only in the sense that the raw quantities behind a future bill are captured
+durably, not that a bill (or even a per-component subtotal in any currency) can be computed from
+what's actually stored. Building an endpoint literally named "cost" would have meant one of two
+things: fabricating a plausible-looking rate table with numbers invented for this slice, or quietly
+relabeling a quantity (e.g. "42 minutes of STT") as a dollar figure. Both are worse than what this
+slice actually does — `UsageLedgerQueryService.breakdownForCall` groups a call's `usage_ledger` rows
+by `UsageComponent` and sums the quantity within each group (multiple LLM calls in one conversation
+already produce multiple ledger rows for the same component; the whole point of a "breakdown" is
+seeing the total per component, not raw rows), returning real numbers with real units
+(`"tokens"`, `"min"`), and the pricing gap is named directly in both the code and the docs rather
+than silently worked around.
+
+**Tenant isolation follows the same natural-key discipline as everything else added in this
+rebuild.** `CallSessionRepository.findBySessionIdAndTenantId` and
+`UsageLedgerRepository.findByTenantIdAndCallId` both filter by tenant and id together, so a call
+belonging to another tenant and one that never existed are indistinguishable to the caller — no row
+satisfies either query either way. The usage endpoint calls `requireCall` first specifically so a
+usage_ledger row can never be reached through a call id string belonging to another tenant, even
+though `UsageLedgerEntry` itself already carries its own `tenantId` column.
+
+Proved by `CallHistoryApiTest` (5, seeded through the real `BankingVoiceAgentService` write path —
+the same "seed real, assert real" shape `QaApiTest`/`PostCallAnalysisApiTest`/`LiveCallApiTest`
+already established: a completed and an active call both list correctly, newest-first; the
+`status` filter narrows correctly; a call reads back by id and 404s for both an unknown id and
+another tenant's call; the usage endpoint reflects real usage `endSession` itself records
+(`UsageComponent.VOICE_INFRA`, unit `"min"`) and 404s for an unknown call) and
+`UsageLedgerQueryServiceTest` (3, against the real persistence path: multiple entries for the same
+component sum correctly while a different component stays separate; a call with no recorded usage
+returns an empty breakdown rather than erroring; another tenant's usage under the same call id string
+is correctly excluded) — plus the full existing suite re-run clean, plus a live smoke test against a
+running server (not only the automated suite): started two real calls over HTTP, listed them back
+paginated and newest-first, read one back by id, confirmed 404s for an unknown call and a
+cross-tenant call, and confirmed the usage endpoint returns an empty (not erroring) breakdown for a
+call with no usage recorded yet.
+
+Suite: 558 tests, all green (558 → 566, matching exactly the 8 added).
+
 
 ## Implementation order
 

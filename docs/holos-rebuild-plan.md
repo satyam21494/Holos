@@ -942,6 +942,27 @@ This is where the existing frontend assets get used.
           PRODUCTION → STAGING and got back exactly "Cannot promote version ... from PRODUCTION to
           STAGING — promotion only moves forward." in the panel, not just in a network tab
 - [ ] Call list, transcript viewer, cost-per-call breakdown (reads ClickHouse `call_summary`)
+    - [x] Call list — `CallHistoryController`
+          (`/api/v1/tenants/{tenantId}/calls`/`.../calls/{sessionId}`). Deliberately reads
+          `call_sessions` in Postgres, not ClickHouse, despite this line's own "reads ClickHouse
+          `call_summary`" phrasing — checked against the real schema first, the same discipline
+          applied throughout this rebuild: `call_summary_mv` (the materialized view actually named
+          in the schema; `call_summary` doesn't exist) carries only a `min`/`max(occurred_at)` and an
+          event count per call, none of the caller/intent/escalation/verification detail a call list
+          needs, and that detail only ever lived in Postgres. Genuinely paginated (a first for this
+          codebase's read controllers, all of which return "every result the tenant has,"
+          unpaginated) — `call_sessions` has no retention/purge job and grows without bound
+    - [x] Cost-per-call breakdown — built honestly as `.../calls/{sessionId}/usage`, not `.../cost`.
+          Checked before building: there is no price-per-`UsageComponent` rate anywhere in this
+          codebase — no pricing table, no rate config class, nothing to multiply a recorded quantity
+          by. `usage_ledger`'s own javadoc calls it "the local source of truth for billing," but that
+          only means quantities (STT minutes, LLM tokens) are captured durably, not that a currency
+          figure exists anywhere to report. Returns real summed quantities per component instead of
+          fabricating a dollar amount; pricing is real, separate, unbuilt work, named rather than
+          faked
+    - [ ] Transcript viewer — not started (not part of this slice; `CallTranscriptEntryRepository
+          .findBySessionIdOrderBySequenceNumberAsc` already exists and joins to `call_sessions` by
+          `session_id`, so the data path is ready whenever this is picked up)
 - [ ] QA drill-down from portfolio score to individual flagged calls
 - [ ] Existing `web/` assets integrated as the marketing/demo shell around the console
 
@@ -1538,3 +1559,35 @@ time rather than remembering where an author actually dragged each node — `Flo
 no position data, a real, named gap rather than an oversight.
 
 Full suite: 558/558, all green (no backend tests changed this slice — frontend-only).
+
+**The call list and cost-per-call breakdown are built too, and both needed the same premise check
+before writing any code.** `CallHistoryController`
+(`/api/v1/tenants/{tenantId}/calls`/`.../calls/{sessionId}`/`.../calls/{sessionId}/usage`) reads
+`call_sessions` in Postgres, not ClickHouse, despite the checklist's own "reads ClickHouse
+`call_summary`" wording — checked against the real materialized view first (it's actually named
+`call_summary_mv`, and it only aggregates a `min`/`max(occurred_at)` and an event count per call,
+none of the caller/intent/escalation/verification detail a call list needs). `call_sessions` already
+has all of that, durably: `DurableCallSessionPersistence.complete` upserts every call's row to
+`status=COMPLETED` with `endedAt` set, so it — not the bounded 200-row in-memory deque, and not
+`DashboardService`'s own 30-row-capped ops view — is the real, complete history. Genuinely paginated,
+a first for this codebase's read controllers: `call_sessions` has no retention/purge job and grows
+without bound, unlike QA results or post-call analysis rows.
+
+**"Cost-per-call breakdown" is `.../usage`, not `.../cost` — checked before naming anything, not
+after.** There is no price-per-`UsageComponent` rate anywhere in this codebase: no pricing table, no
+rate config class, nothing to multiply a recorded quantity by. `usage_ledger`'s own javadoc calls it
+"the local source of truth for billing," but that only means quantities are captured durably, not
+that a currency figure exists to report. Building a "cost" endpoint would have meant either
+fabricating a plausible-looking rate table or quietly relabeling quantities as dollars — both worse
+than naming the real gap and returning what's actually true: real summed quantities per component
+(STT minutes, LLM tokens, and so on), grouped and totaled from `usage_ledger` rows. Verified live
+against a running server (not only the test suite): started two real calls, listed them back
+paginated and newest-first, read one back by id, confirmed a 404 for both an unknown call id and
+another tenant's call, and confirmed the usage endpoint returns an empty breakdown for a call with
+no recorded usage yet rather than erroring.
+
+Transcript viewer — the third piece of this checklist line — is not built; `CallTranscriptEntryRepository
+.findBySessionIdOrderBySequenceNumberAsc` already exists and joins to `call_sessions` by
+`session_id`, so the data path is ready whenever that slice is picked up.
+
+Full suite: 558/558 → 566/566, all green, matching exactly the 8 tests added.

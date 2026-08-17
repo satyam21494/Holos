@@ -185,6 +185,10 @@ public class CallSessionRecord {
         return status;
     }
 
+    public CustomerVerification getVerification() {
+        return verification;
+    }
+
     public CallSessionSnapshot toSnapshot() {
         return new CallSessionSnapshot(
                 sessionId,
