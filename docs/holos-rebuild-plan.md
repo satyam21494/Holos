@@ -1030,6 +1030,58 @@ This is where the existing frontend assets get used.
 ### Stage 6 — Telephony depth (6–8 wk)
 
 - [ ] SIP trunking via LiveKit Agents (native) or Jambonz
+    - [x] Provider research + connectivity scaffold — researched against the real current
+          architecture first, not from general knowledge: this codebase's inbound call path today
+          is Twilio/Exotel webhook → TwiML `<Connect><Stream>` → raw WebSocket →
+          `BankMediaStreamHandler` → `RealtimeSessionClient`, with `media-runtime` already speaking
+          gRPC to the Java side over `proto/media.proto` for STT/TTS. No `TelephonyPort` exists; the
+          seam is `VoiceProvider` (signaling) + `RealtimeSessionClient` (media), not a formal
+          interface. `HandoffChannel.SIP` is an unimplemented enum value — no adapter performs a
+          real SIP transfer today. Confirmed the provider choice this codebase's own docs already
+          pointed at still holds: `docs/technology-stack.md` §2 and `media-runtime/README.md`'s own
+          "not built yet" list both independently named LiveKit Agents (not Jambonz) before this
+          slice started — the research reconfirmed that recommendation against the real code rather
+          than silently trusting a doc that could have gone stale. Jambonz remains the right call
+          only if raw per-minute carrier cost becomes a priority at volume later, not a reason to
+          reopen the decision now.
+
+          Stood up self-hosted LiveKit (`livekit-server` + `livekit-sip` + a dedicated Redis) under
+          a new `telephony` profile in `infra/docker-compose.yml`, and `holos_media/livekit_agent.py`
+          — a room participant that reuses the *existing* mock STT/turn-detection/TTS providers
+          `MediaRuntimeServicer` already drives, proving LiveKit's low-level `livekit.rtc` room/track
+          API can carry real audio through that exact loop. Deliberately not the high-level
+          `livekit-agents` AgentSession/dispatch framework, which assumes an LLM lives in the agent
+          process — here every decision belongs to the Java control plane (§7), so the low-level
+          room/track API is the right altitude for a component whose only job is audio in, audio
+          out.
+
+          Two real bugs found only by running this against a real LiveKit server, not by writing the
+          code: (1) Docker Desktop's `network_mode: host` only reaches containers inside its own
+          Linux VM, not the macOS host itself, so a host-networked `livekit-server` was unreachable
+          from a Python process running on the Mac — fixed by giving `livekit-server` explicit port
+          publishing and a narrow local RTC UDP range instead (`infra/livekit/config.yaml`), while
+          leaving `livekit-sip` on host networking since its job this slice was only "starts cleanly
+          and binds 5060," not "reachable from the host" — no real SIP carrier is available in this
+          environment to call it anyway. (2) LiveKit rejects any API secret under 32 characters once
+          you use an explicit config file instead of `--dev` mode — the obvious short dev secret
+          failed startup with a real validation error; fixed with a committed 64-character dev-only
+          value (safe to commit, matching every other dev-only credential already in this file).
+
+          Verified live, twice: first the infra alone (both `livekit-server` and `livekit-sip` start
+          cleanly, `livekit-sip` genuinely resolves its external IP via STUN and binds SIP signaling
+          on 5060/udp+tcp), then the full loop — the agent joined a room and published its reply
+          track, and a second, separate script joined the same room, published a synthetic caller
+          track past the mock turn detector's 5-frame threshold, and received the agent's reply
+          track back, confirming the mock loop ran against genuinely LiveKit-delivered audio, not
+          synthetic test data.
+
+          **Deliberately not attempted, named rather than silently skipped:** wiring this into the
+          Java control plane (a real SIP call needs Java to learn the call exists before any
+          decision can be made, and today Java only ever reaches out to `media-runtime` via gRPC —
+          inverting or bridging that is a real design question, not a mechanical follow-on); real
+          STT/TTS providers (still the mocks); and testing against an actual SIP carrier trunk (no
+          carrier account exists in this environment — `livekit-sip` binding cleanly and resolving a
+          real external IP is the honest limit of what could be verified here).
 - [ ] Batch calling: campaign entity, queue, concurrency management, conversion tracking
 - [ ] Warm transfer with live context handoff — extends `HumanHandoffService` from "speak and end"
       to "speak, then bridge audio with state attached"

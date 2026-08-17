@@ -2930,6 +2930,103 @@ Suite: 558/558, all green (no backend code touched; verified via `mvn -q -o clea
 CSS/JS/HTML change to confirm zero incidental Java breakage, and via `npm run build:web` +
 `console`'s `npm run build` to confirm both static-asset pipelines still compile clean).
 
+### Slice 55 — Stage 6, first slice: SIP-trunking provider research and a LiveKit connectivity proof
+
+Stage 5 is complete; this opens Stage 6 with its first item, "SIP trunking via LiveKit Agents
+(native) or Jambonz." Research first, against the real codebase, not general knowledge about either
+provider: this system's inbound call path today is Twilio/Exotel webhook → TwiML
+`<Connect><Stream>` → a raw WebSocket → `BankMediaStreamHandler` → `RealtimeSessionClient`, with
+`media-runtime` (Python) already speaking gRPC to Java over `proto/media.proto` purely for STT/TTS.
+No `TelephonyPort` interface exists anywhere — the closest thing to a seam is the pair
+`VoiceProvider` (signaling) + `RealtimeSessionClient` (media), and `HandoffChannel.SIP` is an
+enum value with zero implementing adapter. `HttpTwilioOutboundCallClient` is REST-only; it places a
+call but never touches media.
+
+**The provider decision itself wasn't open — it was already made, and the job was confirming it
+still held rather than re-litigating it.** `docs/technology-stack.md` §2 and, independently,
+`media-runtime/README.md`'s own "not built yet" list both already named LiveKit Agents specifically
+(not Jambonz) before this slice started. Re-derived the reasoning against the real architecture
+anyway rather than trusting a doc that could have gone stale: LiveKit's WebRTC media server supplies
+SIP termination, reconnection, and barge-in/turn-detection as infrastructure, versus hand-building
+those on top of a transport (Twilio's own `<Stream>` WebSocket protocol) that was never real SIP to
+begin with. Jambonz stays the right call only if raw carrier-cost optimization at high call volume
+becomes a real priority later — a genuine tradeoff, not a reason to defer this decision now.
+
+**What "first slice" honestly means here, decided explicitly rather than by default:** the full
+checklist item is large (SIP trunk → LiveKit room → session lifecycle → wired into the Java control
+plane's real decision-making). Scoped this slice to a connectivity proof only — infra plus a Python
+LiveKit room participant — deliberately not the Java-side wiring, which raises a genuine, unresolved
+design question of its own (below).
+
+**Infra:** self-hosted `livekit-server` + `livekit-sip` + a dedicated Redis, added as a new
+`telephony` profile in `infra/docker-compose.yml`, isolated from the app's own session Redis on
+purpose — LiveKit's room-state keyspace has nothing to do with Holos session state, and coupling them
+would let an unrelated Redis failure take both down together.
+
+**Two real bugs found only by actually running this against a live LiveKit server, not by writing or
+reading the code:**
+1. Docker Desktop's `network_mode: host` (LiveKit's own documented self-hosting shape, and what the
+   upstream `livekit/sip` reference `docker-compose.yaml` uses for every service) only reaches
+   containers inside Docker Desktop's own Linux VM on macOS — not the Mac host itself. A
+   host-networked `livekit-server` was completely unreachable from a Python process running on the
+   Mac (`Connection refused`), even though the container logs showed it starting cleanly. Fixed by
+   giving `livekit-server` its own explicit config (`infra/livekit/config.yaml`), regular bridge
+   networking, published ports, and a narrow local RTC UDP range (7882–7892) instead of the wide
+   production range — while deliberately leaving `livekit-sip` on host networking, since this slice
+   never needed it reachable *from* the host: no real SIP carrier trunk is available in this
+   environment to call it, so "starts cleanly and binds 5060" was the honest bar, not "reachable."
+2. LiveKit enforces a 32-character minimum API secret once you use an explicit config file instead
+   of `--dev` mode — a real, undocumented-in-the-quickstart validation gate. The obvious short dev
+   secret failed startup outright with `secret is too short, should be at least 32 characters`.
+   Fixed with a committed 64-character dev-only value, safe to commit for the same reason every other
+   dev-only credential already in `infra/docker-compose.yml` is (postgres/redis/clickhouse
+   passwords) — it only ever protects a local, disposable container.
+
+**`holos_media/livekit_agent.py`** joins a LiveKit room and drives the caller's real audio through
+the *exact same* `MockSttProvider`/`MockTurnDetector`/`MockTtsProvider` classes
+`MediaRuntimeServicer` already uses for the Twilio-sourced gRPC path — proving the low-level
+`livekit.rtc` room/track API can carry real audio through that loop, not a synthetic substitute.
+Deliberately not the high-level `livekit-agents` AgentSession/worker-dispatch framework: that
+framework is built around an LLM living inside the agent process, and in this codebase every
+decision belongs to the Java control plane (`docs/holos-rebuild-plan.md` §7) — the low-level
+room/track API is the right altitude for a component whose only job is audio in, audio out.
+`MockLoopSession`, the frame-handling loop itself, is deliberately factored out with no LiveKit
+import at all, so it is unit-testable without a running server — the same "test the loop, not the
+transport" split `test_session.py` already established for the gRPC servicer.
+
+**Verified live, in two stages:** first the infra alone — both containers start cleanly, and
+`livekit-sip` genuinely resolves its external IP via a real STUN request (not a stub) and binds SIP
+signaling on 5060/udp and /tcp. Then the full loop: started `holos_media.livekit_agent`, confirmed it
+connected, joined the room, and published its reply track; then, from a second, separate ad-hoc
+script (not committed — see `media-runtime/README.md`'s new section for why), joined the same room,
+published a synthetic caller audio track for ten frames (past the mock turn detector's 5-frame
+threshold), and received a reply track back from the agent. The agent's own log confirmed it
+subscribed to the *caller's* real track and published exactly 3 reply chunks — matching
+`MockTtsProvider`'s fixed chunk count — proving the mock loop ran against genuinely LiveKit-delivered
+audio, not a bypass.
+
+**Deliberately not attempted, named rather than silently skipped:**
+- **Wiring this into the Java control plane.** A real SIP call needs Java to learn the call exists
+  before any decision can be made, and today Java only ever reaches *out* to `media-runtime` via
+  gRPC (`StartSession`, then `StreamAudio`) — a LiveKit-native SIP call inverts that: something has
+  to notify Java first. Whether that's a LiveKit webhook into a new Java endpoint, this agent
+  becoming a gRPC *client* the way `BankMediaStreamHandler` effectively is today, or another shape
+  entirely is a genuine, unresolved design question — not attempted here rather than guessed at.
+- **Real STT/TTS providers.** Still the mocks; unchanged from Stage 1.
+- **A real SIP carrier trunk.** No carrier account exists in this environment. `livekit-sip` binding
+  cleanly and resolving a real external IP via STUN is the honest limit of what could be verified
+  without one.
+
+Proved by 4 new tests in `tests/test_livekit_agent.py` (no reply before the caller's turn ends; reply
+chunks arrive exactly when the turn ends; the turn detector resets correctly for a second turn,
+documented against `MockSttProvider`'s existing one-shot-final-transcript behavior rather than
+asserting a second reply the mock was never going to produce; and that documented mock behavior
+itself, as its own explicit test) — plus the full existing Python suite re-run clean (10/10), plus
+the live LiveKit verification described above, which no unit test could have performed on its own
+since it requires a real running server. No Java code changed this slice.
+
+Suite: 580/580 Java tests unchanged (no backend code touched); Python: 6 → 10, all green.
+
 ## Implementation order
 
 Foundational first, because everything downstream depends on tenant context being trustworthy:
