@@ -1221,7 +1221,37 @@ This is where the existing frontend assets get used.
       `agent.handoff.provider=twilio-warm-transfer` and confirmed `TwilioWarmTransferAdapter` wires
       up with no missing dependencies, then called the new conference TwiML endpoint directly and
       got back a correct `<Dial><Conference>conf-test123</Conference></Dial>` response.
-- [ ] `1600`/`140` series number provisioning support
+- [x] `1600`/`140` series number provisioning support — built against Exotel, the "Primary CPaaS"
+      docs/technology-stack.md's own telephony section already names for India, rather than adding
+      a second provider client for something Twilio's numbering scheme doesn't distinguish the same
+      way. Researched Exotel's real, published REST API before writing any code: a
+      search-then-purchase pair (`GET .../AvailablePhoneNumbers/{country}/{type}`, then
+      `POST .../IncomingPhoneNumbers`), Basic Auth, no explicit "series" filter anywhere in the
+      contract. `1600`/`140` turn out to be distinguished purely by a number's own digit prefix, not
+      a category any provider API exposes — `PhoneNumberSeries.getSearchPrefix()` maps each series
+      to the substring Exotel's own `Contains` search parameter needs, the only mechanism the real
+      API actually offers for this.
+
+      `TenantPhoneNumber` (new entity, `V23__tenant_phone_numbers.sql`) is one row per number, not
+      one row per tenant — unlike `CallFlagPolicy`, a tenant can reasonably hold both a
+      transactional 1600 number and a promotional 140 number at once, so `tenant_id` alone isn't a
+      natural key here. `NumberProvisioningController`
+      (`/api/v1/tenants/{tenantId}/phone-numbers`) is gated behind
+      `agent.telephony-provisioning.enabled` (off by default) for a reason none of this stage's
+      other new integrations share: unlike a webhook listener or an outbound call placer, a
+      successful `POST` here is a real, cost-incurring action — Exotel starts billing monthly
+      rental the moment the number is purchased — so it stays behind an explicit flag rather than
+      being one misconfigured environment variable away from an accidental real purchase.
+
+      Verified live within the honest limit of what's possible here (no real Exotel account exists
+      in this environment, the same limitation already named for the SIP-trunking and warm-transfer
+      slices' own provider testing): started the app with the feature enabled, confirmed
+      `GET .../phone-numbers` returns a real, correct empty list for an unprovisioned tenant, and
+      confirmed `POST .../phone-numbers` reaches the real `HttpExotelPhoneNumberClient` and fails
+      with a genuine `502 Bad Gateway` (the real client's own error mapping) rather than a
+      configuration or wiring error — proving the full path from HTTP request through the real
+      client class works, right up to the point where a real Exotel account would be needed to go
+      further.
 
 ### Stage 7 — Channels (6–8 wk)
 
