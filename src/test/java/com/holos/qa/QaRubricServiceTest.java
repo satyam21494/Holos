@@ -3,6 +3,7 @@ package com.holos.qa;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
+import java.time.Instant;
 import java.util.List;
 import java.util.Optional;
 import org.junit.jupiter.api.Test;
@@ -104,6 +105,78 @@ class QaRubricServiceTest {
     void requiringAnUnknownRubricThrowsEntityNotFound() {
         assertThatThrownBy(() -> service.require(TENANT_A, "no-such-rubric"))
                 .isInstanceOf(jakarta.persistence.EntityNotFoundException.class)
+                .hasMessageContaining("Unknown rubric");
+    }
+
+    @Test
+    void configuringSamplingAttachesItToTheRubric() {
+        service.register(TENANT_A, "standard-qa", null,
+                List.of(new RubricCriterion("tone", "Tone", 1.0, 5)));
+        Instant from = Instant.now();
+        Instant until = from.plusSeconds(86_400);
+
+        service.configureSampling(TENANT_A, "standard-qa", 25, 30, from, until);
+
+        QaRubric rubric = service.require(TENANT_A, "standard-qa");
+        assertThat(rubric.getSampleRatePercent()).isEqualTo(25);
+        assertThat(rubric.getMinDurationSeconds()).isEqualTo(30);
+        assertThat(rubric.getSamplingEffectiveFrom()).isEqualTo(from);
+        assertThat(rubric.getSamplingEffectiveUntil()).isEqualTo(until);
+    }
+
+    @Test
+    void clearingSamplingSetsEveryFieldBackToNull() {
+        service.register(TENANT_A, "standard-qa", null,
+                List.of(new RubricCriterion("tone", "Tone", 1.0, 5)));
+        service.configureSampling(TENANT_A, "standard-qa", 25, 30, Instant.now(), null);
+
+        service.configureSampling(TENANT_A, "standard-qa", null, null, null, null);
+
+        QaRubric rubric = service.require(TENANT_A, "standard-qa");
+        assertThat(rubric.getSampleRatePercent()).isNull();
+        assertThat(rubric.getMinDurationSeconds()).isNull();
+        assertThat(rubric.getSamplingEffectiveFrom()).isNull();
+        assertThat(rubric.getSamplingEffectiveUntil()).isNull();
+    }
+
+    @Test
+    void aSampleRatePercentOutsideOneToOneHundredIsRejected() {
+        service.register(TENANT_A, "standard-qa", null,
+                List.of(new RubricCriterion("tone", "Tone", 1.0, 5)));
+
+        assertThatThrownBy(() -> service.configureSampling(TENANT_A, "standard-qa", 0, null, null, null))
+                .isInstanceOf(IllegalArgumentException.class)
+                .hasMessageContaining("sampleRatePercent");
+        assertThatThrownBy(() -> service.configureSampling(TENANT_A, "standard-qa", 101, null, null, null))
+                .isInstanceOf(IllegalArgumentException.class)
+                .hasMessageContaining("sampleRatePercent");
+    }
+
+    @Test
+    void aNegativeMinDurationIsRejected() {
+        service.register(TENANT_A, "standard-qa", null,
+                List.of(new RubricCriterion("tone", "Tone", 1.0, 5)));
+
+        assertThatThrownBy(() -> service.configureSampling(TENANT_A, "standard-qa", null, -1, null, null))
+                .isInstanceOf(IllegalArgumentException.class)
+                .hasMessageContaining("minDurationSeconds");
+    }
+
+    @Test
+    void anEffectiveFromAtOrAfterEffectiveUntilIsRejected() {
+        service.register(TENANT_A, "standard-qa", null,
+                List.of(new RubricCriterion("tone", "Tone", 1.0, 5)));
+        Instant now = Instant.now();
+
+        assertThatThrownBy(() -> service.configureSampling(TENANT_A, "standard-qa", null, null, now, now))
+                .isInstanceOf(IllegalArgumentException.class)
+                .hasMessageContaining("effectiveFrom must be before effectiveUntil");
+    }
+
+    @Test
+    void configuringSamplingForAnUnknownRubricIsRejected() {
+        assertThatThrownBy(() -> service.configureSampling(TENANT_A, "no-such-rubric", 50, null, null, null))
+                .isInstanceOf(IllegalArgumentException.class)
                 .hasMessageContaining("Unknown rubric");
     }
 }

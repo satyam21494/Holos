@@ -2005,6 +2005,67 @@ Not started: a sampling policy, a read path, and live call monitoring.
 
 Suite: 505 tests, all green (499 → 505, matching exactly the 6 added).
 
+### Slice 41 — Stage 4: AI QA, fifth slice — configurable sampling (date range and duration; "by agent" stays a named gap)
+
+Closes the two dimensions of "configurable sampling (by agent, date range, duration)" that turned
+out to be genuinely buildable, and resolves a real tension between what the checklist literally asks
+for and a design principle this codebase already committed to elsewhere, rather than picking one
+side silently.
+
+**`QaRubric` gained a sampling policy the identical way a schema already gained a webhook: attached
+as its own step, not a `register()` parameter.** `V20__qa_rubric_sampling.sql` adds four nullable
+columns; `QaRubricService.configureSampling` is a new, separate, tenant-scoped method reusing the
+exact "attach later, most rubrics won't need it" reasoning `configureWebhookDelivery` already
+established for delivery. A rubric with nothing configured evaluates every call — behavior
+unchanged from before this slice existed, proved directly by
+`aRubricWithNoSamplingConfiguredEvaluatesEveryCallUnchanged` rather than merely assumed from reading
+the code.
+
+**Duration and effective-window sampling fit the real-time `CallCompleted` listener naturally,
+because `QaRunner` already has exactly the inputs they need at the moment it runs.**
+`BankingVoiceAgentService.endSession()` computes `endedAt` and already holds `session.getStartedAt()`
+at the exact call site where `qaRunner.runForCompletedCall(...)` is invoked — passing the resulting
+`Duration` straight through avoids a redundant lookup a duration-based sampling check would otherwise
+need. `samplingEffectiveFrom`/`samplingEffectiveUntil` compare against `Instant.now()` captured once
+per `runForCompletedCall` invocation (not once per rubric, so multiple rubrics on the same call agree
+on "now"), which is naturally close enough to `endedAt` that "evaluate calls between two dates" reads
+correctly as "is this policy active right now," not an approximation stretched to fit.
+
+**`sampleRatePercent` required actually resolving a real tension in this codebase's own stated
+design philosophy, not picking a side unilaterally.** `ShadowRunProperties`' own javadoc argues
+explicitly against probabilistic rollout: "why did this specific call take the new path needs a
+deterministic, auditable answer a config diff can show, not a coin flip a log line has to explain
+after the fact." But "configurable sampling" in AI QA's own checklist line is a literal ask for
+percentage-based sampling — the standard shape of "review 10% of calls" in real call-center QA
+tooling, not a rollout-percentage decision at all. The resolution: a deterministic hash bucket,
+`Math.floorMod(sessionId.hashCode(), 100) < sampleRatePercent`. This is genuinely a percentage
+sample across a population of many calls (roughly `sampleRatePercent`% of session ids land in
+bucket), while remaining exactly as auditable as `ShadowRunProperties`' allowlist — the same call id
+always produces the same in/out decision, so "why was this call sampled" has a config-and-hash
+answer, not a die roll. `theSampleRateDecisionIsDeterministicPerSessionId` proves the property
+directly: the same session id evaluated twice against the same rubric produces the same outcome
+both times, whichever side of the threshold its hash happens to land on — the test doesn't assume
+which side, it derives the expected bucket independently and asserts both runs agree with it.
+
+**"By agent" sampling is not attempted, and stays named as a real, current gap rather than being
+quietly dropped from the checklist line now that its two siblings are done.** Nothing about this
+slice changed the underlying fact from three slices ago: no call today records which `AgentVersion`
+ran it, and `call_sessions` still has no such column. Marking the checklist line done while silently
+narrowing its scope would have been a worse outcome than leaving the sub-item explicitly unchecked
+with the reason restated.
+
+Proved by six new tests in `QaRunnerTest` (no-sampling-configured evaluates unchanged; a call
+shorter than the configured minimum is skipped, one meeting it is evaluated; a call outside the
+effective window is skipped; a 100% sample rate evaluates every call; the deterministic-bucket
+property) and six new tests in `QaRubricServiceTest` (configuring and clearing a sampling policy
+round-trips every field correctly; an out-of-range `sampleRatePercent`, a negative
+`minDurationSeconds`, and an `effectiveFrom` at or after `effectiveUntil` are each rejected;
+configuring sampling for an unknown rubric is rejected) — plus the full existing suite re-run clean.
+
+Not started: a read path and live call monitoring — the only two Stage 4 items left.
+
+Suite: 517 tests, all green (505 → 517, matching exactly the 12 added).
+
 
 ## Implementation order
 

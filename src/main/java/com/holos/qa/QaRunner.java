@@ -9,6 +9,8 @@ import com.holos.qa.scoring.TranscriptLine;
 import com.holos.sessions.CallTranscriptEntryRepository;
 import java.math.BigDecimal;
 import java.math.RoundingMode;
+import java.time.Duration;
+import java.time.Instant;
 import java.util.List;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -56,13 +58,18 @@ public class QaRunner {
     }
 
     /**
-     * Scores every enabled rubric the tenant has registered against the given call's transcript,
-     * storing one {@link QaResult} per rubric. Never throws — a failure evaluating one rubric is
-     * logged and does not prevent the next rubric from running, the same "a provider that throws
-     * must not take the call down with it" discipline {@code PostCallAnalysisRunner} already
+     * Scores every enabled, sampled-in rubric the tenant has registered against the given call's
+     * transcript, storing one {@link QaResult} per rubric. Never throws — a failure evaluating one
+     * rubric is logged and does not prevent the next rubric from running, the same "a provider that
+     * throws must not take the call down with it" discipline {@code PostCallAnalysisRunner} already
      * applies to its own risky call.
+     *
+     * @param callDuration the just-ended call's total duration, for {@code minDurationSeconds}
+     *                     sampling — supplied by the caller rather than looked up again, since
+     *                     {@code BankingVoiceAgentService.endSession()} already has both
+     *                     {@code startedAt} and {@code endedAt} in hand at the exact call site
      */
-    public void runForCompletedCall(String tenantId, String sessionId) {
+    public void runForCompletedCall(String tenantId, String sessionId, Duration callDuration) {
         List<QaRubric> rubrics = rubricService.listForTenant(tenantId).stream()
                 .filter(QaRubric::isEnabled)
                 .toList();
@@ -70,8 +77,16 @@ public class QaRunner {
             return;
         }
 
+        Instant evaluatedAt = Instant.now();
+        List<QaRubric> sampledRubrics = rubrics.stream()
+                .filter(rubric -> isSampledIn(rubric, sessionId, callDuration, evaluatedAt))
+                .toList();
+        if (sampledRubrics.isEmpty()) {
+            return;
+        }
+
         List<TranscriptLine> transcript = loadTranscript(sessionId);
-        for (QaRubric rubric : rubrics) {
+        for (QaRubric rubric : sampledRubrics) {
             try {
                 evaluateOne(tenantId, sessionId, rubric, transcript);
             } catch (RuntimeException exception) {
@@ -81,6 +96,40 @@ public class QaRunner {
                 );
             }
         }
+    }
+
+    /**
+     * A rubric with no sampling configured (all four fields null) always samples in — unchanged
+     * behavior from before sampling existed. Otherwise every configured dimension must pass:
+     * duration floor, effective window, and a deterministic rate bucket. "By agent" sampling is not
+     * representable here at all — no call today records which {@code AgentVersion} ran it — and is
+     * not silently approximated by anything else.
+     *
+     * <p>{@code sampleRatePercent} is deterministic, not a coin flip: a call is bucketed by hashing
+     * its own session id (stable per the {@link String#hashCode()} contract), so the same call
+     * always lands on the same side of the threshold — a config diff explains why a call was or
+     * wasn't sampled, not a die roll a log line has to reconstruct after the fact, the same
+     * reasoning {@code ShadowRunProperties} already applies to choosing an allowlist over a random
+     * rollout percentage.
+     */
+    private boolean isSampledIn(QaRubric rubric, String sessionId, Duration callDuration, Instant evaluatedAt) {
+        Integer minDurationSeconds = rubric.getMinDurationSeconds();
+        if (minDurationSeconds != null && callDuration.toSeconds() < minDurationSeconds) {
+            return false;
+        }
+        Instant effectiveFrom = rubric.getSamplingEffectiveFrom();
+        if (effectiveFrom != null && evaluatedAt.isBefore(effectiveFrom)) {
+            return false;
+        }
+        Instant effectiveUntil = rubric.getSamplingEffectiveUntil();
+        if (effectiveUntil != null && evaluatedAt.isAfter(effectiveUntil)) {
+            return false;
+        }
+        Integer sampleRatePercent = rubric.getSampleRatePercent();
+        if (sampleRatePercent != null && sampleRatePercent < 100) {
+            return Math.floorMod(sessionId.hashCode(), 100) < sampleRatePercent;
+        }
+        return true;
     }
 
     private void evaluateOne(String tenantId, String sessionId, QaRubric rubric, List<TranscriptLine> transcript) {

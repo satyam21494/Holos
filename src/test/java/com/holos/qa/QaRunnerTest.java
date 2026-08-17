@@ -15,6 +15,8 @@ import com.holos.qa.scoring.QaScoringResult;
 import com.holos.sessions.CallTranscriptEntry;
 import com.holos.sessions.CallTranscriptEntryRepository;
 import java.math.BigDecimal;
+import java.time.Duration;
+import java.time.Instant;
 import java.util.List;
 import java.util.Map;
 import org.junit.jupiter.api.Test;
@@ -34,6 +36,7 @@ import org.springframework.transaction.annotation.Transactional;
 class QaRunnerTest {
 
     private static final String TENANT = "acme-bank";
+    private static final Duration A_TYPICAL_CALL = Duration.ofSeconds(120);
 
     @Autowired
     private QaRubricService rubricService;
@@ -52,7 +55,7 @@ class QaRunnerTest {
         QaScoringGateway gateway = mock(QaScoringGateway.class);
         QaRunner runner = runner(gateway);
 
-        runner.runForCompletedCall(TENANT, "call-1");
+        runner.runForCompletedCall(TENANT, "call-1", A_TYPICAL_CALL);
 
         verifyNoInteractions(gateway);
         assertThat(resultRepository.findBySessionId("call-1")).isEmpty();
@@ -74,7 +77,7 @@ class QaRunnerTest {
         )));
         QaRunner runner = runner(gateway);
 
-        runner.runForCompletedCall(TENANT, "call-1");
+        runner.runForCompletedCall(TENANT, "call-1", A_TYPICAL_CALL);
 
         verify(gateway).evaluate(anyList(), anyList());
         List<QaResult> stored = resultRepository.findBySessionId("call-1");
@@ -96,7 +99,7 @@ class QaRunnerTest {
         when(gateway.evaluate(anyList(), anyList())).thenReturn(QaScoringResult.empty());
         QaRunner runner = runner(gateway);
 
-        runner.runForCompletedCall(TENANT, "call-1");
+        runner.runForCompletedCall(TENANT, "call-1", A_TYPICAL_CALL);
 
         assertThat(resultRepository.findBySessionId("call-1").get(0).getOverallScore()).isNull();
     }
@@ -117,7 +120,7 @@ class QaRunnerTest {
                 .thenReturn(new QaScoringResult(Map.of("tone", new CriterionResult(4, 1))));
         QaRunner runner = runner(gateway);
 
-        runner.runForCompletedCall(TENANT, "call-1");
+        runner.runForCompletedCall(TENANT, "call-1", A_TYPICAL_CALL);
 
         assertThat(resultRepository.findBySessionId("call-1")).hasSize(1);
     }
@@ -133,9 +136,112 @@ class QaRunnerTest {
         QaScoringGateway gateway = mock(QaScoringGateway.class);
         QaRunner runner = runner(gateway);
 
-        runner.runForCompletedCall(TENANT, "call-1");
+        runner.runForCompletedCall(TENANT, "call-1", A_TYPICAL_CALL);
 
         verifyNoInteractions(gateway);
+    }
+
+    @Test
+    void aRubricWithNoSamplingConfiguredEvaluatesEveryCallUnchanged() {
+        rubricService.register(TENANT, "standard-qa", null, List.of(
+                new RubricCriterion("tone", "Tone", 1.0, 5)
+        ));
+        saveTranscriptEntry("call-1", 1, "customer", "hello");
+
+        QaScoringGateway gateway = mock(QaScoringGateway.class);
+        when(gateway.evaluate(anyList(), anyList()))
+                .thenReturn(new QaScoringResult(Map.of("tone", new CriterionResult(4, 1))));
+
+        runner(gateway).runForCompletedCall(TENANT, "call-1", Duration.ofSeconds(1));
+
+        assertThat(resultRepository.findBySessionId("call-1")).hasSize(1);
+    }
+
+    @Test
+    void aCallShorterThanTheConfiguredMinimumDurationIsSkipped() {
+        rubricService.register(TENANT, "standard-qa", null, List.of(
+                new RubricCriterion("tone", "Tone", 1.0, 5)
+        ));
+        rubricService.configureSampling(TENANT, "standard-qa", null, 60, null, null);
+        saveTranscriptEntry("call-1", 1, "customer", "hello");
+
+        QaScoringGateway gateway = mock(QaScoringGateway.class);
+        runner(gateway).runForCompletedCall(TENANT, "call-1", Duration.ofSeconds(30));
+
+        verifyNoInteractions(gateway);
+        assertThat(resultRepository.findBySessionId("call-1")).isEmpty();
+    }
+
+    @Test
+    void aCallAtOrAboveTheConfiguredMinimumDurationIsEvaluated() {
+        rubricService.register(TENANT, "standard-qa", null, List.of(
+                new RubricCriterion("tone", "Tone", 1.0, 5)
+        ));
+        rubricService.configureSampling(TENANT, "standard-qa", null, 60, null, null);
+        saveTranscriptEntry("call-1", 1, "customer", "hello");
+
+        QaScoringGateway gateway = mock(QaScoringGateway.class);
+        when(gateway.evaluate(anyList(), anyList()))
+                .thenReturn(new QaScoringResult(Map.of("tone", new CriterionResult(4, 1))));
+
+        runner(gateway).runForCompletedCall(TENANT, "call-1", Duration.ofSeconds(60));
+
+        assertThat(resultRepository.findBySessionId("call-1")).hasSize(1);
+    }
+
+    @Test
+    void aCallOutsideTheEffectiveWindowIsSkipped() {
+        rubricService.register(TENANT, "standard-qa", null, List.of(
+                new RubricCriterion("tone", "Tone", 1.0, 5)
+        ));
+        Instant farFuture = Instant.now().plusSeconds(3600);
+        rubricService.configureSampling(TENANT, "standard-qa", null, null, farFuture, null);
+        saveTranscriptEntry("call-1", 1, "customer", "hello");
+
+        QaScoringGateway gateway = mock(QaScoringGateway.class);
+        runner(gateway).runForCompletedCall(TENANT, "call-1", A_TYPICAL_CALL);
+
+        verifyNoInteractions(gateway);
+    }
+
+    @Test
+    void aSampleRateOfOneHundredEvaluatesEveryCall() {
+        rubricService.register(TENANT, "standard-qa", null, List.of(
+                new RubricCriterion("tone", "Tone", 1.0, 5)
+        ));
+        rubricService.configureSampling(TENANT, "standard-qa", 100, null, null, null);
+        saveTranscriptEntry("call-1", 1, "customer", "hello");
+
+        QaScoringGateway gateway = mock(QaScoringGateway.class);
+        when(gateway.evaluate(anyList(), anyList()))
+                .thenReturn(new QaScoringResult(Map.of("tone", new CriterionResult(4, 1))));
+
+        runner(gateway).runForCompletedCall(TENANT, "call-1", A_TYPICAL_CALL);
+
+        assertThat(resultRepository.findBySessionId("call-1")).hasSize(1);
+    }
+
+    @Test
+    void theSampleRateDecisionIsDeterministicPerSessionId() {
+        rubricService.register(TENANT, "standard-qa", null, List.of(
+                new RubricCriterion("tone", "Tone", 1.0, 5)
+        ));
+        // A session id whose hash bucket is guaranteed out of a 1% sample.
+        int bucket = Math.floorMod("call-deterministic".hashCode(), 100);
+        rubricService.configureSampling(TENANT, "standard-qa", 1, null, null, null);
+        saveTranscriptEntry("call-deterministic", 1, "customer", "hello");
+
+        QaScoringGateway gateway = mock(QaScoringGateway.class);
+        when(gateway.evaluate(anyList(), anyList()))
+                .thenReturn(new QaScoringResult(Map.of("tone", new CriterionResult(4, 1))));
+
+        runner(gateway).runForCompletedCall(TENANT, "call-deterministic", A_TYPICAL_CALL);
+        runner(gateway).runForCompletedCall(TENANT, "call-deterministic", A_TYPICAL_CALL);
+
+        // Both runs must agree, whichever side of the 1% threshold this particular id's hash falls on.
+        boolean expectedSampledIn = bucket < 1;
+        List<QaResult> stored = resultRepository.findBySessionId("call-deterministic");
+        assertThat(stored).hasSize(expectedSampledIn ? 2 : 0);
     }
 
     private void saveTranscriptEntry(String sessionId, int sequence, String speaker, String text) {

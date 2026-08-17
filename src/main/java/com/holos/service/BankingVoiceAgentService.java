@@ -467,7 +467,8 @@ public class BankingVoiceAgentService {
                 postCallAnalysisRunner.runForCompletedCall(session.getTenantId(), session.getSessionId());
             }
             if (qaRunner != null) {
-                qaRunner.runForCompletedCall(session.getTenantId(), session.getSessionId());
+                qaRunner.runForCompletedCall(
+                        session.getTenantId(), session.getSessionId(), Duration.between(session.getStartedAt(), endedAt));
             }
             realtimeSessionClient.endSession(session);
         }

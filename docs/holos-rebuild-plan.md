@@ -782,12 +782,22 @@ infrastructure.
           class can enforce locally, enforce locally" split `AnalysisField`/`ExtractionSchemaValidator`
           already draws — `RubricValidator` checks only what needs the whole criterion list at once
           (at least one criterion, no duplicate keys)
-    - [ ] "By agent" sampling is not yet possible and is named as a real gap, not glossed over: no
-          call today records which `AgentVersion`/`AgentDefinition` ran it — `CallSession` and
-          `call_sessions` have no such column, confirmed by `CallSession`'s own doc comment
-          ("there is no tenant-level 'active production agent' concept yet"). Date-range and
-          duration sampling remain genuinely buildable (`call_sessions.started_at`/`ended_at` are
-          always populated for a completed call) but are not built yet either
+    - [x] Configurable sampling — date range and duration, the two dimensions that were genuinely
+          buildable. `QaRubric` gained four nullable columns (`V20__qa_rubric_sampling.sql`),
+          configured as their own step via `QaRubricService.configureSampling`, the same
+          "attached separately from registration" pattern `configureWebhookDelivery` already
+          established: a rubric with no sampling policy configured keeps evaluating every call,
+          unchanged from before sampling existed. `minDurationSeconds` skips calls shorter than a
+          floor; `samplingEffectiveFrom`/`samplingEffectiveUntil` bound an active window. A
+          `sampleRatePercent` is genuinely a percentage sample, but deterministic rather than a coin
+          flip: a call is bucketed by hashing its own session id, so the same call always lands on
+          the same side of the threshold — the same "a config diff, not a die roll, explains why"
+          reasoning `ShadowRunProperties` already applies to choosing an allowlist over a random
+          rollout percentage, now reconciled with a literal percentage-sampling ask instead of
+          rejecting the ask outright. **"By agent" sampling remains genuinely impossible and stays
+          named as a real, current gap**: no call today records which `AgentVersion`/`AgentDefinition`
+          ran it — `CallSession` and `call_sessions` have no such column, confirmed by `CallSession`'s
+          own doc comment ("there is no tenant-level 'active production agent' concept yet")
     - [x] The scoring gateway: `QaScoringGateway` — `PostCallExtractionGateway`'s discipline
           (opt-in, one call, hard timeout, bounded input, fails safe) applied to a rubric's weighted
           criteria, plus one genuinely new validation step neither existing gateway needed: an
@@ -1241,9 +1251,25 @@ dominate one on a smaller scale just because its raw numbers are bigger. `null`,
 criterion survived validation at all — there is nothing honest to average, and `0` would misreport
 "scored zero" as indistinguishable from "nothing could be scored."
 
-Not started: a sampling policy, a read path, and live call monitoring — all untouched.
+**AI QA's fifth slice: configurable sampling, closing the two dimensions that were genuinely
+buildable and naming the one that still isn't.** `QaRubric` gained a nullable sampling policy
+(`V20__qa_rubric_sampling.sql`), configured as its own step the same way a schema's webhook already
+is — a rubric with nothing configured evaluates every call, exactly as before this slice.
+`minDurationSeconds` and an effective window (`samplingEffectiveFrom`/`Until`) both fit the
+real-time `CallCompleted` listener naturally, since `QaRunner` already has the call's duration and
+"now" in hand at evaluation time. `sampleRatePercent` reconciles a real tension: the checklist asks
+for percentage-based sampling, but `ShadowRunProperties` already argued against probabilistic
+rollout in this codebase, for good reason — "why did this call take this path" needs a deterministic
+answer, not a coin flip. The resolution is a deterministic hash bucket on the session id: a genuine
+percentage sample across many calls, but the same call always lands on the same side of the
+threshold, so a config diff still explains the outcome. "By agent" sampling remains what it always
+was — genuinely impossible without a schema change neither this slice nor the ones before it made,
+and it stays named as a real gap rather than quietly dropped from the checklist line.
+
+Not started: a read path and live call monitoring — the only two Stage 4 items left.
 
 **Next:** a read path over `qa_result` — the same shape `PostCallAnalysisController` already
-established for post-call analysis results, closing AI QA's storage-to-read loop the identical way.
+established for post-call analysis results, closing AI QA's storage-to-read loop the identical way
+and finishing AI QA as a checklist item entirely.
 
-Full suite: 505/505, all green.
+Full suite: 517/517, all green.
