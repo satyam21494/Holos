@@ -102,10 +102,10 @@ public class AgentVersion {
 
     public void promoteTo(AgentVersionStatus target, String promotedBy) {
         if (this.status == AgentVersionStatus.ARCHIVED) {
-            throw new IllegalStateException("Version " + versionId + " is archived and cannot be promoted.");
+            throw new AgentVersionPromotionException("Version " + versionId + " is archived and cannot be promoted.");
         }
         if (target.ordinal() <= this.status.ordinal() && target != AgentVersionStatus.ARCHIVED) {
-            throw new IllegalStateException(
+            throw new AgentVersionPromotionException(
                     "Cannot promote version " + versionId + " from " + status + " to " + target
                             + " — promotion only moves forward.");
         }

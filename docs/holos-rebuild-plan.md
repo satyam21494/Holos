@@ -878,7 +878,7 @@ infrastructure.
 ### Stage 5 — Builder UI + console (10–14 wk)
 This is where the existing frontend assets get used.
 
-- [ ] React Flow graph editor reading/writing `agent_version.graph` directly (§8's schema is the
+- [x] React Flow graph editor reading/writing `agent_version.graph` directly (§8's schema is the
       wire format, not just storage)
     - [x] The frontend scaffold — checked both of this item's premises against the real codebase
           first: no React project existed anywhere (the root `package.json` only bundles marketing
@@ -895,6 +895,52 @@ This is where the existing frontend assets get used.
           working — add nodes, drag them, connect edges — but explicitly not wired to any agent's
           data, with a banner saying so directly on the page, since the backend half of this item
           does not exist yet
+    - [x] The `agent_version.graph` read/write API — `AgentController`
+          (`/api/v1/tenants/{tenantId}/agents/...`), the tenant-scoped create/read/promote surface
+          over `AgentVersionService`. "Write" means "author a new draft version," never "edit a
+          version's graph in place" — `AgentVersion`'s type/prompt/graph/tool-bindings fields have
+          no setters and never did, a versioning discipline that predates this slice, not one it
+          introduced; a create-and-promote API is the only shape the entity actually allows. A
+          `CONVERSATION_FLOW` version's graph still runs through `FlowGraphValidator` before a row is
+          ever written — the create endpoint changed nothing about that gate, it only gave HTTP
+          callers a way to reach it, and a rejected graph now comes back as a 400 with
+          `FlowGraphValidator`'s own message instead of only ever being enforced from Java code.
+          Promotion conflicts (an archived version, or promoting backward) come back as 409, via a
+          new `AgentVersionPromotionException` — deliberately narrower than a blanket
+          `IllegalStateException → 409` handler, since several existing services throw plain
+          `IllegalStateException` for genuine internal failures that must stay a 500.
+    - [x] Wiring the scaffold to the API — the canvas now creates real `AgentDefinition`s, lists
+          and loads a tenant's agents/versions, populates the canvas from a loaded
+          `CONVERSATION_FLOW` version's real graph, and saves the canvas as a new draft version
+          through `AgentController`, surfacing `FlowGraphValidator`'s own rejection message inline
+          when a graph is invalid. Two real bugs found only by loading the page in a browser and
+          exercising the full round trip, not by `npm run build` or the automated suite: (1) a
+          genuine CSS bug — `.graph-editor-canvas` relied on `flex:1`/`height:100%` resolving
+          against an ancestor's height, which broke once the new agent/version panels sat above the
+          canvas with no fixed-height ancestor to resolve against, collapsing XyFlow's own root
+          container to `height:0` and silently hiding every node and edge; fixed with an explicit
+          height on the canvas wrapper instead of asking a percentage chain to resolve correctly.
+          (2) A `ResizeObserver` starvation quirk specific to the headless browser pane used for
+          verification — confirmed with a standalone test (`new ResizeObserver(...).observe(div)`
+          never fired its callback at all, even for a static div, until a screenshot forced a real
+          compositor frame) — not an application bug, since XyFlow depends on `ResizeObserver` to
+          mark nodes measured before showing them, and real browsers fire it promptly; noted here
+          rather than silently worked around, since a workaround for a testing-tool artifact has no
+          business in application code. Node layout is not persisted server-side, so a loaded graph
+          is re-laid-out left to right every time rather than remembering where an author dragged
+          each node — `FlowGraph` itself carries no position data, so this is a real, named gap, not
+          a UI oversight
+    - [x] Promoting a version from the canvas — acts on the selected version directly, not on
+          whatever happens to be on the canvas (promoting and editing are unrelated operations, the
+          same "no in-place edit, only create-and-promote" shape `AgentController`'s own javadoc
+          already states). `DRAFT` is excluded from the promotion-target dropdown client-side —
+          it is never a valid target since a version is already created as `DRAFT`, so there is no
+          reason to let an author pick it just to watch the server reject it. A disallowed
+          transition (an archived version, or promoting backward) surfaces
+          `AgentVersionPromotionException`'s own message directly, verified end to end in a
+          browser: promoted a real seeded version DRAFT → STAGING → PRODUCTION, then attempted
+          PRODUCTION → STAGING and got back exactly "Cannot promote version ... from PRODUCTION to
+          STAGING — promotion only moves forward." in the panel, not just in a network tab
 - [ ] Call list, transcript viewer, cost-per-call breakdown (reads ClickHouse `call_summary`)
 - [ ] QA drill-down from portfolio score to individual flagged calls
 - [ ] Existing `web/` assets integrated as the marketing/demo shell around the console
@@ -1426,4 +1472,69 @@ The canvas itself is real and working — nodes render, "Add node" adds one, edg
 dragging — but it is honestly, visibly not wired to any agent's data: a banner says so directly on
 the page. Wiring it to a real `agent_version.graph` read/write API is the next slice, not this one.
 
-Full suite: 546/546, all green.
+**The `agent_version.graph` read/write API is done.** `AgentController`
+(`/api/v1/tenants/{tenantId}/agents/...`) is the tenant-scoped surface over `AgentVersionService` —
+create an `AgentDefinition`, list/read it, create a new `AgentVersion` (`SINGLE_PROMPT` or
+`CONVERSATION_FLOW`), list/read versions, and promote one forward through its lifecycle.
+
+**"Write" means "author a new draft version," never "edit a version's graph in place" — and that
+was already true before this slice, not a constraint it introduced.** `AgentVersion`'s
+type/prompt/graph/tool-bindings fields have had no setters since Stage 2; a version is immutable
+once created by design, so a create-and-promote API is the only shape the entity actually allows.
+Checking that against the checklist's "reading/writing `agent_version.graph` directly" phrasing
+mattered: it would have been easy to read "writing" as "PATCH a version's graph" and either build an
+endpoint the entity can't honestly support or quietly weaken the entity's own immutability to make
+one fit. Neither happened — the API matches what the domain already enforces.
+
+**A rejected graph reaches a caller as an actionable 400, not a 500, without changing what gets
+validated or when.** `FlowGraphValidator` already ran inside `AgentVersionService
+.createConversationFlowVersion` before this slice; a malformed graph never reached the database
+either way. What was missing was an HTTP-facing translation of that failure —
+`ApiExceptionHandler.handleFlowGraphValidation` maps `FlowGraphValidationException` to 400 with the
+validator's own message, so a builder UI can show a caller exactly which phase-ordering or unknown-
+workflow-key problem it needs to fix.
+
+**Promotion conflicts needed their own exception type, not a blanket handler.** An archived version,
+or a promotion moving backward, is a real client-facing conflict (409), but `AgentVersion.promoteTo`
+previously threw a plain `IllegalStateException` — and several other services (`QaRubricService`,
+`PostCallAnalysisSchemaService`) throw that same type for genuine internal failures (a JSON payload
+that fails to deserialize) that must stay a 500. Rather than reclassify all of those, `promoteTo` now
+throws `AgentVersionPromotionException` (a subclass of `IllegalStateException`, so every existing
+test asserting `isInstanceOf(IllegalStateException.class)` still passes unchanged), and only that
+specific subclass maps to 409.
+
+**The frontend scaffold is now wired to this API, closing out the graph editor checklist item.**
+Create an agent, list an tenant's agents and their versions, load a `CONVERSATION_FLOW` version's
+real graph onto the canvas, and save the canvas as a new draft — all through `AgentController`, with
+`FlowGraphValidator`'s own rejection message shown inline when a graph is invalid rather than only
+visible in a network tab.
+
+**Two real bugs, both found only by actually loading the page and exercising the full round trip —
+`npm run build` and the automated suite both stayed green through both of them.** First, a genuine
+CSS bug: `.graph-editor-canvas` relied on `flex:1`/`height:100%` resolving against an ancestor's
+definite height, which broke the moment the new agent/version panels sat above the canvas with no
+fixed-height ancestor in the chain — XyFlow's own root container silently collapsed to `height:0`,
+hiding every node and edge with no console error at all. Fixed with an explicit height on the canvas
+wrapper instead of asking a percentage chain to resolve correctly. Second, a `ResizeObserver`
+starvation quirk specific to the headless browser pane used to verify this slice — confirmed with a
+standalone test (`new ResizeObserver(cb).observe(div)` on a plain, freshly created div never fired
+`cb` at all, even after 3 seconds, until a screenshot action forced a real compositor frame) — not an
+application bug, since XyFlow depends on `ResizeObserver` to mark a node "measured" before revealing
+it, and a real browser fires that callback promptly. Documented here rather than silently coded
+around, since a workaround for a testing-tool artifact has no business shipping in application code.
+
+**Promoting a version from the canvas is now built too, closing the graph editor checklist item
+entirely.** A "Promote to"/"Promoted by" control acts on the selected version directly — promoting
+and editing are unrelated operations, the same "no in-place edit, only create-and-promote" shape
+`AgentController` already established. `DRAFT` is excluded from the target dropdown client-side,
+since a version is already created as `DRAFT` and offering it as a promotion target would only ever
+produce a rejection. A disallowed transition — an archived version, or promoting backward — surfaces
+`AgentVersionPromotionException`'s own message directly in the panel; verified end to end against a
+real seeded version: DRAFT → STAGING → PRODUCTION succeeded, then PRODUCTION → STAGING came back
+with exactly "Cannot promote version ... from PRODUCTION to STAGING — promotion only moves forward."
+
+Node layout is still not persisted server-side, so a loaded graph is re-laid-out left to right every
+time rather than remembering where an author actually dragged each node — `FlowGraph` itself carries
+no position data, a real, named gap rather than an oversight.
+
+Full suite: 558/558, all green (no backend tests changed this slice — frontend-only).

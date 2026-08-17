@@ -2314,6 +2314,179 @@ existing suite re-run clean.
 
 Suite: 543 tests, all green (543 → 546, matching exactly the 3 added).
 
+### Slice 46 — Stage 5: the `agent_version.graph` read/write API
+
+The backend half of Stage 5's first checklist item, following directly on the frontend scaffold —
+`AgentController` (`/api/v1/tenants/{tenantId}/agents/...`), a tenant-scoped create/read/promote
+surface over the `AgentDefinition`/`AgentVersion` domain Stage 2 already built.
+
+**"Write" means "author a new draft version" — never "edit a version's graph in place" — and
+that constraint predates this slice, it doesn't introduce it.** `AgentVersion`'s type, prompt,
+graph, and tool-bindings fields have had no setters since Stage 2 (`graph_json` is even
+`updatable = false` at the JPA column level); a version is immutable once created, superseded by a
+new one rather than mutated. Checking the checklist's "reading/writing `agent_version.graph`
+directly" phrasing against that fact mattered before writing any code: reading "writing" as "PATCH a
+version's graph" would have meant either building an endpoint the entity structurally cannot support,
+or weakening its immutability to make one fit — both worse than recognizing up front that
+create-and-promote is the only shape the domain actually allows, and building exactly that.
+
+**Copied `TenantPlatformController`'s shape, not the read-only controllers Stage 4 built.**
+`QaController`/`PostCallAnalysisController` are read-only, so neither offered a template for a
+controller that genuinely writes. `TenantPlatformController` (`POST /api/v1/platform/tenants`) is
+the one existing controller in this codebase that already does real authoring writes over HTTP —
+`@Valid @RequestBody` request records, `201 Created` on creation — so `AgentController` follows that
+shape instead: `AgentDefinitionCreateRequest`/`AgentVersionCreateRequest`/`AgentVersionPromoteRequest`
+are dedicated request records, not the domain entities themselves, matching
+`TenantOnboardingRequest`'s own separation from `TenantRecord`.
+
+**One cross-field rule with no bean-validation annotation to express it, so it's checked in code.**
+`AgentVersionCreateRequest` carries both `promptText` and `graph`, but exactly one is required
+depending on `agentType` — `SINGLE_PROMPT` needs `promptText`, `CONVERSATION_FLOW` needs `graph`.
+`AgentController.createVersion` checks this explicitly and throws `IllegalArgumentException` (→ 400)
+naming the missing field, the same "validate in code, not in an annotation that can't express a
+cross-field rule" choice `QaRubricService.configureSampling` already makes for its own bounds
+checking.
+
+**A malformed graph was already rejected before a row was written — this slice only gave that
+rejection an HTTP-facing shape.** `FlowGraphValidator` has run inside
+`AgentVersionService.createConversationFlowVersion` since Stage 2; nothing about when or what it
+validates changed here. What was missing was `ApiExceptionHandler` mapping
+`FlowGraphValidationException` to a 400 with the validator's own message — previously this exception
+had no HTTP surface at all, since no controller ever called the method that could throw it. The same
+gap existed for `RubricValidationException` in AI QA (never mapped, because `QaController` never
+exposes a write path that could trigger it) — this slice is the first controller in the codebase to
+actually need one of these validation-exception mappings, not the first slice to discover the gap.
+
+**Promotion conflicts needed a narrower fix than the obvious one.** An archived version, or a
+promotion that would move backward, is a genuine client-facing conflict — 409, not 400 or 500. But
+`AgentVersion.promoteTo` threw a plain `IllegalStateException` for both cases, and a blanket
+`IllegalStateException -> 409` handler in `ApiExceptionHandler` would have also reclassified every
+other `IllegalStateException` in this codebase — several of which (`QaRubricService`,
+`PostCallAnalysisResultQueryService`, `PostCallAnalysisSchemaService`) mean "a JSON payload failed to
+serialize or deserialize," a genuine internal failure that must stay a 500, not be reported to a
+caller as something they can fix by retrying. Introduced `AgentVersionPromotionException` instead —
+a subclass of `IllegalStateException`, so the three existing `AgentVersionServiceTest` cases
+asserting `isInstanceOf(IllegalStateException.class)` kept passing unchanged — and mapped only that
+specific subclass to 409.
+
+Proved by `AgentApiTest` (12: create and list agents scoped by tenant; an unknown or another
+tenant's agent 404s; a `SINGLE_PROMPT` version round-trips its prompt text with `graph: null`; a
+`CONVERSATION_FLOW` version round-trips its graph; both version types reject a request missing their
+required field with a 400 naming it; an invalid graph is rejected with the validator's own message
+and never reaches the database — confirmed by re-listing versions and finding none; versions list
+newest-first; a version id from another agent 404s exactly like an unknown one; a version promotes
+forward through `STAGING`/`PRODUCTION`; promoting backward and promoting an archived version both
+return 409 with the domain's own message) — plus the full existing suite re-run clean. The frontend
+scaffold from the previous slice is still not wired to this API; making the canvas actually load and
+save a real agent's graph is the next slice, not this one.
+
+Suite: 546 tests, all green (546 → 558, matching exactly the 12 added).
+
+### Slice 47 — Stage 5: wiring the graph editor scaffold to the `agent_version.graph` API
+
+Closes the graph editor checklist item entirely: the previous two slices built a working canvas
+scaffold and a working API with nothing connecting them; this one connects them.
+
+**A thin `api.ts` fetch client, typed to match `AgentController`'s DTOs exactly, plain-fetch same as
+`/assets/dashboard.js` already does — no new library, no new pattern.** `GraphEditorApp` gained an
+agent/version panel: enter a tenant id and list its agents, create a new agent, select one and its
+versions load, pick a version and load its graph onto the canvas, or save the current canvas as a
+new draft. Node data on the canvas now carries real `phase`/`workflowKey` fields (not just a display
+label) so a save can round-trip a structurally real `FlowNode`/`FlowEdge` pair back through
+`AgentController`. `ApiError`'s message — `FlowGraphValidator`'s own rejection text, or
+`AgentController`'s "graph is required"/"promptText is required" checks — is shown directly in the
+panel rather than translated or only visible in a network tab, the same "show the real validator
+message" choice already made for the backend API's own design in the previous slice.
+
+**Two real bugs, both found only by loading the page in an actual browser and exercising the full
+round trip — not by `npm run build`, which stayed green through both, and not by any automated
+test, since none of this is backend code a JUnit suite would touch.**
+
+First, a genuine CSS regression introduced by this slice's own panel markup.
+`.graph-editor-canvas` (XyFlow's direct parent) was styled `flex: 1; min-height: 520px`, which
+depends on its flex-column ancestor (`.graph-editor`) having a *definite* height for the
+percentage-height chain XyFlow's own root div relies on (`height: 100%`) to resolve against. Before
+this slice, `.graph-editor` had almost no other content above the canvas, so the chain happened to
+resolve. Once the agent/version panel and node-authoring form landed above the canvas, the flex
+column's own height became ambiguous, and XyFlow's root container silently collapsed to
+`height: 0` — nodes still appeared (positioned via a CSS `transform` that doesn't depend on the
+parent's resolved height at all), but every edge disappeared with no console error, no thrown
+exception, nothing to grep for. Diagnosed by directly reading `getBoundingClientRect()` on
+`.react-flow` in the running page and finding `height: 0` in the returned rect. Fixed by giving
+`.graph-editor-canvas` an explicit `height: 600px` instead of asking a percentage-height chain
+spanning several ancestors to resolve correctly — the same "don't ask the browser to solve an
+ambiguity, remove the ambiguity" instinct that shows up throughout this codebase's backend code too.
+
+Second, and unrelated to the first: even after the CSS fix, edges still didn't render in the
+specific headless browser pane used to verify this slice. Chased through `useNodesInitialized`,
+pre-seeding `Node.measured`, and removing `fitView`, none of which changed anything — every newly
+mounted node stayed marked `visibility: hidden` in its own inline style indefinitely. Isolated with
+a minimal, completely unrelated test: `const div = document.createElement('div'); div.style.width =
+'100px'; div.style.height = '100px'; document.body.appendChild(div); new
+ResizeObserver(() => { fired = true; }).observe(div);` — `fired` stayed `false` for over three
+seconds, for a plain static div with no XyFlow involved at all. The callback only ran once a
+`computer.screenshot` action forced a real compositor frame — a documented category of headless-
+Chrome behavior where `ResizeObserver`/`IntersectionObserver`/`requestAnimationFrame` callbacks can
+be queued but never flushed for a page that's never actually been composited. XyFlow depends on
+`ResizeObserver` to mark a node "measured" before revealing it, so this pane-specific quirk
+manifested as invisible nodes and absent edges — but a real browser, which fires `ResizeObserver`
+for any element with real layout, does not have this problem, and no application code was changed
+to work around it. Documented here instead of silently patched, since a fix for a testing-tool
+artifact has no business shipping in the product.
+
+Proved by manual verification in the browser pane (forcing a compositor frame via screenshot,
+confirming the same round trip a real browser's ordinary render loop would complete on its own):
+create an agent, add two nodes with a real `workflowKey`, save fails with `FlowGraphValidator`'s own
+"more than one root" message when no edge connects them (confirmed via the real HTTP 400 response,
+inspected directly), then loading a version seeded via the real API round-trips its graph onto the
+canvas with the edge visibly connecting both nodes — plus the full existing suite re-run clean
+(558/558; this slice touches no backend code, so the count is unchanged from the previous slice).
+
+Not built yet: promoting a version from the canvas (the API exists; no UI button calls it), and node
+layout is not persisted server-side, so a loaded graph is re-laid-out left to right every time rather
+than remembering where an author dragged each node.
+
+Suite: 558 tests, all green (unchanged — frontend-only slice).
+
+### Slice 48 — Stage 5: promoting a version from the canvas; the graph editor checklist item is now complete
+
+Closes the last gap the previous slice named explicitly. A "Promote to"/"Promoted by" control sits
+next to the version selector; picking a target and clicking Promote calls the same
+`POST .../versions/{versionId}/promote` `AgentController` route the backend slice built two slices
+ago, which until now had no caller anywhere in the console.
+
+**Acts on the selected version directly, not on whatever the canvas currently holds.** Promoting and
+editing a graph are unrelated operations — `AgentController`'s own javadoc already states there is no
+in-place edit at all, only create-and-promote, so a "promote the canvas" button would have been the
+wrong mental model regardless of implementation. The promote control reads `versionId` (the picked
+row in the version dropdown), not `nodes`/`edges` (the canvas's live editing state), and stays usable
+even before or after loading a graph onto the canvas.
+
+**`DRAFT` is excluded from the promotion-target dropdown client-side, not left in for the server to
+reject.** Every version is created as `DRAFT`; offering it as a promotion target would only ever
+produce a 409 with no useful information a client couldn't have already known. The other three
+`AgentVersionStatus` values (`STAGING`, `PRODUCTION`, `ARCHIVED`) are all offered — the client does
+not try to further second-guess which one is currently reachable from the version's present status;
+`AgentVersionPromotionException`'s own message already tells the caller exactly why an attempt was
+rejected, so pre-filtering beyond "not DRAFT" would be guessing at business logic already correctly
+enforced server-side, not adding real value.
+
+**The version list updates in place after a successful promotion, not via a full re-fetch.** The
+promote handler replaces the matching entry in the existing `versions` array with the response
+`AgentController` already returned, the same "the mutation response is authoritative, don't
+re-query to confirm what the server just told you" pattern the save handler already uses for a newly
+created draft.
+
+Proved by manual verification against a real seeded version, the same "actually load the page"
+discipline the previous slice's two bug-finds already demonstrated is not optional for this kind of
+work: promoted DRAFT → STAGING (200, version dropdown and the "currently ..." hint both updated to
+STAGING), STAGING → PRODUCTION (200), then attempted PRODUCTION → STAGING and got back — verbatim, in
+the panel, not just in a network tab — "Cannot promote version ver_... from PRODUCTION to STAGING —
+promotion only moves forward." No new backend code, so the suite count is unchanged from the previous
+slice.
+
+Suite: 558 tests, all green (unchanged — frontend-only slice).
+
 
 ## Implementation order
 
