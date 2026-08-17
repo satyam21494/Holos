@@ -32,7 +32,7 @@
       <a href="/api-docs.html"><i data-lucide="braces"></i><span>API</span></a>
     </nav>
     <div class="product-header-meta">
-      <span class="product-live"><i class="product-status-dot"></i> Scaffold only</span>
+      <span class="product-live"><i class="product-status-dot"></i> Live API</span>
       <span class="product-user"><i><i data-lucide="user-round"></i></i><span>Holos operator<small>Agent builder</small></span></span>
     </div>
   </div>
@@ -40,14 +40,28 @@
 
 <main class="graph-editor-page-main" id="graph-editor-workspace">
   <div class="graph-editor-page-copy">
-    <span class="product-kicker">Stage 5 — Builder UI, first slice</span>
+    <span class="product-kicker">Stage 5 — Builder UI, second slice</span>
     <h1>Conversation flow graph editor.</h1>
     <p>A working canvas for the node-and-edge shape a <code>CONVERSATION_FLOW</code> agent's
-      <code>agent_version.graph</code> already uses server-side. Not yet wired to any agent's real
-      data — there is no read/write API for it yet.</p>
+      <code>agent_version.graph</code> uses server-side, wired to a real read/write API through
+      <code>AgentController</code>. Node layout is not yet persisted — a loaded graph is re-laid-out
+      left to right every time, since <code>FlowGraph</code> itself carries no position data.</p>
   </div>
   <div id="graph-editor-root"></div>
 </main>
+
+<footer class="product-footer">
+  <a class="product-footer-brand" href="/" aria-label="Holos home">
+    <span class="brand-symbol" aria-hidden="true"><i></i><i></i><i></i></span><span>Holos</span>
+  </a>
+  <nav class="product-footer-links" aria-label="Footer">
+    <a href="/#solutions">Industries</a>
+    <a href="/#trust">Trust</a>
+    <a href="/api-docs.html">API documentation</a>
+    <a href="/#contact">Start a pilot</a>
+  </nav>
+  <span class="product-footer-meta mono">HOLOS.CO.IN / <span data-year></span></span>
+</footer>
 
 </body>
 </html>
