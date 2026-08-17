@@ -4,5 +4,6 @@ public enum VoiceProvider {
     BROWSER,
     TWILIO,
     EXOTEL,
-    OPENAI_REALTIME
+    OPENAI_REALTIME,
+    LIVEKIT
 }

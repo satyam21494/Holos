@@ -3027,7 +3027,86 @@ since it requires a real running server. No Java code changed this slice.
 
 Suite: 580/580 Java tests unchanged (no backend code touched); Python: 6 → 10, all green.
 
-### Slice 56 — Stage 6: warm transfer with live context handoff
+### Slice 56 — Stage 6, second slice: Java learns about a LiveKit-native call
+
+Extends Slice 55's connectivity proof with real Java-side wiring, on the same checklist item.
+`LiveKitWebhookController` does for LiveKit exactly what `VoiceCallController`'s existing
+Twilio/Exotel endpoints already do for theirs — one provider webhook, one
+`BankingVoiceAgentService.startSession` call — gated behind `agent.livekit.enabled` (off by
+default, `@ConditionalOnProperty` on the whole controller class rather than a per-endpoint runtime
+check, the same shape `ClickHouseOutboxRelay` already established for a disabled-by-default
+integration).
+
+**Uses LiveKit's own `io.livekit.server.WebhookReceiver` for real signature verification, not an
+unauthenticated POST.** LiveKit signs webhook requests with an HMAC256 JWT over the exact raw
+request body (`iss` claim matching the configured API key, a `sha256` claim equal to
+base64(SHA-256(body))) — read straight from `WebhookReceiver`'s own source before writing anything
+against it, not assumed from the docs summary alone, which turned out to omit exact field names.
+
+**Listens for `participant_joined`, not `room_started` — a deliberate choice, not the obvious first
+guess.** A SIP dispatch rule can start a LiveKit room before the caller's own participant (and
+therefore their phone number, which LiveKit places in the SIP participant's `identity`) exists, so
+`room_started` alone would mean starting a `CallSession` with no caller identity at all — worse than
+Twilio's inbound webhook, which always has `From` by the time it fires. Filters to
+`ParticipantInfo.Kind.SIP` specifically (confirmed this enum value exists by reading the real
+`livekit_models.proto` rather than assuming a "SIP" kind existed) so an ordinary browser/WebRTC
+participant joining the same room later never starts a second `CallSession` for what is really one
+call.
+
+**Deliberately the full extent of the Java-side wiring for now, not silently declared "done."** This
+creates a real `CallSession` exactly as every other inbound provider already does, but does not yet
+bridge that session to `holos_media.livekit_agent`'s own room participant from Slice 55 — the two
+are not connected to each other. That bridge is the same unresolved design question named in Slice
+55 (today Java only ever reaches *out* to `media-runtime` via gRPC; a LiveKit-native call inverts
+that), not something adding a webhook happens to solve as a side effect.
+
+**A real, three-way dependency conflict, found only by actually running the code — not by reading
+version numbers off a dependency tree.** `io.livekit:livekit-server`'s own generated protobuf
+classes (`livekit.LivekitWebhook.WebhookEvent` etc.) are compiled against protobuf-java 4.x and
+threw `NoClassDefFoundError: com/google/protobuf/RuntimeVersion$RuntimeDomain` — they fail to even
+class-*load* — against this project's existing 3.25.5, pinned for `media.proto`'s gRPC stubs.
+Excluding `livekit-server`'s own protobuf-java transitive dependency made this *worse*, not better:
+Maven's "nearest wins" dependency mediation was already resolving to this project's older 3.25.5
+over LiveKit's newer transitive request regardless of any exclusion, since the direct `grpc-protobuf`
+dependency sits at a shallower depth than anything under `io.livekit:livekit-server`. Fixed with an
+explicit `<dependencyManagement>` entry forcing `protobuf-java` to LiveKit's 4.29.4 project-wide —
+then verified, not assumed, that protobuf-java 4.x still reads and writes protoc-3.25-generated wire
+format correctly, by re-running the *entire* existing suite, including
+`MediaRuntimeCrossLanguageTest` (the one test that round-trips real bytes through `media.proto`'s
+generated classes against a real, separately-started Python process) clean.
+
+A second, unrelated bug surfaced only against the real running application, invisible to the test
+suite entirely: an explicit `<scope>test</scope>` on the `com.auth0:java-jwt` dependency (added so
+tests could hand-sign a realistic webhook JWT without needing a live LiveKit server) shadowed the
+`runtime`-scope transitive dependency `WebhookReceiver` itself needs at actual runtime — Maven prefers
+a direct dependency declaration over a transitive one regardless of scope, so the explicit
+`test`-scoped declaration silently removed `java-jwt` from the real application's classpath instead
+of just adding it to the test classpath as intended. The test suite passed clean throughout; the
+actual running app crashed every single real webhook delivery with the same
+`NoClassDefFoundError: com/auth0/jwt/algorithms/Algorithm`. Only live verification caught this —
+started `docker compose --profile telephony`'s LiveKit server with a real `webhook:` block
+configured to POST to `host.docker.internal:8080` (the Docker-Desktop-for-Mac counterpart of the
+`network_mode: host` problem Slice 55 already found, mirrored in the other direction: reaching the
+Mac host *from* a container needs this special DNS name), then joined a plain LiveKit room from the
+host. Before the fix, LiveKit's own log showed a genuine `giving up after 5 attempt(s)` delivery
+failure for every event; after removing the incorrect scope restriction and restarting, the exact
+same sequence — `room_started`, `participant_joined`, `participant_left`, `room_finished` — came back
+`"statusCode": 200` in LiveKit's own delivery log, for real, signature-verified requests.
+
+Proved by 5 new tests in `LiveKitWebhookControllerTest`, each hand-signing its own request the exact
+way `WebhookReceiver` verifies one — a real HMAC256 JWT, not a mocked receiver, the same "test
+against the real wire contract" discipline `test_session.py` already established on the Python
+side: a SIP participant joining starts a real session with the correct room name and caller
+identity; a non-SIP participant does not; `room_started` alone does not; a bad signature is rejected
+outright rather than silently trusted; and a tampered body fails the checksum even when carrying an
+otherwise well-formed, correctly-issued JWT — plus the full existing suite re-run clean, plus the
+live webhook-delivery verification described above, which no unit test could have performed on its
+own since it requires a real running LiveKit server actually attempting real HTTP delivery.
+
+Suite: 580 → 585, all green, matching exactly the 5 tests added. Python suite unchanged (no Python
+code touched this slice).
+
+### Slice 57 — Stage 6: warm transfer with live context handoff
 
 Closes the Stage 6 checklist item extending `HumanHandoffService` from "speak and end" to "speak,
 then bridge audio with state attached." Checked the premise first, not assumed: the Stage 6
@@ -3098,8 +3177,9 @@ wire contract for both `createCall` and `updateCall`, plus a non-success status 
 failing silently), and 1 new test confirming the conference TwiML endpoint's exact response — plus
 the full existing suite re-run clean, plus the live verification described above.
 
-Suite: 580 → 589, all green, matching exactly the 9 tests added (5 + 3 + 1). Branched fresh off
-`main`, independent of the still-open Stage 6 SIP-trunking PRs above.
+Suite: 585 → 594, all green, matching exactly the 9 tests added (5 + 3 + 1). Branched off `main`
+before Slice 56 merged; rebased on top of it once it did, so this slice's own real numbers are
+relative to Slice 56's 585, not the 580 baseline this branch started from.
 
 ## Implementation order
 
