@@ -19,6 +19,7 @@ import com.holos.domain.AgentTurn;
 import com.holos.domain.CallIntent;
 import com.holos.domain.CallSession;
 import com.holos.domain.EscalationReason;
+import com.holos.domain.SentimentSignal;
 import com.holos.realtime.RealtimeSessionClient;
 import java.time.Instant;
 import java.util.Map;
@@ -63,6 +64,29 @@ class BankingVoiceAgentServiceTest {
         assertThat(turn.escalationRequired()).isTrue();
         assertThat(turn.escalationReason()).isEqualTo(EscalationReason.SAFETY_HAZARD);
         assertThat(turn.toolReference()).isEqualTo("ELECTRICAL_HAZARD");
+    }
+
+    @Test
+    void aFrustratedUtteranceIsCapturedAsTheSessionsCurrentSentiment() {
+        BankingVoiceAgentService service = service();
+        service.startSession("call-1", "+15551234567");
+
+        service.handleCustomerUtterance("call-1", "This is ridiculous, I want to speak to a real person");
+
+        assertThat(service.findSession("call-1")).isPresent();
+        assertThat(service.findSession("call-1").get().getSentiment())
+                .isEqualTo(SentimentSignal.FRUSTRATED);
+    }
+
+    @Test
+    void aNeutralUtteranceLeavesTheSessionsSentimentAtItsDefault() {
+        BankingVoiceAgentService service = service();
+        service.startSession("call-1", "+15551234567");
+
+        service.handleCustomerUtterance("call-1", "What is my account balance?");
+
+        assertThat(service.findSession("call-1").get().getSentiment())
+                .isEqualTo(SentimentSignal.NEUTRAL);
     }
 
     @Test

@@ -840,6 +840,26 @@ infrastructure.
           mirror there
 - [ ] Live call monitoring: streaming read model over the existing conversation event stream —
       transcript, sentiment, and a configurable auto-action trigger (e.g. flag for review)
+    - [x] Transcript and sentiment, as a polling read model — checked "the existing conversation
+          event stream" against the actual code first, the same discipline that already caught the
+          identical false premise for `CallCompleted`: `ConversationEvent`/`ConversationEventType`/
+          `ConversationEventDeduplicator` exist in `com.holos.conversation` but nothing anywhere
+          constructs a `ConversationEvent` or calls the deduplicator — vocabulary with no pipe
+          behind it, the Stage-4-wide pattern repeating one level down at turn granularity. Built
+          the honest version instead: `SentimentSignal` (moved from `com.holos.orchestration` to
+          `com.holos.domain` to avoid a package cycle, since `CallSession` needed to hold it and
+          `orchestration` already depends on `domain`) is now captured onto `CallSession` every
+          turn instead of being computed and discarded, and `LiveCallController`
+          (`/api/v1/tenants/{tenantId}/calls/{sessionId}/live`) reads it back alongside the live
+          transcript straight from the in-memory `CallSession` — the same tenant-scoped,
+          `EntityNotFoundException`-on-unowned shape `QaController`/`PostCallAnalysisController`
+          already established. **Polling, not push, and named as a real scope boundary**: no
+          SSE/WebSocket-to-browser infrastructure exists anywhere in this codebase — the one
+          WebSocket endpoint, `/media-stream`, is a caller-facing audio/text transport, the wrong
+          shape to repurpose for a supervisor watching a call
+    - [ ] A configurable auto-action trigger (e.g. flag for review) — not started; needs its own
+          concept distinct from `EscalationReason` (every existing value there means "hand off to a
+          human right now," not "annotate this call for a supervisor to look at later")
 
 ### Stage 5 — Builder UI + console (10–14 wk)
 This is where the existing frontend assets get used.
@@ -1289,10 +1309,39 @@ validation, a real LLM provider, `CallCompleted` wiring with a weighted overall 
 sampling, and now a read path. Both of Stage 4's remaining items from the original plan doc —
 post-call analysis and AI QA — are done. Only live call monitoring is left in the entire stage.
 
-Not started: live call monitoring — the only Stage 4 item left, untouched from the start.
+**Live call monitoring has its first slice done: transcript and sentiment, as a polling read
+model.** Checked "the existing conversation event stream" against the actual code before building
+on it, the same discipline that already caught the identical false premise for `CallCompleted` two
+levels up: `ConversationEvent`/`ConversationEventType`/`ConversationEventDeduplicator` exist in
+`com.holos.conversation`, but nothing anywhere constructs a `ConversationEvent` or calls the
+deduplicator — the Stage-4-wide "vocabulary with no pipe behind it" pattern, now confirmed at turn
+granularity too, not just call-completion.
 
-**Next:** live call monitoring — a streaming read model over the existing conversation event stream
-(transcript, sentiment, a configurable auto-action trigger), architecturally distinct from the other
-two Stage 4 items since it concerns *in-progress* calls, not completed ones.
+Built the honest version instead of the aspirational one. `SentimentSignal` — already computed every
+turn inside `OrchestrationPipeline.decide(...)` and then discarded, used only transiently to bias an
+escalation decision — moved from `com.holos.orchestration` to `com.holos.domain` (avoiding a package
+cycle: `CallSession` needed to hold it, and `orchestration` already depends on `domain`) and is now
+captured onto `CallSession` unconditionally, every turn, before any branch in
+`handleCustomerUtterance` can return. `LiveCallController`
+(`/api/v1/tenants/{tenantId}/calls/{sessionId}/live`) reads it back alongside the live transcript
+straight from the in-memory `CallSession` via `BankingVoiceAgentService.findSession` — the same
+tenant-scoped, `EntityNotFoundException`-on-unowned-or-unknown shape `QaController`/
+`PostCallAnalysisController` already established, reused rather than reinvented a third time.
 
-Full suite: 526/526, all green.
+**Polling, not push, and that is a named, deliberate scope boundary, not an oversight.** No
+SSE/WebSocket-to-browser infrastructure exists anywhere in this codebase — the one existing
+WebSocket endpoint, `/media-stream`, is a caller-facing audio/text transport (one connection, one
+call leg), architecturally the wrong shape to repurpose for a supervisor watching a different call's
+state from a separate connection. A client polls this endpoint for current state, the same shape
+`DashboardController` already uses for the rest of the operator-facing read surface; true push is
+real, separate future work.
+
+Not started: a configurable auto-action trigger (e.g. flag for review) — needs its own concept
+distinct from `EscalationReason`, since every existing value there means "hand off to a human right
+now," not "annotate this call for a supervisor to look at later," a genuinely different action with
+a genuinely different lifecycle.
+
+**Next:** the configurable auto-action trigger — the last piece of live call monitoring, and the
+last unbuilt piece of Stage 4 entirely.
+
+Full suite: 534/534, all green.

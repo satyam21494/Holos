@@ -6,6 +6,7 @@ import com.holos.config.AgentProperties;
 import com.holos.domain.CallIntent;
 import com.holos.domain.CallSession;
 import com.holos.domain.EscalationReason;
+import com.holos.domain.SentimentSignal;
 import com.holos.orchestration.inference.DisabledIntentInferencePort;
 import com.holos.orchestration.inference.IntentInferenceGateway;
 import com.holos.service.IntentClassifier;

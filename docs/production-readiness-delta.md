@@ -2122,6 +2122,72 @@ Not started: live call monitoring.
 
 Suite: 526 tests, all green (517 → 526, matching exactly the 9 added).
 
+### Slice 43 — Stage 4: live call monitoring, first slice — transcript and sentiment as a polling read model
+
+**Checked the checklist's literal premise before building on it, the same discipline that already
+caught the identical false premise for `CallCompleted`, now confirmed one level deeper.** The plan
+doc's live-call-monitoring line promised "a streaming read model over the existing conversation
+event stream." `com.holos.conversation` does contain `ConversationEvent`, `ConversationEventType`,
+and `ConversationEventDeduplicator` — but grepping the codebase for their constructors and callers
+turned up nothing: no code anywhere builds a `ConversationEvent` or calls the deduplicator. It's
+vocabulary with no pipe behind it, the exact shape of the finding that motivated Slice 30's
+`CallCompleted` event in the first place, just one level down — call-completion granularity versus
+turn granularity. Built the honest version instead of extending unused scaffolding to make the
+checklist's premise retroactively true.
+
+**`SentimentSignal` moved from `com.holos.orchestration` to `com.holos.domain`.** It already existed
+and was already computed every turn — `OrchestrationPipeline.decide(...)` classifies it to help
+decide whether to escalate — but the result was discarded the moment the method returned. Making it
+visible to a monitoring read meant persisting it onto `CallSession`, which lives in `com.holos
+.domain`. `orchestration` already depends on `domain` (e.g. `OrchestrationDecision` holds a
+`CallIntent`), so keeping `SentimentSignal` in `orchestration` and referencing it from `domain` would
+have opened a `domain → orchestration → domain` cycle. Moved the enum itself instead of routing
+around the problem, the same call already made for `CallIntent`.
+
+**Capture is unconditional, not just on the paths that happen to return a value.**
+`BankingVoiceAgentService.handleCustomerUtterance` calls `session.updateSentiment(decision
+.sentiment())` immediately after computing the `OrchestrationDecision`, before any of the method's
+several early-return branches (safety hazard, escalation, confirmation flow, tool routing) can exit
+— so live monitoring sees every turn's read regardless of which path that turn actually takes, not
+just the ones that fall through to the bottom of the method.
+
+**`LiveCallController` reuses the tenant-scoped read shape rather than inventing a third one.**
+`/api/v1/tenants/{tenantId}/calls/{sessionId}/live` sits under the same `TenantContextInterceptor`
+entitlement enforcement every other tenant-scoped route gets for free, and `LiveCallMonitoringService
+.requireLiveCall` throws `jakarta.persistence.EntityNotFoundException` for both an unknown session id
+and a session id owned by a different tenant — the identical "unowned and unknown are
+indistinguishable" natural-key discipline `QaController`/`PostCallAnalysisController` already
+established, applied here to an in-memory `CallSession` lookup instead of a repository query.
+`LiveCallView.from(session)` is a plain projection: current intent, sentiment, escalation state,
+verification state, the live redacted transcript, and start time — no new persistence, since
+`CallSession` state is already in memory for the duration of a call, matching the same
+lost-on-restart tradeoff already accepted for `pendingFlowNodeId`.
+
+**Polling, not push — named as a real, deliberate scope boundary.** No SSE or WebSocket-to-browser
+infrastructure exists anywhere in this codebase. The one WebSocket endpoint, `/media-stream`, is a
+caller-facing audio/text transport for the call itself — architecturally the wrong shape to
+repurpose for a supervisor's browser watching a different call's state over a separate connection.
+`LiveCallController` is a plain polling `GET`, the same shape `DashboardController` already uses for
+the rest of the operator-facing read surface; true push is real, separate future work, not something
+this slice quietly declines to mention.
+
+Proved by `LiveCallMonitoringServiceTest` (3: an owned call's view round-trips sentiment and
+transcript, another tenant's call and an unknown session id both throw `EntityNotFoundException`),
+`LiveCallApiTest` (3, following the established "seed through the real write path, assert through
+the real HTTP path" shape: a live call's transcript and sentiment read back correctly over HTTP,
+another tenant's call 404s, an unknown session id 404s), and two new
+`BankingVoiceAgentServiceTest` cases (a frustrated utterance is captured as the session's current
+sentiment; a neutral utterance leaves it at its `NEUTRAL` default) — plus the full existing suite
+re-run clean.
+
+Not started: a configurable auto-action trigger (e.g. flag for review) — the plan doc's other
+live-call-monitoring sub-item. It needs its own concept distinct from `EscalationReason`, since every
+existing value there means "hand off to a human right now," not "annotate this call for a supervisor
+to look at later" — a genuinely different action with a genuinely different lifecycle, deferred
+rather than forced into the escalation vocabulary just because it was already there.
+
+Suite: 526 tests, all green (526 → 534, matching exactly the 8 added).
+
 
 ## Implementation order
 

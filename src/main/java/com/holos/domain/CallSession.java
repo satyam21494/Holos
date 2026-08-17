@@ -26,6 +26,15 @@ public class CallSession {
     private String maskedOtpDestination;
     private CustomerVerification verification;
     private CallIntent currentIntent;
+
+    /**
+     * The most recent turn's sentiment read — in-memory only, the same "lost on restart, and that
+     * is the accepted tradeoff" precedent already established for {@link #pendingFlowNodeId}. Live
+     * call monitoring is the sole reader; nothing about authorization or workflow execution may
+     * ever depend on it, the same rule {@link SentimentSignal}'s own javadoc already states.
+     */
+    private SentimentSignal sentiment = SentimentSignal.NEUTRAL;
+
     private boolean escalationRequired;
     private EscalationReason escalationReason;
     private int verificationAttempts;
@@ -372,6 +381,14 @@ public class CallSession {
 
     public void setCurrentIntent(CallIntent currentIntent) {
         this.currentIntent = currentIntent;
+    }
+
+    public SentimentSignal getSentiment() {
+        return sentiment;
+    }
+
+    public void updateSentiment(SentimentSignal sentiment) {
+        this.sentiment = sentiment == null ? SentimentSignal.NEUTRAL : sentiment;
     }
 
     public boolean isEscalationRequired() {

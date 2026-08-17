@@ -213,6 +213,9 @@ public class BankingVoiceAgentService {
         // TODO: tenant default language should be resolved once at session start rather than being
         // left null here; the same applies to WorkflowToolRouter.industryForSession.
         OrchestrationDecision decision = orchestrationPipeline.decide(session, redactedUtterance, null);
+        // Captured unconditionally, before any branch below returns, so live call monitoring sees
+        // every turn's read regardless of which path the turn actually takes.
+        session.updateSentiment(decision.sentiment());
 
         if (decision.isSafetyHazard()) {
             return handleSafetyHazard(session, decision.safetyHazard());
@@ -475,12 +478,15 @@ public class BankingVoiceAgentService {
     }
 
     /**
-     * The one durable, fan-out-able signal that a call ended — Stage 4's post-call analysis, AI QA,
-     * and live-monitoring consumers all key off this rather than polling {@code call_sessions}. The
-     * transcript is deliberately not carried here: consumers look it up from
-     * {@code call_transcript_entries} by session id, the same "audit events fan out with different
-     * retention than the session store" reasoning {@code HumanHandoffService.publish} already states
-     * for why its own payload excludes the transcript.
+     * The one durable, fan-out-able signal that a call ended — Stage 4's post-call analysis and AI
+     * QA consumers key off this rather than polling {@code call_sessions}. Live call monitoring
+     * does not: it concerns *in-progress* calls, so it reads {@link #findSession} while a call is
+     * still active, not this end-of-call event — a correction to what this javadoc claimed before
+     * live monitoring was actually built and the claim was checked against what it turned out to
+     * need. The transcript is deliberately not carried in this event's payload: consumers look it
+     * up from {@code call_transcript_entries} by session id, the same "audit events fan out with
+     * different retention than the session store" reasoning {@code HumanHandoffService.publish}
+     * already states for why its own payload excludes the transcript.
      */
     private DomainEvent callCompletedEvent(CallSession session, Instant endedAt) {
         Map<String, String> payload = new HashMap<>();
