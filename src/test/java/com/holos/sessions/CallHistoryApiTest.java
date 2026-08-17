@@ -99,4 +99,32 @@ class CallHistoryApiTest {
         mockMvc.perform(get("/api/v1/tenants/call-hist-usage-tenant/calls/does-not-exist/usage"))
                 .andExpect(status().isNotFound());
     }
+
+    @Test
+    void transcriptReflectsRealRedactedTurnsInOrder() throws Exception {
+        bankingVoiceAgentService.startSession(
+                "call-hist-transcript-1", "+15551234567", "", "VOICE", "call-hist-transcript-tenant");
+        bankingVoiceAgentService.handleCustomerUtterance("call-hist-transcript-1", "What is my balance?");
+
+        mockMvc.perform(get("/api/v1/tenants/call-hist-transcript-tenant/calls/call-hist-transcript-1/transcript"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.sessionId", is("call-hist-transcript-1")))
+                .andExpect(jsonPath("$.entries[0].sequenceNumber", is(1)))
+                .andExpect(jsonPath("$.entries[0].speaker", is("customer")))
+                .andExpect(jsonPath("$.entries[0].text", is("What is my balance?")));
+    }
+
+    @Test
+    void transcriptForAnUnknownOrOtherTenantsCallIs404() throws Exception {
+        bankingVoiceAgentService.startSession(
+                "call-hist-transcript-owner", "+15551234567", "", "VOICE", "call-hist-transcript-owner-tenant");
+
+        mockMvc.perform(get(
+                        "/api/v1/tenants/call-hist-transcript-not-owner/calls/call-hist-transcript-owner/transcript"))
+                .andExpect(status().isNotFound());
+
+        mockMvc.perform(get(
+                        "/api/v1/tenants/call-hist-transcript-owner-tenant/calls/does-not-exist/transcript"))
+                .andExpect(status().isNotFound());
+    }
 }

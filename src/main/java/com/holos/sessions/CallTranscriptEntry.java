@@ -93,6 +93,10 @@ public class CallTranscriptEntry {
         return encryptedStorage;
     }
 
+    public Instant getCreatedAt() {
+        return createdAt;
+    }
+
     public void markExportRequested(Instant requestedAt) {
         this.exportRequestedAt = requestedAt;
     }

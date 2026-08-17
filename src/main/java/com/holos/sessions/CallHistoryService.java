@@ -1,6 +1,7 @@
 package com.holos.sessions;
 
 import jakarta.persistence.EntityNotFoundException;
+import java.util.List;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
 import org.springframework.stereotype.Service;
@@ -21,9 +22,12 @@ import org.springframework.stereotype.Service;
 public class CallHistoryService {
 
     private final CallSessionRepository repository;
+    private final CallTranscriptEntryRepository transcriptEntryRepository;
 
-    public CallHistoryService(CallSessionRepository repository) {
+    public CallHistoryService(
+            CallSessionRepository repository, CallTranscriptEntryRepository transcriptEntryRepository) {
         this.repository = repository;
+        this.transcriptEntryRepository = transcriptEntryRepository;
     }
 
     public Page<CallSessionRecord> listForTenant(String tenantId, CallSessionStatus status, Pageable pageable) {
@@ -40,5 +44,17 @@ public class CallHistoryService {
     public CallSessionRecord requireCall(String tenantId, String sessionId) {
         return repository.findBySessionIdAndTenantId(sessionId, tenantId)
                 .orElseThrow(() -> new EntityNotFoundException("Unknown call: " + sessionId));
+    }
+
+    /**
+     * {@link CallTranscriptEntry} carries no {@code tenantId} column of its own — it's joined to
+     * {@code call_sessions} only by the shared {@code session_id} string, not a formal foreign key
+     * (see {@code CallTranscriptEntryRepository}). {@link #requireCall} is what actually enforces
+     * tenant ownership here: a transcript can only ever be reached through a session id this tenant
+     * is confirmed to own.
+     */
+    public List<CallTranscriptEntry> transcriptForCall(String tenantId, String sessionId) {
+        requireCall(tenantId, sessionId);
+        return transcriptEntryRepository.findBySessionIdOrderBySequenceNumberAsc(sessionId);
     }
 }

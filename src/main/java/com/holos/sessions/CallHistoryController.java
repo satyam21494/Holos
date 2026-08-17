@@ -24,6 +24,10 @@ import org.springframework.web.bind.annotation.RestController;
  * <p>{@code /usage}, not {@code /cost}: see {@code UsageLedgerQueryService} for why this reports
  * real recorded quantities per {@code UsageComponent} rather than a currency figure no pricing data
  * in this codebase could honestly produce.
+ *
+ * <p>{@code /transcript} reads the already-redacted transcript {@code CallTranscriptEntryRepository}
+ * already exists to serve — {@link CallHistoryService#transcriptForCall} is what actually enforces
+ * tenant ownership, since {@code call_transcript_entries} carries no {@code tenantId} column itself.
  */
 @RestController
 @RequestMapping("/api/v1/tenants/{tenantId}/calls")
@@ -70,5 +74,11 @@ public class CallHistoryController {
         callHistoryService.requireCall(tenantId, sessionId);
         return UsageBreakdownResponse.from(
                 tenantId, sessionId, usageLedgerQueryService.breakdownForCall(tenantId, sessionId));
+    }
+
+    @GetMapping("/{sessionId}/transcript")
+    public TranscriptResponse transcript(@PathVariable String tenantId, @PathVariable String sessionId) {
+        return TranscriptResponse.from(
+                tenantId, sessionId, callHistoryService.transcriptForCall(tenantId, sessionId));
     }
 }

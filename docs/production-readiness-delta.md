@@ -2572,6 +2572,48 @@ call with no usage recorded yet.
 
 Suite: 558 tests, all green (558 → 566, matching exactly the 8 added).
 
+### Slice 50 — Stage 5: the transcript viewer; the call list/transcript/usage checklist item is now complete
+
+Closes the third and final piece of "Call list, transcript viewer, cost-per-call breakdown," the
+smallest of the three slices in this trio by a wide margin — the hard part (a tenant-scoped read
+model over durable call data, and the discipline to check every premise before wiring it) was
+already done by the previous two slices in this stage.
+
+**`.../calls/{sessionId}/transcript` needed no new query at all — `QaRunner` already proved
+`CallTranscriptEntryRepository.findBySessionIdOrderBySequenceNumberAsc` was the right one.**
+AI QA's own scoring gateway already reads a call's transcript through this exact method to build
+evidence-linked criterion scores; this slice puts a controller in front of the same query rather
+than writing a second one that would only ever return the same rows in the same order.
+
+**One real gap this slice had to solve, not just document: `call_transcript_entries` has no
+`tenantId` column of its own.** Confirmed by reading the entity directly — it's joined to
+`call_sessions` only by the shared `session_id` string value, not a formal foreign key or a
+duplicated tenant column. That means tenant isolation for a transcript read can't come from
+filtering the transcript table itself the way `usage_ledger`'s own `tenantId` column lets the usage
+endpoint filter directly. `CallHistoryService.transcriptForCall` calls `requireCall` (the same
+tenant-and-session-id-together lookup `CallListRowResponse`/`UsageBreakdownResponse` already use)
+*before* touching `CallTranscriptEntryRepository` at all — a transcript can only ever be reached
+through a session id this tenant is already confirmed to own, so the missing column on the child
+table never becomes a leak.
+
+**One missing getter, the same "smallest change that unlocks a real need" instinct already used for
+`CallSessionRecord.getVerification()` two slices ago.** `CallTranscriptEntry` had no
+`getCreatedAt()` — needed so a transcript viewer can show *when* each line was actually redacted
+and stored, not just its sequence position. Added the one getter rather than inventing a second
+timestamp field to carry the same information.
+
+Proved by two new `CallHistoryApiTest` cases (seeded through the real `BankingVoiceAgentService
+.handleCustomerUtterance` write path, the same "seed real, assert real" shape this file's tests
+already established: a real customer/agent turn round-trips through the transcript endpoint in the
+correct sequence order — sequence numbers start at 1, not 0, confirmed against
+`DurableCallSessionPersistence.saveMissingTranscriptEntries`'s own `index + 1` — and both an unknown
+call and another tenant's call correctly 404) — plus the full existing suite re-run clean, plus a
+live smoke test against a running server: a real customer utterance and the agent's real redacted
+response both appeared in the transcript endpoint in order with real timestamps, and a cross-tenant
+request correctly 404'd.
+
+Suite: 566 tests, all green (566 → 568, matching exactly the 2 added).
+
 
 ## Implementation order
 

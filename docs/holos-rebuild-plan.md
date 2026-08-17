@@ -941,7 +941,7 @@ This is where the existing frontend assets get used.
           browser: promoted a real seeded version DRAFT → STAGING → PRODUCTION, then attempted
           PRODUCTION → STAGING and got back exactly "Cannot promote version ... from PRODUCTION to
           STAGING — promotion only moves forward." in the panel, not just in a network tab
-- [ ] Call list, transcript viewer, cost-per-call breakdown (reads ClickHouse `call_summary`)
+- [x] Call list, transcript viewer, cost-per-call breakdown (reads ClickHouse `call_summary`)
     - [x] Call list — `CallHistoryController`
           (`/api/v1/tenants/{tenantId}/calls`/`.../calls/{sessionId}`). Deliberately reads
           `call_sessions` in Postgres, not ClickHouse, despite this line's own "reads ClickHouse
@@ -960,9 +960,14 @@ This is where the existing frontend assets get used.
           figure exists anywhere to report. Returns real summed quantities per component instead of
           fabricating a dollar amount; pricing is real, separate, unbuilt work, named rather than
           faked
-    - [ ] Transcript viewer — not started (not part of this slice; `CallTranscriptEntryRepository
-          .findBySessionIdOrderBySequenceNumberAsc` already exists and joins to `call_sessions` by
-          `session_id`, so the data path is ready whenever this is picked up)
+    - [x] Transcript viewer — `.../calls/{sessionId}/transcript`, reading the already-redacted
+          `call_transcript_entries` via `CallTranscriptEntryRepository
+          .findBySessionIdOrderBySequenceNumberAsc` (that query already existed, built for
+          `QaRunner`). `call_transcript_entries` carries no `tenantId` column of its own — it's
+          joined to `call_sessions` only by the shared `session_id` string, not a formal foreign
+          key — so `CallHistoryService.transcriptForCall` calls `requireCall` first specifically so
+          a transcript can only ever be reached through a session id this tenant is confirmed to
+          own, the same discipline the usage endpoint already established for `usage_ledger`
 - [ ] QA drill-down from portfolio score to individual flagged calls
 - [ ] Existing `web/` assets integrated as the marketing/demo shell around the console
 
@@ -1586,8 +1591,18 @@ paginated and newest-first, read one back by id, confirmed a 404 for both an unk
 another tenant's call, and confirmed the usage endpoint returns an empty breakdown for a call with
 no recorded usage yet rather than erroring.
 
-Transcript viewer — the third piece of this checklist line — is not built; `CallTranscriptEntryRepository
-.findBySessionIdOrderBySequenceNumberAsc` already exists and joins to `call_sessions` by
-`session_id`, so the data path is ready whenever that slice is picked up.
-
 Full suite: 558/558 → 566/566, all green, matching exactly the 8 tests added.
+
+**The transcript viewer closes the third and final piece of this checklist line.**
+`.../calls/{sessionId}/transcript` reads `call_transcript_entries` back out via the exact query
+`QaRunner` already relies on (`CallTranscriptEntryRepository.findBySessionIdOrderBySequenceNumberAsc`)
+— no new query needed, only a controller in front of one that already existed. One real wrinkle:
+`call_transcript_entries` carries no `tenantId` column of its own — it's joined to `call_sessions`
+only by the shared `session_id` string, not a formal foreign key — so tenant isolation here has to
+come from somewhere else. `CallHistoryService.transcriptForCall` calls `requireCall` first
+specifically so a transcript can only ever be reached through a session id this tenant is confirmed
+to own, the same discipline the usage endpoint already established. Verified live against a running
+server: real customer/agent turns, redacted, in the correct sequence order, with real timestamps;
+confirmed 404 for another tenant's call.
+
+Full suite: 566/566 → 568/568, all green, matching exactly the 2 tests added.
