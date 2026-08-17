@@ -1082,6 +1082,54 @@ This is where the existing frontend assets get used.
           STT/TTS providers (still the mocks); and testing against an actual SIP carrier trunk (no
           carrier account exists in this environment — `livekit-sip` binding cleanly and resolving a
           real external IP is the honest limit of what could be verified here).
+    - [x] Java learns about a LiveKit-native call — `LiveKitWebhookController`
+          (`/voice/livekit/webhook`, gated by `agent.livekit.enabled`, off by default) does for
+          LiveKit exactly what `VoiceCallController`'s Twilio/Exotel endpoints already do for
+          theirs: one provider webhook, one `BankingVoiceAgentService.startSession` call, done.
+          Uses LiveKit's own `io.livekit.server.WebhookReceiver` to verify a real signed-JWT
+          webhook (HMAC256 over the exact raw body, `iss` matching the configured API key) rather
+          than trusting an unauthenticated POST. Listens for `participant_joined` specifically, not
+          `room_started` — a SIP dispatch rule can start a room before the caller's own participant
+          (and therefore their phone number, which LiveKit puts in the SIP participant's identity)
+          exists, so `room_started` alone would mean starting a session with no caller identity.
+          Filters to `ParticipantInfo.Kind.SIP` so an ordinary browser participant joining the same
+          room later never starts a second session for one call. This is deliberately the full
+          extent of the Java-side wiring for now — it creates a `CallSession` exactly as every other
+          inbound provider does, but does not yet bridge that session to
+          `holos_media.livekit_agent`'s own room participant; that bridge is still the same
+          unresolved design question named in the slice above, not solved by adding a webhook.
+
+          One real, three-way dependency conflict found only by running this, not by reading
+          versions off a dependency tree: `io.livekit:livekit-server`'s own generated protobuf
+          classes are compiled against protobuf-java 4.x and fail to even class-load against this
+          project's existing 3.25.5 (pinned for `media.proto`'s gRPC stubs) — excluding
+          `livekit-server`'s protobuf-java made the class-loading crash worse, not better, since
+          Maven's "nearest wins" mediation was already picking this project's older 3.25.5 over
+          LiveKit's newer transitive version regardless of the exclusion. Fixed with a
+          `dependencyManagement` pin forcing `protobuf-java` to LiveKit's 4.29.4 project-wide, then
+          verified — not assumed — that protobuf-java 4.x reads and writes protoc-3.25-generated
+          wire format correctly, by re-running the *entire* existing suite including
+          `MediaRuntimeCrossLanguageTest` (the one test that actually round-trips real bytes through
+          `media.proto`'s generated classes against a live Python process) clean. A second, entirely
+          separate bug surfaced only against the real running app, not the test suite: an explicit
+          `<scope>test</scope>` on the `com.auth0:java-jwt` dependency (added so the test could
+          hand-sign a realistic webhook JWT) shadowed the `runtime`-scope transitive dependency
+          `WebhookReceiver` itself needs, so the test suite passed clean while the actual running
+          app crashed every real webhook with `NoClassDefFoundError`. Live verification — not the
+          test suite — is what caught it: a `docker compose --profile telephony` LiveKit server
+          configured with a real `webhook:` block pointing at `host.docker.internal:8080`, and a
+          plain LiveKit room join from the host, produced a genuine `giving up after 5 attempt(s)`
+          failure in LiveKit's own log before the fix and a genuine `"statusCode": 200` after it —
+          for `room_started`, `participant_joined`, `participant_left`, and `room_finished` alike.
+
+          Proved by 5 new tests in `LiveKitWebhookControllerTest`, each hand-signing its own request
+          the exact way `WebhookReceiver` verifies one (a real HMAC256 JWT, not a mocked receiver):
+          a SIP participant joining starts a real session with the right room name and caller
+          identity; a non-SIP participant does not; `room_started` alone does not; a bad signature
+          is rejected, not silently trusted; and a tampered body fails the checksum even carrying an
+          otherwise-valid JWT — plus the full existing suite (585 total) re-run clean, plus the live
+          webhook-delivery verification described above, which no unit test could perform on its
+          own.
 - [ ] Batch calling: campaign entity, queue, concurrency management, conversion tracking
 - [ ] Warm transfer with live context handoff — extends `HumanHandoffService` from "speak and end"
       to "speak, then bridge audio with state attached"

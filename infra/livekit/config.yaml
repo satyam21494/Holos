@@ -21,4 +21,11 @@ redis:
 # value derived the same way, outside a local machine.
 keys:
   devkey: 3f9c2a7e5b1d4f6890c3a2e7b5d1f4a6c9e2b7d5f1a4c6e9b2d7f5a1c4e6b9d2
+# host.docker.internal is Docker Desktop's own DNS name for reaching the Mac host from inside a
+# bridge-networked container - the mirror image of the network_mode: host problem documented above.
+# Matches LiveKitWebhookController's default agent.livekit.api-key/api-secret in application.yml.
+webhook:
+  api_key: 'devkey'
+  urls:
+    - 'http://host.docker.internal:8080/voice/livekit/webhook'
 

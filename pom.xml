@@ -22,7 +22,25 @@
         <springdoc.version>2.6.0</springdoc.version>
         <grpc.version>1.68.1</grpc.version>
         <protobuf.version>3.25.5</protobuf.version>
+        <!-- Runtime protobuf-java version, deliberately newer than ${protobuf.version} (the protoc
+             compiler used to generate media.proto's Java stubs). io.livekit:livekit-server's own
+             generated classes need this newer runtime to even class-load; protobuf-java 4.x is
+             runtime-compatible with protoc-3.25-generated code (confirmed by running
+             MediaRuntimeCrossLanguageTest and the full gRPC test suite against it), so pinning here
+             via dependencyManagement lets both sets of generated classes share one runtime version
+             instead of leaving the outcome to Maven's dependency-depth tie-breaking. -->
+        <protobuf-java.runtime.version>4.29.4</protobuf-java.runtime.version>
     </properties>
+
+    <dependencyManagement>
+        <dependencies>
+            <dependency>
+                <groupId>com.google.protobuf</groupId>
+                <artifactId>protobuf-java</artifactId>
+                <version>${protobuf-java.runtime.version}</version>
+            </dependency>
+        </dependencies>
+    </dependencyManagement>
 
     <dependencies>
         <dependency>
@@ -141,6 +159,36 @@
             <artifactId>grpc-inprocess</artifactId>
             <version>${grpc.version}</version>
             <scope>test</scope>
+        </dependency>
+
+        <!-- LiveKit server SDK: WebhookReceiver signature verification for the Stage 6 SIP-trunking
+             webhook path (see LiveKitWebhookController). Its own generated protobuf classes
+             (livekit.LivekitWebhook etc.) are compiled against protobuf-java 4.x and fail to even
+             class-load against this project's pinned 3.25.5, confirmed by actually running
+             LiveKitWebhookControllerTest rather than assumed. protobuf-java is therefore
+             deliberately left unpinned/unexcluded here and allowed to float up to LiveKit's newer
+             transitive version. protobuf-java 4.x reads and writes protoc-3.25-generated wire
+             format correctly, confirmed by running MediaRuntimeCrossLanguageTest and the rest of
+             the media.proto gRPC suite against it, so media.proto's own generated classes keep
+             working unchanged. -->
+        <dependency>
+            <groupId>io.livekit</groupId>
+            <artifactId>livekit-server</artifactId>
+            <version>0.10.0</version>
+        </dependency>
+        <!-- io.livekit:livekit-server itself only pulls this in at "runtime" scope, which is
+             invisible on the *compile* classpath (including for tests, which need to import
+             com.auth0.jwt.* directly to hand-sign a real webhook JWT the same way LiveKit's own
+             server does), and it turns out was also invisible to WebhookReceiver's own runtime
+             classloading under spring-boot:run's exploded classpath, confirmed live rather than
+             assumed: an earlier test-scoped declaration here fixed the tests but broke the real
+             running app with a real NoClassDefFoundError on this exact class. No scope override
+             here deliberately, so it lands on both the compile/test and the real runtime
+             classpath. -->
+        <dependency>
+            <groupId>com.auth0</groupId>
+            <artifactId>java-jwt</artifactId>
+            <version>4.5.0</version>
         </dependency>
         <dependency>
             <groupId>org.apache.tomcat</groupId>
