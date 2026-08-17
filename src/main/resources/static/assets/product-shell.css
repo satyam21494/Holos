@@ -14,8 +14,8 @@
   --product-text: #f4f7f6;
   --product-muted: #8c99a2;
   --product-dim: #5f6a72;
-  --product-line: rgba(255, 255, 255, 0.12);
-  --product-line-strong: rgba(255, 255, 255, 0.22);
+  --product-line: rgba(var(--product-on-surface), 0.12);
+  --product-line-strong: rgba(var(--product-on-surface), 0.22);
   --product-signal: #e6ff63;
   --product-cyan: #55ddff;
   --product-coral: #ff7594;
@@ -25,6 +25,35 @@
   --product-radius: 8px;
   --product-ease: cubic-bezier(0.16, 1, 0.3, 1);
   --product-shadow: 0 24px 70px rgba(0, 0, 0, 0.3);
+  --product-header-bg: rgba(8, 11, 14, 0.78);
+  --product-hover-tint: rgba(var(--product-on-surface), 0.09);
+  --product-input-bg: rgba(4, 7, 10, 0.74);
+  --product-input-bg-focus: rgba(6, 10, 14, 0.92);
+  --product-border-strong-tint: rgba(var(--product-on-surface), 0.42);
+  --product-placeholder: #68747d;
+  --product-on-surface: 255, 255, 255;
+  --product-panel-rgb: 4, 7, 10;
+}
+
+[data-theme="light"] {
+  --product-black: #f5f7f8;
+  --product-black-soft: #eef1f3;
+  --product-panel: #ffffff;
+  --product-panel-raised: #f2f4f6;
+  --product-text: #10141a;
+  --product-muted: #566068;
+  --product-dim: #8a939b;
+  --product-line: rgba(10, 14, 18, 0.12);
+  --product-line-strong: rgba(10, 14, 18, 0.24);
+  --product-shadow: 0 24px 70px rgba(10, 14, 18, 0.1);
+  --product-header-bg: rgba(255, 255, 255, 0.82);
+  --product-hover-tint: rgba(10, 14, 18, 0.06);
+  --product-input-bg: rgba(255, 255, 255, 0.85);
+  --product-input-bg-focus: #ffffff;
+  --product-border-strong-tint: rgba(10, 14, 18, 0.32);
+  --product-placeholder: #7c858d;
+  --product-on-surface: 10, 14, 18;
+  --product-panel-rgb: 255, 255, 255;
 }
 
 .product-page,
@@ -48,6 +77,10 @@
   -webkit-font-smoothing: antialiased;
   text-rendering: optimizeLegibility;
   color-scheme: dark;
+}
+
+[data-theme="light"] .product-page {
+  color-scheme: light;
 }
 
 .product-page::before {
@@ -127,7 +160,7 @@
   top: 0;
   width: 100%;
   padding: 10px 12px 0;
-  background: linear-gradient(180deg, rgba(5, 6, 8, 0.98), rgba(5, 6, 8, 0.78) 72%, transparent);
+  background: linear-gradient(180deg, rgba(var(--product-panel-rgb), 0.98), rgba(var(--product-panel-rgb), 0.78) 72%, transparent);
   pointer-events: none;
 }
 
@@ -140,8 +173,8 @@
   border: 1px solid var(--product-line);
   border-radius: var(--product-radius);
   padding: 0 14px;
-  background: rgba(8, 11, 14, 0.78);
-  box-shadow: 0 18px 50px rgba(0, 0, 0, 0.24), inset 0 1px 0 rgba(255, 255, 255, 0.07);
+  background: var(--product-header-bg, rgba(8, 11, 14, 0.78));
+  box-shadow: 0 18px 50px rgba(0, 0, 0, 0.24), inset 0 1px 0 rgba(var(--product-on-surface), 0.07);
   backdrop-filter: blur(20px) saturate(1.25);
   pointer-events: auto;
 }
@@ -152,7 +185,7 @@
   align-items: center;
   justify-self: start;
   gap: 10px;
-  color: #fff;
+  color: var(--product-text);
   font-size: 17px;
   font-weight: 720;
   text-transform: none;
@@ -173,7 +206,7 @@
   display: inline-grid;
   place-items: center;
   flex: 0 0 32px;
-  border: 1px solid rgba(255, 255, 255, 0.44);
+  border: 1px solid var(--product-border-strong-tint);
   border-radius: 50%;
   color: var(--product-signal);
 }
@@ -215,8 +248,8 @@
 .product-nav a:hover,
 .product-nav a[aria-current="page"] {
   border-color: var(--product-line);
-  background: rgba(255, 255, 255, 0.055);
-  color: #fff;
+  background: var(--product-hover-tint);
+  color: var(--product-text);
 }
 
 .product-nav a[aria-current="page"] {
@@ -240,7 +273,7 @@
   grid-template-columns: 30px auto;
   align-items: center;
   gap: 9px;
-  color: #fff;
+  color: var(--product-text);
 }
 
 .product-user > i {
@@ -300,9 +333,9 @@
   border: 1px solid var(--product-line);
   border-radius: var(--product-radius);
   background:
-    linear-gradient(130deg, rgba(255, 255, 255, 0.055), transparent 38%, rgba(85, 221, 255, 0.018)),
-    rgba(12, 16, 21, 0.82);
-  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.045), var(--product-shadow);
+    linear-gradient(130deg, rgba(var(--product-on-surface), 0.055), transparent 38%, rgba(85, 221, 255, 0.018)),
+    rgba(var(--product-panel-rgb), 0.82);
+  box-shadow: inset 0 1px 0 rgba(var(--product-on-surface), 0.045), var(--product-shadow);
   backdrop-filter: blur(18px) saturate(1.15);
 }
 
@@ -311,7 +344,7 @@
   inset: 0;
   content: "";
   border-radius: inherit;
-  background: linear-gradient(118deg, rgba(255, 255, 255, 0.045), transparent 24%, transparent 76%, rgba(85, 221, 255, 0.025));
+  background: linear-gradient(118deg, rgba(var(--product-on-surface), 0.045), transparent 24%, transparent 76%, rgba(85, 221, 255, 0.025));
   pointer-events: none;
 }
 
@@ -338,7 +371,7 @@
   z-index: 1;
   border: 1px solid var(--product-line-strong);
   border-radius: 7px;
-  background: rgba(255, 255, 255, 0.045);
+  background: rgba(var(--product-on-surface), 0.045);
   color: var(--product-text);
   cursor: pointer;
   transition: color 180ms ease, background-color 180ms ease, border-color 180ms ease, box-shadow 220ms ease, transform 220ms var(--product-ease);
@@ -370,8 +403,8 @@
 
 .product-button--quiet:hover,
 .product-icon-button:hover {
-  border-color: rgba(255, 255, 255, 0.42);
-  background: rgba(255, 255, 255, 0.09);
+  border-color: var(--product-border-strong-tint);
+  background: var(--product-hover-tint);
 }
 
 .product-button svg,
@@ -401,25 +434,25 @@
 .product-page textarea {
   border: 1px solid var(--product-line);
   border-radius: 7px;
-  background: rgba(4, 7, 10, 0.74);
+  background: var(--product-input-bg);
   color: var(--product-text);
   transition: border-color 180ms ease, background-color 180ms ease, box-shadow 180ms ease;
 }
 
 .product-page input::placeholder,
 .product-page textarea::placeholder {
-  color: #68747d;
+  color: var(--product-placeholder);
 }
 
 .product-page input:hover,
 .product-page textarea:hover {
-  border-color: rgba(255, 255, 255, 0.24);
+  border-color: var(--product-line-strong);
 }
 
 .product-page input:focus,
 .product-page textarea:focus {
   border-color: rgba(85, 221, 255, 0.52);
-  background: rgba(6, 10, 14, 0.92);
+  background: var(--product-input-bg-focus);
   box-shadow: 0 0 0 3px rgba(85, 221, 255, 0.08);
   outline: 0;
 }
@@ -433,7 +466,7 @@
   border: 1px solid var(--product-line);
   border-radius: 7px;
   padding: 3px;
-  background: rgba(4, 7, 10, 0.58);
+  background: var(--product-input-bg);
 }
 
 .product-segmented button {
@@ -451,8 +484,8 @@
 .product-segmented button:hover,
 .product-segmented button.is-active,
 .product-segmented button[aria-selected="true"] {
-  background: rgba(255, 255, 255, 0.09);
-  color: #fff;
+  background: var(--product-hover-tint);
+  color: var(--product-text);
 }
 
 .product-empty {

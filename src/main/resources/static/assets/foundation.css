@@ -879,3 +879,34 @@ canvas {
     border-radius: 0;
   }
 }
+
+.theme-toggle {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 36px;
+  height: 36px;
+  flex: 0 0 36px;
+  border: 1px solid transparent;
+  border-radius: 999px;
+  background: transparent;
+  color: inherit;
+  cursor: pointer;
+}
+
+.theme-toggle svg {
+  width: 17px;
+  height: 17px;
+}
+
+.theme-toggle-icon--moon {
+  display: none;
+}
+
+[data-theme="light"] .theme-toggle-icon--sun {
+  display: none;
+}
+
+[data-theme="light"] .theme-toggle-icon--moon {
+  display: block;
+}

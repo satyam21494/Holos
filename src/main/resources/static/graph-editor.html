@@ -2,6 +2,7 @@
 <html lang="en">
 <head>
   <meta charset="utf-8">
+  <script>try{if(localStorage.getItem("holos-theme")==="light"){document.documentElement.setAttribute("data-theme","light")}}catch(e){}</script>
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="description" content="Graph editor scaffold for authoring Holos conversation-flow agents.">
   <meta name="theme-color" content="#050608">
@@ -32,6 +33,10 @@
       <a href="/api-docs.html"><i data-lucide="braces"></i><span>API</span></a>
     </nav>
     <div class="product-header-meta">
+      <button class="theme-toggle" type="button" data-theme-toggle aria-label="Switch to light mode">
+        <i data-lucide="sun" class="theme-toggle-icon--sun" aria-hidden="true"></i>
+        <i data-lucide="moon" class="theme-toggle-icon--moon" aria-hidden="true"></i>
+      </button>
       <span class="product-live"><i class="product-status-dot"></i> Live API</span>
       <span class="product-user"><i><i data-lucide="user-round"></i></i><span>Holos operator<small>Agent builder</small></span></span>
     </div>
