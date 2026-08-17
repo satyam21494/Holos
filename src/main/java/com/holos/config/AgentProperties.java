@@ -414,6 +414,48 @@ public class AgentProperties {
         private String inboundPath = "/voice/exotel/inbound";
         private String statusCallbackPath = "/voice/exotel/status";
 
+        // Outbound API credentials, used only by number provisioning today (see
+        // com.holos.telephony) -- the inbound webhook fields above predate these and serve an
+        // entirely different purpose (validating a call Exotel is sending us, not us calling out).
+        private String apiKey = "";
+        private String apiToken = "";
+        private String accountSid = "";
+        /** Mumbai region by default, matching this codebase's India-first telephony focus (see
+         * docs/technology-stack.md). Singapore is api.exotel.com. */
+        private String subdomain = "api.in.exotel.com";
+
+        public String getApiKey() {
+            return apiKey;
+        }
+
+        public void setApiKey(String apiKey) {
+            this.apiKey = apiKey;
+        }
+
+        public String getApiToken() {
+            return apiToken;
+        }
+
+        public void setApiToken(String apiToken) {
+            this.apiToken = apiToken;
+        }
+
+        public String getAccountSid() {
+            return accountSid;
+        }
+
+        public void setAccountSid(String accountSid) {
+            this.accountSid = accountSid;
+        }
+
+        public String getSubdomain() {
+            return subdomain;
+        }
+
+        public void setSubdomain(String subdomain) {
+            this.subdomain = subdomain;
+        }
+
         public boolean isValidateSignature() {
             return validateSignature;
         }
