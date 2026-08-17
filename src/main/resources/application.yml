@@ -276,6 +276,11 @@ agent:
     # against the local self-hosted LiveKit stack (docker compose --profile telephony) without
     # extra setup. Never use this value, or one derived the same way, outside a local machine.
     api-secret: ${LIVEKIT_API_SECRET:3f9c2a7e5b1d4f6890c3a2e7b5d1f4a6c9e2b7d5f1a4c6e9b2d7f5a1c4e6b9d2}
+  campaign-dispatcher:
+    enabled: ${CAMPAIGN_DISPATCHER_ENABLED:false}
+    fixed-delay: ${CAMPAIGN_DISPATCHER_FIXED_DELAY:PT10S}
+    claim-batch-size: ${CAMPAIGN_DISPATCHER_CLAIM_BATCH_SIZE:20}
+    converted-min-duration-seconds: ${CAMPAIGN_DISPATCHER_CONVERTED_MIN_DURATION_SECONDS:30}
   telephony-provisioning:
     # Off by default: unlike most feature flags in this file, flipping this on lets an API call
     # actually rent a real phone number from Exotel, a real cost-incurring action against a live
