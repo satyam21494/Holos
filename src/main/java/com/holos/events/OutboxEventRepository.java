@@ -1,11 +1,13 @@
 package com.holos.events;
 
+import java.util.Collection;
 import java.util.List;
 import jakarta.persistence.LockModeType;
 import org.springframework.data.domain.Pageable;
 import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.data.jpa.repository.Lock;
 import org.springframework.data.jpa.repository.Query;
+import org.springframework.data.repository.query.Param;
 
 public interface OutboxEventRepository extends JpaRepository<OutboxEvent, Long> {
 
@@ -22,4 +24,17 @@ public interface OutboxEventRepository extends JpaRepository<OutboxEvent, Long> 
     @Lock(LockModeType.PESSIMISTIC_WRITE)
     @Query("select event from OutboxEvent event where event.status = :status order by event.createdAt asc")
     List<OutboxEvent> lockBatchByStatus(OutboxEventStatus status, Pageable pageable);
+
+    /**
+     * A second, independent cursor over the same table — see the migration that added
+     * {@code clickhouse_synced_at} for why this can't reuse {@link #lockBatchByStatus}. Filtered to
+     * {@code types} rather than every outbox event: {@code aggregateId} only means "call id" for
+     * call-lifecycle event types (today, only {@code CallCompleted}) — an auth session id or a
+     * billing case id landing in {@code call_events.call_id} would silently corrupt
+     * {@code call_summary_mv}'s per-call aggregation with rows that were never a call at all.
+     */
+    @Lock(LockModeType.PESSIMISTIC_WRITE)
+    @Query("select event from OutboxEvent event where event.clickhouseSyncedAt is null "
+            + "and event.type in :types order by event.createdAt asc")
+    List<OutboxEvent> lockBatchUnsyncedToClickHouse(@Param("types") Collection<String> types, Pageable pageable);
 }
