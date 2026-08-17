@@ -343,6 +343,13 @@ public class AgentProperties {
         private String statusCallbackPath = "/voice/twilio/status";
         private String conferencePath = "/voice/twilio/conference";
 
+        // WhatsApp (com.holos.provider.whatsapp.TwilioWhatsAppClient), same account credentials
+        // as above -- Twilio routes WhatsApp through the same Messages resource voice calls use
+        // for outbound SMS, just with a "whatsapp:" prefix on the addresses. A distinct field, not
+        // a reuse of fromNumber: a WhatsApp sender must be specifically registered with Meta, and
+        // in practice is rarely the same number used for voice calls.
+        private String whatsappFromNumber = "";
+
         public boolean isValidateSignature() {
             return validateSignature;
         }
@@ -405,6 +412,14 @@ public class AgentProperties {
 
         public void setConferencePath(String conferencePath) {
             this.conferencePath = conferencePath;
+        }
+
+        public String getWhatsappFromNumber() {
+            return whatsappFromNumber;
+        }
+
+        public void setWhatsappFromNumber(String whatsappFromNumber) {
+            this.whatsappFromNumber = whatsappFromNumber;
         }
     }
 

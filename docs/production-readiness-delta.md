@@ -3508,6 +3508,62 @@ clean, plus the live Spring-context verification described above.
 
 Suite: 635 → 642, all green, matching exactly the 7 tests added (2 + 3 + 2).
 
+### Slice 62 — Stage 7: WhatsApp via Gupshup (India) / Twilio (Global), closing the Stage 7 checklist
+
+Closes the third and last Stage 7 item: `WhatsAppProviderPort`'s real implementation. Same shape as
+Slice 61's SMS work — `WhatsAppProviderPort`/`WhatsAppMessage`/`MockWhatsAppProviderPort` already
+existed (added alongside their SMS counterparts), and `MarketRoutedWhatsAppProviderPort` is the
+identical "resolve `MarketProfile` via `TenantMarketProfileProvider`, dispatch to a regional client"
+design `MarketRoutedSmsProviderPort` already established — reused deliberately rather than
+reinvented, since the routing problem is genuinely the same one twice.
+
+**Researched both real APIs before writing any code — and Gupshup's turned out to be a real,
+different shape from every other provider client in this codebase, not a copy of Twilio/Exotel's
+conventions.** Gupshup's official BSP send endpoint, `POST /wa/api/v1/msg`, authenticates with a
+single `apikey` header rather than HTTP Basic Auth, and its form body carries the actual message
+content as a JSON object inside a `message` field (`{"type":"text","text":"..."}`) rather than a
+bare string parameter — confirmed by fetching Gupshup's own published API reference, not assumed
+from familiarity with Twilio's or Exotel's SMS form-field shape. `GupshupWhatsAppClient` builds that
+JSON field through `ObjectMapper.writeValueAsString`, not string concatenation, so a message body
+containing a quote or backslash can't produce malformed request JSON.
+
+**Twilio's WhatsApp leg is genuinely the same Messages resource `TwilioSmsClient` already posts
+to.** `POST /2010-04-01/Accounts/{sid}/Messages.json`, the same account credentials, every address
+simply prefixed `whatsapp:` — confirmed against Twilio's own WhatsApp reference material. Reuses
+`agent.voice.twilio.account-sid`/`auth-token` but adds a distinct `whatsapp-from-number`: a WhatsApp
+sender must be individually registered with Meta, and in practice is rarely the same number a
+Twilio account already uses for voice calls, so silently reusing `from-number` would have been
+wrong more often than right.
+
+**A real constraint named explicitly, not engineered around speculatively.** WhatsApp Business
+Platform policy — a Meta rule, identical regardless of which BSP carries the message — requires a
+pre-approved, Meta-reviewed content template for any business-initiated message sent more than 24
+hours after the customer's last inbound message. Both new clients send free-text only. Building
+template support (registering templates with each provider, mapping named content variables) is
+real work this checklist item's actual scope ("SMS/WhatsApp behind a provider port") didn't call
+for — named here as deferred, not silently limited without saying so.
+
+**The same "nothing calls this yet" gap already named for SMS applies here too, and isn't
+re-litigated at length.** `WhatsAppProviderPort` has no live consumer at all — not even a
+not-yet-wired preset tool the way `SmsProviderPort`'s `send_sms` at least exists as one. Wiring an
+actual "send a WhatsApp message" action into live orchestration is separate future work, out of
+this slice's scope exactly as it was for SMS.
+
+**Verified live, the same way Slice 61 was:** started the real app with
+`agent.provider.whatsapp=market-routed` and real-shaped Gupshup and Twilio credentials configured,
+confirmed clean Spring context startup with no missing dependency or ambiguous-constructor bug.
+
+Proved by 6 new tests: 2 in `TwilioWhatsAppClientTest` (the real wire contract with `whatsapp:`-prefixed
+addresses; a non-success status throwing `WhatsAppApiException`), 2 in `GupshupWhatsAppClientTest`
+(the real wire contract — endpoint, `apikey` header, JSON-encoded `message` form field; a
+non-success status throwing), and 2 in `MarketRoutedWhatsAppProviderPortTest` (an `INDIA` tenant
+routes to Gupshup and never touches Twilio; a `GLOBAL` tenant routes to Twilio and never touches
+Gupshup) — plus the full existing suite re-run clean, plus the live Spring-context verification
+described above.
+
+Suite: 642 → 648, all green, matching exactly the 6 tests added (2 + 2 + 2). This closes every item
+on the Stage 7 checklist: chat (Slice 60), SMS (Slice 61), and WhatsApp (this slice).
+
 ## Implementation order
 
 Foundational first, because everything downstream depends on tenant context being trustworthy:

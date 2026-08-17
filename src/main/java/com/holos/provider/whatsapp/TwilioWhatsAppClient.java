@@ -1,0 +1,106 @@
+package com.holos.provider.whatsapp;
+
+import com.fasterxml.jackson.databind.JsonNode;
+import com.fasterxml.jackson.databind.ObjectMapper;
+import com.holos.config.AgentProperties;
+import java.io.IOException;
+import java.net.URI;
+import java.net.URLEncoder;
+import java.net.http.HttpClient;
+import java.net.http.HttpRequest;
+import java.net.http.HttpResponse;
+import java.nio.charset.StandardCharsets;
+import java.time.Duration;
+import java.util.Base64;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.stereotype.Component;
+
+/**
+ * Twilio's WhatsApp Business API (the Global leg of {@link MarketRoutedWhatsAppProviderPort}) —
+ * the exact same Messages resource {@code TwilioSmsClient} already posts to
+ * ({@code POST /2010-04-01/Accounts/{sid}/Messages.json}, the same account credentials), with
+ * every address prefixed {@code whatsapp:} rather than a separate endpoint or auth scheme. Reuses
+ * {@code agent.voice.twilio.account-sid}/{@code auth-token} but a distinct
+ * {@code whatsapp-from-number}: a WhatsApp sender must be individually registered with Meta, and in
+ * practice is rarely the same number a Twilio account uses for voice calls.
+ *
+ * <p>Sends only free-text. WhatsApp Business Platform policy (Meta's rule, applying identically
+ * whether the sender is Twilio or Gupshup) requires a pre-approved content template for any
+ * business-initiated message sent more than 24 hours after the customer's last inbound message —
+ * real, unavoidable, and not attempted here; see {@link GupshupWhatsAppClient}'s own javadoc for the
+ * same constraint on the India leg.
+ */
+@Component
+public class TwilioWhatsAppClient {
+
+    private final ObjectMapper objectMapper;
+    private final AgentProperties properties;
+    private final HttpClient httpClient;
+    private final String baseUrl;
+
+    @Autowired
+    public TwilioWhatsAppClient(ObjectMapper objectMapper, AgentProperties properties) {
+        this(objectMapper, properties, "https://api.twilio.com");
+    }
+
+    /** Package-private: lets tests point this at a real local {@code HttpServer} instead of the
+     * real Twilio API, the same discipline every other HTTP client in this codebase follows. */
+    TwilioWhatsAppClient(ObjectMapper objectMapper, AgentProperties properties, String baseUrl) {
+        this.objectMapper = objectMapper;
+        this.properties = properties;
+        this.baseUrl = baseUrl;
+        this.httpClient = HttpClient.newBuilder()
+                .connectTimeout(Duration.ofSeconds(10))
+                .build();
+    }
+
+    public void send(WhatsAppMessage message) {
+        AgentProperties.Twilio twilio = properties.getVoice().getTwilio();
+        String endpoint = (baseUrl + "/2010-04-01/Accounts/%s/Messages.json").formatted(twilio.getAccountSid());
+        String form = "To=%s&From=%s&Body=%s".formatted(
+                encode("whatsapp:" + message.toPhoneNumber()),
+                encode("whatsapp:" + twilio.getWhatsappFromNumber()),
+                encode(message.body()));
+        String credentials = Base64.getEncoder().encodeToString(
+                (twilio.getAccountSid() + ":" + twilio.getAuthToken()).getBytes(StandardCharsets.UTF_8));
+
+        HttpRequest request = HttpRequest.newBuilder(URI.create(endpoint))
+                .timeout(Duration.ofSeconds(20))
+                .header("Authorization", "Basic " + credentials)
+                .header("Content-Type", "application/x-www-form-urlencoded")
+                .POST(HttpRequest.BodyPublishers.ofString(form))
+                .build();
+
+        try {
+            HttpResponse<String> response = httpClient.send(request, HttpResponse.BodyHandlers.ofString());
+            if (response.statusCode() < 200 || response.statusCode() >= 300) {
+                throw new WhatsAppApiException(response.statusCode(), errorMessage(response.statusCode(), response.body()));
+            }
+        } catch (IOException ex) {
+            throw new IllegalStateException("Unable to call Twilio WhatsApp API", ex);
+        } catch (InterruptedException ex) {
+            Thread.currentThread().interrupt();
+            throw new IllegalStateException("Twilio WhatsApp API call interrupted", ex);
+        }
+    }
+
+    private String encode(String value) {
+        return URLEncoder.encode(value == null ? "" : value, StandardCharsets.UTF_8);
+    }
+
+    private String errorMessage(int statusCode, String body) {
+        try {
+            JsonNode json = objectMapper.readTree(body);
+            String message = json.path("message").asText("");
+            String code = json.path("code").asText("");
+            if (!message.isBlank()) {
+                return code.isBlank()
+                        ? "Twilio WhatsApp send failed: " + message
+                        : "Twilio WhatsApp send failed: " + message + " (Twilio code " + code + ")";
+            }
+        } catch (IOException ignored) {
+            // Fall through to a generic message; do not include raw provider responses in logs.
+        }
+        return "Twilio WhatsApp send failed with HTTP " + statusCode;
+    }
+}
