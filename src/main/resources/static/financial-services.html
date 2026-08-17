@@ -2,6 +2,7 @@
 <html lang="en">
 <head>
   <meta charset="utf-8">
+  <script>try{if(localStorage.getItem("holos-theme")==="light"){document.documentElement.setAttribute("data-theme","light")}}catch(e){}</script>
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="description" content="Holos AI voice agents for verified financial-service conversations, policy-scoped actions, and contextual human handoff.">
   <meta name="theme-color" content="#080b10">
@@ -37,7 +38,7 @@
         <a class="finance-button finance-button--signal finance-button--compact" href="/voice/demo">Talk to an agent <i data-lucide="audio-lines"></i></a>
       </div>
     </div>
-    <div class="finance-nav-actions">
+    <div class="finance-nav-actions"><button class="theme-toggle" type="button" data-theme-toggle aria-label="Switch to light mode"><i data-lucide="sun" class="theme-toggle-icon--sun" aria-hidden="true"></i><i data-lucide="moon" class="theme-toggle-icon--moon" aria-hidden="true"></i></button>
       <a class="finance-login" href="/admin/dashboard">Log in</a>
       <a class="finance-button finance-button--signal finance-button--compact" href="/voice/demo">Talk to an agent <i data-lucide="audio-lines"></i></a>
     </div>

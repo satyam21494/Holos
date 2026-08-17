@@ -62,6 +62,35 @@
     element.textContent = String(new Date().getFullYear());
   });
 
+  const themeToggles = Array.from(document.querySelectorAll("[data-theme-toggle]"));
+  if (themeToggles.length) {
+    const applyThemeLabel = (isLight) => {
+      themeToggles.forEach((button) => {
+        button.setAttribute("aria-label", isLight ? "Switch to dark mode" : "Switch to light mode");
+        button.setAttribute("aria-pressed", String(isLight));
+      });
+    };
+    applyThemeLabel(document.documentElement.getAttribute("data-theme") === "light");
+
+    themeToggles.forEach((button) => {
+      button.addEventListener("click", () => {
+        const isLight = document.documentElement.getAttribute("data-theme") === "light";
+        const next = isLight ? "dark" : "light";
+        if (next === "light") {
+          document.documentElement.setAttribute("data-theme", "light");
+        } else {
+          document.documentElement.removeAttribute("data-theme");
+        }
+        try {
+          localStorage.setItem("holos-theme", next);
+        } catch (e) {
+          // Private browsing / storage disabled: theme still applies for this page view.
+        }
+        applyThemeLabel(next === "light");
+      });
+    });
+  }
+
   if (window.lucide) {
     window.lucide.createIcons({
       attrs: {

@@ -2,6 +2,7 @@
 <html lang="en">
 <head>
   <meta charset="utf-8">
+  <script>try{if(localStorage.getItem("holos-theme")==="light"){document.documentElement.setAttribute("data-theme","light")}}catch(e){}</script>
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="description" content="Holos AI voice agents for multi-location restaurant groups, with menu, reservation, order, delivery, and contextual handoff workflows.">
   <meta name="theme-color" content="#070807">
@@ -45,7 +46,7 @@ FINISH: unreviewed and undocumented is unfinished; this build ends with the fini
         <a class="rs-button rs-button--signal" href="/voice/demo">Talk to an agent <i data-lucide="audio-lines"></i></a>
       </div>
     </div>
-    <div class="rs-nav-actions">
+    <div class="rs-nav-actions"><button class="theme-toggle" type="button" data-theme-toggle aria-label="Switch to light mode"><i data-lucide="sun" class="theme-toggle-icon--sun" aria-hidden="true"></i><i data-lucide="moon" class="theme-toggle-icon--moon" aria-hidden="true"></i></button>
       <a class="rs-login" href="/admin/dashboard">Log in</a>
       <a class="rs-button rs-button--signal" href="/voice/demo">Talk to an agent <i data-lucide="audio-lines"></i></a>
     </div>

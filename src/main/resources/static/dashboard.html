@@ -2,6 +2,7 @@
 <html lang="en">
 <head>
   <meta charset="utf-8">
+  <script>try{if(localStorage.getItem("holos-theme")==="light"){document.documentElement.setAttribute("data-theme","light")}}catch(e){}</script>
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="description" content="Operations dashboard for Holos service calls, workflows, escalations, and audit events.">
   <meta name="theme-color" content="#050608">
@@ -32,6 +33,10 @@
       <a href="/api-docs.html"><i data-lucide="braces"></i><span>API</span></a>
     </nav>
     <div class="product-header-meta">
+      <button class="theme-toggle" type="button" data-theme-toggle aria-label="Switch to light mode">
+        <i data-lucide="sun" class="theme-toggle-icon--sun" aria-hidden="true"></i>
+        <i data-lucide="moon" class="theme-toggle-icon--moon" aria-hidden="true"></i>
+      </button>
       <span class="product-live"><i class="product-status-dot"></i> Runtime online</span>
       <span class="product-user"><i><i data-lucide="user-round"></i></i><span>Holos operator<small>Live review</small></span></span>
     </div>
@@ -216,6 +221,19 @@
     </section>
   </main>
 </div>
+
+<footer class="product-footer">
+  <a class="product-footer-brand" href="/" aria-label="Holos home">
+    <span class="brand-symbol" aria-hidden="true"><i></i><i></i><i></i></span><span>Holos</span>
+  </a>
+  <nav class="product-footer-links" aria-label="Footer">
+    <a href="/#solutions">Industries</a>
+    <a href="/#trust">Trust</a>
+    <a href="/api-docs.html">API documentation</a>
+    <a href="/#contact">Start a pilot</a>
+  </nav>
+  <span class="product-footer-meta mono">HOLOS.CO.IN / <span data-year></span></span>
+</footer>
 
 <nav class="ops-mobile-nav" aria-label="Mobile operations navigation">
   <a href="#overview"><i data-lucide="scan-line"></i><span>Overview</span></a>

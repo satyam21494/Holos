@@ -20,7 +20,7 @@ class GraphEditorApiTest {
     private MockMvc mockMvc;
 
     @Test
-    void servesTheGraphEditorScaffoldPage() throws Exception {
+    void servesTheGraphEditorPage() throws Exception {
         mockMvc.perform(get("/admin/graph-editor"))
                 .andExpect(status().is3xxRedirection())
                 .andExpect(redirectedUrl("/graph-editor.html"));
@@ -36,7 +36,7 @@ class GraphEditorApiTest {
                 .contains("/assets/graph-editor.js")
                 .contains("/assets/graph-editor.css")
                 .contains("graph-editor-root")
-                .contains("Not yet wired to any agent's real");
+                .contains("wired to a real read/write API");
     }
 
     @Test

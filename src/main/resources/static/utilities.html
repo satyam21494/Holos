@@ -2,6 +2,7 @@
 <html lang="en">
 <head>
   <meta charset="utf-8">
+  <script>try{if(localStorage.getItem("holos-theme")==="light"){document.documentElement.setAttribute("data-theme","light")}}catch(e){}</script>
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="description" content="Holos AI voice agents for utilities: outage updates, move-service coordination, billing support, and accountable field handoffs.">
   <meta name="theme-color" content="#070b11">
@@ -36,7 +37,7 @@
       </div>
     </div>
 
-    <div class="mn-nav-actions">
+    <div class="mn-nav-actions"><button class="theme-toggle" type="button" data-theme-toggle aria-label="Switch to light mode"><i data-lucide="sun" class="theme-toggle-icon--sun" aria-hidden="true"></i><i data-lucide="moon" class="theme-toggle-icon--moon" aria-hidden="true"></i></button>
       <a class="mn-login" href="/admin/dashboard">Log in</a>
       <a class="mn-btn mn-btn--signal mn-btn--sm" href="/voice/demo">Talk to an agent <i data-lucide="arrow-right"></i></a>
     </div>

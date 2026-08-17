@@ -2,6 +2,7 @@
 <html lang="en">
 <head>
   <meta charset="utf-8">
+  <script>try{if(localStorage.getItem("holos-theme")==="light"){document.documentElement.setAttribute("data-theme","light")}}catch(e){}</script>
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="description" content="Holos voice agents for industry-specific customer conversations and governed workflows.">
   <meta name="theme-color" content="#07090c">
@@ -22,7 +23,7 @@
     <a class="brand-lockup brand-lockup--holos" href="/" aria-label="Holos home"><span class="brand-symbol" aria-hidden="true"><i></i><i></i><i></i></span><span>Holos</span></a>
     <button class="industry-menu-toggle" type="button" data-industry-menu-toggle aria-expanded="false" aria-controls="industry-links" aria-label="Open navigation"><i data-lucide="menu"></i></button>
     <div class="industry-links" id="industry-links" data-industry-links><a href="#operating-model">Operating model</a><a href="#moments">Conversation moments</a><a href="#boundary">Integration boundary</a><a href="/">Platform</a></div>
-    <div class="industry-actions"><a class="industry-login" href="/admin/dashboard">Log in</a><a class="industry-button industry-button--signal" href="/voice/demo">Talk to an agent <i data-lucide="audio-lines"></i></a></div>
+    <div class="industry-actions"><button class="theme-toggle" type="button" data-theme-toggle aria-label="Switch to light mode"><i data-lucide="sun" class="theme-toggle-icon--sun" aria-hidden="true"></i><i data-lucide="moon" class="theme-toggle-icon--moon" aria-hidden="true"></i></button><a class="industry-login" href="/admin/dashboard">Log in</a><a class="industry-button industry-button--signal" href="/voice/demo">Talk to an agent <i data-lucide="audio-lines"></i></a></div>
   </nav>
 </header>
 <main id="industry-main">

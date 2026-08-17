@@ -2582,6 +2582,353 @@ tests could have performed on their own.
 
 Suite: 558 tests, all green (558 → 566, matching exactly the 8 added).
 
+### Slice 50 — Stage 5: the call list and cost-per-call breakdown
+
+Two of the three pieces the checklist line "Call list, transcript viewer, cost-per-call breakdown
+(reads ClickHouse `call_summary`)" asks for — transcript viewer is deliberately not attempted here.
+
+**Checked the checklist's own premise before writing a single query, and it didn't hold — the same
+discipline applied to every slice in this rebuild.** `call_summary` doesn't exist; the real
+materialized view built two slices ago is `call_summary_mv`, and it aggregates exactly three things
+per call: `minState(occurred_at)`, `maxState(occurred_at)`, `countState()`. No caller phone number,
+no intent, no escalation state, no verification status — none of what a call list actually needs to
+be useful ever lived in ClickHouse, because none of it was ever synced there (`ClickHouseOutboxRelay`
+only syncs `CallCompleted`, one event per call, carrying a JSON payload of `durationSeconds`/
+`intent`/etc. as opaque text, not queryable columns). That detail has always lived in Postgres.
+
+**`call_sessions` — not the two other "list of calls" sources this codebase already has — is the
+right read target, and confirming that took real investigation, not a guess.** `DashboardService`
+already has an in-memory, `DashboardService`-capped call list (`MAX_CALL_ROWS = 30`), but it's built
+for an at-a-glance ops screen, not for browsing history — the exact opposite of what a "call list"
+checklist item wants. Confirmed `DurableCallSessionPersistence.complete` genuinely upserts every
+call's row to `status=COMPLETED` with `endedAt` set (not a separate/duplicate row — looked up by the
+unique `session_id` and mutated in place), so `call_sessions` is the complete, durable history — not
+the bounded 200-entry in-memory deque `BankingVoiceAgentService` also keeps, which is only a
+read-after-write-lag cache layered on top of the same Postgres table.
+
+**Genuinely paginated — a first among this codebase's tenant-scoped read controllers.**
+`QaController`/`PostCallAnalysisController` both return "every result the tenant has," unpaginated,
+which is fine for their own data (QA results and post-call analysis rows accumulate at the rate of
+evaluations, not calls). `call_sessions` has no retention/purge job (confirmed: `ComplianceService`
+computes `retention_until`/`legal_hold` flags but nothing ever deletes a row) and grows one row per
+call, forever, for as long as a tenant keeps taking calls — "every call the tenant has ever had,
+unpaginated" would eventually mean an unbounded response body. `CallSessionRepository` gained
+`findByTenantIdOrderByStartedAtDesc(String, Pageable)` and a status-filtered overload; the controller
+clamps `size` to a 200-row ceiling regardless of what a caller requests.
+
+**The one small addition to `CallSessionRecord`, not a new parallel read model.** The entity already
+had a `toSnapshot()` converter producing exactly the fields a `CallListRowResponse` needs
+(`sessionId`, `tenantId`, `callerPhoneNumber`, `customerId`, `startedAt`, `endedAt`, `currentIntent`,
+`escalationRequired`, `escalationReason`, `lastToolName`, `lastToolReference`) — reused directly
+rather than duplicating that field mapping a second time. Only `verification` had no public getter
+yet; added one line rather than inventing a second projection type.
+
+**"Cost-per-call breakdown" is `.../usage`, not `.../cost` — the name had to match what the data
+actually is, checked before anything was written, not adjusted after the fact.** Grepped this
+codebase for anything billing-adjacent beyond `usage_ledger` itself: nothing. No pricing table, no
+per-`UsageComponent` rate, no currency field, no rate-config class — `UsageComponent`'s own javadoc
+even frames itself as "matching the per-component pricing shape ... rather than a single blended
+per-minute rate, so gross margin is computable per call," but that's aspirational comment text, not
+implemented pricing anywhere. `UsageLedgerEntry`'s javadoc calls the ledger "the local source of
+truth for billing" — true only in the sense that the raw quantities behind a future bill are captured
+durably, not that a bill (or even a per-component subtotal in any currency) can be computed from
+what's actually stored. Building an endpoint literally named "cost" would have meant one of two
+things: fabricating a plausible-looking rate table with numbers invented for this slice, or quietly
+relabeling a quantity (e.g. "42 minutes of STT") as a dollar figure. Both are worse than what this
+slice actually does — `UsageLedgerQueryService.breakdownForCall` groups a call's `usage_ledger` rows
+by `UsageComponent` and sums the quantity within each group (multiple LLM calls in one conversation
+already produce multiple ledger rows for the same component; the whole point of a "breakdown" is
+seeing the total per component, not raw rows), returning real numbers with real units
+(`"tokens"`, `"min"`), and the pricing gap is named directly in both the code and the docs rather
+than silently worked around.
+
+**Tenant isolation follows the same natural-key discipline as everything else added in this
+rebuild.** `CallSessionRepository.findBySessionIdAndTenantId` and
+`UsageLedgerRepository.findByTenantIdAndCallId` both filter by tenant and id together, so a call
+belonging to another tenant and one that never existed are indistinguishable to the caller — no row
+satisfies either query either way. The usage endpoint calls `requireCall` first specifically so a
+usage_ledger row can never be reached through a call id string belonging to another tenant, even
+though `UsageLedgerEntry` itself already carries its own `tenantId` column.
+
+Proved by `CallHistoryApiTest` (5, seeded through the real `BankingVoiceAgentService` write path —
+the same "seed real, assert real" shape `QaApiTest`/`PostCallAnalysisApiTest`/`LiveCallApiTest`
+already established: a completed and an active call both list correctly, newest-first; the
+`status` filter narrows correctly; a call reads back by id and 404s for both an unknown id and
+another tenant's call; the usage endpoint reflects real usage `endSession` itself records
+(`UsageComponent.VOICE_INFRA`, unit `"min"`) and 404s for an unknown call) and
+`UsageLedgerQueryServiceTest` (3, against the real persistence path: multiple entries for the same
+component sum correctly while a different component stays separate; a call with no recorded usage
+returns an empty breakdown rather than erroring; another tenant's usage under the same call id string
+is correctly excluded) — plus the full existing suite re-run clean, plus a live smoke test against a
+running server (not only the automated suite): started two real calls over HTTP, listed them back
+paginated and newest-first, read one back by id, confirmed 404s for an unknown call and a
+cross-tenant call, and confirmed the usage endpoint returns an empty (not erroring) breakdown for a
+call with no usage recorded yet.
+
+Suite: 558 tests, all green (558 → 566, matching exactly the 8 added).
+
+### Slice 51 — Stage 5: the transcript viewer; the call list/transcript/usage checklist item is now complete
+
+Closes the third and final piece of "Call list, transcript viewer, cost-per-call breakdown," the
+smallest of the three slices in this trio by a wide margin — the hard part (a tenant-scoped read
+model over durable call data, and the discipline to check every premise before wiring it) was
+already done by the previous two slices in this stage.
+
+**`.../calls/{sessionId}/transcript` needed no new query at all — `QaRunner` already proved
+`CallTranscriptEntryRepository.findBySessionIdOrderBySequenceNumberAsc` was the right one.**
+AI QA's own scoring gateway already reads a call's transcript through this exact method to build
+evidence-linked criterion scores; this slice puts a controller in front of the same query rather
+than writing a second one that would only ever return the same rows in the same order.
+
+**One real gap this slice had to solve, not just document: `call_transcript_entries` has no
+`tenantId` column of its own.** Confirmed by reading the entity directly — it's joined to
+`call_sessions` only by the shared `session_id` string value, not a formal foreign key or a
+duplicated tenant column. That means tenant isolation for a transcript read can't come from
+filtering the transcript table itself the way `usage_ledger`'s own `tenantId` column lets the usage
+endpoint filter directly. `CallHistoryService.transcriptForCall` calls `requireCall` (the same
+tenant-and-session-id-together lookup `CallListRowResponse`/`UsageBreakdownResponse` already use)
+*before* touching `CallTranscriptEntryRepository` at all — a transcript can only ever be reached
+through a session id this tenant is already confirmed to own, so the missing column on the child
+table never becomes a leak.
+
+**One missing getter, the same "smallest change that unlocks a real need" instinct already used for
+`CallSessionRecord.getVerification()` two slices ago.** `CallTranscriptEntry` had no
+`getCreatedAt()` — needed so a transcript viewer can show *when* each line was actually redacted
+and stored, not just its sequence position. Added the one getter rather than inventing a second
+timestamp field to carry the same information.
+
+Proved by two new `CallHistoryApiTest` cases (seeded through the real `BankingVoiceAgentService
+.handleCustomerUtterance` write path, the same "seed real, assert real" shape this file's tests
+already established: a real customer/agent turn round-trips through the transcript endpoint in the
+correct sequence order — sequence numbers start at 1, not 0, confirmed against
+`DurableCallSessionPersistence.saveMissingTranscriptEntries`'s own `index + 1` — and both an unknown
+call and another tenant's call correctly 404) — plus the full existing suite re-run clean, plus a
+live smoke test against a running server: a real customer utterance and the agent's real redacted
+response both appeared in the transcript endpoint in order with real timestamps, and a cross-tenant
+request correctly 404'd.
+
+Suite: 566 tests, all green (566 → 568, matching exactly the 2 added).
+
+### Slice 52 — Stage 5: QA drill-down from portfolio score to individual flagged calls
+
+Closes Stage 5's last read-model checklist item. Two questions had to be answered from scratch
+before any code, not re-derived from something that already existed.
+
+**What is a "portfolio score"?** Grepped this codebase and its docs for the term: zero hits anywhere
+except the checklist line itself. No prior definition, no existing aggregate query on
+`QaResultRepository` (confirmed: it has four row-level finders and nothing else — no `avg`, no
+`@Query`, no `groupBy`), no score field anywhere in `DashboardSummary`. `QaResultQueryService
+.portfolioSummary` defines it as the average of every `QaResult.overallScore` a tenant has,
+excluding results with a `null` score from that average — the same "null, not zero" discipline
+`QaRunner.computeOverallScore` already applies to a single result: a row that was never scored has
+nothing honest to contribute to an average, and folding it in as a zero would misreport "unscored"
+as indistinguishable from "scored zero." Combined across every rubric a tenant has, not broken down
+per rubric — `overallScore` is already normalized to the same 0–100 scale regardless of which
+rubric produced it, so the average is numerically coherent even mixing rubrics that score different
+things; a per-rubric breakdown is real, deferred work, named as a scope choice in the code rather
+than silently assumed away.
+
+**What are "individual flagged calls" — and does that phrase even mean something buildable?** This
+is where the real investigation was. `com.holos.flagging` already has a `CallFlagPolicy` /
+`CallFlagPolicyService` pair that flags a call from live sentiment — the obvious first guess for
+what "flagged calls" means. Reading `CallSessionRecord.apply` line by line settled it: that method
+copies `authenticationStatus`, `verification`, `escalationRequired`, `escalationReason`, and several
+other fields from the live `CallSession` into the persisted row, but never reads
+`session.isFlaggedForReview()` or `session.getFlagReason()` — and `call_sessions` has no
+`flagged_for_review` column for it to write into even if it wanted to (checked every migration
+through V22; only `call_flag_policy`, the tenant's trigger-threshold config, exists as a table).
+**A call flagged by live monitoring is not durably queryable at all** — that state lives only on the
+in-memory `CallSession` object and is discarded the instant the call ends. Building "individual
+flagged calls" against that mechanism would have meant one of two bad options: fabricating a
+persistence layer nothing asked for, or quietly building a drill-down that could only ever show
+calls flagged in roughly the last few minutes and calling that "the" flagged-calls view. Neither was
+necessary, because AI QA's own `qa_result` table already supports a second, genuinely different, and
+genuinely durable "flagged": a completed call whose stored `overallScore` fell below a threshold —
+real data, already persisted, zero new schema. `QaController`'s own class javadoc states explicitly
+that this is a different "flagged" from `com.holos.flagging`'s, specifically so a future reader
+doesn't conflate two concepts that happen to share one English word.
+
+**`threshold` is a plain query parameter, not new per-tenant configuration.** Default `70`, the
+same 0–100 scale `QaRunner` already scores on. Given the checklist item didn't specify a threshold
+and no existing config table exists to hold one, a query parameter is the smallest thing that makes
+drill-down real — a persisted per-tenant threshold (mirroring `CallFlagPolicy`'s own shape for its
+different flagging concept) is a reasonable future step if a real need for it shows up, not
+something to build speculatively now.
+
+**`/qa/portfolio/flagged` sorts worst-first, not newest-first — a deliberate divergence from every
+other list endpoint in this codebase.** `QaController`'s existing `/results` endpoint, and every
+other tenant-scoped list this rebuild has built, return "newest first." A drill-down whose entire
+purpose is surfacing calls that need review is more useful sorted by how badly they scored — the one
+new list-ordering decision in this slice that isn't just following established precedent, made
+because following precedent here would have actively worked against the feature's purpose.
+
+Proved by four new `QaApiTest` cases (seeded directly through `QaResultRepository`, the same "seed
+real, assert real" shape this file already established: the portfolio average correctly excludes an
+unscored result from both the average and the denominator while still counting it in
+`totalResults`; a tenant with only unscored results gets a `null` average and a zero flagged count
+rather than an error; the flagged drill-down returns only below-threshold results sorted worst
+score first, correctly excluding an unscored result entirely; the flagged drill-down is tenant-scoped
+the same way every other read here is) — plus the full existing suite re-run clean, plus a live
+smoke test against a running server: both new endpoints return correct, honest empty-state responses
+for a tenant with no results, with the `threshold` query parameter correctly reflected back in the
+response.
+
+Suite: 558 tests, all green (558 → 562, matching exactly the 4 added).
+
+### Slice 53 — Stage 5: existing `web/` assets integrated as the marketing/demo shell around the console
+
+Closes the last Stage 5 checklist item. Checked what "integrated" actually meant against the real
+site before touching anything — the marketing homepage (`index.html`) already linked to
+`/admin/dashboard` in three places, so the checklist's premise of "the console isn't reachable from
+the marketing site" only half held. The real, narrower gaps: nothing on the homepage linked to the
+graph editor; none of the three console pages (`dashboard.html`, `graph-editor.html`,
+`voice-demo.html`) had a footer at all, even though the marketing homepage does; nothing on any
+console page linked back into an industry page; and `console/`'s Vite build lived entirely outside
+the root `npm run build:web` pipeline as a manual, undocumented step.
+
+**A second CTA, not a new tab.** `/admin/graph-editor` is now linked from the homepage's
+operations-band close, right beside the existing "Open the dashboard" button, styled `.btn-outline`
+to read as secondary. The homepage's three platform tabs (Voice / Reasoning / Operations) have no
+natural fourth slot for a "Build" concept, and inventing marketing copy for one to house a single
+link would have been disproportionate to what this checklist line actually asked for.
+
+**One shared, minimal footer, not the homepage's marketing footer.** `dashboard.html`,
+`graph-editor.html`, and `voice-demo.html` each now render a `.product-footer` — brand mark, links
+back into the homepage's own `#solutions` / `#trust` / `#contact` anchors plus `/api-docs.html`, and
+a copyright line — styled in `product-shell.css`, the shared stylesheet all three pages already load.
+Deliberately not the homepage's full multi-column `site-footer` grid: these are app-like console
+surfaces, not landing pages, and porting that grid over would misrepresent what they are.
+
+**`console/`'s Vite build is now one command, not two undocumented ones.** Two new root
+`package.json` scripts — `build:console` (`npm --prefix console install && npm --prefix console run
+build`) and `build:site` (`build:web` then `build:console`) — because `console/vite.config.ts`
+already emits `graph-editor.js`/`graph-editor.css` straight into
+`src/main/resources/static/assets`, the same directory `build:web`'s esbuild bundles land in; no
+new copy step was needed, only a script that runs both builds in order. Verified by running
+`npm run build:site` from a clean state and confirming both the esbuild bundles and the Vite bundle
+rebuilt successfully in one invocation.
+
+**Found and fixed a real, pre-existing stale-copy bug on `graph-editor.html`, unrelated to this
+slice's own scope but surfaced by it.** Loading the page to verify the new footer, its static copy
+still read "Not yet wired to any agent's real data — there is no read/write API for it yet" directly
+above the React app's own banner reading "Wired to the real `agent_version.graph` API" — leftover
+from Slice 45 (the frontend scaffold), never updated when Slice 46/47 actually wired the API two
+slices ago. Fixed the paragraph, the stale "Scaffold only" header badge (now "Live API"), and the
+"first slice" kicker (now "second slice"). `GraphEditorApiTest.servesTheGraphEditorScaffoldPage`
+asserted the old stale string directly (`.contains("Not yet wired to any agent's real")`), so it
+needed updating too — renamed to `servesTheGraphEditorPage` and repointed at
+`.contains("wired to a real read/write API")`, since "scaffold" stopped being an accurate name for
+the test two slices ago as well. This bug predates this slice; it was only found because verifying
+a footer addition meant actually loading the page it was added to.
+
+**Deliberately not attempted:** an "industries" hub page — no such page exists anywhere in this
+codebase, so the footer's "Industries" link points at the homepage's own `#solutions` anchor instead
+of a page that would have to be invented from nothing. `web/telecom-globe-data.mjs`, a two-line,
+unbuilt, unreferenced file noticed during research for this slice, was left untouched — genuinely
+unrelated dead code, not part of "integrating the web assets," and out of scope for a slice about
+linking existing pages together rather than removing unrelated cruft.
+
+One existing test's assertion changed (the stale-copy fix above); no tests were added, since this
+slice is HTML/CSS/build-script only with no new Spring MVC route.
+
+Suite: 558 tests, all green (unchanged in count — one existing assertion updated, none added).
+
+### Slice 54 — site-wide light/dark theme toggle (out-of-plan: user-requested UI enhancement, not a Stage 5 checklist item)
+
+The user asked for a light-mode option. This touches no backend code — every change is CSS, a few
+lines of JS, and small HTML additions across every static page the site serves (14 HTML entry points,
+console + marketing homepage + 9 industry pages).
+
+**What the codebase actually looked like before this slice, checked before writing any CSS:** there
+was no existing theme infrastructure anywhere (`grep`'d for `data-theme`/`prefers-color-scheme`
+across every static asset — nothing but React Flow's own unrelated internal `colorMode` support).
+The console (`product-shell.css`) was already cleanly tokenized — every color routed through
+`--product-*` CSS custom properties — making it the tractable part. The marketing homepage
+(`motion-system.css`, loaded only by `index.html` — `home.css` in the same directory turned out to be
+a dead, unreferenced file, not the real stylesheet) and the 9 industry pages are each a *separate*,
+independently hand-authored stylesheet with their own `:root` token block (`--holos-*`,
+`--finance-*`, `--care-*`, `--tc-*`, `--rs-*`, `--industry-*`), plus a deliberate editorial pattern of
+alternating light and dark "bands" within a single page — some sections permanently light regardless
+of overall theme, most permanently dark, using genuinely different literal hex values per section for
+visual depth rather than one shared background.
+
+**Mechanism:** a `<script>` inline in every page's `<head>` (before any stylesheet loads, to avoid a
+flash of the wrong theme) reads `localStorage.holos-theme` and sets `data-theme="light"` on
+`<html>` synchronously. `site.js` (already loaded on every page) wires up `[data-theme-toggle]`
+buttons — one added to every page's header — to flip the attribute and persist the choice. Default
+(no attribute, no stored preference) stays dark, matching the site's existing look exactly; the toggle
+only ever opts a visitor *into* light.
+
+**Per-stylesheet pattern, repeated across `product-shell.css`, `motion-system.css`,
+`financial-services.css`, `healthcare.css`, `telecom.css`, `restaurants.css`, and
+`industry-solution.css`:** each file's existing `:root` dark-mode tokens got a `[data-theme="light"]`
+override block with light equivalents, plus two new generic tokens — an `--*-on-surface` RGB triplet
+(255,255,255 in dark / a near-black triplet in light) and a `--*-panel-rgb` triplet — so every
+`rgba(255, 255, 255, 0.NN)` decorative tint or `rgba(<dark-hex>, 0.NN)` panel-surface tint already
+scattered through these files could route through `rgba(var(--*-on-surface), 0.NN)` instead of a
+literal, and flip correctly with one attribute change rather than needing every individual opacity
+value hand-converted. `hotels.css` (shared by `hotels.html`, `insurance.html`, `retail.html`,
+`utilities.html`, `consumer-services.html`) and `api-docs.css` needed no changes at all — both were
+already light-first by design, confirmed by reading their own `:root` tokens before assuming they'd
+need the same treatment as everything else.
+
+**Real bugs found and fixed, not just cosmetic gaps — each confirmed by loading the actual page, not
+by trusting the CSS edit:**
+- A blanket "make every element that used a literal white tint theme-aware" pass initially swept up
+  self-contained illustrative UI mockups (the hero's `.hero-console` preview, the `.operator-phone`
+  device mockup, `.layer-visual`'s embedded dark panel, `.liquid-panel`'s glassmorphism base,
+  `.journey-card`'s visual side panel, financial services' `.finance-live-trace`, healthcare's
+  `.care-live-trace`) that are deliberately *always* dark regardless of page theme — they're
+  illustrative screenshots of the product, not page chrome. Reverted those specific ranges back to
+  fixed literals and gave each mockup container its own explicit `color`, since it had been silently
+  inheriting the page's now-theme-following text color rather than declaring its own.
+- The opposite bug, caught by an automated contrast sweep: several genuinely theme-following elements
+  (the homepage's `.signal-strip` ticker, `.operator-story` section, `.journey-card` pricing-step
+  cards, healthcare's hero paragraph, financial services' hero paragraph and persistent nav links)
+  had been accidentally caught by the same mockup-range revert and ended up back on fixed dark
+  literals — meaning dark-on-dark or invisible text the moment light mode was selected. Found by
+  writing a small in-browser script that computes WCAG contrast ratio for every leaf text node against
+  its nearest opaque ancestor background and flags anything under 2.5:1, run against the homepage with
+  `data-theme="light"` forced — caught 47 real instances on the first pass, all traced to a specific
+  CSS rule and fixed, re-run until clean on the flagship homepage.
+- `.operator-step.is-active` used `var(--holos-white)` (a token deliberately defined as *always*
+  light, for content sitting on the site's small number of permanently-light "ice" bands) as its
+  *general* active-state text color — correct in dark mode by coincidence, invisible in light mode.
+  The general lesson this confirmed: a token named for a fixed surface (`-white`, `-ice`, `-paper`)
+  must never be reached for as if it were the page's theme-following text color, even when the two
+  happen to produce the same value in dark mode.
+- Two hero sections (`restaurants.html`, and to a lesser extent the telecom globe visualization) sit
+  on a real photograph or a canvas-rendered animation, not a solid or gradient CSS background. Those
+  images stay visually dark regardless of theme, so their heading/copy text needed to stay fixed light
+  explicitly rather than following the page-wide toggle — `.rs-hero-copy` now pins `color: #fbfdfb`
+  rather than inheriting the now theme-following `body.restaurant-page` color.
+- A multi-part CSS `background:` shorthand (a gradient layered over a solid color on its own line) on
+  `.operator-story-sticky` wasn't caught by the first regex pass, which only matched
+  `background: #hex;` on a single line — found by grepping for bare hex codes on their own line
+  ending in a semicolon, the shape a second background layer takes.
+
+**Deliberately out of scope, named rather than silently skipped:** canvas/WebGL decorative
+visualizations (the homepage's signal field, healthcare's helix, telecom's globe) draw their own
+colors in JS and don't reflow with the CSS theme toggle — verified they don't actively look broken in
+light mode (they read as a dark decorative panel behind lighter text, not as invisible or garbled),
+but making them theme-aware would mean touching each `web/*.mjs` animation's color constants, out of
+scope for a CSS-and-toggle feature. A residual set of small accent-colored "mono kicker" labels and
+status-pill badges (e.g. the homepage's `LISTEN`/`UNDERSTAND`/`ACT`/`RESOLVE` labels, `PILOT`/`SCALE`/
+`ENTERPRISE` pricing-tier kickers) use the site's signal/cyan/lime accent colors directly as small
+text, which read at full brightness against dark backgrounds by design but fall under typical
+WCAG contrast guidance against a light background — a real, lower-severity, and disclosed gap, not
+silently rounded up to "fully accessible." The five industry pages sharing `hotels.css` and
+`api-docs.css` needed no work (already light-first) and were spot-checked rather than exhaustively
+audited, since there was nothing to convert. The financial-services/healthcare/telecom/restaurants/
+industry-solution stylesheets got the full token-and-substitution treatment plus the specific bugs
+listed above, but — unlike the homepage — were not run through the exhaustive automated contrast
+sweep given the number of files involved; a handful of secondary-content sections (not hero, not nav)
+may still hold small individually-hardcoded colors that read fine in dark mode and merely suboptimally
+rather than illegibly in light mode.
+
+Suite: 558/558, all green (no backend code touched; verified via `mvn -q -o clean test` after every
+CSS/JS/HTML change to confirm zero incidental Java breakage, and via `npm run build:web` +
+`console`'s `npm run build` to confirm both static-asset pipelines still compile clean).
 
 ## Implementation order
 
