@@ -1,0 +1,1341 @@
+{
+    "openapi": "3.0.1",
+    "info": {
+        "title": "Holos API",
+        "description": "Core backend APIs for a real-time AI voice-agent platform.",
+        "contact": {
+            "name": "Holos"
+        },
+        "license": {
+            "name": "Private demo project"
+        },
+        "version": "0.1.0"
+    },
+    "servers": [
+        {
+            "url": "http://localhost:8080",
+            "description": "Generated server url"
+        }
+    ],
+    "security": [
+        {
+            "basicAuth": []
+        }
+    ],
+    "paths": {
+        "/api/v1/tenants/{tenantId}/campaigns": {
+            "post": {
+                "tags": [
+                    "campaign-controller"
+                ],
+                "operationId": "create",
+                "parameters": [
+                    {
+                        "name": "tenantId",
+                        "in": "path",
+                        "required": true,
+                        "schema": {
+                            "type": "string"
+                        }
+                    }
+                ],
+                "requestBody": {
+                    "content": {
+                        "application/json": {
+                            "schema": {
+                                "$ref": "#/components/schemas/CreateCampaignRequest"
+                            }
+                        }
+                    },
+                    "required": true
+                },
+                "responses": {
+                    "201": {
+                        "description": "Created",
+                        "content": {
+                            "*/*": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/CampaignResponse"
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        },
+        "/api/v1/tenants/{tenantId}/campaigns/{campaignId}/start": {
+            "post": {
+                "tags": [
+                    "campaign-controller"
+                ],
+                "operationId": "start",
+                "parameters": [
+                    {
+                        "name": "tenantId",
+                        "in": "path",
+                        "required": true,
+                        "schema": {
+                            "type": "string"
+                        }
+                    },
+                    {
+                        "name": "campaignId",
+                        "in": "path",
+                        "required": true,
+                        "schema": {
+                            "type": "integer",
+                            "format": "int64"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "content": {
+                            "*/*": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/CampaignResponse"
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        },
+        "/api/v1/tenants/{tenantId}/campaigns/{campaignId}/pause": {
+            "post": {
+                "tags": [
+                    "campaign-controller"
+                ],
+                "operationId": "pause",
+                "parameters": [
+                    {
+                        "name": "tenantId",
+                        "in": "path",
+                        "required": true,
+                        "schema": {
+                            "type": "string"
+                        }
+                    },
+                    {
+                        "name": "campaignId",
+                        "in": "path",
+                        "required": true,
+                        "schema": {
+                            "type": "integer",
+                            "format": "int64"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "content": {
+                            "*/*": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/CampaignResponse"
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        },
+        "/api/v1/tenants/{tenantId}/agents": {
+            "get": {
+                "tags": [
+                    "agent-controller"
+                ],
+                "operationId": "agents",
+                "parameters": [
+                    {
+                        "name": "tenantId",
+                        "in": "path",
+                        "required": true,
+                        "schema": {
+                            "type": "string"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "content": {
+                            "*/*": {
+                                "schema": {
+                                    "type": "array",
+                                    "items": {
+                                        "$ref": "#/components/schemas/AgentDefinitionResponse"
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+            },
+            "post": {
+                "tags": [
+                    "agent-controller"
+                ],
+                "operationId": "createAgent",
+                "parameters": [
+                    {
+                        "name": "tenantId",
+                        "in": "path",
+                        "required": true,
+                        "schema": {
+                            "type": "string"
+                        }
+                    }
+                ],
+                "requestBody": {
+                    "content": {
+                        "application/json": {
+                            "schema": {
+                                "$ref": "#/components/schemas/AgentDefinitionCreateRequest"
+                            }
+                        }
+                    },
+                    "required": true
+                },
+                "responses": {
+                    "201": {
+                        "description": "Created",
+                        "content": {
+                            "*/*": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/AgentDefinitionResponse"
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        },
+        "/api/v1/tenants/{tenantId}/agents/{agentId}/versions": {
+            "get": {
+                "tags": [
+                    "agent-controller"
+                ],
+                "operationId": "versions",
+                "parameters": [
+                    {
+                        "name": "tenantId",
+                        "in": "path",
+                        "required": true,
+                        "schema": {
+                            "type": "string"
+                        }
+                    },
+                    {
+                        "name": "agentId",
+                        "in": "path",
+                        "required": true,
+                        "schema": {
+                            "type": "string"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "content": {
+                            "*/*": {
+                                "schema": {
+                                    "type": "array",
+                                    "items": {
+                                        "$ref": "#/components/schemas/AgentVersionResponse"
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+            },
+            "post": {
+                "tags": [
+                    "agent-controller"
+                ],
+                "operationId": "createVersion",
+                "parameters": [
+                    {
+                        "name": "tenantId",
+                        "in": "path",
+                        "required": true,
+                        "schema": {
+                            "type": "string"
+                        }
+                    },
+                    {
+                        "name": "agentId",
+                        "in": "path",
+                        "required": true,
+                        "schema": {
+                            "type": "string"
+                        }
+                    }
+                ],
+                "requestBody": {
+                    "content": {
+                        "application/json": {
+                            "schema": {
+                                "$ref": "#/components/schemas/AgentVersionCreateRequest"
+                            }
+                        }
+                    },
+                    "required": true
+                },
+                "responses": {
+                    "201": {
+                        "description": "Created",
+                        "content": {
+                            "*/*": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/AgentVersionResponse"
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        },
+        "/api/v1/tenants/{tenantId}/agents/{agentId}/versions/{versionId}/promote": {
+            "post": {
+                "tags": [
+                    "agent-controller"
+                ],
+                "operationId": "promote",
+                "parameters": [
+                    {
+                        "name": "tenantId",
+                        "in": "path",
+                        "required": true,
+                        "schema": {
+                            "type": "string"
+                        }
+                    },
+                    {
+                        "name": "agentId",
+                        "in": "path",
+                        "required": true,
+                        "schema": {
+                            "type": "string"
+                        }
+                    },
+                    {
+                        "name": "versionId",
+                        "in": "path",
+                        "required": true,
+                        "schema": {
+                            "type": "string"
+                        }
+                    }
+                ],
+                "requestBody": {
+                    "content": {
+                        "application/json": {
+                            "schema": {
+                                "$ref": "#/components/schemas/AgentVersionPromoteRequest"
+                            }
+                        }
+                    },
+                    "required": true
+                },
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "content": {
+                            "*/*": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/AgentVersionResponse"
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        },
+        "/api/v1/tenants/{tenantId}/campaigns/{campaignId}": {
+            "get": {
+                "tags": [
+                    "campaign-controller"
+                ],
+                "operationId": "get",
+                "parameters": [
+                    {
+                        "name": "tenantId",
+                        "in": "path",
+                        "required": true,
+                        "schema": {
+                            "type": "string"
+                        }
+                    },
+                    {
+                        "name": "campaignId",
+                        "in": "path",
+                        "required": true,
+                        "schema": {
+                            "type": "integer",
+                            "format": "int64"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "content": {
+                            "*/*": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/CampaignResponse"
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        },
+        "/api/v1/tenants/{tenantId}/campaigns/{campaignId}/targets": {
+            "get": {
+                "tags": [
+                    "campaign-controller"
+                ],
+                "operationId": "targets",
+                "parameters": [
+                    {
+                        "name": "tenantId",
+                        "in": "path",
+                        "required": true,
+                        "schema": {
+                            "type": "string"
+                        }
+                    },
+                    {
+                        "name": "campaignId",
+                        "in": "path",
+                        "required": true,
+                        "schema": {
+                            "type": "integer",
+                            "format": "int64"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "content": {
+                            "*/*": {
+                                "schema": {
+                                    "type": "array",
+                                    "items": {
+                                        "$ref": "#/components/schemas/CampaignTargetResponse"
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        },
+        "/api/v1/tenants/{tenantId}/campaigns/{campaignId}/summary": {
+            "get": {
+                "tags": [
+                    "campaign-controller"
+                ],
+                "operationId": "summary",
+                "parameters": [
+                    {
+                        "name": "tenantId",
+                        "in": "path",
+                        "required": true,
+                        "schema": {
+                            "type": "string"
+                        }
+                    },
+                    {
+                        "name": "campaignId",
+                        "in": "path",
+                        "required": true,
+                        "schema": {
+                            "type": "integer",
+                            "format": "int64"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "content": {
+                            "*/*": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/CampaignConversionSummary"
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        },
+        "/api/v1/tenants/{tenantId}/calls": {
+            "get": {
+                "tags": [
+                    "call-history-controller"
+                ],
+                "operationId": "calls",
+                "parameters": [
+                    {
+                        "name": "tenantId",
+                        "in": "path",
+                        "required": true,
+                        "schema": {
+                            "type": "string"
+                        }
+                    },
+                    {
+                        "name": "status",
+                        "in": "query",
+                        "required": false,
+                        "schema": {
+                            "type": "string",
+                            "enum": [
+                                "ACTIVE",
+                                "COMPLETED"
+                            ]
+                        }
+                    },
+                    {
+                        "name": "page",
+                        "in": "query",
+                        "required": false,
+                        "schema": {
+                            "type": "integer",
+                            "format": "int32",
+                            "default": 0
+                        }
+                    },
+                    {
+                        "name": "size",
+                        "in": "query",
+                        "required": false,
+                        "schema": {
+                            "type": "integer",
+                            "format": "int32",
+                            "default": 50
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "content": {
+                            "*/*": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/CallListPageResponse"
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        },
+        "/api/v1/tenants/{tenantId}/calls/{sessionId}": {
+            "get": {
+                "tags": [
+                    "call-history-controller"
+                ],
+                "operationId": "call",
+                "parameters": [
+                    {
+                        "name": "tenantId",
+                        "in": "path",
+                        "required": true,
+                        "schema": {
+                            "type": "string"
+                        }
+                    },
+                    {
+                        "name": "sessionId",
+                        "in": "path",
+                        "required": true,
+                        "schema": {
+                            "type": "string"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "content": {
+                            "*/*": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/CallListRowResponse"
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        },
+        "/api/v1/tenants/{tenantId}/calls/{sessionId}/usage": {
+            "get": {
+                "tags": [
+                    "call-history-controller"
+                ],
+                "operationId": "usage",
+                "parameters": [
+                    {
+                        "name": "tenantId",
+                        "in": "path",
+                        "required": true,
+                        "schema": {
+                            "type": "string"
+                        }
+                    },
+                    {
+                        "name": "sessionId",
+                        "in": "path",
+                        "required": true,
+                        "schema": {
+                            "type": "string"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "content": {
+                            "*/*": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/UsageBreakdownResponse"
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        },
+        "/api/v1/tenants/{tenantId}/calls/{sessionId}/transcript": {
+            "get": {
+                "tags": [
+                    "call-history-controller"
+                ],
+                "operationId": "transcript",
+                "parameters": [
+                    {
+                        "name": "tenantId",
+                        "in": "path",
+                        "required": true,
+                        "schema": {
+                            "type": "string"
+                        }
+                    },
+                    {
+                        "name": "sessionId",
+                        "in": "path",
+                        "required": true,
+                        "schema": {
+                            "type": "string"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "content": {
+                            "*/*": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/TranscriptResponse"
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        },
+        "/api/v1/tenants/{tenantId}/calls/{sessionId}/live": {
+            "get": {
+                "tags": [
+                    "live-call-controller"
+                ],
+                "operationId": "liveCall",
+                "parameters": [
+                    {
+                        "name": "tenantId",
+                        "in": "path",
+                        "required": true,
+                        "schema": {
+                            "type": "string"
+                        }
+                    },
+                    {
+                        "name": "sessionId",
+                        "in": "path",
+                        "required": true,
+                        "schema": {
+                            "type": "string"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "content": {
+                            "*/*": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/LiveCallView"
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        },
+        "/api/v1/tenants/{tenantId}/agents/{agentId}": {
+            "get": {
+                "tags": [
+                    "agent-controller"
+                ],
+                "operationId": "agent",
+                "parameters": [
+                    {
+                        "name": "tenantId",
+                        "in": "path",
+                        "required": true,
+                        "schema": {
+                            "type": "string"
+                        }
+                    },
+                    {
+                        "name": "agentId",
+                        "in": "path",
+                        "required": true,
+                        "schema": {
+                            "type": "string"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "content": {
+                            "*/*": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/AgentDefinitionResponse"
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        },
+        "/api/v1/tenants/{tenantId}/agents/{agentId}/versions/{versionId}": {
+            "get": {
+                "tags": [
+                    "agent-controller"
+                ],
+                "operationId": "version",
+                "parameters": [
+                    {
+                        "name": "tenantId",
+                        "in": "path",
+                        "required": true,
+                        "schema": {
+                            "type": "string"
+                        }
+                    },
+                    {
+                        "name": "agentId",
+                        "in": "path",
+                        "required": true,
+                        "schema": {
+                            "type": "string"
+                        }
+                    },
+                    {
+                        "name": "versionId",
+                        "in": "path",
+                        "required": true,
+                        "schema": {
+                            "type": "string"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "content": {
+                            "*/*": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/AgentVersionResponse"
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    },
+    "components": {
+        "schemas": {
+            "CreateCampaignRequest": {
+                "type": "object",
+                "properties": {
+                    "name": {
+                        "type": "string"
+                    },
+                    "phoneNumbers": {
+                        "type": "array",
+                        "items": {
+                            "type": "string"
+                        }
+                    },
+                    "maxConcurrentCalls": {
+                        "type": "integer",
+                        "format": "int32"
+                    }
+                }
+            },
+            "CampaignResponse": {
+                "type": "object",
+                "properties": {
+                    "id": {
+                        "type": "integer",
+                        "format": "int64"
+                    },
+                    "name": {
+                        "type": "string"
+                    },
+                    "status": {
+                        "type": "string",
+                        "enum": [
+                            "DRAFT",
+                            "RUNNING",
+                            "PAUSED",
+                            "COMPLETED"
+                        ]
+                    },
+                    "maxConcurrentCalls": {
+                        "type": "integer",
+                        "format": "int32"
+                    },
+                    "createdAt": {
+                        "type": "string",
+                        "format": "date-time"
+                    }
+                }
+            },
+            "AgentDefinitionCreateRequest": {
+                "required": [
+                    "industry",
+                    "name"
+                ],
+                "type": "object",
+                "properties": {
+                    "name": {
+                        "maxLength": 200,
+                        "minLength": 0,
+                        "type": "string"
+                    },
+                    "industry": {
+                        "maxLength": 80,
+                        "minLength": 0,
+                        "type": "string"
+                    }
+                }
+            },
+            "AgentDefinitionResponse": {
+                "type": "object",
+                "properties": {
+                    "agentId": {
+                        "type": "string"
+                    },
+                    "tenantId": {
+                        "type": "string"
+                    },
+                    "name": {
+                        "type": "string"
+                    },
+                    "industry": {
+                        "type": "string"
+                    },
+                    "createdAt": {
+                        "type": "string",
+                        "format": "date-time"
+                    }
+                }
+            },
+            "AgentVersionCreateRequest": {
+                "required": [
+                    "agentType"
+                ],
+                "type": "object",
+                "properties": {
+                    "agentType": {
+                        "type": "string",
+                        "enum": [
+                            "SINGLE_PROMPT",
+                            "CONVERSATION_FLOW"
+                        ]
+                    },
+                    "promptText": {
+                        "type": "string"
+                    },
+                    "graph": {
+                        "$ref": "#/components/schemas/FlowGraph"
+                    }
+                }
+            },
+            "FlowEdge": {
+                "type": "object",
+                "properties": {
+                    "from": {
+                        "type": "string"
+                    },
+                    "to": {
+                        "type": "string"
+                    }
+                }
+            },
+            "FlowGraph": {
+                "type": "object",
+                "properties": {
+                    "nodes": {
+                        "type": "array",
+                        "items": {
+                            "$ref": "#/components/schemas/FlowNode"
+                        }
+                    },
+                    "edges": {
+                        "type": "array",
+                        "items": {
+                            "$ref": "#/components/schemas/FlowEdge"
+                        }
+                    }
+                }
+            },
+            "FlowNode": {
+                "type": "object",
+                "properties": {
+                    "id": {
+                        "type": "string"
+                    },
+                    "phase": {
+                        "type": "string",
+                        "enum": [
+                            "INTAKE",
+                            "IDENTITY",
+                            "VALIDATION",
+                            "LOOKUP",
+                            "CONFIRMATION",
+                            "ACTION",
+                            "RESULT",
+                            "AUDIT",
+                            "HANDOFF"
+                        ]
+                    },
+                    "workflowKey": {
+                        "type": "string"
+                    }
+                }
+            },
+            "AgentVersionResponse": {
+                "type": "object",
+                "properties": {
+                    "versionId": {
+                        "type": "string"
+                    },
+                    "agentId": {
+                        "type": "string"
+                    },
+                    "versionNumber": {
+                        "type": "integer",
+                        "format": "int32"
+                    },
+                    "status": {
+                        "type": "string",
+                        "enum": [
+                            "DRAFT",
+                            "STAGING",
+                            "PRODUCTION",
+                            "ARCHIVED"
+                        ]
+                    },
+                    "agentType": {
+                        "type": "string",
+                        "enum": [
+                            "SINGLE_PROMPT",
+                            "CONVERSATION_FLOW"
+                        ]
+                    },
+                    "promptText": {
+                        "type": "string"
+                    },
+                    "graph": {
+                        "$ref": "#/components/schemas/FlowGraph"
+                    },
+                    "createdAt": {
+                        "type": "string",
+                        "format": "date-time"
+                    },
+                    "promotedAt": {
+                        "type": "string",
+                        "format": "date-time"
+                    },
+                    "promotedBy": {
+                        "type": "string"
+                    }
+                }
+            },
+            "AgentVersionPromoteRequest": {
+                "required": [
+                    "promotedBy",
+                    "target"
+                ],
+                "type": "object",
+                "properties": {
+                    "target": {
+                        "type": "string",
+                        "enum": [
+                            "DRAFT",
+                            "STAGING",
+                            "PRODUCTION",
+                            "ARCHIVED"
+                        ]
+                    },
+                    "promotedBy": {
+                        "type": "string"
+                    }
+                }
+            },
+            "CampaignTargetResponse": {
+                "type": "object",
+                "properties": {
+                    "id": {
+                        "type": "integer",
+                        "format": "int64"
+                    },
+                    "phoneNumber": {
+                        "type": "string"
+                    },
+                    "status": {
+                        "type": "string",
+                        "enum": [
+                            "PENDING",
+                            "CALLING",
+                            "COMPLETED",
+                            "FAILED"
+                        ]
+                    },
+                    "callSid": {
+                        "type": "string"
+                    },
+                    "outcome": {
+                        "type": "string",
+                        "enum": [
+                            "ANSWERED_CONVERTED",
+                            "ANSWERED_NOT_CONVERTED",
+                            "NO_ANSWER",
+                            "BUSY",
+                            "FAILED"
+                        ]
+                    },
+                    "attemptCount": {
+                        "type": "integer",
+                        "format": "int32"
+                    }
+                }
+            },
+            "CampaignConversionSummary": {
+                "type": "object",
+                "properties": {
+                    "totalTargets": {
+                        "type": "integer",
+                        "format": "int64"
+                    },
+                    "completedTargets": {
+                        "type": "integer",
+                        "format": "int64"
+                    },
+                    "convertedTargets": {
+                        "type": "integer",
+                        "format": "int64"
+                    },
+                    "conversionRate": {
+                        "type": "number",
+                        "format": "double"
+                    }
+                }
+            },
+            "CallListPageResponse": {
+                "type": "object",
+                "properties": {
+                    "content": {
+                        "type": "array",
+                        "items": {
+                            "$ref": "#/components/schemas/CallListRowResponse"
+                        }
+                    },
+                    "page": {
+                        "type": "integer",
+                        "format": "int32"
+                    },
+                    "size": {
+                        "type": "integer",
+                        "format": "int32"
+                    },
+                    "totalElements": {
+                        "type": "integer",
+                        "format": "int64"
+                    },
+                    "totalPages": {
+                        "type": "integer",
+                        "format": "int32"
+                    }
+                }
+            },
+            "CallListRowResponse": {
+                "type": "object",
+                "properties": {
+                    "sessionId": {
+                        "type": "string"
+                    },
+                    "tenantId": {
+                        "type": "string"
+                    },
+                    "callerPhoneNumber": {
+                        "type": "string"
+                    },
+                    "customerId": {
+                        "type": "string"
+                    },
+                    "status": {
+                        "type": "string",
+                        "enum": [
+                            "ACTIVE",
+                            "COMPLETED"
+                        ]
+                    },
+                    "currentIntent": {
+                        "type": "string",
+                        "enum": [
+                            "BALANCE_INQUIRY",
+                            "CARD_BLOCK",
+                            "LOAN_STATUS",
+                            "FRAUD_REPORT",
+                            "BRANCH_OR_ATM",
+                            "BILL_PAYMENT",
+                            "BILL_ENQUIRY",
+                            "OUTAGE_REPORT",
+                            "OUTAGE_STATUS",
+                            "METER_READING",
+                            "GENERAL_SUPPORT",
+                            "HUMAN_ESCALATION"
+                        ]
+                    },
+                    "verification": {
+                        "type": "string",
+                        "enum": [
+                            "ANONYMOUS",
+                            "PHONE_MATCHED",
+                            "VERIFIED",
+                            "FAILED"
+                        ]
+                    },
+                    "escalationRequired": {
+                        "type": "boolean"
+                    },
+                    "escalationReason": {
+                        "type": "string",
+                        "enum": [
+                            "CUSTOMER_REQUESTED_AGENT",
+                            "HIGH_RISK_FINANCIAL_ACTION",
+                            "VERIFICATION_FAILED",
+                            "FRAUD_OR_DISPUTE",
+                            "POLICY_BLOCKED",
+                            "LOW_CONFIDENCE",
+                            "SAFETY_HAZARD"
+                        ]
+                    },
+                    "startedAt": {
+                        "type": "string",
+                        "format": "date-time"
+                    },
+                    "endedAt": {
+                        "type": "string",
+                        "format": "date-time"
+                    },
+                    "durationSeconds": {
+                        "type": "integer",
+                        "format": "int64"
+                    },
+                    "lastToolName": {
+                        "type": "string"
+                    },
+                    "lastToolReference": {
+                        "type": "string"
+                    }
+                }
+            },
+            "UsageBreakdownResponse": {
+                "type": "object",
+                "properties": {
+                    "sessionId": {
+                        "type": "string"
+                    },
+                    "tenantId": {
+                        "type": "string"
+                    },
+                    "components": {
+                        "type": "array",
+                        "items": {
+                            "$ref": "#/components/schemas/UsageComponentTotal"
+                        }
+                    }
+                }
+            },
+            "UsageComponentTotal": {
+                "type": "object",
+                "properties": {
+                    "component": {
+                        "type": "string",
+                        "enum": [
+                            "VOICE_INFRA",
+                            "TELEPHONY",
+                            "STT",
+                            "TTS",
+                            "LLM",
+                            "KNOWLEDGE_BASE",
+                            "ADDON"
+                        ]
+                    },
+                    "quantity": {
+                        "type": "number"
+                    },
+                    "unit": {
+                        "type": "string"
+                    }
+                }
+            },
+            "TranscriptEntryResponse": {
+                "type": "object",
+                "properties": {
+                    "sequenceNumber": {
+                        "type": "integer",
+                        "format": "int32"
+                    },
+                    "speaker": {
+                        "type": "string"
+                    },
+                    "text": {
+                        "type": "string"
+                    },
+                    "occurredAt": {
+                        "type": "string",
+                        "format": "date-time"
+                    }
+                }
+            },
+            "TranscriptResponse": {
+                "type": "object",
+                "properties": {
+                    "sessionId": {
+                        "type": "string"
+                    },
+                    "tenantId": {
+                        "type": "string"
+                    },
+                    "entries": {
+                        "type": "array",
+                        "items": {
+                            "$ref": "#/components/schemas/TranscriptEntryResponse"
+                        }
+                    }
+                }
+            },
+            "LiveCallView": {
+                "type": "object",
+                "properties": {
+                    "sessionId": {
+                        "type": "string"
+                    },
+                    "tenantId": {
+                        "type": "string"
+                    },
+                    "currentIntent": {
+                        "type": "string",
+                        "enum": [
+                            "BALANCE_INQUIRY",
+                            "CARD_BLOCK",
+                            "LOAN_STATUS",
+                            "FRAUD_REPORT",
+                            "BRANCH_OR_ATM",
+                            "BILL_PAYMENT",
+                            "BILL_ENQUIRY",
+                            "OUTAGE_REPORT",
+                            "OUTAGE_STATUS",
+                            "METER_READING",
+                            "GENERAL_SUPPORT",
+                            "HUMAN_ESCALATION"
+                        ]
+                    },
+                    "sentiment": {
+                        "type": "string",
+                        "enum": [
+                            "NEUTRAL",
+                            "FRUSTRATED",
+                            "DISTRESSED"
+                        ]
+                    },
+                    "escalationRequired": {
+                        "type": "boolean"
+                    },
+                    "escalationReason": {
+                        "type": "string",
+                        "enum": [
+                            "CUSTOMER_REQUESTED_AGENT",
+                            "HIGH_RISK_FINANCIAL_ACTION",
+                            "VERIFICATION_FAILED",
+                            "FRAUD_OR_DISPUTE",
+                            "POLICY_BLOCKED",
+                            "LOW_CONFIDENCE",
+                            "SAFETY_HAZARD"
+                        ]
+                    },
+                    "flaggedForReview": {
+                        "type": "boolean"
+                    },
+                    "flagReason": {
+                        "type": "string",
+                        "enum": [
+                            "SENTIMENT_THRESHOLD_REACHED"
+                        ]
+                    },
+                    "verification": {
+                        "type": "string",
+                        "enum": [
+                            "ANONYMOUS",
+                            "PHONE_MATCHED",
+                            "VERIFIED",
+                            "FAILED"
+                        ]
+                    },
+                    "transcript": {
+                        "type": "array",
+                        "items": {
+                            "type": "string"
+                        }
+                    },
+                    "startedAt": {
+                        "type": "string",
+                        "format": "date-time"
+                    }
+                }
+            }
+        },
+        "securitySchemes": {
+            "basicAuth": {
+                "type": "http",
+                "scheme": "basic"
+            }
+        }
+    }
+}
