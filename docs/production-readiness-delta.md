@@ -2487,6 +2487,103 @@ slice.
 
 Suite: 558 tests, all green (unchanged — frontend-only slice).
 
+### Slice 49 — site-wide light/dark theme toggle (out-of-plan: user-requested UI enhancement, not a Stage 5 checklist item)
+
+The user asked for a light-mode option. This touches no backend code — every change is CSS, a few
+lines of JS, and small HTML additions across every static page the site serves (14 HTML entry points,
+console + marketing homepage + 9 industry pages).
+
+**What the codebase actually looked like before this slice, checked before writing any CSS:** there
+was no existing theme infrastructure anywhere (`grep`'d for `data-theme`/`prefers-color-scheme`
+across every static asset — nothing but React Flow's own unrelated internal `colorMode` support).
+The console (`product-shell.css`) was already cleanly tokenized — every color routed through
+`--product-*` CSS custom properties — making it the tractable part. The marketing homepage
+(`motion-system.css`, loaded only by `index.html` — `home.css` in the same directory turned out to be
+a dead, unreferenced file, not the real stylesheet) and the 9 industry pages are each a *separate*,
+independently hand-authored stylesheet with their own `:root` token block (`--holos-*`,
+`--finance-*`, `--care-*`, `--tc-*`, `--rs-*`, `--industry-*`), plus a deliberate editorial pattern of
+alternating light and dark "bands" within a single page — some sections permanently light regardless
+of overall theme, most permanently dark, using genuinely different literal hex values per section for
+visual depth rather than one shared background.
+
+**Mechanism:** a `<script>` inline in every page's `<head>` (before any stylesheet loads, to avoid a
+flash of the wrong theme) reads `localStorage.holos-theme` and sets `data-theme="light"` on
+`<html>` synchronously. `site.js` (already loaded on every page) wires up `[data-theme-toggle]`
+buttons — one added to every page's header — to flip the attribute and persist the choice. Default
+(no attribute, no stored preference) stays dark, matching the site's existing look exactly; the toggle
+only ever opts a visitor *into* light.
+
+**Per-stylesheet pattern, repeated across `product-shell.css`, `motion-system.css`,
+`financial-services.css`, `healthcare.css`, `telecom.css`, `restaurants.css`, and
+`industry-solution.css`:** each file's existing `:root` dark-mode tokens got a `[data-theme="light"]`
+override block with light equivalents, plus two new generic tokens — an `--*-on-surface` RGB triplet
+(255,255,255 in dark / a near-black triplet in light) and a `--*-panel-rgb` triplet — so every
+`rgba(255, 255, 255, 0.NN)` decorative tint or `rgba(<dark-hex>, 0.NN)` panel-surface tint already
+scattered through these files could route through `rgba(var(--*-on-surface), 0.NN)` instead of a
+literal, and flip correctly with one attribute change rather than needing every individual opacity
+value hand-converted. `hotels.css` (shared by `hotels.html`, `insurance.html`, `retail.html`,
+`utilities.html`, `consumer-services.html`) and `api-docs.css` needed no changes at all — both were
+already light-first by design, confirmed by reading their own `:root` tokens before assuming they'd
+need the same treatment as everything else.
+
+**Real bugs found and fixed, not just cosmetic gaps — each confirmed by loading the actual page, not
+by trusting the CSS edit:**
+- A blanket "make every element that used a literal white tint theme-aware" pass initially swept up
+  self-contained illustrative UI mockups (the hero's `.hero-console` preview, the `.operator-phone`
+  device mockup, `.layer-visual`'s embedded dark panel, `.liquid-panel`'s glassmorphism base,
+  `.journey-card`'s visual side panel, financial services' `.finance-live-trace`, healthcare's
+  `.care-live-trace`) that are deliberately *always* dark regardless of page theme — they're
+  illustrative screenshots of the product, not page chrome. Reverted those specific ranges back to
+  fixed literals and gave each mockup container its own explicit `color`, since it had been silently
+  inheriting the page's now-theme-following text color rather than declaring its own.
+- The opposite bug, caught by an automated contrast sweep: several genuinely theme-following elements
+  (the homepage's `.signal-strip` ticker, `.operator-story` section, `.journey-card` pricing-step
+  cards, healthcare's hero paragraph, financial services' hero paragraph and persistent nav links)
+  had been accidentally caught by the same mockup-range revert and ended up back on fixed dark
+  literals — meaning dark-on-dark or invisible text the moment light mode was selected. Found by
+  writing a small in-browser script that computes WCAG contrast ratio for every leaf text node against
+  its nearest opaque ancestor background and flags anything under 2.5:1, run against the homepage with
+  `data-theme="light"` forced — caught 47 real instances on the first pass, all traced to a specific
+  CSS rule and fixed, re-run until clean on the flagship homepage.
+- `.operator-step.is-active` used `var(--holos-white)` (a token deliberately defined as *always*
+  light, for content sitting on the site's small number of permanently-light "ice" bands) as its
+  *general* active-state text color — correct in dark mode by coincidence, invisible in light mode.
+  The general lesson this confirmed: a token named for a fixed surface (`-white`, `-ice`, `-paper`)
+  must never be reached for as if it were the page's theme-following text color, even when the two
+  happen to produce the same value in dark mode.
+- Two hero sections (`restaurants.html`, and to a lesser extent the telecom globe visualization) sit
+  on a real photograph or a canvas-rendered animation, not a solid or gradient CSS background. Those
+  images stay visually dark regardless of theme, so their heading/copy text needed to stay fixed light
+  explicitly rather than following the page-wide toggle — `.rs-hero-copy` now pins `color: #fbfdfb`
+  rather than inheriting the now theme-following `body.restaurant-page` color.
+- A multi-part CSS `background:` shorthand (a gradient layered over a solid color on its own line) on
+  `.operator-story-sticky` wasn't caught by the first regex pass, which only matched
+  `background: #hex;` on a single line — found by grepping for bare hex codes on their own line
+  ending in a semicolon, the shape a second background layer takes.
+
+**Deliberately out of scope, named rather than silently skipped:** canvas/WebGL decorative
+visualizations (the homepage's signal field, healthcare's helix, telecom's globe) draw their own
+colors in JS and don't reflow with the CSS theme toggle — verified they don't actively look broken in
+light mode (they read as a dark decorative panel behind lighter text, not as invisible or garbled),
+but making them theme-aware would mean touching each `web/*.mjs` animation's color constants, out of
+scope for a CSS-and-toggle feature. A residual set of small accent-colored "mono kicker" labels and
+status-pill badges (e.g. the homepage's `LISTEN`/`UNDERSTAND`/`ACT`/`RESOLVE` labels, `PILOT`/`SCALE`/
+`ENTERPRISE` pricing-tier kickers) use the site's signal/cyan/lime accent colors directly as small
+text, which read at full brightness against dark backgrounds by design but fall under typical
+WCAG contrast guidance against a light background — a real, lower-severity, and disclosed gap, not
+silently rounded up to "fully accessible." The five industry pages sharing `hotels.css` and
+`api-docs.css` needed no work (already light-first) and were spot-checked rather than exhaustively
+audited, since there was nothing to convert. The financial-services/healthcare/telecom/restaurants/
+industry-solution stylesheets got the full token-and-substitution treatment plus the specific bugs
+listed above, but — unlike the homepage — were not run through the exhaustive automated contrast
+sweep given the number of files involved; a handful of secondary-content sections (not hero, not nav)
+may still hold small individually-hardcoded colors that read fine in dark mode and merely suboptimally
+rather than illegibly in light mode.
+
+Suite: 558/558, all green (no backend code touched; verified via `mvn -q -o clean test` after every
+CSS/JS/HTML change to confirm zero incidental Java breakage, and via `npm run build:web` +
+`console`'s `npm run build` to confirm both static-asset pipelines still compile clean).
+
 
 ## Implementation order
 

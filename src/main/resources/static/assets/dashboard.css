@@ -83,9 +83,9 @@
 
 .ops-nav a:hover,
 .ops-nav a.active {
-  border-color: rgba(255, 255, 255, 0.1);
-  background: rgba(255, 255, 255, 0.055);
-  color: #fff;
+  border-color: rgba(var(--product-on-surface), 0.1);
+  background: rgba(var(--product-on-surface), 0.055);
+  color: var(--product-text);
 }
 
 .ops-nav a.active::before {
@@ -150,7 +150,7 @@
 }
 
 .ops-health strong {
-  color: #dbe2df;
+  color: var(--product-text);
   font-size: 9px;
   text-transform: uppercase;
 }
@@ -290,7 +290,7 @@
   border: 1px solid var(--product-line);
   border-radius: 7px;
   padding: 0 11px;
-  background: rgba(4, 7, 10, 0.74);
+  background: rgba(var(--product-panel-rgb), 0.74);
   color: var(--product-dim);
 }
 
@@ -404,7 +404,7 @@
   z-index: 1;
   display: block;
   margin-top: 19px;
-  color: #fff;
+  color: var(--product-text);
   font-size: 31px;
   font-weight: 560;
   line-height: 1;
@@ -505,7 +505,7 @@
   gap: 14px;
   border-bottom: 1px solid var(--product-line);
   padding: 9px 12px;
-  background: rgba(4, 7, 10, 0.34);
+  background: rgba(var(--product-panel-rgb), 0.34);
 }
 
 .ops-search {
@@ -520,7 +520,7 @@
   border-radius: 6px;
   padding: 0 10px;
   color: var(--product-dim);
-  background: rgba(3, 6, 9, 0.7);
+  background: rgba(var(--product-panel-rgb), 0.7);
 }
 
 .ops-search:focus-within {
@@ -548,7 +548,7 @@
   z-index: 1;
   width: 100%;
   overflow-x: auto;
-  scrollbar-color: rgba(255, 255, 255, 0.18) transparent;
+  scrollbar-color: rgba(var(--product-on-surface), 0.18) transparent;
 }
 
 .ops-table {
@@ -563,7 +563,7 @@
 
 .ops-table th,
 .ops-table td {
-  border-bottom: 1px solid rgba(255, 255, 255, 0.075);
+  border-bottom: 1px solid rgba(var(--product-on-surface), 0.075);
   padding: 13px 14px;
   text-align: left;
   vertical-align: middle;
@@ -573,7 +573,7 @@
 
 .ops-table th {
   height: 38px;
-  background: rgba(4, 7, 10, 0.6);
+  background: rgba(var(--product-panel-rgb), 0.6);
   color: var(--product-dim);
   font-family: "SFMono-Regular", Consolas, monospace;
   font-size: 7px;
@@ -587,7 +587,7 @@
 }
 
 .ops-table tbody tr:hover {
-  background: rgba(255, 255, 255, 0.035);
+  background: rgba(var(--product-on-surface), 0.035);
 }
 
 .ops-table tbody tr:last-child td {
@@ -595,7 +595,7 @@
 }
 
 .ops-table code {
-  color: #a6b2ba;
+  color: var(--product-muted);
   font-size: 8px;
   word-break: break-word;
 }
@@ -607,8 +607,8 @@
   border: 1px solid var(--product-line);
   border-radius: 12px;
   padding: 0 8px;
-  background: rgba(255, 255, 255, 0.035);
-  color: #aeb8be;
+  background: rgba(var(--product-on-surface), 0.035);
+  color: var(--product-muted);
   font-family: "SFMono-Regular", Consolas, monospace;
   font-size: 7px;
   font-weight: 700;
@@ -676,7 +676,7 @@
   content: "";
   border: 1px solid var(--product-line);
   border-radius: 50%;
-  background: #0c1116;
+  background: var(--product-panel-raised);
 }
 
 .intent-donut span {
@@ -734,7 +734,7 @@
   grid-template-columns: minmax(104px, 1fr) 1.4fr 28px;
   align-items: center;
   gap: 10px;
-  border-bottom: 1px solid rgba(255, 255, 255, 0.075);
+  border-bottom: 1px solid rgba(var(--product-on-surface), 0.075);
   padding: 0 14px;
   font-size: 9px;
 }
@@ -755,7 +755,7 @@
   height: 4px;
   overflow: hidden;
   border-radius: 2px;
-  background: rgba(255, 255, 255, 0.09);
+  background: rgba(var(--product-on-surface), 0.09);
 }
 
 .intent-bar span {
@@ -784,7 +784,7 @@
   grid-template-columns: 34px minmax(0, 1fr) auto;
   align-items: center;
   gap: 11px;
-  border-bottom: 1px solid rgba(255, 255, 255, 0.075);
+  border-bottom: 1px solid rgba(var(--product-on-surface), 0.075);
   padding: 0 14px;
 }
 
@@ -951,7 +951,7 @@
     border: 1px solid var(--product-line-strong);
     border-radius: 8px;
     padding: 5px;
-    background: rgba(7, 10, 13, 0.9);
+    background: rgba(var(--product-panel-rgb), 0.9);
     box-shadow: 0 18px 50px rgba(0, 0, 0, 0.42);
     backdrop-filter: blur(20px);
   }
@@ -969,8 +969,8 @@
 
   .ops-mobile-nav a:hover,
   .ops-mobile-nav a:focus-visible {
-    background: rgba(255, 255, 255, 0.06);
-    color: #fff;
+    background: rgba(var(--product-on-surface), 0.06);
+    color: var(--product-text);
   }
 
   .ops-mobile-nav svg {
@@ -1098,7 +1098,7 @@
     overflow: hidden;
     border: 1px solid var(--product-line);
     border-radius: 6px;
-    background: rgba(4, 7, 10, 0.42);
+    background: rgba(var(--product-panel-rgb), 0.42);
   }
 
   .ops-table td {
@@ -1107,7 +1107,7 @@
     grid-template-columns: 92px minmax(0, 1fr);
     align-items: center;
     gap: 10px;
-    border-bottom: 1px solid rgba(255, 255, 255, 0.065);
+    border-bottom: 1px solid rgba(var(--product-on-surface), 0.065);
     padding: 9px 11px;
   }
 

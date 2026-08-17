@@ -2,6 +2,7 @@
 <html lang="en">
 <head>
   <meta charset="utf-8">
+  <script>try{if(localStorage.getItem("holos-theme")==="light"){document.documentElement.setAttribute("data-theme","light")}}catch(e){}</script>
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="description" content="Holos API reference for voice sessions, banking workflows, operations, and audit events.">
   <meta name="theme-color" content="#080a0c">
@@ -25,6 +26,10 @@
     <a href="/admin/dashboard"><i data-lucide="layout-dashboard"></i> Operations</a>
     <a href="/"><i data-lucide="arrow-up-right"></i> Platform</a>
   </nav>
+  <button class="theme-toggle" type="button" data-theme-toggle aria-label="Switch to light mode">
+    <i data-lucide="sun" class="theme-toggle-icon--sun" aria-hidden="true"></i>
+    <i data-lucide="moon" class="theme-toggle-icon--moon" aria-hidden="true"></i>
+  </button>
 </header>
 
 <div class="api-layout">

@@ -29,7 +29,7 @@
   border: 1px solid rgba(230, 180, 80, 0.4);
   background: rgba(230, 180, 80, 0.08);
   border-radius: 8px;
-  color: #e6e6e6;
+  color: var(--product-text, #e6e6e6);
   font-size: 0.9rem;
 }
 
@@ -42,9 +42,9 @@
   flex-direction: column;
   gap: 10px;
   padding: 14px 16px;
-  border: 1px solid rgba(255, 255, 255, 0.12);
+  border: 1px solid var(--product-line, rgba(255, 255, 255, 0.12));
   border-radius: 8px;
-  background: rgba(255, 255, 255, 0.02);
+  background: var(--product-panel, rgba(255, 255, 255, 0.02));
 }
 
 .graph-editor-field-row {
@@ -56,7 +56,7 @@
 
 .graph-editor-node-form {
   padding: 10px 16px;
-  border: 1px dashed rgba(255, 255, 255, 0.16);
+  border: 1px dashed var(--product-line, rgba(255, 255, 255, 0.16));
   border-radius: 8px;
 }
 
@@ -65,16 +65,16 @@
   flex-direction: column;
   gap: 4px;
   font-size: 0.78rem;
-  color: #9a9a9a;
+  color: var(--product-muted, #9a9a9a);
 }
 
 .graph-editor-field-row input,
 .graph-editor-field-row select {
   padding: 7px 10px;
   border-radius: 6px;
-  border: 1px solid rgba(255, 255, 255, 0.18);
-  background: #101216;
-  color: #f2f2f2;
+  border: 1px solid var(--product-line-strong, rgba(255, 255, 255, 0.18));
+  background: var(--product-panel-raised, #101216);
+  color: var(--product-text, #f2f2f2);
   font-size: 0.9rem;
   min-width: 160px;
 }
@@ -82,23 +82,23 @@
 .graph-editor-hint {
   align-self: center;
   font-size: 0.82rem;
-  color: #9a9a9a;
+  color: var(--product-muted, #9a9a9a);
 }
 
 .graph-editor-field-row button,
 .graph-editor-toolbar button {
   padding: 8px 14px;
   border-radius: 6px;
-  border: 1px solid rgba(255, 255, 255, 0.2);
-  background: #16181d;
-  color: #f2f2f2;
+  border: 1px solid var(--product-line-strong, rgba(255, 255, 255, 0.2));
+  background: var(--product-panel-raised, #16181d);
+  color: var(--product-text, #f2f2f2);
   cursor: pointer;
   font-size: 0.9rem;
 }
 
 .graph-editor-field-row button:hover,
 .graph-editor-toolbar button:hover {
-  background: #1f2229;
+  background: var(--product-panel, #1f2229);
 }
 
 .graph-editor-field-row button:disabled {
@@ -138,7 +138,7 @@
      though the JS/React state was completely correct — an explicit height sidesteps the ambiguity
      entirely instead of asking the browser to resolve a percentage chain correctly. */
   height: 600px;
-  border: 1px solid rgba(255, 255, 255, 0.12);
+  border: 1px solid var(--product-line, rgba(255, 255, 255, 0.12));
   border-radius: 8px;
   overflow: hidden;
 }

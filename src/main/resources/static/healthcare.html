@@ -2,6 +2,7 @@
 <html lang="en">
 <head>
   <meta charset="utf-8">
+  <script>try{if(localStorage.getItem("holos-theme")==="light"){document.documentElement.setAttribute("data-theme","light")}}catch(e){}</script>
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="description" content="Holos AI voice agents for healthcare access, appointment workflows, care navigation, and contextual human handoff.">
   <meta name="theme-color" content="#070a10">
@@ -48,7 +49,7 @@ FINISH: unreviewed and undocumented is unfinished; this build ends with the fini
         <a class="care-button care-button--signal" href="/voice/demo">Talk to an agent <i data-lucide="audio-lines"></i></a>
       </div>
     </div>
-    <div class="care-nav-actions">
+    <div class="care-nav-actions"><button class="theme-toggle" type="button" data-theme-toggle aria-label="Switch to light mode"><i data-lucide="sun" class="theme-toggle-icon--sun" aria-hidden="true"></i><i data-lucide="moon" class="theme-toggle-icon--moon" aria-hidden="true"></i></button>
       <a class="care-login" href="/admin/dashboard">Log in</a>
       <a class="care-button care-button--signal" href="/voice/demo">Talk to an agent <i data-lucide="audio-lines"></i></a>
     </div>
