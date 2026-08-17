@@ -20,6 +20,19 @@ import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
 
+/**
+ * Stage 7's chat channel: plain text in, plain text out, over synchronous HTTP — no telephony, no
+ * WebSocket, no {@code media-runtime}. Every session started here carries channel {@code "CHAT"}
+ * (see {@link com.holos.domain.CallSession#isChatChannel()}), which makes
+ * {@code BankingVoiceAgentService} skip the realtime/TTS provider on every turn (there is no audio
+ * destination to send to) and skip {@code VOICE_INFRA} usage billing (a chat conversation is not
+ * voice infrastructure). Everything else — {@link #handleTurn}, {@link #handleSecureOtp}, workflow
+ * routing, escalation, QA, post-call analysis — is the exact same orchestration core a phone call
+ * runs through; this controller is genuinely a second transport onto it, not a parallel
+ * implementation. Pre-existing as a general programmatic session API before Stage 7 named the
+ * requirement explicitly; the routes and shape were already this, so nothing new was built to close
+ * that checklist item — only the channel semantics.
+ */
 @RestController
 @RequestMapping("/api/v1/ai/sessions")
 public class AiOrchestratorController {
@@ -54,7 +67,7 @@ public class AiOrchestratorController {
                 sessionId,
                 caller,
                 request.deviceId(),
-                "BROWSER_API",
+                "CHAT",
                 tenantId
         ));
     }

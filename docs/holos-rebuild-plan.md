@@ -1255,7 +1255,50 @@ This is where the existing frontend assets get used.
 
 ### Stage 7 — Channels (6–8 wk)
 
-- [ ] Chat: same orchestration core, text transport in place of the media-runtime audio path
+- [x] Chat: same orchestration core, text transport in place of the media-runtime audio path.
+      Checked the codebase before writing anything: `AiOrchestratorController`
+      (`/api/v1/ai/sessions`) already existed as a plain synchronous HTTP session/turn API —
+      `handleTurn` was already text in, text out through the exact same `BankingVoiceAgentService`
+      every phone call runs through, with no telephony, WebSocket, or `media-runtime` involved. It
+      just wasn't the *designated* chat channel: every session it started carried the channel
+      string `"BROWSER_API"`, which nothing downstream ever checked, so it silently drove the
+      voice-flavored realtime/TTS provider (harmless under the default `mock` provider, genuinely
+      wrong — and wasteful — under a real one like `media-runtime`) and billed every session's
+      minutes as `UsageComponent.VOICE_INFRA`, exactly as if it had been a phone call.
+
+      Closing that gap meant giving `CallSession` a real, if intentionally narrow, notion of
+      channel: a `channel` field (`"VOICE"` default, set once at `startSession` from the
+      caller-supplied string, never persisted through `restore()` — Redis session persistence is
+      off by default, and this is a named, accepted gap rather than a ~30-call-site constructor
+      change for a case that can't arise while it stays off) and `isChatChannel()`. Every one of
+      `BankingVoiceAgentService`'s ~15 direct `realtimeSessionClient` calls now goes through three
+      new `notifyRealtimeStart`/`notifyRealtimeText`/`notifyRealtimeEnd` helpers that no-op for a
+      chat session instead — real logic centralized in three places rather than fifteen
+      conditionals. `endSession`'s `UsageComponent.VOICE_INFRA` billing is skipped the same way: no
+      `UsageComponent.CHAT`/`MESSAGING` entry exists yet, and billing a text conversation as voice
+      minutes would be fabricated data, not just an omission — the honest move is recording nothing
+      for now and naming the missing usage component as Stage 8 billing work, not approximating it.
+      `AiOrchestratorController.startSession` now passes `"CHAT"` instead of `"BROWSER_API"` — a
+      pure internal rename (the value was never echoed to any client), and `AiSessionResponse`
+      gained a `channel` field so a client can see what it got.
+
+      A real, honest limitation surfaced by live verification, not by any test: this API still
+      identifies a customer purely by `callerPhoneNumber`, the same phone-number-keyed lookup every
+      voice channel uses — there is no separate text-channel identity mechanism (login, customer
+      ID) yet. A chat session started with a non-phone-shaped caller value (`"web-chat-user"`)
+      immediately escalates (`ESCALATED`/`HUMAN` required) because the mock bank API's customer
+      lookup finds nobody; a session started with a real phone-shaped value works exactly like a
+      verified voice caller's would. Named here as a real, deferred gap — a text-channel identity
+      story is genuinely separate future work, not something this slice's checklist item asked for
+      ("same orchestration core, text transport" — which is what got built).
+
+      Verified live: started the real app, onboarded a tenant, started a chat session with a real
+      phone-shaped caller id and got back `"channel":"CHAT"`, sent a balance-inquiry turn, submitted
+      the OTP, and got back a real balance figure from the mock core-banking provider — the complete
+      verified-workflow path, over plain HTTP JSON, no audio anywhere. Confirmed in the server's own
+      log that no `MockRealtimeSessionClient` line appeared for any of this session's turns (every
+      voice session's log is full of them), the direct, observable proof the skip logic actually
+      runs, not just something a mock assertion claims.
 - [ ] SMS via Exotel/Gupshup (India) and Twilio (Global) behind `SmsProviderPort`
 - [ ] **WhatsApp** via Gupshup official BSP (India) and Twilio WhatsApp Business API (Global) behind
       `WhatsAppProviderPort` — no Retell equivalent; added because it outranks SMS in India

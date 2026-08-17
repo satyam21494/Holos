@@ -7,6 +7,7 @@ import java.time.Instant;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 import java.util.Objects;
 import java.util.StringJoiner;
@@ -19,6 +20,19 @@ public class CallSession {
     private final String tenantId;
     private final String callerPhoneNumber;
     private final Instant startedAt;
+
+    /**
+     * "VOICE" (default) or "CHAT" today, set once by {@code BankingVoiceAgentService.startSession}
+     * from the caller-supplied channel string and never changed afterward. Not part of the
+     * constructor and not carried through {@link #restore}: every existing caller constructs a
+     * session without naming a channel, and this stays "VOICE" for all of them, matching every
+     * behavior this class already had before a channel concept existed. A restored session (Redis
+     * persistence, off by default) loses this back to "VOICE" — an accepted, named gap for now
+     * rather than an argument-list change touching the ~30 existing {@code new CallSession(...)}
+     * call sites across production and test code for a case that doesn't arise while Redis session
+     * persistence stays disabled by default.
+     */
+    private String channel = "VOICE";
     private String customerId;
     private String authenticationSessionId;
     private AuthenticationStatus authenticationStatus;
@@ -226,6 +240,22 @@ public class CallSession {
 
     public Instant getStartedAt() {
         return startedAt;
+    }
+
+    public String getChannel() {
+        return channel;
+    }
+
+    public void setChannel(String channel) {
+        this.channel = channel == null || channel.isBlank() ? "VOICE" : channel.toUpperCase(Locale.ROOT);
+    }
+
+    /** True for a text-only conversation — no {@link com.holos.realtime.RealtimeSessionClient}
+     * transport exists to notify and no voice-infrastructure minutes to bill, so callers use this
+     * to skip both rather than exercising a real-time/telephony provider for a session that will
+     * never carry audio. */
+    public boolean isChatChannel() {
+        return "CHAT".equals(channel);
     }
 
     public String getCustomerId() {

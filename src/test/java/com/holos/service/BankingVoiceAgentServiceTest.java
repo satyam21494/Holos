@@ -5,6 +5,8 @@ import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
 import com.holos.auth.AuthenticationMethod;
@@ -195,11 +197,41 @@ class BankingVoiceAgentServiceTest {
         assertThat(turn.text()).contains("temporarily unavailable");
     }
 
+    @Test
+    void aChatChannelSessionNeverNotifiesTheRealtimeClient() {
+        RealtimeSessionClient realtimeSessionClient = mock(RealtimeSessionClient.class);
+        BankingVoiceAgentService service = service(mock(WorkflowToolRouter.class), realtimeSessionClient);
+
+        service.startSession("call-1", "web-chat", "", "CHAT");
+        service.handleCustomerUtterance("call-1", "What can you help me with?");
+        service.endSession("call-1");
+
+        verifyNoInteractions(realtimeSessionClient);
+    }
+
+    @Test
+    void aVoiceChannelSessionStillNotifiesTheRealtimeClientOnEveryTurn() {
+        RealtimeSessionClient realtimeSessionClient = mock(RealtimeSessionClient.class);
+        BankingVoiceAgentService service = service(mock(WorkflowToolRouter.class), realtimeSessionClient);
+
+        service.startSession("call-1", "+15551234567");
+        service.handleCustomerUtterance("call-1", "What can you help me with?");
+
+        verify(realtimeSessionClient).startSession(any(CallSession.class), anyString());
+        verify(realtimeSessionClient).sendAgentText(any(CallSession.class), anyString());
+    }
+
     private BankingVoiceAgentService service() {
         return service(mock(WorkflowToolRouter.class));
     }
 
     private BankingVoiceAgentService service(WorkflowToolRouter workflowToolRouter) {
+        return service(workflowToolRouter, new NoopRealtimeSessionClient());
+    }
+
+    private BankingVoiceAgentService service(
+            WorkflowToolRouter workflowToolRouter, RealtimeSessionClient realtimeSessionClient
+    ) {
         AgentProperties properties = new AgentProperties();
         return new BankingVoiceAgentService(
                 customerAuthService(),
@@ -208,7 +240,7 @@ class BankingVoiceAgentServiceTest {
                 new TranscriptRedactor(),
                 new PromptPolicyService(properties),
                 workflowToolRouter,
-                new NoopRealtimeSessionClient()
+                realtimeSessionClient
         );
     }
 

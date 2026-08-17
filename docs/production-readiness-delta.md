@@ -3351,6 +3351,85 @@ slice's own migration from `V23__campaigns.sql` to `V24__campaigns.sql`, since S
 claimed `V23__tenant_phone_numbers.sql` — so this slice's own real numbers are relative to Slice
 58's 600, not the 594 baseline this branch started from.
 
+### Slice 60 — Stage 7: chat, closing the first item off the channels checklist
+
+Checked the codebase before writing anything, the same discipline every slice in this stretch has
+followed: "same orchestration core, text transport in place of the media-runtime audio path" turned
+out to already largely exist. `AiOrchestratorController` (`/api/v1/ai/sessions`) was already a
+plain synchronous HTTP session/turn API — `handleTurn` was already text in, text out through the
+exact same `BankingVoiceAgentService` a phone call runs through, no telephony, no WebSocket, no
+`media-runtime` involved. It just wasn't the *designated* chat channel: every session it started
+carried the channel string `"BROWSER_API"`, which nothing downstream ever checked or acted on.
+
+**The real gap: nothing distinguished a text session from a voice one, so a text session silently
+did voice-session things.** Two consequences, both real, both only found by tracing what actually
+happens on a turn, not by reading the checklist line: (1) every one of
+`BankingVoiceAgentService`'s ~15 direct `realtimeSessionClient.*` calls fires unconditionally on
+every turn, meaning a chat session would drive whatever realtime/TTS provider is configured — a
+silent no-op today under the default `mock` provider, but genuinely wrong (and wasteful) the moment
+a deployment runs a real one like `media-runtime`, since that provider would try to open a real
+gRPC media session for a conversation that will never carry audio; (2) `endSession` always records
+`UsageComponent.VOICE_INFRA` minutes, so a chat session's on-screen conversation time would be
+billed to a tenant as if it were phone infrastructure.
+
+**Fixed by giving `CallSession` a real, deliberately narrow notion of channel.** A `channel` field
+(`"VOICE"` default, set once by `BankingVoiceAgentService.startSession` from the caller-supplied
+channel string, normalized case-insensitively) and `isChatChannel()`. Not part of the constructor
+and not carried through `restore()` — that would have meant touching the ~30 existing
+`new CallSession(...)` call sites across production and test code, for a case (a chat session
+surviving a Redis-backed restart) that cannot arise while `agent.sessions.redis-enabled` stays off
+by default. Named explicitly as an accepted, narrow gap rather than either silently ignored or
+over-engineered into a full constructor migration this slice didn't need.
+
+Every `realtimeSessionClient` call site was routed through three new private helpers —
+`notifyRealtimeStart`/`notifyRealtimeText`/`notifyRealtimeEnd` — that check
+`!session.isChatChannel()` before delegating, real behavior centralized in three places instead of
+fifteen scattered conditionals. `endSession`'s usage recording is skipped the same way for a chat
+session: there is no `UsageComponent.CHAT`/`MESSAGING` entry yet, and billing a text conversation as
+`VOICE_INFRA` minutes would be fabricated data, not just a rounding gap — recording nothing and
+naming the missing usage component as real Stage 8 billing work is the honest version, not
+something to approximate here.
+
+**`AiOrchestratorController.startSession` now passes `"CHAT"` instead of `"BROWSER_API"`** — a pure
+internal rename, confirmed safe by checking that the literal was never echoed to any client
+(`AiSessionResponse` didn't expose channel at all before this slice) and that no test anywhere
+asserted the old string. `AiSessionResponse` gained a `channel` field so a caller can see what
+channel its session actually got.
+
+**A real, honest limitation surfaced only by live verification, not by any test.** This API — the
+one true text-transport entrypoint, both before and after this slice — identifies a customer purely
+by `callerPhoneNumber`, the same phone-number-keyed lookup every voice channel already uses; there
+is no separate text-channel identity mechanism (login, customer id) in this codebase yet. Starting a
+chat session with a non-phone-shaped caller value (`"web-chat-user"`) immediately escalates
+(`authenticationStatus: ESCALATED`, `requiredAuthenticationMethod: HUMAN`) because the mock
+core-banking provider's customer lookup finds nobody for that value; a session started with a real
+phone-shaped value behaves exactly like a verified voice caller's would. Named here as real,
+deferred future work — a genuine text-channel identity story — rather than something this slice's
+actual checklist item ("same orchestration core, text transport") asked for or silently pretended
+not to matter.
+
+**Verified live**, not only through tests: started the real app, onboarded a tenant, started a chat
+session with a real phone-shaped caller id and got back `"channel":"CHAT"`, sent a balance-inquiry
+turn, submitted the OTP, and received a real balance figure from the mock core-banking provider —
+the complete verified-workflow path end to end, over plain HTTP JSON, no audio anywhere in it.
+Confirmed directly in the running server's own log, not just via a mocked assertion, that no
+`MockRealtimeSessionClient` line appeared anywhere for that session's turns — every voice session's
+log is full of `Started mock realtime session`/`Mock agent response` lines, and this session's had
+none, the observable proof the skip logic runs for real.
+
+Proved by 8 new tests: 3 in `CallSessionTest` (defaults to `VOICE`, a case-insensitive `"chat"`
+normalizes to `CHAT`, a blank/null channel falls back to `VOICE`), 2 in
+`BankingVoiceAgentServiceTest` (a chat-channel session never touches a mocked `RealtimeSessionClient`
+across start/turn/end; a voice-channel session still does, on every turn, exactly as before this
+slice), 1 in `CallHistoryApiTest` (a completed chat session's `/usage` breakdown has zero components
+— contrasted directly against the existing voice test proving the same shape of call *does* record
+`VOICE_INFRA`), and 2 in a new `ChatChannelApiTest` (a session started through
+`/api/v1/ai/sessions` carries `"channel":"CHAT"`; a text turn over that same API returns a real
+`AgentTurn` reply) — plus the full existing suite re-run clean, plus the live verification described
+above.
+
+Suite: 627 → 635, all green, matching exactly the 8 tests added (3 + 2 + 1 + 2).
+
 ## Implementation order
 
 Foundational first, because everything downstream depends on tenant context being trustworthy:
