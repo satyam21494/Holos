@@ -6,6 +6,8 @@ import static org.springframework.test.web.servlet.request.MockMvcRequestBuilder
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
+import com.holos.domain.SentimentSignal;
+import com.holos.flagging.CallFlagPolicyService;
 import com.holos.service.BankingVoiceAgentService;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -29,6 +31,9 @@ class LiveCallApiTest {
     @Autowired
     private BankingVoiceAgentService bankingVoiceAgentService;
 
+    @Autowired
+    private CallFlagPolicyService callFlagPolicyService;
+
     @Test
     void readsALiveCallsTranscriptAndSentiment() throws Exception {
         bankingVoiceAgentService.startSession(
@@ -41,8 +46,23 @@ class LiveCallApiTest {
                 .andExpect(jsonPath("$.sessionId", is("live-api-call-1")))
                 .andExpect(jsonPath("$.tenantId", is("live-api-tenant")))
                 .andExpect(jsonPath("$.sentiment", is("FRUSTRATED")))
+                .andExpect(jsonPath("$.flaggedForReview", is(false)))
                 .andExpect(jsonPath("$.transcript", hasItem(
                         "customer: This is ridiculous, I want to speak to a real person")));
+    }
+
+    @Test
+    void aCallIsAutoFlaggedOnceItsTenantsConfiguredThresholdIsReached() throws Exception {
+        callFlagPolicyService.configure("live-api-flag-tenant", SentimentSignal.FRUSTRATED);
+        bankingVoiceAgentService.startSession(
+                "live-api-flag-call", "+15551234567", "", "VOICE", "live-api-flag-tenant");
+        bankingVoiceAgentService.handleCustomerUtterance(
+                "live-api-flag-call", "This is ridiculous, I want to speak to a real person");
+
+        mockMvc.perform(get("/api/v1/tenants/live-api-flag-tenant/calls/live-api-flag-call/live"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.flaggedForReview", is(true)))
+                .andExpect(jsonPath("$.flagReason", is("SENTIMENT_THRESHOLD_REACHED")));
     }
 
     @Test

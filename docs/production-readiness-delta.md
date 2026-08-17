@@ -2188,6 +2188,71 @@ rather than forced into the escalation vocabulary just because it was already th
 
 Suite: 526 tests, all green (526 → 534, matching exactly the 8 added).
 
+### Slice 44 — Stage 4: live call monitoring, second and final slice — the configurable auto-action trigger; Stage 4 is now complete
+
+Closes the plan doc's last live-call-monitoring sub-item and, with it, all of Stage 4.
+
+**A new domain vocabulary, not a reuse of `EscalationReason`, because the two concepts genuinely
+don't overlap.** Every `EscalationReason` value means "hand off to a human right now" and
+interrupts the call's own flow. A flag means the opposite in both directions: it is a durable
+annotation left for a supervisor to look at later, and the call keeps running exactly as it would
+have otherwise. `CallFlagReason` (currently one value, `SENTIMENT_THRESHOLD_REACHED`, named for
+what the code actually checks — a single turn's sentiment read against a threshold, not a run of
+consecutive turns, so the name does not claim a "sustained" pattern nothing here tracks) lives in
+`com.holos.domain` next to `EscalationReason`, and `CallSession` gained `flaggedForReview`/
+`flagReason` alongside its existing `escalationRequired`/`escalationReason` pair. `flagForReview` is
+a no-op once already flagged, so the first reason recorded survives for the rest of the call even if
+the sentiment read later improves — the point is a durable record that this call is worth attention,
+not a live "currently distressed" indicator, which `sentiment` itself already is.
+
+**The one real design decision this slice forced: where the new configuration service could live
+without opening a package cycle.** The natural caller is `BankingVoiceAgentService`
+(`com.holos.service`), the same as every other per-turn side effect (`session.updateSentiment`,
+`qaRunner`, `postCallAnalysisRunner`). The natural home for a new tenant-scoped configuration
+service, by the `com.holos.qa`/`com.holos.postcall` precedent, would have been alongside
+`LiveCallController`/`LiveCallView` in `com.holos.monitoring`. But `com.holos.monitoring` already
+depends on `com.holos.service` — `LiveCallMonitoringService` calls `BankingVoiceAgentService
+.findSession` directly. Putting the new service in `monitoring` too would have made `service` depend
+on `monitoring` right back, a `service -> monitoring -> service` cycle — the identical shape of
+problem `SentimentSignal`'s move to `com.holos.domain` avoided one slice ago, just one layer over.
+Resolved the same way: `CallFlagPolicy`/`CallFlagPolicyRepository`/`CallFlagPolicyService` live in a
+new top-level package, `com.holos.flagging`, a feature package `service` depends on one-way and
+nothing depends back on, mirroring exactly how `com.holos.qa` and `com.holos.postcall` already sit
+relative to `service`.
+
+**Configuration follows the same "attached as its own step, absence means off" shape `QaRubric`'s
+sampling policy already established, scaled down to what this feature actually needs.** One row per
+tenant (`call_flag_policy`, `V21__call_flag_policy.sql`) — a tenant declares at most one flagging
+policy, not several named ones the way a tenant can register several QA rubrics, so `tenant_id` alone
+is the natural key rather than paired with a name. `CallFlagPolicyService.configure(tenantId,
+triggerSentiment)` accepts `FRUSTRATED` or `DISTRESSED` and rejects both `null` and `NEUTRAL` —
+`SentimentSignal` is declared mild-to-severe (`NEUTRAL`, `FRUSTRATED`, `DISTRESSED`), and configuring
+`NEUTRAL` as a threshold would flag nearly every call, never what "flag for review" is meant to
+single out. A tenant with no policy configured never flags a call, unchanged from before this
+feature existed. `evaluate(session)` runs once per turn in `handleCustomerUtterance`, immediately
+after `session.updateSentiment` — the same call site sentiment capture itself uses — comparing the
+session's current sentiment against the configured threshold by ordinal; a tenant with no policy
+configured pays only the one repository lookup and nothing else changes.
+
+**`LiveCallView` needed no new route, only two new fields.** `flaggedForReview`/`flagReason` are
+added straight to the existing record and populated from the same `CallSession` the rest of the view
+already reads — the polling endpoint built in the previous slice surfaces the flag for free.
+
+Proved by `CallFlagPolicyServiceTest` (8: a tenant with no policy never flags; the threshold flags
+once reached; a severity below the threshold does not flag; one tenant's policy does not affect
+another tenant's call; reconfiguring replaces the previous threshold; `NEUTRAL` and `null` are both
+rejected; resolving an unconfigured tenant returns empty) and two new `LiveCallApiTest` cases (a
+call with no policy configured reads back `flaggedForReview: false`; a call whose tenant has
+configured `FRUSTRATED` and whose live sentiment reaches it reads back `flaggedForReview: true` with
+`flagReason: SENTIMENT_THRESHOLD_REACHED` over the real HTTP path) — plus the full existing suite
+re-run clean.
+
+**With this, Stage 4 is complete end to end**: post-call analysis, AI QA, and live call
+monitoring — every item the stage originally listed, none of them quietly narrowed to fit what was
+convenient to build.
+
+Suite: 534 tests, all green (534 → 543, matching exactly the 9 added).
+
 
 ## Implementation order
 

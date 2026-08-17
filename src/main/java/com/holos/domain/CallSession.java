@@ -37,6 +37,18 @@ public class CallSession {
 
     private boolean escalationRequired;
     private EscalationReason escalationReason;
+
+    /**
+     * Live call monitoring's auto-action trigger: a durable annotation for a supervisor to review
+     * later, set by {@code CallFlagPolicyService.evaluate} when a tenant has configured a policy and
+     * the call's sentiment has reached it. Deliberately distinct from {@link #escalationRequired} —
+     * flagging does not interrupt the call or route it anywhere, and once set it stays set for the
+     * rest of the call even if the sentiment read later improves, since the point is a durable
+     * record that this call is worth a supervisor's attention, not a live "currently distressed"
+     * indicator ({@link #sentiment} already is that).
+     */
+    private boolean flaggedForReview;
+    private CallFlagReason flagReason;
     private int verificationAttempts;
     private String pendingWorkflowInput;
 
@@ -404,6 +416,24 @@ public class CallSession {
         this.escalationReason = reason;
         this.currentIntent = CallIntent.HUMAN_ESCALATION;
         remember("Human handoff required: " + reason.name());
+    }
+
+    public boolean isFlaggedForReview() {
+        return flaggedForReview;
+    }
+
+    public CallFlagReason getFlagReason() {
+        return flagReason;
+    }
+
+    /** No-op once already flagged, so the first reason recorded is the one that survives. */
+    public void flagForReview(CallFlagReason reason) {
+        if (flaggedForReview) {
+            return;
+        }
+        this.flaggedForReview = true;
+        this.flagReason = reason;
+        remember("Flagged for review: " + reason.name());
     }
 
     public List<String> getRedactedTranscript() {

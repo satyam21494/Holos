@@ -141,7 +141,8 @@ class CallCompletedEventPublishingTest {
                 null,
                 eventPublisher,
                 postCallAnalysisRunner,
-                qaRunner
+                qaRunner,
+                null
         );
     }
 

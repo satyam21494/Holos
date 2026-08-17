@@ -15,6 +15,7 @@ import com.holos.events.DomainEvent;
 import com.holos.events.EventPublisher;
 import com.holos.handoff.HandoffChannel;
 import com.holos.handoff.HumanHandoffService;
+import com.holos.flagging.CallFlagPolicyService;
 import com.holos.metering.UsageComponent;
 import com.holos.metering.UsageEvent;
 import com.holos.metering.UsageRecorder;
@@ -77,6 +78,7 @@ public class BankingVoiceAgentService {
     private final EventPublisher eventPublisher;
     private final PostCallAnalysisRunner postCallAnalysisRunner;
     private final QaRunner qaRunner;
+    private final CallFlagPolicyService callFlagPolicyService;
     private final Map<String, CallSession> sessions = new ConcurrentHashMap<>();
     private final Deque<CallSessionSnapshot> completedSessions = new ConcurrentLinkedDeque<>();
 
@@ -116,6 +118,7 @@ public class BankingVoiceAgentService {
                 null,
                 null,
                 null,
+                null,
                 null
         );
     }
@@ -138,7 +141,8 @@ public class BankingVoiceAgentService {
             UsageRecorder usageRecorder,
             EventPublisher eventPublisher,
             PostCallAnalysisRunner postCallAnalysisRunner,
-            QaRunner qaRunner
+            QaRunner qaRunner,
+            CallFlagPolicyService callFlagPolicyService
     ) {
         this.customerAuthService = customerAuthService;
         this.intentClassifier = intentClassifier;
@@ -157,6 +161,7 @@ public class BankingVoiceAgentService {
         this.eventPublisher = eventPublisher;
         this.postCallAnalysisRunner = postCallAnalysisRunner;
         this.qaRunner = qaRunner;
+        this.callFlagPolicyService = callFlagPolicyService;
     }
 
     public CallSession startSession(String sessionId, String callerPhoneNumber) {
@@ -216,6 +221,9 @@ public class BankingVoiceAgentService {
         // Captured unconditionally, before any branch below returns, so live call monitoring sees
         // every turn's read regardless of which path the turn actually takes.
         session.updateSentiment(decision.sentiment());
+        if (callFlagPolicyService != null) {
+            callFlagPolicyService.evaluate(session);
+        }
 
         if (decision.isSafetyHazard()) {
             return handleSafetyHazard(session, decision.safetyHazard());

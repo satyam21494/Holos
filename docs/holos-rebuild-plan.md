@@ -838,7 +838,7 @@ infrastructure.
           convention for an unknown or not-owned resource via `EntityNotFoundException`. No
           deliveries sub-resource — AI QA has no webhook delivery concept, so there was nothing to
           mirror there
-- [ ] Live call monitoring: streaming read model over the existing conversation event stream —
+- [x] Live call monitoring: streaming read model over the existing conversation event stream —
       transcript, sentiment, and a configurable auto-action trigger (e.g. flag for review)
     - [x] Transcript and sentiment, as a polling read model — checked "the existing conversation
           event stream" against the actual code first, the same discipline that already caught the
@@ -857,9 +857,23 @@ infrastructure.
           SSE/WebSocket-to-browser infrastructure exists anywhere in this codebase — the one
           WebSocket endpoint, `/media-stream`, is a caller-facing audio/text transport, the wrong
           shape to repurpose for a supervisor watching a call
-    - [ ] A configurable auto-action trigger (e.g. flag for review) — not started; needs its own
-          concept distinct from `EscalationReason` (every existing value there means "hand off to a
-          human right now," not "annotate this call for a supervisor to look at later")
+    - [x] A configurable auto-action trigger (e.g. flag for review) — its own concept,
+          `CallFlagReason`, distinct from `EscalationReason`: every `EscalationReason` value means
+          "hand off to a human right now" and interrupts the call, while a flag is a durable
+          annotation left for a supervisor to review later and never touches the call's own flow.
+          `CallFlagPolicyService` (package `com.holos.flagging`, a new top-level feature package,
+          not `com.holos.monitoring` — `monitoring` already depends on `service` through
+          `LiveCallMonitoringService`, so putting this class there too would have opened a
+          `service -> monitoring -> service` cycle, the same shape of problem `SentimentSignal`'s
+          own move already avoided) lets a tenant configure the minimum sentiment severity
+          (`FRUSTRATED` or `DISTRESSED`; `NEUTRAL` is rejected as a threshold since nearly every call
+          would flag) that flags a call, evaluated once per turn right where sentiment is captured.
+          A tenant with no policy configured never flags a call — unchanged from before this existed.
+          Once flagged, a call stays flagged even if its sentiment later recovers, since the point is
+          a durable record worth a supervisor's attention, not a live "currently distressed"
+          indicator (`sentiment` already is that). `LiveCallView` now also carries
+          `flaggedForReview`/`flagReason`, so the existing polling endpoint surfaces the flag with no
+          new route needed
 
 ### Stage 5 — Builder UI + console (10–14 wk)
 This is where the existing frontend assets get used.
@@ -1336,12 +1350,37 @@ state from a separate connection. A client polls this endpoint for current state
 `DashboardController` already uses for the rest of the operator-facing read surface; true push is
 real, separate future work.
 
-Not started: a configurable auto-action trigger (e.g. flag for review) — needs its own concept
-distinct from `EscalationReason`, since every existing value there means "hand off to a human right
-now," not "annotate this call for a supervisor to look at later," a genuinely different action with
-a genuinely different lifecycle.
+**The configurable auto-action trigger is done, closing live call monitoring and, with it, all of
+Stage 4.** `CallFlagReason` is its own vocabulary, not `EscalationReason` — every `EscalationReason`
+value means "hand off to a human right now" and interrupts the call, while a flag is a durable
+annotation for a supervisor to review later and never touches the call's own flow. `CallSession`
+gained `flaggedForReview`/`flagReason`, set once and never cleared for the rest of the call even if
+sentiment later recovers, since the point is a durable record worth attention, not a live "currently
+distressed" indicator (`sentiment` already covers that).
 
-**Next:** the configurable auto-action trigger — the last piece of live call monitoring, and the
-last unbuilt piece of Stage 4 entirely.
+**One real architectural decision this slice forced: where the new configuration service could live
+without creating a cycle.** `CallFlagPolicyService` is called directly from
+`BankingVoiceAgentService` (package `com.holos.service`), the same as `QaRunner`/
+`PostCallAnalysisRunner` before it. But `com.holos.monitoring` — where `LiveCallView`/
+`LiveCallController` already live — already depends on `com.holos.service` through
+`LiveCallMonitoringService`. Putting the new service in `monitoring` too would have opened a
+`service -> monitoring -> service` cycle, the exact shape of problem `SentimentSignal`'s own move to
+`com.holos.domain` avoided one slice ago. Resolved the same way: `CallFlagPolicyService` (plus its
+entity and repository) lives in a new top-level package, `com.holos.flagging`, mirroring how
+`com.holos.qa` and `com.holos.postcall` already sit as feature packages `service` depends on
+one-way, never back.
 
-Full suite: 534/534, all green.
+A tenant configures a minimum sentiment severity (`FRUSTRATED` or `DISTRESSED`; `NEUTRAL` is
+rejected as a threshold, since nearly every call would flag) via `CallFlagPolicyService.configure`,
+persisted one row per tenant (`call_flag_policy`, `V21__call_flag_policy.sql`) — a tenant with no
+policy configured never flags a call, unchanged from before this existed, the same "absence means
+off" precedent `QaRubric`'s sampling policy already established. `evaluate` runs once per turn, right
+alongside `session.updateSentiment` in `handleCustomerUtterance`, comparing the session's current
+sentiment against the configured threshold by ordinal (`SentimentSignal` is declared mild-to-severe).
+`LiveCallView` now carries `flaggedForReview`/`flagReason` too, so the existing polling endpoint
+surfaces the flag with no new route needed.
+
+**With this, Stage 4 is complete end to end:** post-call analysis, AI QA, and live call monitoring —
+every item the stage originally listed.
+
+Full suite: 543/543, all green.
