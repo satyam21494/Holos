@@ -341,6 +341,7 @@ public class AgentProperties {
         private String demoToNumber = "";
         private String inboundPath = "/voice/twilio/inbound";
         private String statusCallbackPath = "/voice/twilio/status";
+        private String conferencePath = "/voice/twilio/conference";
 
         public boolean isValidateSignature() {
             return validateSignature;
@@ -396,6 +397,14 @@ public class AgentProperties {
 
         public void setStatusCallbackPath(String statusCallbackPath) {
             this.statusCallbackPath = statusCallbackPath;
+        }
+
+        public String getConferencePath() {
+            return conferencePath;
+        }
+
+        public void setConferencePath(String conferencePath) {
+            this.conferencePath = conferencePath;
         }
     }
 

@@ -1131,8 +1131,42 @@ This is where the existing frontend assets get used.
           webhook-delivery verification described above, which no unit test could perform on its
           own.
 - [ ] Batch calling: campaign entity, queue, concurrency management, conversion tracking
-- [ ] Warm transfer with live context handoff — extends `HumanHandoffService` from "speak and end"
-      to "speak, then bridge audio with state attached"
+- [x] Warm transfer with live context handoff — extends `HumanHandoffService` from "speak and end"
+      to "speak, then bridge audio with state attached". Built against Twilio, the only call
+      transport that actually carries a live conversation today — checked this before writing any
+      code, since the Stage 6 SIP-trunking slices above already established that a LiveKit-native
+      call has no conversation flowing through it yet for there to be anything to bridge.
+      `TwilioWarmTransferAdapter` (a new `HumanHandoffPort` implementation, selected via the
+      existing `agent.handoff.provider=twilio-warm-transfer` switch, opt-in like every other new
+      integration) implements Twilio's own warm-transfer shape rather than inventing one: redirect
+      the customer's already-connected call into a named conference via Twilio's "Update a Call"
+      API, then place a second outbound call to the human agent's number into the same conference —
+      Twilio bridges every participant's audio automatically once both legs are in it, no media
+      handling of our own required. The conference name is derived straight from the session id,
+      which for every Twilio-originated call already *is* the Twilio `CallSid` (confirmed by
+      reading `VoiceCallController`'s existing inbound webhooks, which pass the provider's own
+      `CallSid` through as `startSession`'s session id) — no new correlation mechanism was needed.
+
+      A real, named partial-failure gap, not silently ignored: if redirecting the customer into the
+      conference succeeds but dialing the agent then fails, the customer is left in an empty
+      conference with no automatic fallback to move them back out — they hear hold audio until an
+      operator intervenes or the call times out. Fixing that (rolling the customer's leg back, or
+      retrying the agent dial) is real, deferred work, named here rather than either silently
+      accepted or over-engineered into this first slice.
+
+      Also closed a real, pre-existing gap found while extending this client: `HttpTwilioOutboundCallClient.createCall`
+      had no wire-level test at all before this slice — every existing test mocked
+      `TwilioOutboundCallClient` away rather than exercising the real HTTP contract. Added a real
+      local-`HttpServer` test for both `createCall` and the new `updateCall`, the same "test the
+      wire contract, not a reimplementation" discipline every other HTTP client in this codebase
+      already follows, which required adding a package-private constructor overload so the base URL
+      could be pointed at a test server instead of the real Twilio API.
+
+      Verified live (no real Twilio account exists in this environment, the same honest limit
+      already named for the SIP-trunking slices' carrier testing): started the app with
+      `agent.handoff.provider=twilio-warm-transfer` and confirmed `TwilioWarmTransferAdapter` wires
+      up with no missing dependencies, then called the new conference TwiML endpoint directly and
+      got back a correct `<Dial><Conference>conf-test123</Conference></Dial>` response.
 - [x] `1600`/`140` series number provisioning support — built against Exotel, the "Primary CPaaS"
       docs/technology-stack.md's own telephony section already names for India, rather than adding
       a second provider client for something Twilio's numbering scheme doesn't distinguish the same

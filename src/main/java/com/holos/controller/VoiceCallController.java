@@ -18,6 +18,7 @@ import org.springframework.http.MediaType;
 import org.springframework.http.HttpStatus;
 import org.springframework.util.MultiValueMap;
 import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.RequestHeader;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
@@ -178,6 +179,28 @@ public class VoiceCallController {
                 "sessionId", sessionId,
                 "next", "Webhook accepted. Attach OpenAI Realtime session accept/update and audio events here."
         );
+    }
+
+    /**
+     * TwiML both legs of a warm transfer join: the customer's live call, redirected here via
+     * Twilio's "Update a Call" API ({@code TwilioOutboundCallClient.updateCall}), and a fresh
+     * outbound call to the human agent ({@code TwilioWarmTransferAdapter}). Twilio bridges audio
+     * between every participant in the same named conference automatically — this endpoint does
+     * not need to know which call is which, only the conference name both legs were given.
+     */
+    @PostMapping(
+            value = "/voice/twilio/conference/{conferenceName}",
+            produces = MediaType.APPLICATION_XML_VALUE
+    )
+    public String conferenceTwiml(@PathVariable String conferenceName) {
+        return """
+                <?xml version="1.0" encoding="UTF-8"?>
+                <Response>
+                    <Dial>
+                        <Conference>%s</Conference>
+                    </Dial>
+                </Response>
+                """.formatted(xml(conferenceName));
     }
 
     private String twimlFor(CallSession session, VoiceProvider provider) {
