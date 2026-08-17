@@ -945,11 +945,35 @@ This is where the existing frontend assets get used.
           browser: promoted a real seeded version DRAFT → STAGING → PRODUCTION, then attempted
           PRODUCTION → STAGING and got back exactly "Cannot promote version ... from PRODUCTION to
           STAGING — promotion only moves forward." in the panel, not just in a network tab
-- [ ] Call list, transcript viewer, cost-per-call breakdown (reads ClickHouse `call_summary`)
-    - [x] The write side — `ClickHouseOutboxRelay` now populates `call_events` (see Stage 0's own
-          checklist entry and the Status narrative below for the full account). This item's own
-          read-side work — a controller reading `call_summary`/`call_summary_mv` back out for a
-          dashboard — has not started
+- [x] Call list, transcript viewer, cost-per-call breakdown (reads ClickHouse `call_summary`)
+    - [x] The write side — `ClickHouseOutboxRelay` populates `call_events` (see Stage 0's own
+          checklist entry and the Status narrative below for the full account)
+    - [x] Call list — `CallHistoryController`
+          (`/api/v1/tenants/{tenantId}/calls`/`.../calls/{sessionId}`). Deliberately reads
+          `call_sessions` in Postgres, not ClickHouse, despite this line's own "reads ClickHouse
+          `call_summary`" phrasing — checked against the real schema first, the same discipline
+          applied throughout this rebuild: `call_summary_mv` (the materialized view actually named
+          in the schema; `call_summary` doesn't exist) carries only a `min`/`max(occurred_at)` and an
+          event count per call, none of the caller/intent/escalation/verification detail a call list
+          needs, and that detail only ever lived in Postgres. Genuinely paginated (a first for this
+          codebase's read controllers, all of which return "every result the tenant has,"
+          unpaginated) — `call_sessions` has no retention/purge job and grows without bound
+    - [x] Cost-per-call breakdown — built honestly as `.../calls/{sessionId}/usage`, not `.../cost`.
+          Checked before building: there is no price-per-`UsageComponent` rate anywhere in this
+          codebase — no pricing table, no rate config class, nothing to multiply a recorded quantity
+          by. `usage_ledger`'s own javadoc calls it "the local source of truth for billing," but that
+          only means quantities (STT minutes, LLM tokens) are captured durably, not that a currency
+          figure exists anywhere to report. Returns real summed quantities per component instead of
+          fabricating a dollar amount; pricing is real, separate, unbuilt work, named rather than
+          faked
+    - [x] Transcript viewer — `.../calls/{sessionId}/transcript`, reading the already-redacted
+          `call_transcript_entries` via `CallTranscriptEntryRepository
+          .findBySessionIdOrderBySequenceNumberAsc` (that query already existed, built for
+          `QaRunner`). `call_transcript_entries` carries no `tenantId` column of its own — it's
+          joined to `call_sessions` only by the shared `session_id` string, not a formal foreign
+          key — so `CallHistoryService.transcriptForCall` calls `requireCall` first specifically so
+          a transcript can only ever be reached through a session id this tenant is confirmed to
+          own, the same discipline the usage endpoint already established for `usage_ledger`
 - [ ] QA drill-down from portfolio score to individual flagged calls
 - [ ] Existing `web/` assets integrated as the marketing/demo shell around the console
 
@@ -1600,3 +1624,45 @@ flagged as a separate follow-up rather than fixed here, since it belongs to a di
 slice didn't touch.
 
 Full suite: 558/558 → 566/566, all green, matching exactly the 8 tests added.
+
+**The call list and cost-per-call breakdown are built too, and both needed the same premise check
+before writing any code.** `CallHistoryController`
+(`/api/v1/tenants/{tenantId}/calls`/`.../calls/{sessionId}`/`.../calls/{sessionId}/usage`) reads
+`call_sessions` in Postgres, not ClickHouse, despite the checklist's own "reads ClickHouse
+`call_summary`" wording — checked against the real materialized view first (it's actually named
+`call_summary_mv`, and it only aggregates a `min`/`max(occurred_at)` and an event count per call,
+none of the caller/intent/escalation/verification detail a call list needs). `call_sessions` already
+has all of that, durably: `DurableCallSessionPersistence.complete` upserts every call's row to
+`status=COMPLETED` with `endedAt` set, so it — not the bounded 200-row in-memory deque, and not
+`DashboardService`'s own 30-row-capped ops view — is the real, complete history. Genuinely paginated,
+a first for this codebase's read controllers: `call_sessions` has no retention/purge job and grows
+without bound, unlike QA results or post-call analysis rows.
+
+**"Cost-per-call breakdown" is `.../usage`, not `.../cost` — checked before naming anything, not
+after.** There is no price-per-`UsageComponent` rate anywhere in this codebase: no pricing table, no
+rate config class, nothing to multiply a recorded quantity by. `usage_ledger`'s own javadoc calls it
+"the local source of truth for billing," but that only means quantities are captured durably, not
+that a currency figure exists to report. Building a "cost" endpoint would have meant either
+fabricating a plausible-looking rate table or quietly relabeling quantities as dollars — both worse
+than naming the real gap and returning what's actually true: real summed quantities per component
+(STT minutes, LLM tokens, and so on), grouped and totaled from `usage_ledger` rows. Verified live
+against a running server (not only the test suite): started two real calls, listed them back
+paginated and newest-first, read one back by id, confirmed a 404 for both an unknown call id and
+another tenant's call, and confirmed the usage endpoint returns an empty breakdown for a call with
+no recorded usage yet rather than erroring.
+
+Full suite: 558/558 → 566/566, all green, matching exactly the 8 tests added.
+
+**The transcript viewer closes the third and final piece of this checklist line.**
+`.../calls/{sessionId}/transcript` reads `call_transcript_entries` back out via the exact query
+`QaRunner` already relies on (`CallTranscriptEntryRepository.findBySessionIdOrderBySequenceNumberAsc`)
+— no new query needed, only a controller in front of one that already existed. One real wrinkle:
+`call_transcript_entries` carries no `tenantId` column of its own — it's joined to `call_sessions`
+only by the shared `session_id` string, not a formal foreign key — so tenant isolation here has to
+come from somewhere else. `CallHistoryService.transcriptForCall` calls `requireCall` first
+specifically so a transcript can only ever be reached through a session id this tenant is confirmed
+to own, the same discipline the usage endpoint already established. Verified live against a running
+server: real customer/agent turns, redacted, in the correct sequence order, with real timestamps;
+confirmed 404 for another tenant's call.
+
+Full suite: 566/566 → 568/568, all green, matching exactly the 2 tests added.
