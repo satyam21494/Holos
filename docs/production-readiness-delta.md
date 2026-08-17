@@ -3564,6 +3564,99 @@ described above.
 Suite: 642 → 648, all green, matching exactly the 6 tests added (2 + 2 + 2). This closes every item
 on the Stage 7 checklist: chat (Slice 60), SMS (Slice 61), and WhatsApp (this slice).
 
+### Slice 63 — Stage 8: OpenAPI spec + Node/Python SDKs, generated not hand-written
+
+Closes the first Stage 8 item. Checked the codebase before writing anything, the same discipline
+every slice this stretch has followed: springdoc-openapi was already a `pom.xml` dependency, already
+wired with `/api-docs`/`/swagger-ui.html` paths in `application.yml`, and already auto-generating a
+real 82-route, 66-schema spec from the live controllers with zero manual `@Operation` annotation —
+confirmed by starting the real app and fetching `/api-docs` before writing a single line of new
+code. The actual work this checklist item needed was scoping that spec to something a third party
+should be handed a typed client for, and wiring up real SDK generation from it — not building spec
+generation from scratch.
+
+**Scoped to what's genuinely public, not the unscoped 82-route dump.** `OpenApiConfig.publicApi()`
+(a `GroupedOpenApi` bean, served at `/api-docs/public`) restricts the spec to
+`/api/v1/tenants/*/{agents,calls,campaigns}/**` — the three §9 areas that actually exist as real
+endpoints. The unscoped default group still exists at `/api-docs` for internal engineering use and
+includes everything else (admin dashboards, AI QA, compliance exports, the browser-demo call flow,
+customer-auth session internals) — none of which belongs in a client library handed to an external
+integrator. §9 also names knowledge-bases and tenant-registered webhooks; neither has a REST
+endpoint in this codebase yet (confirmed by listing every real path, not assumed from the plan's own
+sketch), so neither appears in the generated spec — a real, named gap rather than something silently
+pretended to be covered.
+
+**A real defect found only by running a generated client against the live app, not by inspection.**
+The first Node SDK smoke test against `POST /api/v1/tenants/{tenantId}/agents` failed with a bare
+401 even with `username`/`password` configured on the client. Root cause: springdoc emits no
+`securitySchemes`/`security` block at all unless one is explicitly declared — Spring Security's
+filter chain is invisible to its introspection, since auth here is enforced by servlet filters, not
+by anything springdoc's request-mapping scan can see. Every generated SDK method was silently
+dropping any credentials a caller configured, for every route, the entire time — not a partial gap,
+a total one. Fixed by declaring the one auth mode `SecurityConfig` actually enforces by default
+(HTTP Basic against the built-in demo accounts) via `OpenAPI.schemaRequirement(...)` /
+`.addSecurityItem(...)` on the existing `OpenApiConfig` bean — named explicitly, in both the bean's
+own javadoc and `sdks/README.md`, as the demo/local auth story, not a stand-in for the tenant
+API-key/OAuth2-bearer path a real external integrator would use in production (`TenantAccessResolver`
+already supports that path; it has no springdoc-visible scheme of its own yet, a real, separate,
+deferred gap).
+
+**`sdks/node` (TypeScript, `typescript-axios`) and `sdks/python` (`urllib3`/`pydantic`) are
+genuinely generated, not hand-written**, via `sdks/generate.sh` calling OpenAPI Generator (open
+source; pinned to CLI `2.13.4`/generator `7.14.0` after confirming the latest npm CLI requires a
+newer Node ESM runtime than this repo's tooling assumes and fails outright with
+`ERR_REQUIRE_ESM`). Both generated packages are committed, matching this codebase's own existing
+precedent for generated code (`media-runtime/holos_media/proto/media_pb2*.py` is committed, not
+gitignored) rather than requiring every SDK consumer to run the generator toolchain themselves; the
+generators' own `node_modules`/`dist`/Python build artifacts stay gitignored as usual.
+
+**Both generators' own defaults needed real fixes, confirmed by actually building the output, not
+assumed from generator issue trackers.** Node: `"axios": "^1.6.1"` resolves to whatever 1.x is
+newest at install time; axios 1.19.0 changed an internal type in a way that makes the generated
+`common.ts` fail to compile (`The inferred type of 'createRequestFunction' references an
+inaccessible 'unique symbol' type`) — pinned to the exact `1.6.1` version the generator template was
+actually tested against; `@types/node`'s own default (`12.11.5 - 12.20.42`, over a decade old) was
+bumped to a current LTS-compatible range too. Python: the generator echoes the OpenAPI info block's
+`license.name` verbatim as a bare TOML string, but modern setuptools (PEP 639) rejects
+`license = "..."` unless it's a valid SPDX identifier — `pip install -e .` failed outright with
+`invalid pyproject.toml config: 'project.license'` before the fix. Neither generator exposes a
+config property to override its own default, so both are patched post-generation by `generate.sh`
+itself — the same script that produces the output, not a manual step someone regenerating the SDKs
+could forget.
+
+**Proved with real, not synthetic, end-to-end smoke tests**, deliberately kept in
+`sdks/smoke-tests/` rather than inside `sdks/node`/`sdks/python`: `generate.sh` does `rm -rf` on
+both directories on every regeneration, and a hand-written file living inside either would be
+silently deleted the next time someone ran it. Each smoke test lists a tenant's agents (a real HTTP
+call, empty list on a fresh tenant) and creates one (a real HTTP call, a real persisted row visible
+back through the same API) — proof the generated request/response shapes actually match the real
+API's wire contract, not just that the generated code compiles or imports cleanly.
+
+**A real, honest test-infrastructure limitation, not a defect in the feature.** This codebase's own
+pre-existing `SecurityConfigTest.restrictsSwaggerAndPrometheus` already documents, before this slice
+touched anything, that `/api-docs` returns 404 under `MockMvc` even with valid admin credentials — a
+known springdoc-under-test-bootstrap quirk in this Spring Boot/springdoc version combination, not
+something this slice introduced. The same behavior holds for `/api-docs/public` under a real
+embedded server via `TestRestTemplate` (tried directly, confirmed 404 the same way, not assumed) —
+so an automated Java regression test asserting the public group's exact route scoping was not added;
+this codebase's own existing test already made the identical call for the ungrouped endpoint before
+this slice existed. Live verification is this slice's regression coverage instead, described below.
+
+**Verified live**, the same way every provider integration this stretch has been: started the real
+app, confirmed `/api-docs/public` returns exactly the 16 expected routes (agents, calls, campaigns)
+with the declared `basicAuth` security scheme, onboarded a real tenant, and ran both SDK smoke tests
+to completion against it — a real `AgentDefinitionResponse` with a real `agentId` came back through
+both the Node and Python clients, and a follow-up `GET` through each confirmed the created agent was
+really persisted, not just accepted and dropped.
+
+No new automated Java tests this slice (the reason is named above, not omitted); the smoke tests
+under `sdks/smoke-tests/` are the real proof, run manually against a live instance rather than as
+part of `mvn test` — running Node/Python tooling from the Maven build was judged more complexity
+than this slice's actual scope needed, named as a choice rather than an oversight.
+
+Suite: 648 → 648, unchanged — this slice's proof is live verification and the two SDK smoke tests,
+not new JUnit tests, for the reasons named above.
+
 ## Implementation order
 
 Foundational first, because everything downstream depends on tenant context being trustworthy:
