@@ -9,6 +9,7 @@ import com.holos.domain.CustomerVerification;
 public record AiSessionResponse(
         String sessionId,
         String tenantId,
+        String channel,
         String customerId,
         String authenticationSessionId,
         AuthenticationStatus authenticationStatus,
@@ -22,6 +23,7 @@ public record AiSessionResponse(
         return new AiSessionResponse(
                 session.getSessionId(),
                 session.getTenantId(),
+                session.getChannel(),
                 session.getCustomerId(),
                 session.getAuthenticationSessionId(),
                 session.getAuthenticationStatus(),

@@ -100,6 +100,23 @@ class CallHistoryApiTest {
                 .andExpect(status().isNotFound());
     }
 
+    /** A chat session is not voice infrastructure — {@code BankingVoiceAgentService.endSession}
+     * skips {@code UsageComponent.VOICE_INFRA} recording for a {@code CallSession} whose channel is
+     * {@code CHAT} rather than billing text conversation minutes as if they were a phone call.
+     * Contrast with {@link #usageBreakdownReflectsRealRecordedUsage} above, which is the same call
+     * shape but on the {@code VOICE} channel and does record it. */
+    @Test
+    void aChatSessionRecordsNoVoiceInfraUsage() throws Exception {
+        bankingVoiceAgentService.startSession(
+                "call-hist-chat-usage-1", "web-chat", "", "CHAT", "call-hist-chat-usage-tenant");
+        bankingVoiceAgentService.endSession("call-hist-chat-usage-1");
+
+        mockMvc.perform(get("/api/v1/tenants/call-hist-chat-usage-tenant/calls/call-hist-chat-usage-1/usage"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.sessionId", is("call-hist-chat-usage-1")))
+                .andExpect(jsonPath("$.components", hasSize(0)));
+    }
+
     @Test
     void transcriptReflectsRealRedactedTurnsInOrder() throws Exception {
         bankingVoiceAgentService.startSession(

@@ -185,6 +185,7 @@ public class BankingVoiceAgentService {
             String tenantId
     ) {
         CallSession session = new CallSession(sessionId, callerPhoneNumber, tenantId);
+        session.setChannel(channel);
         try {
             CustomerAuthenticationView authentication = customerAuthService.startCallAuthentication(
                     sessionId,
@@ -204,7 +205,7 @@ public class BankingVoiceAgentService {
         session.remember("Call started");
         sessions.put(sessionId, session);
         callSessionPersistence.saveActive(session);
-        realtimeSessionClient.startSession(session, promptPolicyService.policyFor(session).systemInstructions());
+        notifyRealtimeStart(session, promptPolicyService.policyFor(session).systemInstructions());
         return session;
     }
 
@@ -267,7 +268,7 @@ public class BankingVoiceAgentService {
             String message = escalationMessage(reason);
             session.appendRedactedTranscript("agent", message);
             callSessionPersistence.saveActive(session);
-            realtimeSessionClient.sendAgentText(session, message);
+            notifyRealtimeText(session, message);
             return new AgentTurn(message, session.getCurrentIntent(), true, reason, "human_handoff", null, session.memorySummary());
         }
 
@@ -291,7 +292,7 @@ public class BankingVoiceAgentService {
         String response = responseFor(session, intent);
         session.appendRedactedTranscript("agent", response);
         callSessionPersistence.saveActive(session);
-        realtimeSessionClient.sendAgentText(session, response);
+        notifyRealtimeText(session, response);
         // Some of these replies promise a transfer. Saying so without setting the flag would leave
         // the caller waiting for a specialist who was never summoned, so the promise and the
         // escalation are decided together rather than in two places that can drift apart.
@@ -357,7 +358,7 @@ public class BankingVoiceAgentService {
                     + " attempt(s) remain. Please enter the new code using the secure keypad.";
             session.appendRedactedTranscript("agent", message);
             callSessionPersistence.saveActive(session);
-            realtimeSessionClient.sendAgentText(session, message);
+            notifyRealtimeText(session, message);
             return new AgentTurn(
                     message,
                     session.getCurrentIntent(),
@@ -404,7 +405,7 @@ public class BankingVoiceAgentService {
                     + "Use the secure OTP option or stay on the line for a specialist.";
             session.appendRedactedTranscript("agent", message);
             callSessionPersistence.saveActive(session);
-            realtimeSessionClient.sendAgentText(session, message);
+            notifyRealtimeText(session, message);
             return new AgentTurn(
                     message,
                     session.getCurrentIntent(),
@@ -462,7 +463,12 @@ public class BankingVoiceAgentService {
                         session.isEscalationRequired()
                 );
             }
-            if (usageRecorder != null) {
+            // Chat sessions record no usage event at all here, deliberately: there is no metered
+            // component for text conversations yet (UsageComponent has no CHAT/MESSAGING entry), and
+            // billing one as VOICE_INFRA minutes would charge a real tenant for infrastructure it
+            // never used, not just a rounding gap. A real chat usage component is Stage 8 billing
+            // work, named here rather than approximated.
+            if (usageRecorder != null && !session.isChatChannel()) {
                 usageRecorder.record(UsageEvent.minutes(
                         session.getTenantId(),
                         session.getSessionId(),
@@ -481,7 +487,7 @@ public class BankingVoiceAgentService {
                 qaRunner.runForCompletedCall(
                         session.getTenantId(), session.getSessionId(), Duration.between(session.getStartedAt(), endedAt));
             }
-            realtimeSessionClient.endSession(session);
+            notifyRealtimeEnd(session);
         }
     }
 
@@ -524,6 +530,32 @@ public class BankingVoiceAgentService {
             return session;
         }
         return startSession(sessionId, "unknown");
+    }
+
+    /**
+     * Every reply path in this class calls one of these three instead of {@code realtimeSessionClient}
+     * directly, so a {@link CallSession#isChatChannel()} session — text in, text out over plain
+     * HTTP, no telephony or media-runtime transport on the other end — never drives a real
+     * realtime/TTS provider for a session that has no audio destination to send to. Voice sessions
+     * see no behavior change: {@code realtimeSessionClient} still runs on every turn exactly as
+     * before.
+     */
+    private void notifyRealtimeStart(CallSession session, String systemInstructions) {
+        if (!session.isChatChannel()) {
+            realtimeSessionClient.startSession(session, systemInstructions);
+        }
+    }
+
+    private void notifyRealtimeText(CallSession session, String text) {
+        if (!session.isChatChannel()) {
+            realtimeSessionClient.sendAgentText(session, text);
+        }
+    }
+
+    private void notifyRealtimeEnd(CallSession session) {
+        if (!session.isChatChannel()) {
+            realtimeSessionClient.endSession(session);
+        }
     }
 
     private String responseFor(CallSession session, CallIntent intent) {
@@ -581,7 +613,7 @@ public class BankingVoiceAgentService {
         }
         session.appendRedactedTranscript("agent", message);
         callSessionPersistence.saveActive(session);
-        realtimeSessionClient.sendAgentText(session, message);
+        notifyRealtimeText(session, message);
         return new AgentTurn(message, intent, false, null, null, null, session.memorySummary());
     }
 
@@ -606,7 +638,7 @@ public class BankingVoiceAgentService {
             String prompt = result.userMessage();
             session.appendRedactedTranscript("agent", prompt);
             callSessionPersistence.saveActive(session);
-            realtimeSessionClient.sendAgentText(session, prompt);
+            notifyRealtimeText(session, prompt);
             return new AgentTurn(prompt, intent, false, null, null, null, session.memorySummary());
         }
 
@@ -618,7 +650,7 @@ public class BankingVoiceAgentService {
         }
         session.appendRedactedTranscript("agent", message);
         callSessionPersistence.saveActive(session);
-        realtimeSessionClient.sendAgentText(session, message);
+        notifyRealtimeText(session, message);
         return new AgentTurn(
                 message,
                 intent,
@@ -640,7 +672,7 @@ public class BankingVoiceAgentService {
                 + "so I will connect you with a customer care specialist.";
         session.appendRedactedTranscript("agent", message);
         callSessionPersistence.saveActive(session);
-        realtimeSessionClient.sendAgentText(session, message);
+        notifyRealtimeText(session, message);
         return new AgentTurn(
                 message,
                 CallIntent.HUMAN_ESCALATION,
@@ -678,7 +710,7 @@ public class BankingVoiceAgentService {
                 String message = "No problem, I have not made that change. Is there anything else I can help with?";
                 session.appendRedactedTranscript("agent", message);
                 callSessionPersistence.saveActive(session);
-                realtimeSessionClient.sendAgentText(session, message);
+                notifyRealtimeText(session, message);
                 yield new AgentTurn(message, intent, false, null, null, null, session.memorySummary());
             }
             case UNCLEAR -> {
@@ -688,7 +720,7 @@ public class BankingVoiceAgentService {
                 String message = escalationMessage(EscalationReason.LOW_CONFIDENCE);
                 session.appendRedactedTranscript("agent", message);
                 callSessionPersistence.saveActive(session);
-                realtimeSessionClient.sendAgentText(session, message);
+                notifyRealtimeText(session, message);
                 yield new AgentTurn(
                         message,
                         CallIntent.HUMAN_ESCALATION,
@@ -748,7 +780,7 @@ public class BankingVoiceAgentService {
         String message = result.spokenMessage();
         session.appendRedactedTranscript("agent", message);
         callSessionPersistence.saveActive(session);
-        realtimeSessionClient.sendAgentText(session, message);
+        notifyRealtimeText(session, message);
 
         boolean escalated = result.status() == WorkflowStatus.HANDED_OFF;
         return new AgentTurn(
@@ -774,7 +806,7 @@ public class BankingVoiceAgentService {
         String message = hazard.scriptedGuidance();
         session.appendRedactedTranscript("agent", message);
         callSessionPersistence.saveActive(session);
-        realtimeSessionClient.sendAgentText(session, message);
+        notifyRealtimeText(session, message);
         return new AgentTurn(
                 message,
                 CallIntent.HUMAN_ESCALATION,
@@ -805,7 +837,7 @@ public class BankingVoiceAgentService {
                 + "I will connect you with a customer care specialist.";
         session.appendRedactedTranscript("agent", message);
         callSessionPersistence.saveActive(session);
-        realtimeSessionClient.sendAgentText(session, message);
+        notifyRealtimeText(session, message);
         return new AgentTurn(
                 message,
                 CallIntent.HUMAN_ESCALATION,
