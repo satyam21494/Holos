@@ -1,0 +1,24 @@
+# Local-dev-only LiveKit server config. Deliberately NOT network_mode: host, unlike the SIP
+# service: Docker Desktop's host networking only reaches other containers inside its own Linux VM,
+# not the Mac host itself, so a Python process running on the Mac (as holos_media.livekit_agent
+# does today, before any of this is containerized) cannot reach a host-networked livekit-server on
+# macOS. Explicit port publishing + a narrow local RTC UDP range sidesteps that, at the cost of not
+# matching this exact config if this same server is later deployed on Linux (where host networking
+# for the wide production RTC range is the normal, documented shape).
+port: 7880
+bind_addresses:
+  - "0.0.0.0"
+rtc:
+  tcp_port: 7881
+  port_range_start: 7882
+  port_range_end: 7892
+  use_external_ip: false
+redis:
+  address: livekit-redis:6380
+# LiveKit rejects any API secret under 32 characters, even for local dev, once you use an explicit
+# config file instead of --dev mode. This value is committed and public, exactly like every other
+# dev-only credential in this repo (e.g. the postgres/redis defaults above) — never use it, or a
+# value derived the same way, outside a local machine.
+keys:
+  devkey: 3f9c2a7e5b1d4f6890c3a2e7b5d1f4a6c9e2b7d5f1a4c6e9b2d7f5a1c4e6b9d2
+
