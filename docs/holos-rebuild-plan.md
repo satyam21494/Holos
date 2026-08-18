@@ -1425,7 +1425,47 @@ This is where the existing frontend assets get used.
       tests to completion against it — a real agent created through each SDK, visible back through
       the same API.
 - [ ] Zoho + LeadSquared sync first (India), HubSpot + Salesforce second (Global)
-- [ ] Make/n8n webhook-shaped integration
+- [x] Make/n8n webhook-shaped integration — genuinely platform-agnostic, matching the plan's own
+      "webhook-shaped, low effort" framing: any tool that can receive a signed JSON POST (Make,
+      n8n, GoHighLevel, or a tenant's own endpoint) subscribes the same way, no per-platform code.
+      `POST/GET/DELETE /api/v1/tenants/{tenantId}/webhooks` registers/lists/deletes a subscription
+      (a target URL plus an optional comma-separated event-type filter); the signing secret is
+      shown exactly once, in the creation response, never persisted anywhere a later read could
+      leak it back out — the same discipline any real webhook provider (Stripe, GitHub) already
+      applies to its own signing secrets.
+
+      `WebhookDeliveryRelay` (disabled by default like every other real relay in this codebase) is
+      a genuinely new consumer of the existing outbox — not a parallel notification mechanism.
+      `OutboxEvent` gained a third independent cursor (`webhookFannedOutAt`), the same "second
+      cursor, not a shared one" reasoning `clickhouseSyncedAt` already established for the
+      ClickHouse sink, since fan-out (deciding which subscriptions an event matches) has its own,
+      genuinely different progress to track from either the Kafka relay's own status field or
+      ClickHouse's sync timestamp. `WebhookDelivery` is one row per (event, matching subscription)
+      pair, so a delivery failure to one subscriber never blocks or retries delivery to another.
+      Deliveries are HMAC-SHA256 signed (`X-Holos-Signature`), the same well-known pattern every
+      real webhook provider uses, verified live end to end: a local receiver confirmed the
+      signature matches an independently recomputed HMAC using the returned secret.
+
+      A real, pre-existing gap surfaced only by live-verifying this relay against a running app,
+      not by inspection: fan-out silently skips any event whose `tenantId` is null, and that
+      turned out to be the *common* case, not a rare edge — `DomainEvent.now()` reads
+      `TenantContextHolder`, which only `TenantContextInterceptor` populates, and only for routes
+      carrying a `{tenantId}` path variable. Every event published from `/api/v1/ai/sessions` (the
+      Stage 7 chat channel) or a Twilio/Exotel webhook carries a null `tenantId` today, so none of
+      those events can ever fan out to a subscriber — not a bug in this relay, but a real,
+      separate architectural gap in how ambient tenant context propagates across route families,
+      named explicitly rather than silently worked around. One narrowly-justified instance was
+      fixed alongside this relay, since nothing else could be live-verified without it:
+      `TenantOnboardingService` published `TenantOnboarded` via `DomainEvent.now()` even though it
+      already has the tenant id in hand (onboarding a tenant is a platform-admin operation with no
+      ambient tenant context to read in the first place) — switched to `DomainEvent.forTenant`.
+
+      Verified live end to end, not just via tests: started the real app with
+      `agent.webhook-relay.enabled=true`, registered a real subscription pointing at a local HTTP
+      receiver, created a real tenant-scoped record (a consumer-services request, published through
+      a route `TenantContextInterceptor` actually covers), and confirmed the receiver got a real,
+      correctly-signed POST — independently verified by recomputing the HMAC signature in Python
+      against the subscription's own returned secret and confirming an exact match.
 - [ ] Self-serve signup, API key issuance, Razorpay billing wired to the Stage 0 metering ledger
 
 ### Stage 9 — Enterprise (parallel, ongoing)

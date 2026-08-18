@@ -49,8 +49,15 @@ public class TenantOnboardingService {
         );
         try {
             TenantRecord saved = tenantRepository.save(tenant);
-            eventPublisher.publish(DomainEvent.now(
+            // forTenant, not now(): onboarding is a platform-admin operation with no ambient
+            // TenantContextHolder entry to read (there is no "current tenant" before the tenant
+            // exists), so DomainEvent.now() would silently stamp this event with a null tenantId
+            // even though the tenant it is about is completely unambiguous -- found live while
+            // verifying the webhook relay (Stage 8), whose fan-out has nothing to match a
+            // null-tenant event against.
+            eventPublisher.publish(DomainEvent.forTenant(
                     "TenantOnboarded",
+                    saved.getTenantId(),
                     saved.getTenantId(),
                     java.util.Map.of(
                             "tenantId", saved.getTenantId(),
