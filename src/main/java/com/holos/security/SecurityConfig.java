@@ -2,10 +2,17 @@ package com.holos.security;
 
 import com.holos.apikey.ApiKeyLookup;
 import com.holos.config.AgentProperties;
+import com.holos.security.sso.TenantAdminOidcUserService;
+import com.holos.security.sso.TenantAdminSaml2AuthenticationConverter;
+import com.holos.security.sso.TenantOidcClientRegistrationRepository;
+import com.holos.security.sso.TenantSamlRelyingPartyRegistrationRepository;
 import java.util.Arrays;
 import java.util.List;
+import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
+import org.springframework.core.annotation.Order;
+import org.springframework.security.authentication.ProviderManager;
 import org.springframework.security.config.Customizer;
 import org.springframework.security.config.annotation.web.builders.HttpSecurity;
 import org.springframework.security.config.annotation.web.configuration.EnableWebSecurity;
@@ -18,6 +25,7 @@ import org.springframework.security.oauth2.jwt.JwtDecoder;
 import org.springframework.security.oauth2.jwt.JwtDecoders;
 import org.springframework.security.oauth2.jwt.NimbusJwtDecoder;
 import org.springframework.security.provisioning.InMemoryUserDetailsManager;
+import org.springframework.security.saml2.provider.service.authentication.OpenSaml4AuthenticationProvider;
 import org.springframework.security.web.SecurityFilterChain;
 import org.springframework.security.web.authentication.UsernamePasswordAuthenticationFilter;
 import org.springframework.web.cors.CorsConfiguration;
@@ -37,7 +45,54 @@ public class SecurityConfig {
         this.apiKeyLookup = apiKeyLookup;
     }
 
+    /**
+     * The SSO login flow (redirect to a tenant's IdP, get redirected back) is inherently a
+     * browser, session-based interaction -- unlike the rest of this API, which is deliberately
+     * {@link SessionCreationPolicy#STATELESS}. Rather than weaken the main chain's session policy,
+     * this is a genuinely separate {@link SecurityFilterChain}, matched only to the SSO-specific
+     * paths, ordered before the main chain so those paths never fall through to it. Off by default
+     * ({@code agent.security.sso.enabled=false}) like every other real provider integration in this
+     * codebase -- when disabled, this bean does not exist at all, and {@code /oauth2/**}/
+     * {@code /saml2/**}/{@code /login/**} simply fall through to the main chain's default-deny rule.
+     */
     @Bean
+    @Order(1)
+    @ConditionalOnProperty(name = "agent.security.sso.enabled", havingValue = "true")
+    SecurityFilterChain ssoFilterChain(
+            HttpSecurity http,
+            TenantOidcClientRegistrationRepository oidcClientRegistrationRepository,
+            TenantSamlRelyingPartyRegistrationRepository samlRelyingPartyRegistrationRepository,
+            TenantAdminOidcUserService tenantAdminOidcUserService,
+            TenantAdminSaml2AuthenticationConverter tenantAdminSaml2AuthenticationConverter
+    ) throws Exception {
+        OpenSaml4AuthenticationProvider samlAuthenticationProvider = new OpenSaml4AuthenticationProvider();
+        samlAuthenticationProvider.setResponseAuthenticationConverter(tenantAdminSaml2AuthenticationConverter);
+
+        http
+                .securityMatcher("/login/**", "/oauth2/**", "/saml2/**", "/sso/**")
+                .csrf(AbstractHttpConfigurer::disable)
+                .sessionManagement(session -> session.sessionCreationPolicy(SessionCreationPolicy.IF_REQUIRED))
+                .authorizeHttpRequests(authorize -> authorize
+                        .requestMatchers("/oauth2/authorization/**", "/login/oauth2/code/**").permitAll()
+                        .requestMatchers("/saml2/authenticate/**", "/login/saml2/sso/**").permitAll()
+                        .anyRequest().authenticated()
+                )
+                .oauth2Login(oauth2 -> oauth2
+                        .clientRegistrationRepository(oidcClientRegistrationRepository)
+                        .userInfoEndpoint(userInfo -> userInfo.oidcUserService(tenantAdminOidcUserService))
+                        .defaultSuccessUrl("/sso/whoami", true)
+                )
+                .saml2Login(saml2 -> saml2
+                        .relyingPartyRegistrationRepository(samlRelyingPartyRegistrationRepository)
+                        .authenticationManager(new ProviderManager(samlAuthenticationProvider))
+                        .defaultSuccessUrl("/sso/whoami", true)
+                );
+
+        return http.build();
+    }
+
+    @Bean
+    @Order(2)
     SecurityFilterChain securityFilterChain(HttpSecurity http) throws Exception {
         AgentProperties.Security security = properties.getSecurity();
         if (!security.isEnabled()) {

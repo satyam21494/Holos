@@ -1582,7 +1582,60 @@ This is where the existing frontend assets get used.
 
 ### Stage 9 — Enterprise (parallel, ongoing)
 
-- [ ] SSO (SAML/OIDC) via Spring Security
+- [x] SSO (SAML/OIDC) via Spring Security — real, tenant-scoped browser login via each tenant's own
+      IdP (Okta, Azure AD, Google Workspace, or any real SAML/OIDC provider), not just the existing
+      OAuth2 *resource-server* bearer-token validation (`agent.security.oauth2`, unchanged). A new
+      `com.holos.security.sso` package: `SsoConnection` (one per tenant, `tenant_id UNIQUE`,
+      create-or-replace with the same `repository.flush()` fix `CrmConnectionService` already
+      needed), managed via `PUT/GET/DELETE /api/v1/tenants/{tenantId}/sso/connection`.
+
+      **The tenant id is the OAuth2/SAML2 registration id, directly, with no separate identifier
+      ever introduced.** `TenantOidcClientRegistrationRepository`/
+      `TenantSamlRelyingPartyRegistrationRepository` both resolve `findByRegistrationId(tenantId)`
+      straight from that tenant's stored `SsoConnection`, so `/oauth2/authorization/{tenantId}` and
+      `/saml2/authenticate/{tenantId}` are the real login-start URLs, and
+      `TenantAccessResolver` (extended with two new branches) confirms the *authenticated*
+      registration id equals the requested path's tenant id before granting access — the same
+      "entitlement from what was proven, never from the path alone" discipline every other tenant
+      credential type in this codebase already follows.
+
+      OIDC registration is built via Spring Security's own `ClientRegistrations.fromIssuerLocation`
+      — real discovery against `{issuer}/.well-known/openid-configuration`, not hand-assembled
+      endpoint URLs. SAML relying-party registration parses the tenant's stored X.509 verification
+      certificate via `CertificateFactory`, the real parsing path production traffic exercises. Both
+      are genuinely separate from the existing `agent.security.oauth2` resource-server config: this
+      is the app acting as a relying party (redirecting a browser to an IdP and back), not validating
+      bearer tokens issued elsewhere.
+
+      **A real, deliberately scoped simplification, named rather than silently assumed**: every
+      SSO login is granted `ROLE_TENANT_ADMIN`, never the more limited `AGENT_DESIGNER` — mapping an
+      IdP's own group/role claims to Holos's finer-grained roles is real, separate, deferred work,
+      matching this same checklist's next unstarted item ("Finish `TENANT_ADMIN`/`AGENT_DESIGNER`
+      RBAC enforcement — currently declared, not enforced"). This SSO slice is the first thing that
+      actually authenticates as one of those roles, not the thing that finishes distinguishing
+      between them. Similarly, this relying party sends unsigned AuthnRequests and expects
+      assertions over TLS rather than additionally encrypted — real, separate hardening for a
+      production rollout, not silently assumed to already be in place.
+
+      **A real, unplanned dependency conflict, found live not by inspection**: adding
+      `spring-security-saml2-service-provider` pulls in OpenSAML, whose
+      `net.shibboleth.utilities:java-support` dependency needs Guava's `jre` flavor
+      (`Predicate`/`Function` extending `java.util.function`); this project's existing gRPC
+      dependencies already pull in Guava's `android` flavor at the same version number, and Maven's
+      nearest-declaration mediation picked that one — a real `IncompatibleClassChangeError` at SAML
+      AuthnRequest-signing time, not a version mismatch. Fixed by declaring an explicit top-level
+      `com.google.guava:guava:33.2.1-jre` dependency so it wins mediation over the transitive
+      `android` flavor.
+
+      Verified live end to end against a real running app (`SSO_ENABLED=true`): connected a tenant
+      to a local OIDC discovery server and confirmed `GET /oauth2/authorization/{tenantId}`
+      redirects to that server's real `authorize` endpoint with the correct `client_id`/
+      `redirect_uri`/`scope`; connected the same tenant to a SAML asserting party and confirmed
+      `GET /saml2/authenticate/{tenantId}` redirects to the configured SSO URL with a real,
+      correctly-formed, base64/deflate-encoded `SAMLRequest` — independently decoded and confirmed
+      to carry the right per-tenant ACS URL and Issuer. Suite: 724 → 743, all green (19 new tests:
+      `SsoApiTest`, `TenantOidcClientRegistrationRepositoryTest`,
+      `TenantSamlRelyingPartyRegistrationRepositoryTest`, `SsoLoginFlowTest`).
 - [ ] Finish `TENANT_ADMIN`/`AGENT_DESIGNER` RBAC enforcement (currently declared, not enforced)
 - [ ] On-prem packaging
 - [ ] DPDP DPA + CERT-In VAPT process — organisational work, tracked here for visibility, not code

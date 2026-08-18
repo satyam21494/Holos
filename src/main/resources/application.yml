@@ -270,6 +270,13 @@ agent:
       issuer-uri: ${OAUTH2_ISSUER_URI:}
       jwk-set-uri: ${OAUTH2_JWK_SET_URI:}
       audience: ${OAUTH2_AUDIENCE:bank-voice-agent}
+    sso:
+      # Off by default. When true, adds a separate, session-based SecurityFilterChain for
+      # /oauth2/**, /saml2/**, /login/** -- browser SSO login via a tenant's own IdP (see
+      # com.holos.security.sso). Each tenant connects its own IdP via
+      # PUT /api/v1/tenants/{tenantId}/sso/connection; the tenant id itself is the OAuth2/SAML2
+      # registration id, so no separate registration identifier is ever exposed.
+      enabled: ${SSO_ENABLED:false}
     users:
       admin:
         username: ${ADMIN_USERNAME:admin}
