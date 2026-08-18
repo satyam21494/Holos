@@ -1518,7 +1518,67 @@ This is where the existing frontend assets get used.
       a route `TenantContextInterceptor` actually covers), and confirmed the receiver got a real,
       correctly-signed POST — independently verified by recomputing the HMAC signature in Python
       against the subscription's own returned secret and confirming an exact match.
-- [ ] Self-serve signup, API key issuance, Razorpay billing wired to the Stage 0 metering ledger
+- [x] Self-serve signup, API key issuance, Razorpay billing wired to the Stage 0 metering ledger —
+      closes the fourth and final Stage 8 item. `POST /api/v1/signup` (deliberately `permitAll`,
+      the same as any real signup form: there is no credential to present before the tenant and its
+      first key exist) does all three in one call — onboards the tenant via the existing
+      `TenantOnboardingService`, issues a real, DB-backed API key, and creates a `FREE`-plan
+      billing account. Explicitly out of scope for this slice, named rather than silently skipped:
+      email verification, a password, a captcha, and rate limiting — this proves the
+      tenant-creation-to-first-API-call path end to end, not a production-hardened public
+      registration flow.
+
+      **API keys are a genuinely new, DB-backed credential**, distinct from
+      `agent.security.tenant-api-keys` (the pre-existing static, ops-configured map
+      `ServiceApiKeyAuthenticationFilter` already checked): that map is for credentials an operator
+      hand-provisions ahead of time, while `tenant_api_key` is for credentials a tenant issues
+      itself, at any time, through `POST/GET/DELETE /api/v1/tenants/{tenantId}/api-keys`. Only a
+      SHA-256 hash is ever persisted — the plaintext is generated once and returned in that one
+      response, the same "shown once" discipline `WebhookSubscription`'s signing secret already
+      established. Both credential sources are checked against the same `X-Service-Api-Key` header
+      by the same filter, so no client-facing behavior changed for the existing static-key path.
+
+      **Billing is deliberately per-tenant, not derived from usage.** A tenant's `BillingPlan`
+      (`FREE`/`STARTER`/`GROWTH`/`ENTERPRISE`) is a label; the amount on any given invoice is always
+      supplied explicitly by the caller generating it, never computed from usage quantities. This
+      was a direct, deliberate consequence of reading `UsageLedgerQueryService`'s own javadoc before
+      writing a line of billing code — it already names, precisely, that there is no
+      price-per-`UsageComponent` rate anywhere in this codebase, and explicitly frames inventing one
+      as dishonest. Building a per-unit rate table for this slice would have contradicted that
+      already-made call, not extended it. Instead, `BillingInvoiceService` still genuinely wires the
+      Stage 0 metering ledger into every invoice: `UsageLedgerQueryService.breakdownForPeriod`
+      (a new method, reusing `breakdownForCall`'s exact grouping logic against a new
+      `findByTenantIdAndOccurredAtBetween` query) pulls the real per-component quantities for the
+      billing period and attaches them as the Razorpay invoice's `notes` field — real numbers from a
+      real source, informational only, never multiplied into the charged amount.
+
+      **`com.holos.billing` is a new package, deliberately separate from
+      `com.holos.provider.payment`** — that port is in-call customer bill-pay (Razorpay + BBPS, a
+      utility rail), this is tenant subscription billing (Razorpay Customers + Invoices, a card/UPI
+      rail); they share a vendor, not a concern. `RazorpayGatewayPort` (mock default, `real` gated
+      behind `agent.provider.billing=razorpay`, disabled by default like every other real provider
+      adapter this session has built) is split from persistence exactly the way `CrmSyncPort` is
+      split from `CrmConnectionService` — it only ever talks to Razorpay, never touches a
+      repository. `RazorpayClient` hits Razorpay's real, researched API contract: `POST
+      /v1/customers` (Basic Auth, `key_id`:`key_secret`, `fail_existing:"0"` so re-ensuring an
+      account never errors on a duplicate) and `POST /v1/invoices` (`type:"invoice"`, one
+      `line_items` entry for the full amount, `notes` carrying the usage summary) — confirmed
+      against Razorpay's own published API reference before writing the client, the same discipline
+      every other vendor client this session has built already followed.
+
+      Verified live end to end: started the real app with `BILLING_PROVIDER=razorpay` pointed at a
+      local Razorpay-shaped HTTP receiver, called `POST /api/v1/signup` with no credentials at all,
+      and confirmed the response carried a real customer id from the receiver
+      (`razorpayCustomerId: cust_live_razorpay1`) and a real, usable API key. Used that self-serve
+      key — not admin Basic Auth — to call `POST /api/v1/tenants/{tenantId}/billing/invoices`,
+      proving the new DB-backed auth path works end to end, not just the billing logic behind it.
+      The receiver's log confirmed two real requests: the customer-creation POST with the correct
+      `Basic` auth header, and the invoice POST with the correct `line_items`/`notes` shape — notes
+      correctly read `"No metered usage recorded for this period."` since no usage had been
+      recorded for that tenant, proving the ledger wiring reports real absence honestly rather than
+      fabricating a number. Suite: 696 → 724, all green (28 new tests: `ApiKeyServiceTest`,
+      `ApiKeyApiTest`, `ApiKeyAuthenticationTest`, `RazorpayClientTest`, `BillingAccountServiceTest`,
+      `BillingInvoiceServiceTest`, `BillingApiTest`, `SignupApiTest`).
 
 ### Stage 9 — Enterprise (parallel, ongoing)
 

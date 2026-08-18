@@ -246,10 +246,19 @@ agent:
     # not market-routed like sms/whatsapp above, since which CRM a tenant uses is their own
     # choice, not something derivable from TenantMarketProfile.
     crm: ${CRM_PROVIDER:mock}
+    # mock (default): logs only, creates no real Razorpay customer or invoice. razorpay: real
+    # RealRazorpayGatewayPort via com.holos.billing.RazorpayClient. Distinct from
+    # agent.provider.payment above, which is in-call customer bill-pay (BBPS), not this --
+    # tenant subscription billing.
+    billing: ${BILLING_PROVIDER:mock}
   gupshup:
     api-key: ${GUPSHUP_API_KEY:}
     source-number: ${GUPSHUP_SOURCE_NUMBER:}
     app-name: ${GUPSHUP_APP_NAME:}
+  razorpay:
+    key-id: ${RAZORPAY_KEY_ID:}
+    key-secret: ${RAZORPAY_KEY_SECRET:}
+    base-url: ${RAZORPAY_BASE_URL:https://api.razorpay.com}
   security:
     enabled: ${APP_SECURITY_ENABLED:true}
     require-verified-customer-for-account-data: true

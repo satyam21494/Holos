@@ -1,0 +1,40 @@
+package com.holos.billing;
+
+import java.util.Optional;
+import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
+
+@Service
+public class BillingAccountService {
+
+    private final TenantBillingAccountRepository repository;
+    private final RazorpayGatewayPort gateway;
+
+    public BillingAccountService(TenantBillingAccountRepository repository, RazorpayGatewayPort gateway) {
+        this.repository = repository;
+        this.gateway = gateway;
+    }
+
+    /**
+     * Create-or-update: a tenant has exactly one billing account. Creating one also asks the
+     * configured gateway to create a real Razorpay customer (a no-op under the default mock
+     * gateway) so a later invoice has something to bill against.
+     */
+    @Transactional
+    public TenantBillingAccount ensureAccount(String tenantId, BillingPlan plan, String displayName, String ownerEmail) {
+        Optional<TenantBillingAccount> existing = repository.findByTenantId(tenantId);
+        if (existing.isPresent()) {
+            TenantBillingAccount account = existing.get();
+            account.changePlan(plan);
+            return account;
+        }
+
+        String razorpayCustomerId = gateway.createCustomer(displayName, ownerEmail, null).orElse(null);
+        return repository.save(new TenantBillingAccount(tenantId, plan, razorpayCustomerId));
+    }
+
+    @Transactional(readOnly = true)
+    public Optional<TenantBillingAccount> find(String tenantId) {
+        return repository.findByTenantId(tenantId);
+    }
+}

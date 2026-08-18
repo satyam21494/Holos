@@ -1,0 +1,9 @@
+package com.holos.billing;
+
+import java.util.List;
+import org.springframework.data.jpa.repository.JpaRepository;
+
+public interface BillingInvoiceRepository extends JpaRepository<BillingInvoice, Long> {
+
+    List<BillingInvoice> findByTenantIdOrderByCreatedAtDesc(String tenantId);
+}
