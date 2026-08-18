@@ -3850,6 +3850,114 @@ verification described above.
 Suite: 675 → 696, all green, matching exactly the 21 tests added (2 + 3 + 2 + 3 + 5 + 6 — all in the
 new `com.holos.provider.crm` package).
 
+### Slice 66 — Stage 8: self-serve signup, API key issuance, Razorpay billing wired to the metering ledger
+
+Closes the fourth and final Stage 8 item, and Stage 8 as a whole. `POST /api/v1/signup` is the one
+new unauthenticated route in this codebase (`permitAll` in `SecurityConfig`, the same way any real
+signup form has to be — there is no credential to present before the tenant and its first key
+exist) and does three things in one call: onboards the tenant through the existing
+`TenantOnboardingService`, issues a real, DB-backed API key, and creates a `FREE`-plan billing
+account. Deliberately not built here, named rather than silently skipped: email verification, a
+password, a captcha, rate limiting. This slice proves the tenant-creation-to-first-API-call path end
+to end; a production-hardened public registration flow is separate, deferred work.
+
+**A genuinely new, DB-backed credential, not a second copy of the existing one.**
+`agent.security.tenant-api-keys` already let `ServiceApiKeyAuthenticationFilter` recognize a
+tenant-bound key — but that map is static, ops-provisioned config, not something a tenant can issue
+itself. The new `tenant_api_key` table (`ApiKey` entity, `com.holos.apikey` package) is that missing
+self-serve path: `POST/GET/DELETE /api/v1/tenants/{tenantId}/api-keys` issues, lists, and revokes
+keys scoped to one tenant. Only a SHA-256 hash of the key is ever persisted — a fast hash is the
+right choice here, unlike a password hash, because the plaintext is 24 bytes of
+`SecureRandom` output, not a human-chosen secret, so brute-forcing the hash is exactly as hard as
+guessing the key itself. The plaintext is generated once in `ApiKeyService.issue` and returned in
+that one response only — the same "shown exactly once" discipline `WebhookSubscription`'s signing
+secret already established in Slice 64. `ServiceApiKeyAuthenticationFilter` now checks both credential
+sources — the static map, then the new `ApiKeyLookup.resolveTenantId` — against the same
+`X-Service-Api-Key` header, so no existing client-facing behavior changed for the static-key path
+already in production use.
+
+**Billing amounts are never derived from usage — a deliberate, load-bearing decision made by reading
+existing code before writing any.** Before designing `com.holos.billing`, `UsageLedgerQueryService`'s
+own javadoc was re-read, and it already says, precisely: there is no price-per-`UsageComponent` rate
+anywhere in this codebase, and inventing one to produce a plausible-looking currency figure "would
+not be" the honest choice. Building a per-unit rate table for this slice to auto-compute invoice
+amounts would have directly contradicted that already-made call, not extended it — so it wasn't
+built. `BillingPlan` (`FREE`/`STARTER`/`GROWTH`/`ENTERPRISE`) is a label only; every
+`BillingInvoice`'s `amountPaise` is supplied explicitly by whoever generates it via
+`POST /api/v1/tenants/{tenantId}/billing/invoices`.
+
+That said, the ledger genuinely is wired in, not bypassed: `UsageLedgerQueryService` gained
+`breakdownForPeriod` (reusing `breakdownForCall`'s exact per-component grouping logic against a new
+`UsageLedgerRepository.findByTenantIdAndOccurredAtBetween` query), and `BillingInvoiceService`
+attaches its real output — actual STT-minutes/LLM-tokens/etc. quantities for the billing period — as
+the Razorpay invoice's `notes` field. Real numbers from a real source, informational context for the
+amount, never multiplied into it. When no usage was recorded, the notes say so honestly
+(`"No metered usage recorded for this period."`) rather than omitting the field or fabricating a
+plausible-looking figure.
+
+**`com.holos.billing` is a new package, deliberately separate from the pre-existing
+`com.holos.provider.payment`.** That port (`PaymentPort`, `MockPaymentPort` — built in an earlier
+stage, javadoc already named Razorpay + BBPS as its India default) is for in-call customer bill-pay,
+the `com.holos.billpay` utility-bill workflow — a different rail (BBPS/UPI) and a different payer
+(the end customer, not the tenant) from this slice's concern, tenant subscription billing via
+Razorpay's Customers and Invoices APIs. They share a vendor name, not a concern; keeping them in
+separate packages avoids one port's javadoc drifting to describe two unrelated use cases.
+`RazorpayGatewayPort` (mock default; `RealRazorpayGatewayPort` behind
+`agent.provider.billing=razorpay`, disabled by default like every other real adapter this session has
+built) is split from persistence the same way `CrmSyncPort` is split from `CrmConnectionService` in
+Slice 65 — it only ever talks to Razorpay, `BillingAccountService`/`BillingInvoiceService` only ever
+talk to the database.
+
+**`RazorpayClient` hits Razorpay's real, researched API contract**, confirmed against Razorpay's own
+published API reference before writing a line of client code, the same discipline every vendor
+client this session has built already followed (and the same one that caught LeadSquared's
+HTTP-200-but-error-body quirk in Slice 65): `POST /v1/customers` (HTTP Basic Auth, `key_id` as
+username and `key_secret` as password — confirmed as Razorpay's authentication scheme for every
+endpoint, not assumed; `fail_existing:"0"` so re-ensuring an account for an existing tenant never
+errors on a duplicate customer) and `POST /v1/invoices` (`type:"invoice"`, a single `line_items`
+entry carrying the full charged amount, `notes` carrying the usage summary text). Error responses are
+parsed from Razorpay's real `{"error":{"description":...}}` shape, not a generic HTTP-status message,
+confirmed by a dedicated `RazorpayClientTest` case built the same way `SalesforceCrmClientTest`'s
+array-wrapped-error-body test was in Slice 65.
+
+**Verified live, end to end, not just via tests.** Started the real app with
+`BILLING_PROVIDER=razorpay` pointed at a local Razorpay-shaped HTTP receiver (a small Python
+`http.server` handler logging every request), called `POST /api/v1/signup` with *no credentials
+at all*, and confirmed the response carried a real customer id from the receiver
+(`razorpayCustomerId: "cust_live_razorpay1"`) alongside a real, usable API key
+(`hlk_0EtaMrVXOFP7hXkGDYz0r052ag9IREcu`). That self-serve key — not admin Basic Auth — was then used
+to call `POST /api/v1/tenants/{tenantId}/billing/invoices`, proving the new DB-backed auth path works
+end to end, not just the billing logic sitting behind it. The receiver's log confirmed two real
+requests, in order, with the right shapes: the customer-creation POST with the correct
+`Authorization: Basic ...` header (independently decoded and confirmed to match the configured
+`key_id:key_secret`), and the invoice POST with the correct `line_items`/`notes` body — notes reading
+`"No metered usage recorded for this period."`, correctly reflecting that no usage_ledger rows
+existed for that tenant rather than a fabricated figure.
+
+Proved by 28 new tests: 5 in `ApiKeyServiceTest` (issue resolves back to its tenant via
+`ApiKeyLookup`, list is newest-first, revoke stops resolution, revoking another tenant's key by id is
+rejected, an unknown key never resolves), 3 in `ApiKeyApiTest` (issuing returns the plaintext exactly
+once and the list never repeats it, revoking marks the key rather than deleting the row, revoking an
+unknown key is 404), 3 in `ApiKeyAuthenticationTest` (a security-enabled `@SpringBootTest`, the same
+re-enable pattern `SecurityConfigTest` already established: a self-serve signup key authenticates its
+own tenant's routes with zero prior credentials, the same key is rejected — 403 — against a different
+tenant's routes, a revoked key stops authenticating), 3 in `RazorpayClientTest` (the real wire
+contract against a local `HttpServer` — Basic Auth header, customer-creation body, invoice body with
+its `line_items`/`notes` shape, and the real Razorpay error-body extraction), 3 in
+`BillingAccountServiceTest` (creating asks the gateway for a real customer; re-ensuring an existing
+account changes the plan without creating a second customer; the mock gateway's empty result is
+never turned into a fabricated customer id), 4 in `BillingInvoiceServiceTest` (generating without an
+account fails; the real usage breakdown is attached as invoice notes; an empty period still succeeds
+with an honest "no usage" note rather than omitting one; a gateway failure is persisted as a `FAILED`
+invoice rather than thrown and lost), 4 in `BillingApiTest`, and 3 in `SignupApiTest` (the full
+tenant + key + billing-account response shape, a duplicate tenant id is rejected, an invalid tenant
+id is rejected before anything is created) — plus the full existing suite re-run clean, plus the live
+end-to-end verification described above.
+
+Suite: 696 → 724, all green, matching exactly the 28 tests added (5 + 3 + 3 + 3 + 3 + 4 + 4 + 3 —
+across the new `com.holos.apikey`, `com.holos.billing`, and `com.holos.signup` packages, plus one new
+test in `com.holos.security`).
+
 ## Implementation order
 
 Foundational first, because everything downstream depends on tenant context being trustworthy:

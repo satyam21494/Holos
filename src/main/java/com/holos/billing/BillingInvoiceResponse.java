@@ -1,0 +1,24 @@
+package com.holos.billing;
+
+import java.time.Instant;
+
+public record BillingInvoiceResponse(
+        Long id,
+        Instant periodStart,
+        Instant periodEnd,
+        long amountPaise,
+        String currency,
+        String razorpayInvoiceId,
+        String razorpayShortUrl,
+        BillingInvoiceStatus status,
+        Instant createdAt
+) {
+
+    public static BillingInvoiceResponse from(BillingInvoice invoice) {
+        return new BillingInvoiceResponse(
+                invoice.getId(), invoice.getPeriodStart(), invoice.getPeriodEnd(), invoice.getAmountPaise(),
+                invoice.getCurrency(), invoice.getRazorpayInvoiceId(), invoice.getRazorpayShortUrl(),
+                invoice.getStatus(), invoice.getCreatedAt()
+        );
+    }
+}

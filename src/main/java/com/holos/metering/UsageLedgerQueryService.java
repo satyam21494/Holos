@@ -1,6 +1,7 @@
 package com.holos.metering;
 
 import java.math.BigDecimal;
+import java.time.Instant;
 import java.util.Comparator;
 import java.util.List;
 import java.util.Map;
@@ -28,8 +29,22 @@ public class UsageLedgerQueryService {
 
     /** One row per {@link UsageComponent} actually recorded for this call, summed across every event. */
     public List<UsageComponentTotal> breakdownForCall(String tenantId, String callId) {
-        Map<UsageComponent, List<UsageLedgerEntry>> byComponent = repository
-                .findByTenantIdAndCallId(tenantId, callId).stream()
+        return summarize(repository.findByTenantIdAndCallId(tenantId, callId));
+    }
+
+    /**
+     * One row per {@link UsageComponent} across every call for a tenant within a billing period —
+     * the real quantities {@code com.holos.billing.BillingInvoiceService} attaches to an invoice.
+     * Still a quantity breakdown, not a cost one, for the same reason {@link #breakdownForCall}
+     * already documents: there is no price-per-component rate anywhere in this codebase to
+     * multiply by.
+     */
+    public List<UsageComponentTotal> breakdownForPeriod(String tenantId, Instant periodStart, Instant periodEnd) {
+        return summarize(repository.findByTenantIdAndOccurredAtBetween(tenantId, periodStart, periodEnd));
+    }
+
+    private List<UsageComponentTotal> summarize(List<UsageLedgerEntry> entries) {
+        Map<UsageComponent, List<UsageLedgerEntry>> byComponent = entries.stream()
                 .collect(Collectors.groupingBy(UsageLedgerEntry::getComponent));
 
         return byComponent.entrySet().stream()

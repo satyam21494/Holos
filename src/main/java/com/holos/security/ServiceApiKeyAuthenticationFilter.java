@@ -1,5 +1,6 @@
 package com.holos.security;
 
+import com.holos.apikey.ApiKeyLookup;
 import com.holos.config.AgentProperties;
 import jakarta.servlet.FilterChain;
 import jakarta.servlet.ServletException;
@@ -18,9 +19,11 @@ import org.springframework.web.filter.OncePerRequestFilter;
 public class ServiceApiKeyAuthenticationFilter extends OncePerRequestFilter {
 
     private final AgentProperties.Security security;
+    private final ApiKeyLookup apiKeyLookup;
 
-    public ServiceApiKeyAuthenticationFilter(AgentProperties.Security security) {
+    public ServiceApiKeyAuthenticationFilter(AgentProperties.Security security, ApiKeyLookup apiKeyLookup) {
         this.security = security;
+        this.apiKeyLookup = apiKeyLookup;
     }
 
     @Override
@@ -37,6 +40,11 @@ public class ServiceApiKeyAuthenticationFilter extends OncePerRequestFilter {
         }
 
         String boundTenantId = matchTenantBoundKey(providedKey);
+        if (boundTenantId == null) {
+            // Not a statically-configured (ops-provisioned) key -- check the self-serve,
+            // DB-backed keys a tenant issues themselves through the API.
+            boundTenantId = apiKeyLookup.resolveTenantId(providedKey).orElse(null);
+        }
         if (boundTenantId != null) {
             // Tenant-bound integration credential: the tenant is derived from the credential itself.
             SecurityContextHolder.getContext().setAuthentication(new UsernamePasswordAuthenticationToken(

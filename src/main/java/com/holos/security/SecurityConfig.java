@@ -1,5 +1,6 @@
 package com.holos.security;
 
+import com.holos.apikey.ApiKeyLookup;
 import com.holos.config.AgentProperties;
 import java.util.Arrays;
 import java.util.List;
@@ -29,9 +30,11 @@ import org.springframework.web.cors.UrlBasedCorsConfigurationSource;
 public class SecurityConfig {
 
     private final AgentProperties properties;
+    private final ApiKeyLookup apiKeyLookup;
 
-    public SecurityConfig(AgentProperties properties) {
+    public SecurityConfig(AgentProperties properties, ApiKeyLookup apiKeyLookup) {
         this.properties = properties;
+        this.apiKeyLookup = apiKeyLookup;
     }
 
     @Bean
@@ -50,11 +53,15 @@ public class SecurityConfig {
                 .sessionManagement(session -> session.sessionCreationPolicy(SessionCreationPolicy.STATELESS))
                 .httpBasic(Customizer.withDefaults())
                 .addFilterBefore(
-                        new ServiceApiKeyAuthenticationFilter(security),
+                        new ServiceApiKeyAuthenticationFilter(security, apiKeyLookup),
                         UsernamePasswordAuthenticationFilter.class
                 )
                 .authorizeHttpRequests(authorize -> authorize
                         .requestMatchers("/health", "/actuator/health/**").permitAll()
+                        // Self-serve tenant creation: deliberately unauthenticated, the same way any
+                        // real signup endpoint is -- there is no principal to authenticate as before
+                        // the tenant (and its first API key) exist yet.
+                        .requestMatchers("/api/v1/signup").permitAll()
                         .requestMatchers(
                                 "/voice/twilio/inbound",
                                 "/voice/twilio/status",

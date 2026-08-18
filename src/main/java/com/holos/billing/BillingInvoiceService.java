@@ -1,0 +1,73 @@
+package com.holos.billing;
+
+import com.holos.metering.UsageComponentTotal;
+import com.holos.metering.UsageLedgerQueryService;
+import jakarta.persistence.EntityNotFoundException;
+import java.time.Instant;
+import java.util.List;
+import java.util.stream.Collectors;
+import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
+
+/**
+ * Generates one invoice for one billing period, attaching the real usage quantities
+ * {@link UsageLedgerQueryService} reads back from {@code usage_ledger} — the "wired to the Stage 0
+ * metering ledger" half of this feature. The amount charged is never derived from those quantities
+ * (see {@link BillingPlan}'s javadoc for why); the usage breakdown is attached as Razorpay invoice
+ * notes purely so the tenant can see what a period's amount corresponds to.
+ */
+@Service
+public class BillingInvoiceService {
+
+    private final BillingInvoiceRepository invoiceRepository;
+    private final TenantBillingAccountRepository accountRepository;
+    private final RazorpayGatewayPort gateway;
+    private final UsageLedgerQueryService usageLedgerQueryService;
+
+    public BillingInvoiceService(
+            BillingInvoiceRepository invoiceRepository,
+            TenantBillingAccountRepository accountRepository,
+            RazorpayGatewayPort gateway,
+            UsageLedgerQueryService usageLedgerQueryService
+    ) {
+        this.invoiceRepository = invoiceRepository;
+        this.accountRepository = accountRepository;
+        this.gateway = gateway;
+        this.usageLedgerQueryService = usageLedgerQueryService;
+    }
+
+    @Transactional
+    public BillingInvoice generateInvoice(
+            String tenantId, Instant periodStart, Instant periodEnd, long amountPaise, String currency, String description
+    ) {
+        TenantBillingAccount account = accountRepository.findByTenantId(tenantId)
+                .orElseThrow(() -> new EntityNotFoundException("No billing account for tenant: " + tenantId));
+
+        List<UsageComponentTotal> usage = usageLedgerQueryService.breakdownForPeriod(tenantId, periodStart, periodEnd);
+        String usageNotes = usage.isEmpty()
+                ? "No metered usage recorded for this period."
+                : usage.stream()
+                        .map(total -> "%s: %s %s".formatted(total.component(), total.quantity().toPlainString(), total.unit()))
+                        .collect(Collectors.joining("; "));
+
+        RazorpayInvoiceResult result;
+        BillingInvoiceStatus status;
+        try {
+            result = gateway.createInvoice(account.getRazorpayCustomerId(), description, amountPaise, currency, usageNotes);
+            status = BillingInvoiceStatus.ISSUED;
+        } catch (RazorpayApiException exception) {
+            result = new RazorpayInvoiceResult(null, null);
+            status = BillingInvoiceStatus.FAILED;
+        }
+
+        return invoiceRepository.save(new BillingInvoice(
+                tenantId, periodStart, periodEnd, amountPaise, currency,
+                result.razorpayInvoiceId(), result.shortUrl(), status
+        ));
+    }
+
+    @Transactional(readOnly = true)
+    public List<BillingInvoice> list(String tenantId) {
+        return invoiceRepository.findByTenantIdOrderByCreatedAtDesc(tenantId);
+    }
+}
