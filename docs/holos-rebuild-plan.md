@@ -1424,7 +1424,59 @@ This is where the existing frontend assets get used.
       expected routes with the declared security scheme, onboarded a tenant, and ran both smoke
       tests to completion against it — a real agent created through each SDK, visible back through
       the same API.
-- [ ] Zoho + LeadSquared sync first (India), HubSpot + Salesforce second (Global)
+- [x] Zoho + LeadSquared sync first (India), HubSpot + Salesforce second (Global) — all four
+      vendors built in one slice, matching the plan's own India-then-Global ordering but covering
+      both legs rather than picking one primary per market, since unlike SMS/WhatsApp carrier
+      selection, which CRM a tenant uses is the tenant's own choice, not something derivable from
+      `TenantMarketProfile`. `TenantRoutedCrmSyncPort` (disabled by default like every other real
+      provider port in this codebase) looks up each tenant's own `CrmConnection` row
+      (`tenant_id UNIQUE` — one connection per tenant at a time) and dispatches to the matching
+      vendor client by `CrmProvider` enum, not by market.
+
+      Each vendor client hits its real, researched API contract — no fabricated endpoints or
+      response shapes: Zoho CRM (`POST {api-domain}/crm/v6/Leads/upsert` with
+      `duplicate_check_fields:["Mobile"]`, then a Notes POST); LeadSquared
+      (`Lead.CreateOrUpdate` with query-string `accessKey`/`secretKey` auth, an
+      `[{Attribute,Value}]` body shape, and a real business-logic check most clients would miss —
+      LeadSquared can return HTTP 200 with `"Status":"Error"` in the body, so the client parses
+      the body rather than trusting the status code alone); HubSpot
+      (`POST /crm/v3/objects/contacts/batch/upsert` with `idProperty:"phone"`, then a Note POST
+      using the real, confirmed `associationTypeId: 202` for note-to-contact associations);
+      Salesforce (`PATCH /services/data/v59.0/sobjects/Lead/{externalIdField}/{externalIdValue}`,
+      the "upsert by external ID" resource, followed by a `Task` POST).
+
+      Three real, named prerequisites this slice does not silently paper over: HubSpot's `phone`
+      property is not unique by default, so `idProperty:"phone"` upserts fail until the tenant's
+      own portal admin marks it unique; Salesforce's external-ID upsert has no built-in
+      phone-number match the way Zoho/LeadSquared do, so it requires a real, org-admin-provisioned
+      custom External ID field (`CrmConnection.secondaryCredential` carries its API name — no safe
+      default exists); LeadSquared's activity-logging endpoint could not be verified against a
+      real contract (its docs site returned HTTP 403 to both `WebFetch` and the in-app browser,
+      worked around via `WebSearch` for everything else) and so is explicitly NOT implemented,
+      named as a gap in the client's own javadoc rather than guessed at.
+
+      Two real bugs caught live, not by inspection. First, all four vendor clients initially broke
+      Spring's implicit single-constructor autowiring the same way every previous provider client
+      in this codebase already has — a second, package-private, test-only constructor left Spring
+      with no unambiguous constructor to autowire, fixed by adding `@Autowired` to each intended
+      production constructor. Second, and more interesting:
+      `CrmConnectionService.connect()` (create-or-replace, since a tenant has exactly one CRM
+      connection at a time) deleted the existing row and saved a new one in the same transaction —
+      under Hibernate's default flush deferral, the DELETE's SQL can execute *after* the INSERT's,
+      so the INSERT trips the real `crm_connection.tenant_id UNIQUE` constraint against a row that,
+      from the database's mid-transaction perspective, still exists. Caught by a real
+      reconnect-to-a-different-provider test throwing `DataIntegrityViolationException`, not
+      inspection; fixed with an explicit `repository.flush()` between the delete and the save.
+
+      Verified live end to end: started the real app with `CRM_PROVIDER=tenant-routed`, onboarded
+      a real tenant, connected it to a local Zoho-shaped HTTP receiver via
+      `PUT /api/v1/tenants/{tenantId}/crm/connection`, and triggered
+      `POST /api/v1/tenants/{tenantId}/crm/sync` — the receiver's log confirmed two real requests
+      arrived in the right order: the `Leads/upsert` POST with the correct
+      `Authorization: Zoho-oauthtoken ...` header and `Mobile`/`duplicate_check_fields` body shape,
+      followed by the `Leads/{id}/Notes` POST carrying the interaction summary. Suite: 675 -> 696
+      (21 new tests: `ZohoCrmClientTest`, `LeadSquaredCrmClientTest`, `HubSpotCrmClientTest`,
+      `SalesforceCrmClientTest`, `TenantRoutedCrmSyncPortTest`, `CrmApiTest`).
 - [x] Make/n8n webhook-shaped integration — genuinely platform-agnostic, matching the plan's own
       "webhook-shaped, low effort" framing: any tool that can receive a signed JSON POST (Make,
       n8n, GoHighLevel, or a tenant's own endpoint) subscribes the same way, no per-platform code.
