@@ -9,7 +9,10 @@ import java.util.Locale;
 import org.springframework.security.core.Authentication;
 import org.springframework.security.core.GrantedAuthority;
 import org.springframework.security.core.context.SecurityContextHolder;
+import org.springframework.security.oauth2.client.authentication.OAuth2AuthenticationToken;
 import org.springframework.security.oauth2.jwt.Jwt;
+import org.springframework.security.saml2.provider.service.authentication.Saml2Authentication;
+import org.springframework.security.saml2.provider.service.authentication.Saml2AuthenticatedPrincipal;
 import org.springframework.stereotype.Component;
 
 /**
@@ -73,6 +76,23 @@ public class TenantAccessResolver {
                 && claimedTenants(jwt).contains(tenantId)) {
             tenantOnboardingService.requireActive(tenantId);
             return new TenantContext(tenantId, TenantAccessSource.JWT_CLAIM);
+        }
+
+        // SSO (OIDC/SAML): the registration id an SSO login authenticated against IS the tenant id
+        // -- TenantOidcClientRegistrationRepository/TenantSamlRelyingPartyRegistrationRepository
+        // both key registrations by tenant id, so there is no separate claim to read here, only a
+        // match to confirm.
+        if (authentication instanceof OAuth2AuthenticationToken oauth2Token
+                && tenantId.equals(normalize(oauth2Token.getAuthorizedClientRegistrationId()))) {
+            tenantOnboardingService.requireActive(tenantId);
+            return new TenantContext(tenantId, TenantAccessSource.SSO);
+        }
+
+        if (authentication instanceof Saml2Authentication saml2Authentication
+                && saml2Authentication.getPrincipal() instanceof Saml2AuthenticatedPrincipal saml2Principal
+                && tenantId.equals(normalize(saml2Principal.getRelyingPartyRegistrationId()))) {
+            tenantOnboardingService.requireActive(tenantId);
+            return new TenantContext(tenantId, TenantAccessSource.SSO);
         }
 
         throw new TenantAccessDeniedException("This principal is not entitled to the requested tenant.");

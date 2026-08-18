@@ -109,6 +109,14 @@
             <artifactId>spring-security-oauth2-jose</artifactId>
         </dependency>
         <dependency>
+            <groupId>org.springframework.boot</groupId>
+            <artifactId>spring-boot-starter-oauth2-client</artifactId>
+        </dependency>
+        <dependency>
+            <groupId>org.springframework.security</groupId>
+            <artifactId>spring-security-saml2-service-provider</artifactId>
+        </dependency>
+        <dependency>
             <groupId>com.h2database</groupId>
             <artifactId>h2</artifactId>
             <scope>runtime</scope>
@@ -161,6 +169,19 @@
             <scope>test</scope>
         </dependency>
 
+        <!-- Explicit override: grpc pulls in guava's "android" flavor transitively, which strips
+             java.util.function.Predicate/Function support that net.shibboleth.utilities:java-support
+             (an OpenSAML/SAML2 transitive dependency, added for Stage 9 SSO) needs at runtime;
+             without this, SAML AuthnRequest signing throws
+             "IncompatibleClassChangeError: ... does not implement ... java.util.function.Predicate".
+             Declaring the "jre" flavor here directly, at the same version, wins Maven's nearest-
+             declaration dependency mediation over the android flavor grpc brings in transitively. -->
+        <dependency>
+            <groupId>com.google.guava</groupId>
+            <artifactId>guava</artifactId>
+            <version>33.2.1-jre</version>
+        </dependency>
+
         <!-- LiveKit server SDK: WebhookReceiver signature verification for the Stage 6 SIP-trunking
              webhook path (see LiveKitWebhookController). Its own generated protobuf classes
              (livekit.LivekitWebhook etc.) are compiled against protobuf-java 4.x and fail to even
@@ -197,6 +218,17 @@
             <scope>provided</scope>
         </dependency>
     </dependencies>
+
+    <repositories>
+        <!-- OpenSAML (spring-security-saml2-service-provider's transitive dependency) is not on
+             Maven Central; Shibboleth publishes it here. Required by Spring Security's own SAML2
+             documentation, not an ad-hoc addition. -->
+        <repository>
+            <id>shibboleth</id>
+            <name>Shibboleth</name>
+            <url>https://build.shibboleth.net/nexus/content/repositories/releases/</url>
+        </repository>
+    </repositories>
 
     <build>
         <extensions>

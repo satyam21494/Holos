@@ -10,6 +10,8 @@ public enum TenantAccessSource {
     JWT_CLAIM,
     /** Tenant id matched a tenant-bound API key credential. */
     TENANT_API_KEY,
+    /** Tenant id matched the OIDC/SAML registration id (== tenant id) an SSO login authenticated against. */
+    SSO,
     /** Caller holds the platform-admin role and may operate across tenants. */
     PLATFORM_ADMIN,
     /** Signed provider metadata or explicitly configured trusted routing (telephony webhooks). */

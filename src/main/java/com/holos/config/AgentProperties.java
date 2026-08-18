@@ -583,6 +583,7 @@ public class AgentProperties {
         /** Tenant-bound integration credentials, keyed by tenant id. Supply via secret references only. */
         private Map<String, String> tenantApiKeys = new LinkedHashMap<>();
         private final Oauth2 oauth2 = new Oauth2();
+        private final Sso sso = new Sso();
         private final Users users = new Users();
 
         public String getJwtTenantClaim() {
@@ -653,8 +654,31 @@ public class AgentProperties {
             return oauth2;
         }
 
+        public Sso getSso() {
+            return sso;
+        }
+
         public Users getUsers() {
             return users;
+        }
+    }
+
+    /**
+     * Browser-based SSO login (SAML2/OIDC), distinct from {@link Oauth2} above -- that block
+     * configures this app as an OAuth2 *resource server* validating bearer tokens issued
+     * elsewhere; this flag gates the app also acting as a SAML2/OIDC *relying party*, redirecting a
+     * browser to a tenant's own IdP and back. Off by default like every other real provider
+     * integration in this codebase; per-tenant IdP connections live in {@code com.holos.security.sso}.
+     */
+    public static class Sso {
+        private boolean enabled = false;
+
+        public boolean isEnabled() {
+            return enabled;
+        }
+
+        public void setEnabled(boolean enabled) {
+            this.enabled = enabled;
         }
     }
 

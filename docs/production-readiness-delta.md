@@ -3958,6 +3958,126 @@ Suite: 696 → 724, all green, matching exactly the 28 tests added (5 + 3 + 3 + 
 across the new `com.holos.apikey`, `com.holos.billing`, and `com.holos.signup` packages, plus one new
 test in `com.holos.security`).
 
+### Slice 67 — Stage 9: SSO (SAML/OIDC) via Spring Security
+
+The first Stage 9 item, and the first item outside Stage 8. Real, tenant-scoped browser SSO login
+against each tenant's own IdP (Okta, Azure AD, Google Workspace, or any real SAML2/OIDC provider) —
+genuinely different from the existing `agent.security.oauth2` config, which only ever configured this
+app as an OAuth2 *resource server* validating bearer tokens issued elsewhere. This slice adds the app
+also acting as a SAML2 relying party and an OIDC relying party: redirecting a browser to a tenant's
+IdP and handling the callback.
+
+**A new `com.holos.security.sso` package**, following the exact `CrmConnection`/`CrmConnectionService`
+shape from Slice 65: `SsoConnection` (`sso_connection` table, `tenant_id UNIQUE`) holds either OIDC
+fields (`oidc_issuer_uri`, `oidc_client_id`, `oidc_client_secret`) or SAML fields
+(`saml_asserting_party_entity_id`, `saml_asserting_party_sso_url`,
+`saml_asserting_party_certificate`) — distinct nullable columns rather than CRM's generic
+`accessToken`/`secondaryCredential`/`apiDomain` shape, since the two protocols need three fields each
+with no natural 1:1 overlap. `SsoConnectionService.connect` reuses the identical
+delete-then-`flush()`-then-save fix `CrmConnectionService` needed for the same Hibernate
+flush-ordering reason. `SsoConnectionResponse` masks `oidcClientSecret` the same way
+`CrmConnectionResponse` masks `accessToken`; the SAML certificate is deliberately *not* masked — it
+is an X.509 public verification certificate, not a secret.
+
+**The registration id every SSO endpoint uses is the tenant id, directly, with no separate identifier
+ever introduced.** `TenantOidcClientRegistrationRepository` and
+`TenantSamlRelyingPartyRegistrationRepository` both implement Spring Security's own
+`ClientRegistrationRepository`/`RelyingPartyRegistrationRepository` interfaces, resolving
+`findByRegistrationId(tenantId)` directly from that tenant's `SsoConnection` row — so
+`/oauth2/authorization/{tenantId}` and `/saml2/authenticate/{tenantId}` are the real, working
+login-start URLs, no lookup table or mapping layer needed. `TenantAccessResolver` gained two new
+branches (`OAuth2AuthenticationToken.getAuthorizedClientRegistrationId()` for OIDC,
+`Saml2AuthenticatedPrincipal.getRelyingPartyRegistrationId()` for SAML) that confirm the
+*authenticated* registration id equals the requested path's tenant id before granting access — the
+same "entitlement from what was proven, never from the path alone" rule every other tenant credential
+type in `TenantAccessResolver` already follows (JWT claim, tenant-bound API key, platform-admin
+role).
+
+**OIDC registration is built via real discovery, not hand-assembled endpoints.**
+`ClientRegistrations.fromIssuerLocation(issuerUri)` — Spring Security's own OIDC discovery client —
+performs a real HTTP call to `{issuer}/.well-known/openid-configuration` and builds the
+`ClientRegistration` from the response; the result is cached per tenant, keyed by the configured
+issuer URI, so reconnecting a tenant's SSO to a different IdP naturally invalidates the stale entry on
+the next lookup without an explicit cache-eviction hook. SAML relying-party registration parses the
+tenant's stored X.509 verification certificate via `CertificateFactory.generateCertificate` — the
+real certificate-parsing path production traffic exercises, not a stub.
+
+**Two custom authority-granting components, not a fabricated claim-mapping layer.**
+`TenantAdminOidcUserService` (a `OAuth2UserService<OidcUserRequest, OidcUser>`) delegates to Spring's
+own `OidcUserService` for the actual token/userinfo handling and only adds `ROLE_TENANT_ADMIN` to the
+resulting authorities. `TenantAdminSaml2AuthenticationConverter` does the SAML equivalent, delegating
+to `OpenSaml4AuthenticationProvider.createDefaultResponseAuthenticationConverter()` (Spring's own
+signature/assertion validation and principal extraction) and only replacing the resulting authorities.
+Neither reimplements any validation logic. **A real, deliberately scoped simplification, named rather
+than silently assumed**: every SSO login becomes `TENANT_ADMIN`, never the more limited
+`AGENT_DESIGNER` — mapping an IdP's own group/role claims to Holos's finer-grained roles is real,
+separate, deferred work, matching this same Stage 9 checklist's very next item ("Finish
+`TENANT_ADMIN`/`AGENT_DESIGNER` RBAC enforcement — currently declared, not enforced"). This slice is
+the first thing that actually authenticates as one of those declared-but-unenforced roles, not the
+thing that finishes distinguishing between them. Similarly: this relying party sends unsigned
+AuthnRequests (`authnRequestsSigned(false)`) and expects assertions over TLS rather than additionally
+encrypted — real, separate hardening for a production SSO rollout, not silently assumed already in
+place.
+
+**A genuinely separate `SecurityFilterChain`, not a bolt-on to the existing one.** SSO login is
+inherently a stateful, browser/redirect interaction (authorization-request state, SAML `RelayState`),
+while the rest of this API is deliberately `SessionCreationPolicy.STATELESS`. Rather than weaken the
+main chain's session policy for everyone, a new `@Order(1)` chain matches only
+`/login/**`/`/oauth2/**`/`/saml2/**`/`/sso/**` with `SessionCreationPolicy.IF_REQUIRED`; the existing
+main chain moved to explicit `@Order(2)`. The new chain only exists at all when
+`agent.security.sso.enabled=true` (`@ConditionalOnProperty`, off by default like every other real
+provider integration this session has built) — when disabled, those paths simply fall through to the
+main chain's default-deny rule, unchanged from before this slice.
+
+**A real, unplanned dependency conflict, found live, not by inspection.** Adding
+`spring-security-saml2-service-provider` pulls in OpenSAML 4.3.2, whose
+`net.shibboleth.utilities:java-support:8.4.2` dependency wants Guava's `jre` flavor (`Predicate`/
+`Function` extending `java.util.function.Predicate`/`Function`, added for JDK8 compatibility years
+ago). This project's existing gRPC dependencies already pull in Guava's `android` flavor at the exact
+same version number (`33.2.1`), and Maven's nearest-declaration-wins mediation picked that one —
+correct by Maven's own rules, wrong at runtime: `SsoLoginFlowTest`'s SAML redirect test failed with a
+real `IncompatibleClassChangeError` at AuthnRequest-signing time
+(`com.google.common.base.Predicates$ObjectPredicate$1 does not implement ... java.util.function.Predicate`),
+not a version-number regression — the android flavor genuinely lacks that interface implementation.
+Fixed by declaring an explicit top-level `com.google.guava:guava:33.2.1-jre` dependency in `pom.xml`,
+so it wins mediation over the transitive `android` flavor for the whole build. A second, smaller real
+fix in the same area: Spring Security's SAML resolver fails closed with "Failed to resolve any signing
+credential" unless `authnRequestsSigned(false)`/`wantAuthnRequestsSigned(false)` are set explicitly —
+without them it assumes a signing credential exists that this relying party deliberately does not
+configure (see above).
+
+**Verified live, end to end, against a real running app**, not just via tests. Started the app with
+`SSO_ENABLED=true`, onboarded a tenant, connected it to a local OIDC discovery server (a small Python
+`http.server` handler serving a real `/.well-known/openid-configuration` document), and confirmed
+`GET /oauth2/authorization/{tenantId}` returns a real `302` whose `Location` starts with that server's
+own `authorize` endpoint and carries the correct `client_id`, `redirect_uri`
+(`http://localhost:8080/login/oauth2/code/{tenantId}`), and `scope`. Reconnected the same tenant to a
+SAML asserting party (using a real, `openssl`-generated self-signed X.509 test certificate, not a
+placeholder string) and confirmed `GET /saml2/authenticate/{tenantId}` returns a real `302` toward the
+configured SSO URL carrying a `SAMLRequest` parameter — independently base64-decoded and
+DEFLATE-inflated to confirm the AuthnRequest XML carries the correct per-tenant
+`AssertionConsumerServiceURL` (`.../login/saml2/sso/{tenantId}`) and `Issuer`
+(`.../saml2/service-provider-metadata/{tenantId}`), unsigned as designed.
+
+Proved by 19 new tests: 7 in `SsoApiTest` (masked OIDC secret, unmasked SAML certificate, missing
+required fields per protocol rejected, reconnect-replaces, get/delete 404 on unknown, a full
+connect → get → delete round trip), 4 in `TenantOidcClientRegistrationRepositoryTest` (real OIDC
+discovery against a local `HttpServer` resolves a usable `ClientRegistration`; a second lookup reuses
+the cached registration rather than re-discovering; a tenant with no connection resolves to `null`; a
+SAML-protocol connection is not resolved as OIDC), 4 in
+`TenantSamlRelyingPartyRegistrationRepositoryTest` (a real self-signed certificate parses into a
+working `RelyingPartyRegistration`; no-connection resolves to `null`; an OIDC-protocol connection is
+not resolved as SAML; a malformed certificate fails with a real parsing error, not silently), and 4 in
+`SsoLoginFlowTest` (a security-enabled `@SpringBootTest`, the same re-enable pattern
+`SecurityConfigTest`/`ApiKeyAuthenticationTest` already established: starting OIDC login redirects to
+the tenant's own IdP authorization endpoint; starting SAML login redirects to the tenant's own IdP SSO
+URL; an authenticated OIDC session reaches its own tenant but gets `403` against another; an
+authenticated SAML session does the same) — plus the full existing suite re-run clean, plus the live
+end-to-end verification described above.
+
+Suite: 724 → 743, all green, matching exactly the 19 tests added (7 + 4 + 4 + 4 — across the new
+`com.holos.security.sso` package).
+
 ## Implementation order
 
 Foundational first, because everything downstream depends on tenant context being trustworthy:
