@@ -4204,6 +4204,93 @@ Suite: 743 → 762, all green, matching exactly the 19 tests added (6 + 3 + 3 + 
 `com.holos.security.rbac` package, plus one new test in `com.holos.security.sso` and one in
 `com.holos.security`).
 
+### Slice 69 — Stage 9: on-prem packaging
+
+The third Stage 9 item. `infra/on-prem/` is a self-contained Docker Compose bundle for a customer's
+own VM or bare-metal host — no code changed to serve it (Holos is already a plain Spring Boot jar
+against Postgres/Redis/Kafka, nothing cloud-specific baked in), only a genuinely new deployment
+package plus one real bug this exercise found. Deliberately a *third*, distinct deployment story
+alongside the two that already existed: `infra/docker-compose.yml` (local development — builds the
+image from source, publishes every port, ships `voice_agent`/`voice_agent` as default credentials
+for convenience) and `infra/oci`/`infra/aws` (managed Kubernetes plus managed cloud databases). None
+of those cover a site that cannot or will not put customer data on a public cloud at all — the gap
+this slice closes.
+
+**Every secret required, nothing ships a working default.** `docker-compose.yml` uses Compose's own
+`${VAR:?message}` interpolation syntax for every credential — `POSTGRES_PASSWORD`, `REDIS_PASSWORD`,
+`SERVICE_API_KEY`, and all four built-in account passwords. `docker compose up` (or `config`) refuses
+to start and names the exact variable still unset, rather than silently falling back to a weak
+password the way an ordinary YAML default would. Verified live: removing `POSTGRES_PASSWORD` from
+`.env` and running `docker compose config` failed immediately with
+`required variable POSTGRES_PASSWORD is missing a value: POSTGRES_PASSWORD is required` — the
+intended behavior, not just the intended-looking syntax. `.env.example`'s own comments require a
+real bcrypt-hashed password (`{bcrypt}...`) for every built-in account, with the exact commands to
+generate one, rather than the `{noop}` plaintext prefix the local-dev compose defaults to.
+
+**Only Caddy is reachable from outside the container network.** Postgres, Redis, Redpanda, and the
+app's own 8080 publish no host port at all in this compose file — every one of them is only
+reachable from `app` itself, over the compose network, so a site's external firewall never needs a
+rule for any of them. This is a real, deliberate divergence from `infra/docker-compose.yml`, which
+publishes all of them since it's never reachable from outside a developer's own machine anyway.
+Caddy terminates TLS automatically via Let's Encrypt for a site with public DNS and internet egress;
+`README.md` documents the alternative Caddyfile block (an explicit `tls` directive pointing at a
+customer-issued certificate) for a fully internal deployment with neither.
+
+**`backup.sh`/`restore.sh` are real, runnable scripts, verified against a real database, not
+documentation placeholders.** `backup.sh` runs `pg_dump -Fc` (custom format: compressed, and
+selectively restorable — a single table or schema-only, not only "the whole file") and then
+independently verifies the result with `pg_restore --list` before declaring success, so a
+truncated or corrupt dump is caught immediately rather than discovered during an actual disaster.
+`restore.sh` stops the `app` container before restoring (a restore racing the app's own writes would
+otherwise corrupt the outcome) and starts it back up after, and requires a typed `yes` rather than
+accepting a scriptable `--force` — this script runs rarely enough that a mistyped cron invocation
+silently overwriting production data is a real risk worth the friction. `holos.service` is a systemd
+unit using the standard `Type=oneshot`/`RemainAfterExit=yes` pattern for a docker-compose-managed
+service, matching `infra/oci/holos-web.service`'s own precedent in this same repo, so the stack
+survives a host reboot without a human running `docker compose up` by hand.
+
+**A real, previously-undiscovered production bug, caught live, not by inspection or by any test.**
+Bringing the on-prem stack up for the first time with `OUTBOX_RELAY_ENABLED=true` (required, not
+optional — the outbox relay is the audit trail's durable Kafka sink) crashed `KafkaOutboxRelay`'s
+bean creation outright on startup:
+
+```
+Invalid fixedDelayString value "5s"; java.lang.NumberFormatException: For input string: "5s"
+```
+
+`@Scheduled(fixedDelayString = "${agent.outbox-relay.fixed-delay}")` resolves that placeholder as a
+raw string Spring's scheduling infrastructure parses itself — it needs ISO-8601 duration format
+(`PT5S`), not the `5s` shorthand Boot's own relaxed `Duration`-typed property binding accepts
+everywhere else in this codebase. This is the *exact* bug class already found and fixed earlier in
+this rebuild for `CAMPAIGN_DISPATCHER_FIXED_DELAY`, `CLICKHOUSE_RELAY_FIXED_DELAY`, and
+`WEBHOOK_RELAY_FIXED_DELAY` — all three already default to `PT10S` in `application.yml`. Only
+`OUTBOX_RELAY_FIXED_DELAY` still defaulted to the broken `5s`, undiscovered until now because no
+prior test or live-verification pass anywhere in this entire rebuild had combined
+`OUTBOX_RELAY_ENABLED=true` with an actual application boot at the default value — every earlier
+outbox-relay test sets its own valid delay explicitly, and every earlier live pass either left the
+relay disabled or overrode the delay. Fixed with a one-line change:
+`application.yml`'s default for `OUTBOX_RELAY_FIXED_DELAY` changed from `5s` to `PT5S`.
+
+**Verified live, end to end, against every real piece of the stack at once — the only way a bug
+like the one above was ever going to surface.** Built the real image from the repository's own
+`Dockerfile` (not a stand-in), brought up the full five-container stack (`app`, `postgres`, `redis`,
+`redpanda`, `caddy`), confirmed Flyway auto-migrated all 29 existing migrations cleanly on first
+boot with no separate migration step, onboarded a real tenant through Caddy's TLS termination
+(`https://localhost/api/v1/platform/tenants`, self-signed for local verification, Let's
+Encrypt in a real deployment), and confirmed `KafkaOutboxRelay` actually published that tenant's
+real `TenantOnboarded` event to the real Redpanda broker on its 5-second schedule — the concrete
+proof the `fixedDelayString` fix works, not just that the app no longer crashes on startup. Then ran
+`backup.sh` against the live database and confirmed the resulting dump's `pg_restore --list` listed
+all 278 real schema objects (matching all 29 migrations), and ran `restore.sh` against that same
+backup: the app came back healthy afterward, and the tenant onboarded before the backup was
+confirmed to still exist through the running API — a genuine, complete backup → restore round trip,
+not merely "the script's exit code was zero."
+
+No new Java code, so no new JUnit tests — the deliverable is a deployment package and one one-line
+production bug fix, and its own correctness is what the live verification above establishes; the
+existing 762-test suite was re-run clean to confirm the `application.yml` change introduced no
+regression elsewhere.
+
 ## Implementation order
 
 Foundational first, because everything downstream depends on tenant context being trustworthy:
