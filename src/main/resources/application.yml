@@ -266,6 +266,9 @@ agent:
     service-api-key-header: ${SERVICE_API_KEY_HEADER:X-Service-Api-Key}
     service-api-key: ${SERVICE_API_KEY:}
     cors-allowed-origins: ${CORS_ALLOWED_ORIGINS:http://localhost:8080}
+    # Which JWT claim JwtRoleAuthoritiesConverter maps to ROLE_* authorities (in addition to the
+    # default scope/scp-to-SCOPE_* mapping) -- e.g. "roles": ["TENANT_ADMIN"] on a bearer token.
+    jwt-roles-claim: ${JWT_ROLES_CLAIM:roles}
     oauth2:
       issuer-uri: ${OAUTH2_ISSUER_URI:}
       jwk-set-uri: ${OAUTH2_JWK_SET_URI:}

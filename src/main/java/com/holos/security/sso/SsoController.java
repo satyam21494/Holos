@@ -1,8 +1,10 @@
 package com.holos.security.sso;
 
+import com.holos.security.rbac.TenantAdminAuthorization;
 import jakarta.persistence.EntityNotFoundException;
 import jakarta.validation.Valid;
 import org.springframework.http.HttpStatus;
+import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.web.bind.annotation.DeleteMapping;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
@@ -17,10 +19,11 @@ import org.springframework.web.server.ResponseStatusException;
  * SSO connection management. Tenant-scoped the same way every other Stage 8/9 controller already
  * is; entitlement enforced centrally by {@code TenantContextInterceptor}. The registration id a
  * tenant's IdP will be reached at is this same {@code tenantId} -- see {@link SsoConnection}'s
- * javadoc.
+ * javadoc. {@code TENANT_ADMIN}-or-higher only -- see {@link TenantAdminAuthorization}.
  */
 @RestController
 @RequestMapping("/api/v1/tenants/{tenantId}/sso")
+@PreAuthorize(TenantAdminAuthorization.EXPRESSION)
 public class SsoController {
 
     private final SsoConnectionService connectionService;

@@ -1,8 +1,10 @@
 package com.holos.webhook;
 
+import com.holos.security.rbac.TenantAdminAuthorization;
 import jakarta.persistence.EntityNotFoundException;
 import java.util.List;
 import org.springframework.http.HttpStatus;
+import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.web.bind.annotation.DeleteMapping;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
@@ -18,10 +20,12 @@ import org.springframework.web.server.ResponseStatusException;
  * identically — register a URL and an optional event-type filter, receive a signed JSON POST for
  * every matching {@code OutboxEvent} from then on ({@link WebhookDeliveryRelay}, disabled by
  * default). Tenant-scoped the same way {@code CampaignController} already is; entitlement enforced
- * centrally by {@code TenantContextInterceptor} before any method here runs.
+ * centrally by {@code TenantContextInterceptor} before any method here runs. {@code TENANT_ADMIN}
+ * -or-higher only -- see {@code com.holos.security.rbac.TenantAdminAuthorization}.
  */
 @RestController
 @RequestMapping("/api/v1/tenants/{tenantId}/webhooks")
+@PreAuthorize(TenantAdminAuthorization.EXPRESSION)
 public class WebhookController {
 
     private final WebhookSubscriptionService service;

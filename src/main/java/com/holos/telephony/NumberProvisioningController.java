@@ -1,9 +1,11 @@
 package com.holos.telephony;
 
+import com.holos.security.rbac.TenantAdminAuthorization;
 import jakarta.validation.Valid;
 import java.util.List;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.http.HttpStatus;
+import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
@@ -19,11 +21,13 @@ import org.springframework.web.server.ResponseStatusException;
  * integration in this codebase) rather than reachable out of the box: unlike most read paths this
  * rebuild has added, {@code POST .../phone-numbers} is a real, cost-incurring action against a live
  * provider — it rents an actual phone number — and should not be one misconfigured environment
- * variable away from happening by accident.
+ * variable away from happening by accident. {@code TENANT_ADMIN}-or-higher only -- see
+ * {@link TenantAdminAuthorization}.
  */
 @RestController
 @RequestMapping("/api/v1/tenants/{tenantId}/phone-numbers")
 @ConditionalOnProperty(name = "agent.telephony-provisioning.enabled", havingValue = "true")
+@PreAuthorize(TenantAdminAuthorization.EXPRESSION)
 public class NumberProvisioningController {
 
     private final NumberProvisioningService service;

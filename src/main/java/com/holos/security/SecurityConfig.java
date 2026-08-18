@@ -2,9 +2,9 @@ package com.holos.security;
 
 import com.holos.apikey.ApiKeyLookup;
 import com.holos.config.AgentProperties;
-import com.holos.security.sso.TenantAdminOidcUserService;
-import com.holos.security.sso.TenantAdminSaml2AuthenticationConverter;
 import com.holos.security.sso.TenantOidcClientRegistrationRepository;
+import com.holos.security.sso.TenantRoleOidcUserService;
+import com.holos.security.sso.TenantRoleSaml2AuthenticationConverter;
 import com.holos.security.sso.TenantSamlRelyingPartyRegistrationRepository;
 import java.util.Arrays;
 import java.util.List;
@@ -24,6 +24,7 @@ import org.springframework.security.core.userdetails.UserDetailsService;
 import org.springframework.security.oauth2.jwt.JwtDecoder;
 import org.springframework.security.oauth2.jwt.JwtDecoders;
 import org.springframework.security.oauth2.jwt.NimbusJwtDecoder;
+import org.springframework.security.oauth2.server.resource.authentication.JwtAuthenticationConverter;
 import org.springframework.security.provisioning.InMemoryUserDetailsManager;
 import org.springframework.security.saml2.provider.service.authentication.OpenSaml4AuthenticationProvider;
 import org.springframework.security.web.SecurityFilterChain;
@@ -62,11 +63,11 @@ public class SecurityConfig {
             HttpSecurity http,
             TenantOidcClientRegistrationRepository oidcClientRegistrationRepository,
             TenantSamlRelyingPartyRegistrationRepository samlRelyingPartyRegistrationRepository,
-            TenantAdminOidcUserService tenantAdminOidcUserService,
-            TenantAdminSaml2AuthenticationConverter tenantAdminSaml2AuthenticationConverter
+            TenantRoleOidcUserService tenantRoleOidcUserService,
+            TenantRoleSaml2AuthenticationConverter tenantRoleSaml2AuthenticationConverter
     ) throws Exception {
         OpenSaml4AuthenticationProvider samlAuthenticationProvider = new OpenSaml4AuthenticationProvider();
-        samlAuthenticationProvider.setResponseAuthenticationConverter(tenantAdminSaml2AuthenticationConverter);
+        samlAuthenticationProvider.setResponseAuthenticationConverter(tenantRoleSaml2AuthenticationConverter);
 
         http
                 .securityMatcher("/login/**", "/oauth2/**", "/saml2/**", "/sso/**")
@@ -79,7 +80,7 @@ public class SecurityConfig {
                 )
                 .oauth2Login(oauth2 -> oauth2
                         .clientRegistrationRepository(oidcClientRegistrationRepository)
-                        .userInfoEndpoint(userInfo -> userInfo.oidcUserService(tenantAdminOidcUserService))
+                        .userInfoEndpoint(userInfo -> userInfo.oidcUserService(tenantRoleOidcUserService))
                         .defaultSuccessUrl("/sso/whoami", true)
                 )
                 .saml2Login(saml2 -> saml2
@@ -171,7 +172,9 @@ public class SecurityConfig {
                 );
 
         if (oauth2Configured(security.getOauth2())) {
-            http.oauth2ResourceServer(oauth2 -> oauth2.jwt(Customizer.withDefaults()));
+            JwtAuthenticationConverter jwtAuthenticationConverter = new JwtAuthenticationConverter();
+            jwtAuthenticationConverter.setJwtGrantedAuthoritiesConverter(new JwtRoleAuthoritiesConverter(security.getJwtRolesClaim()));
+            http.oauth2ResourceServer(oauth2 -> oauth2.jwt(jwt -> jwt.jwtAuthenticationConverter(jwtAuthenticationConverter)));
         }
 
         return http.build();

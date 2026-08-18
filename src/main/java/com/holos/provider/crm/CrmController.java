@@ -1,8 +1,10 @@
 package com.holos.provider.crm;
 
+import com.holos.security.rbac.TenantAdminAuthorization;
 import jakarta.persistence.EntityNotFoundException;
 import java.time.Instant;
 import org.springframework.http.HttpStatus;
+import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.web.bind.annotation.DeleteMapping;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
@@ -19,6 +21,8 @@ import org.springframework.web.server.ResponseStatusException;
  * HubSpot/Salesforce (Global), selected per tenant via {@link CrmConnection}, dispatched by
  * {@link TenantRoutedCrmSyncPort}. Tenant-scoped the same way every other new controller this
  * stage added already is; entitlement enforced centrally by {@code TenantContextInterceptor}.
+ * {@code TENANT_ADMIN}-or-higher only -- see {@link TenantAdminAuthorization} -- including
+ * {@code /sync}: triggering an integration sync is an operational action, not agent authoring.
  *
  * <p>{@code /sync} is a deliberately explicit, caller-triggered action, not an automatic
  * outbox-driven relay the way {@code WebhookDeliveryRelay} is: most domain events in this codebase
@@ -28,6 +32,7 @@ import org.springframework.web.server.ResponseStatusException;
  * an automatic "sync when a call ends" trigger is real, separate, deferred work.
  */
 @RestController
+@PreAuthorize(TenantAdminAuthorization.EXPRESSION)
 @RequestMapping("/api/v1/tenants/{tenantId}/crm")
 public class CrmController {
 
