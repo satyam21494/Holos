@@ -463,7 +463,7 @@ Sequenced so the riskiest architectural change happens earliest while the surfac
 and so nothing later depends on something not yet built. Each stage lists why it is sequenced where
 it is, then the concrete task checklist.
 
-### Stage 0 — Foundations (4–5 wk) — in progress
+### Stage 0 — Foundations (4–5 wk) — done
 Nothing user-facing yet; this is what every later stage bills and observes through. See
 production-readiness-delta.md, Slice 19, for the full account.
 
@@ -489,10 +489,28 @@ production-readiness-delta.md, Slice 19, for the full account.
       binding *resolvers* (speech itself runs in the Stage 1 media runtime, not here),
       `SmsProviderPort`/`WhatsAppProviderPort`/`PaymentPort` as genuine action ports.
       `MockPaymentPort` fails closed rather than degrading — a payment cannot silently "succeed"
-- [ ] `TenantPolicyValidator`-style startup validation for the new ports — deliberately deferred.
-      Only one adapter exists per port today (the mock), so there is nothing yet for such a validator
-      to catch beyond what Spring's own config binding already guarantees; belongs with whichever
-      stage first registers a second real adapter per port
+- [x] `TenantPolicyValidator`-style startup validation for the new ports — closed now that the
+      condition this item's own deferral named ("whichever stage first registers a second real
+      adapter per port") is true for two of them. `ProviderCredentialsValidator`
+      (`com.holos.provider`) fails the boot with an `IllegalStateException` naming every blank
+      credential, exactly `TenantPolicyValidator`'s own "fail the deployment, don't discover it from
+      call volume" shape, when `MarketRoutedSmsProviderPort`/`MarketRoutedWhatsAppProviderPort` are
+      active (`agent.provider.sms`/`whatsapp=market-routed`) but the real Exotel/Twilio/Gupshup
+      credentials they'll dispatch to are blank — none of which Spring's own config binding catches,
+      since they're plain strings defaulting to `""`, not required fields. Detects "is the real mode
+      active" by whether Spring actually constructed the conditional bean
+      (`Optional<MarketRoutedSmsProviderPort>`), not by re-reading the same property string the
+      bean's own `@ConditionalOnProperty` already gates on, so the two conditions can never drift
+      apart. `PaymentPort`/`SttProviderPort`/`TtsProviderPort` are still correctly out of scope —
+      each still has only the mock adapter, the exact condition the original deferral was waiting on;
+      extending this validator is the right next step the day one of them gains a real second
+      adapter, not building a separate one. Verified live against the real running app, not just
+      tests: `SMS_PROVIDER=market-routed` with no credentials refused to boot with the real message
+      naming all seven missing properties; the identical flag with real-shaped credentials started
+      cleanly. Suite: 771 tests, 9 new (`ProviderCredentialsValidatorTest`,
+      `ProviderCredentialsValidatorBootTest` — the latter a new pattern for this codebase, building a
+      genuinely separate `SpringApplicationBuilder` context per test to prove a `@PostConstruct`
+      validator really blocks a real boot, not just a direct method call).
 
 ### Stage 1 — Media runtime split (8–10 wk) — in progress
 The highest-risk stage — the one place the plan asks you to replace a working system rather than
@@ -2525,8 +2543,6 @@ is pursued for real.
 Everything below is a real, checked gap — not a guess — cross-referenced against every remaining
 `- [ ]` line in this document as of this writing:
 
-- **Stage 0**: a `TenantPolicyValidator`-style startup check for the newer provider ports. Deferred,
-  not forgotten.
 - **Stage 1**: routing real Exotel traffic through the shadow-run mechanism and a per-tenant live
   migration off the current in-process audio path. Both need a real, reachable deployment of
   `media-runtime/` outside this repository — not blocked on any more code existing here.
@@ -2548,6 +2564,7 @@ Everything below is a real, checked gap — not a guess — cross-referenced aga
   priority list is the recommended next engineering step before either is pursued, starting with the
   fabricated-consent-capture fix.
 
-Everything else this document originally scoped — Stage 4 (minus the one named exception), and all
-of Stages 5 through 9's own checklist items (minus the DPA/VAPT instruments themselves) — is done,
-verified live where a live verification was possible, and merged or in an open PR.
+Everything else this document originally scoped — Stage 0 in full, Stage 4 (minus the one named
+exception), and all of Stages 5 through 9's own checklist items (minus the DPA/VAPT instruments
+themselves) — is done, verified live where a live verification was possible, and merged or in an
+open PR.

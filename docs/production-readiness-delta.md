@@ -4365,6 +4365,75 @@ starts.
 No suite delta — no application code changed in this slice; the existing 762-test suite was not
 re-run since nothing it covers moved.
 
+### Slice 71 — Stage 0: `TenantPolicyValidator`-style startup validation for the newer provider ports
+
+Closes the one remaining Stage 0 item, deferred since the very first slice of this rebuild.
+`TenantPolicyValidator` (Stage 0) already established the shape: refuse to boot, with the exact
+problem named in the exception message, rather than let a config mistake surface as a silent runtime
+failure discovered from call volume or a support ticket. The original deferral was explicit about
+the unblocking condition: "only one adapter exists per port today (the mock), so there is nothing
+yet for such a validator to catch... belongs with whichever stage first registers a second real
+adapter per port." That condition is now true for two of the five ports Stage 0 introduced —
+`MarketRoutedSmsProviderPort` (Exotel/Twilio, Slice 61) and `MarketRoutedWhatsAppProviderPort`
+(Gupshup/Twilio, Slice 62) — so this slice closes exactly the gap the deferral predicted, not a
+different one.
+
+**`ProviderCredentialsValidator`** (`com.holos.provider`) is a `@PostConstruct` check, structurally
+identical to `TenantPolicyValidator`: collect every problem, then fail once with all of them named,
+rather than fail-fix-fail-fix one at a time across repeated deploy attempts. What it catches: when
+`agent.provider.sms`/`whatsapp=market-routed` selects the real routing mode, the vendor credentials
+`ExotelSmsClient`/`TwilioSmsClient`/`GupshupWhatsAppClient`/`TwilioWhatsAppClient` will actually
+dispatch to at runtime are all plain `String` fields defaulting to `""` — Spring's own config
+binding has nothing to reject about a blank string, so a typo'd or missing credential was previously
+only ever discovered the first time a real tenant's SMS/WhatsApp send reached that vendor and got an
+auth failure back, in production, potentially per-tenant rather than once at deploy time.
+
+**Detects "is the real mode active" by whether Spring actually constructed the gated bean, not by
+re-reading the same property string a second time.** `MarketRoutedSmsProviderPort`/
+`MarketRoutedWhatsAppProviderPort` are each `@ConditionalOnProperty`-gated; the validator takes
+`Optional<MarketRoutedSmsProviderPort>`/`Optional<MarketRoutedWhatsAppProviderPort>` as constructor
+parameters and checks `.isPresent()`. Re-reading `agent.provider.sms` via `Environment.getProperty`
+directly (the only other real option, and one this codebase has no existing precedent for) would
+have created two independent places encoding the same condition, with a real risk of the two
+drifting apart if either changed later; asking Spring whether it actually built the conditional bean
+can never drift out of sync with the condition that decides whether the real client is live, because
+it's the same condition.
+
+**`PaymentPort`/`SttProviderPort`/`TtsProviderPort` stay correctly out of scope, not silently
+skipped.** Checked, not assumed: `grep -rln "implements SttProviderPort\|implements TtsProviderPort"`
+finds only `MockSttProviderPort`/`MockTtsProviderPort`; `PaymentPort` has only `MockPaymentPort`
+(which itself fails closed rather than degrading, from Stage 0). Each still has exactly one adapter —
+the precise condition the original deferral was waiting on for every port, still genuinely true for
+these three. Extending `ProviderCredentialsValidator` is the right move the day any one of them
+gains a real second adapter, not building a separate validator; the class's own javadoc says so
+directly, so that intent survives past this session.
+
+**Verified live against the real running app, not just the test suite.** Started the app twice with
+`SMS_PROVIDER=market-routed`: once with no Exotel/Twilio credentials set, and it refused to boot with
+`IllegalStateException: A market-routed provider is selected but these required credentials are
+blank: [agent.voice.exotel.api-key, agent.voice.exotel.api-token, agent.voice.exotel.account-sid,
+agent.voice.exotel.sms-sender-id, agent.voice.twilio.account-sid, agent.voice.twilio.auth-token,
+agent.voice.twilio.from-number]` — all seven, named exactly, matching the unit test's own assertions;
+once with real-shaped (fake but non-blank) values for all seven, and it started cleanly
+(`Started VoiceAgentApplication in 10.328 seconds`). Both processes confirmed fully stopped
+afterward.
+
+Proved by 9 new tests: 6 in `ProviderCredentialsValidatorTest` (neither port present validates clean
+even with no credentials configured at all; SMS/WhatsApp market-routed with every credential present
+validates clean; SMS/WhatsApp market-routed with all credentials blank fails naming exactly which;
+one credential blank among several present is named without falsely naming the others), and 3 in
+`ProviderCredentialsValidatorBootTest` — a genuinely new test shape for this codebase, since no prior
+`@PostConstruct` startup validator has a dedicated test at all. Rather than the shared
+`@SpringBootTest` context every other test in this module reuses, each test builds its own, separate
+`SpringApplicationBuilder(VoiceAgentApplication.class).web(WebApplicationType.NONE)` context — the
+whole point is proving real bean construction and `@PostConstruct` ordering actually blocks a real
+boot, not that a method call throws in isolation. `WebApplicationType.NONE` skips binding a real
+port (irrelevant to what's being proven, and avoids port-conflict flakiness across the three boot
+attempts in one test class) while still exercising every other bean in the application, Flyway
+migrations included — confirmed by the real migration log lines appearing in test output.
+
+Suite: 762 → 771, all green, matching exactly the 9 tests added.
+
 ## Implementation order
 
 Foundational first, because everything downstream depends on tenant context being trustworthy:
