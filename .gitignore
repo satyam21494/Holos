@@ -23,3 +23,9 @@ infra/oci/holos-website
 infra/oci/holos-website.pub
 output/
 tmp/
+
+# On-prem backup.sh output and TLS material Caddy provisions at runtime.
+infra/on-prem/backups/
+infra/on-prem/certs/
+infra/on-prem/caddy_data/
+infra/on-prem/caddy_config/

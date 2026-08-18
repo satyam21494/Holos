@@ -297,7 +297,7 @@ agent:
     enabled: ${OUTBOX_RELAY_ENABLED:false}
     topic: ${OUTBOX_RELAY_TOPIC:bank-voice-agent.audit-events}
     batch-size: ${OUTBOX_RELAY_BATCH_SIZE:25}
-    fixed-delay: ${OUTBOX_RELAY_FIXED_DELAY:5s}
+    fixed-delay: ${OUTBOX_RELAY_FIXED_DELAY:PT5S}
     publish-timeout: ${OUTBOX_RELAY_PUBLISH_TIMEOUT:5s}
     max-attempts: ${OUTBOX_RELAY_MAX_ATTEMPTS:5}
   clickhouse-relay:

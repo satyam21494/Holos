@@ -1689,7 +1689,66 @@ This is where the existing frontend assets get used.
       `STAGING`-vs-`PRODUCTION` promotion split holds exactly as designed. Suite: 743 → 762, all
       green (19 new tests: `TenantUserRoleAssignmentServiceTest`, `TenantUserRoleApiTest`,
       `TenantRoleEnforcementTest`, `JwtRoleAuthoritiesConverterTest`, `TenantRoleOidcUserServiceTest`).
-- [ ] On-prem packaging
+- [x] On-prem packaging — closes the third Stage 9 item. `infra/on-prem/` is a self-contained
+      Docker Compose bundle for a customer's own VM/bare-metal host, deliberately separate from
+      `infra/docker-compose.yml` (local development: builds from source, publishes every port,
+      ships default `voice_agent`/`voice_agent` credentials) and from `infra/oci`/`infra/aws`
+      (managed Kubernetes + managed cloud databases) — the one deployment target none of the
+      existing infra covered: no cloud, no Kubernetes, a site that cannot put customer data on a
+      public cloud at all.
+
+      **Every secret is required, none has a working default.** `docker-compose.yml` uses Compose's
+      `${VAR:?message}` syntax throughout — `docker compose up` refuses to start and names exactly
+      which variable is still unset, rather than silently falling back to a weak password. Verified
+      live: unsetting `POSTGRES_PASSWORD` and running `docker compose config` fails immediately with
+      that variable named, not a downstream Postgres auth error discovered later. `.env.example`'s
+      own comments require a real bcrypt-hashed admin/support/operator/auditor password
+      (`{bcrypt}...`), not the `{noop}` plaintext prefix the local-dev compose uses for convenience.
+
+      **Only Caddy (80/443) is reachable from outside the container network.** Postgres, Redis,
+      Redpanda, and the app's own 8080 publish no host port at all — a site's external firewall
+      never needs a rule for any of them, a real hardening difference from the dev compose (which
+      publishes all of them, deliberately, since it's never reachable from outside a developer's own
+      machine). Caddy handles TLS automatically via Let's Encrypt by default; `README.md` documents
+      the alternative Caddyfile block for a fully internal deployment with no public DNS or internet
+      egress (a customer-supplied certificate file instead).
+
+      **`backup.sh`/`restore.sh` are real, runnable scripts, not documentation placeholders.**
+      `backup.sh` produces a `pg_dump -Fc` (compressed, selectively restorable) dump and verifies it
+      with `pg_restore --list` before declaring success — a truncated or corrupt dump is caught
+      immediately, not discovered during an actual disaster. `restore.sh` stops the app before
+      restoring and starts it back up after, requiring a typed `yes` confirmation rather than
+      accepting a scriptable `--force` flag, since this script runs rarely enough that a mistyped
+      cron job overwriting production data is a real risk worth the friction. `holos.service` is a
+      systemd unit (the standard `Type=oneshot`/`RemainAfterExit=yes` pattern for a
+      docker-compose-managed service, matching `infra/oci/holos-web.service`'s own precedent) so the
+      stack survives a host reboot without a human running `docker compose up`.
+
+      **A real, previously-undiscovered production bug, caught live, not by inspection.** Bringing
+      the stack up for the first time with `OUTBOX_RELAY_ENABLED=true` (required — the outbox relay
+      is the audit trail's durable sink, not optional infrastructure a site can skip) crashed
+      `KafkaOutboxRelay`'s bean creation outright:
+      `Invalid fixedDelayString value "5s"; NumberFormatException`. `@Scheduled(fixedDelayString=...)`
+      needs Spring's raw ISO-8601 duration format (`PT5S`), not the relaxed `5s` shorthand Boot's own
+      `Duration`-typed property binding accepts elsewhere — the exact bug class this codebase had
+      already found and fixed for `CAMPAIGN_DISPATCHER_FIXED_DELAY`/`CLICKHOUSE_RELAY_FIXED_DELAY`/
+      `WEBHOOK_RELAY_FIXED_DELAY`'s own defaults, just never caught for `OUTBOX_RELAY_FIXED_DELAY`
+      specifically because no prior test or live run in this whole rebuild had combined
+      `OUTBOX_RELAY_ENABLED=true` with an actual application boot using its default value. Fixed by
+      changing `application.yml`'s default from `5s` to `PT5S`, matching the other three relays
+      exactly.
+
+      Verified live end to end: built the real image from the repo's own `Dockerfile`, brought up
+      the full five-container stack (`app`, `postgres`, `redis`, `redpanda`, `caddy`), confirmed
+      Flyway auto-migrated all 29 migrations on first boot, onboarded a real tenant through Caddy's
+      TLS termination (`https://localhost/api/v1/platform/tenants`), confirmed
+      `KafkaOutboxRelay` actually published that tenant's `TenantOnboarded` event to the real
+      Redpanda broker on its 5-second schedule (proving the `OUTBOX_RELAY_FIXED_DELAY` fix), ran
+      `backup.sh` against the live database and confirmed the resulting dump's `pg_restore --list`
+      showed all 278 real schema objects, then ran `restore.sh` against that same backup — the app
+      came back healthy afterward and the tenant onboarded before the backup was confirmed to still
+      exist through the running API, a genuine backup → restore round trip, not just "the script
+      exited zero."
 - [ ] DPDP DPA + CERT-In VAPT process — organisational work, tracked here for visibility, not code
 
 **Total: roughly 60–80 person-weeks**, sequenced so Stages 0–2 alone (~20–25 weeks) already produce
