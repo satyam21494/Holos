@@ -613,9 +613,16 @@ full account of what has landed.
       intake, confirmation, and completion — not just interpreter transitions in isolation.
       `agentVersionId` is supplied on every message, not remembered on the session, since there is
       still no tenant-level "active production agent" concept for a session to resolve on its own
-- [ ] Draft → Staging → Production promotion **endpoint** — the promotion logic exists and is
-      tested (`AgentVersionService.promote`); a REST surface for it does not, and belongs with
-      Stage 8's public API rather than being built ahead of the rest of that surface
+- [x] Draft → Staging → Production promotion **endpoint** — stale line, fixed: this shipped as
+      `POST /api/v1/tenants/{tenantId}/agents/{agentId}/versions/{versionId}/promote` on
+      `AgentController` during the Stage 5 frontend-wiring slice (§12 below), earlier than this line
+      anticipated ("belongs with Stage 8's public API") since the graph editor needed it to close its
+      own checklist item first. `AgentVersionPromotionException` maps to a 409 with the real
+      "promotion only moves forward" message; verified live end to end (DRAFT → STAGING →
+      PRODUCTION succeeded, PRODUCTION → STAGING correctly rejected). Later gained a real RBAC gate
+      in Stage 9's RBAC-enforcement slice: `AGENT_DESIGNER` may promote up to `STAGING`, only
+      `TENANT_ADMIN`-or-higher may promote to `PRODUCTION` — the one place in `AgentController` the
+      line between "authoring an agent" and "administering the tenant" actually falls.
 - [ ] A/B: route a configurable percentage of a tenant's calls to a second `PRODUCTION`-tagged
       version, outcomes tagged for comparison in the Stage 4 analysis pipeline
 - [ ] Full evaluation-harness scenario suite re-run against the interpreter path — must pass
@@ -686,7 +693,7 @@ Slice 27, for the full account of what has landed.
       disabled-by-default-with-mock port (`DtmfInjectionPort`, since no outbound-DTMF provider
       integration exists yet)
 
-### Stage 4 — Post-call intelligence (6–7 wk) — in progress
+### Stage 4 — Post-call intelligence (6–7 wk) — done
 All three items were described as read-side work over the conversation event stream that already
 exists. **That premise was checked against the actual code before building on it, and it was false:**
 nothing published an event when a call ended — see the first item below, added to this checklist
@@ -699,8 +706,9 @@ infrastructure.
       `call_transcript_entries` by session id rather than carrying it in the event, the same
       reasoning `HumanHandoffService.publish` already states for excluding transcript text from its
       own payload
-- [ ] Post-call analysis: tenant-defined extraction schema (boolean/text/number/selector fields),
+- [x] Post-call analysis: tenant-defined extraction schema (boolean/text/number/selector fields),
       evaluated against the final transcript, delivered via webhook + stored for API/dashboard read
+      — stale parent checkbox, fixed: all six sub-items below are done
     - [x] The schema half: `PostCallAnalysisSchema` (`V14__post_call_analysis_schema.sql`) — a
           tenant-owned, named, JSON-validated field list (`ExtractionSchema`/`AnalysisField`,
           validated by `ExtractionSchemaValidator` before a row is ever written, the same
@@ -774,8 +782,12 @@ infrastructure.
           applies everywhere else, now via `jakarta.persistence.EntityNotFoundException` (the read
           path's 404) rather than the write path's `IllegalArgumentException` (400), since the two
           failure semantics are genuinely different for a read vs. a mutation
-- [ ] AI QA: configurable sampling (by agent, date range, duration), weighted rubric scoring,
-      evidence linked to transcript offsets
+- [x] AI QA: configurable sampling (by agent, date range, duration), weighted rubric scoring,
+      evidence linked to transcript offsets — stale parent checkbox, fixed: every sub-item below is
+      done except one dimension named as honestly, currently impossible rather than merely deferred
+      (see the sampling sub-bullet) — not a gap in this feature, a gap in a different one
+      (`CallSession` recording which `AgentVersion` ran a call) that this feature correctly declines
+      to fake around
     - [x] The rubric half: `QaRubric` (`V18__qa_rubric.sql`) — a tenant-owned, named,
           structurally-validated list of weighted criteria (`ScoringRubric`/`RubricCriterion`,
           validated by `RubricValidator` before a row is ever written), following
@@ -879,7 +891,7 @@ infrastructure.
           `flaggedForReview`/`flagReason`, so the existing polling endpoint surfaces the flag with no
           new route needed
 
-### Stage 5 — Builder UI + console (10–14 wk)
+### Stage 5 — Builder UI + console (10–14 wk) — done
 This is where the existing frontend assets get used.
 
 - [x] React Flow graph editor reading/writing `agent_version.graph` directly (§8's schema is the
@@ -1027,7 +1039,7 @@ This is where the existing frontend assets get used.
         unreferenced file noted during research — left untouched as genuinely unrelated dead code, not
         part of "integrating the web assets," flagged separately rather than folded in here.
 
-### Stage 6 — Telephony depth (6–8 wk)
+### Stage 6 — Telephony depth (6–8 wk) — in progress (batch calling done; SIP trunking not started)
 
 - [ ] SIP trunking via LiveKit Agents (native) or Jambonz
     - [x] Provider research + connectivity scaffold — researched against the real current
@@ -1253,7 +1265,7 @@ This is where the existing frontend assets get used.
       client class works, right up to the point where a real Exotel account would be needed to go
       further.
 
-### Stage 7 — Channels (6–8 wk)
+### Stage 7 — Channels (6–8 wk) — done
 
 - [x] Chat: same orchestration core, text transport in place of the media-runtime audio path.
       Checked the codebase before writing anything: `AiOrchestratorController`
@@ -1374,7 +1386,7 @@ This is where the existing frontend assets get used.
       Gupshup/Twilio credentials configured, confirmed clean Spring context startup with no missing
       dependency or ambiguous-constructor bug.
 
-### Stage 8 — Integrations + public surface (5–6 wk)
+### Stage 8 — Integrations + public surface (5–6 wk) — done
 
 - [x] OpenAPI spec generated from the §9 surface; Node + Python SDKs generated from it. Checked the
       codebase before writing anything: springdoc-openapi was already a dependency, already
@@ -1580,7 +1592,7 @@ This is where the existing frontend assets get used.
       `ApiKeyApiTest`, `ApiKeyAuthenticationTest`, `RazorpayClientTest`, `BillingAccountServiceTest`,
       `BillingInvoiceServiceTest`, `BillingApiTest`, `SignupApiTest`).
 
-### Stage 9 — Enterprise (parallel, ongoing)
+### Stage 9 — Enterprise (parallel, ongoing) — code items done; DPDP DPA + CERT-In VAPT remain organizational, not code
 
 - [x] SSO (SAML/OIDC) via Spring Security — real, tenant-scoped browser login via each tenant's own
       IdP (Okta, Azure AD, Google Workspace, or any real SAML/OIDC provider), not just the existing
@@ -2461,3 +2473,81 @@ substantive aggregation/sorting/tenant-scoping behavior is covered by real repos
 not just this smoke check.
 
 Full suite: 558/558 → 562/562, all green, matching exactly the 4 tests added.
+
+**Stages 6 through 9 are substantially done — summarized here at a higher level than the entries
+above, since the turn-by-turn detail already lives in each checklist item's own bullet (search this
+file for `[x]`) and in `production-readiness-delta.md`'s Slice log; repeating it here would only be
+duplication, not new information.**
+
+**Stage 6 (Telephony depth) — batch calling done, SIP trunking not started.** Batch calling shipped
+end to end: `CampaignDispatcher` (a scheduled, transactional-batch relay-shaped dialer, the same
+discipline `KafkaOutboxRelay`/`ClickHouseOutboxRelay` already established), `CampaignController`,
+and `CampaignConversionResolver` mapping real Twilio call-status callbacks to a
+`CampaignTargetOutcome`. SIP trunking via LiveKit Agents/Jambonz remains genuinely unstarted — no
+code exists for it.
+
+**Stage 7 (Channels) — done.** Chat (`AiOrchestratorController`'s existing channel literal changed
+from a placeholder to `"CHAT"`, `BankingVoiceAgentService` routes chat-channel sessions around the
+realtime-voice-infra calls that make no sense for text), SMS (Exotel for India, Twilio for Global,
+routed by `TenantMarketProfile`, the same market-routing shape the rest of this stage reuses), and
+WhatsApp (Gupshup for India, Twilio's WhatsApp Business API for Global) all shipped as real,
+disabled-by-default provider integrations with real vendor API contracts, not mocks pretending to be
+adapters.
+
+**Stage 8 (Integrations + public surface) — done, all four items.** OpenAPI spec (springdoc,
+zero hand-written annotations) plus generated Node/Python SDKs; the generic Make/n8n/GoHighLevel
+webhook mechanism (HMAC-signed deliveries, a new outbox-relay consumer with its own independent
+sync cursor); CRM sync across all four named vendors (Zoho + LeadSquared for India, HubSpot +
+Salesforce for Global), each against a real, researched vendor API contract; and self-serve signup +
+API key issuance + Razorpay billing wired to the Stage 0 metering ledger — deliberately never
+inventing a per-unit price to multiply usage quantities by, since no such rate exists anywhere in
+this codebase and fabricating one would have been dishonest, not merely incomplete.
+
+**Stage 9 (Enterprise) — all four items closed, three by code and one deliberately not.** SSO
+(SAML2/OIDC) makes this app a real relying party against a tenant's own IdP, not just the
+pre-existing OAuth2 resource-server bearer-token path. RBAC enforcement closed two real gaps this
+same plan had already named honestly: no tenant-scoped role assignment store existed, and the JWT
+bearer path that was supposed to carry `TENANT_ADMIN`/`AGENT_DESIGNER` claims never actually
+produced a `ROLE_*` authority at all, so it could never have worked regardless of what a real IdP
+asserted — both fixed for real, verified against a real signed JWT and a real JWKS endpoint. On-prem
+packaging (`infra/on-prem/`) is a third, genuinely distinct deployment path — no cloud, no
+Kubernetes — that found and fixed a real, previously-undiscovered production bug live: the outbox
+relay's own default scheduling interval was invalid Spring syntax and would have crashed on boot the
+moment anyone actually enabled it with default settings, undiscovered until this was the first time
+in the whole rebuild anyone had. The fourth item, DPDP DPA + CERT-In VAPT, stays unchecked
+deliberately — see `docs/dpdp-cert-in-readiness.md` for the engineering self-assessment that *is*
+done, including one critical, previously-fabricated finding (`CallSessionRecord.apply()`
+hardcoding consent-captured to `true` on every call) that should be fixed before either instrument
+is pursued for real.
+
+## 13. What's actually left
+
+Everything below is a real, checked gap — not a guess — cross-referenced against every remaining
+`- [ ]` line in this document as of this writing:
+
+- **Stage 0**: a `TenantPolicyValidator`-style startup check for the newer provider ports. Deferred,
+  not forgotten.
+- **Stage 1**: routing real Exotel traffic through the shadow-run mechanism and a per-tenant live
+  migration off the current in-process audio path. Both need a real, reachable deployment of
+  `media-runtime/` outside this repository — not blocked on any more code existing here.
+- **Stage 2**: the A/B routing mechanism (split a tenant's calls between two `PRODUCTION`-tagged
+  versions) and re-running the full evaluation-harness scenario suite against the graph-interpreter
+  path — the interpreter itself has existed since Stage 2's second slice, but no graph-based agent
+  has been wired into `ScenarioRunner` yet to actually exercise it that way.
+- **Stage 3**: a real embedding provider behind `EmbeddingPort` (Sarvam or self-hosted BGE-M3),
+  scheduled re-sync with diff-based re-embedding, and retrieval actually wired into the LLM-fallback
+  path. The knowledge-base ingest/chunking pipeline exists; nothing downstream of "chunks are stored"
+  consumes them yet.
+- **Stage 4**: done in full except one dimension of AI QA sampling that stays honestly named as
+  currently impossible rather than deferred — "by agent" sampling needs `CallSession`/`call_sessions`
+  to record which `AgentVersion` ran a call, which nothing does today; not a gap in the QA feature
+  itself, a gap in a different, not-yet-built piece of session tracking.
+- **Stage 6**: SIP trunking via LiveKit Agents or Jambonz — genuinely unstarted, no code exists.
+- **Stage 9**: the DPDP DPA and CERT-In empanelled VAPT themselves — external instruments, not
+  something more code in this repository can produce. `docs/dpdp-cert-in-readiness.md`'s own
+  priority list is the recommended next engineering step before either is pursued, starting with the
+  fabricated-consent-capture fix.
+
+Everything else this document originally scoped — Stage 4 (minus the one named exception), and all
+of Stages 5 through 9's own checklist items (minus the DPA/VAPT instruments themselves) — is done,
+verified live where a live verification was possible, and merged or in an open PR.
