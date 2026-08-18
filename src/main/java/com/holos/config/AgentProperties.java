@@ -580,6 +580,12 @@ public class AgentProperties {
         private List<String> corsAllowedOrigins = List.of("http://localhost:8080");
         /** JWT claim holding the tenant ids a principal may operate on. */
         private String jwtTenantClaim = "tenants";
+        /** JWT claim holding {@code TENANT_ADMIN}/{@code AGENT_DESIGNER} role names, mapped to
+         * {@code ROLE_*} authorities by {@code JwtRoleAuthoritiesConverter}. No such mapping
+         * existed before this property -- a bearer JWT previously granted no Holos role authority
+         * at all, regardless of its claims, and so could never reach a {@code /api/v1/tenants/**}
+         * route no matter what it asserted. */
+        private String jwtRolesClaim = "roles";
         /** Tenant-bound integration credentials, keyed by tenant id. Supply via secret references only. */
         private Map<String, String> tenantApiKeys = new LinkedHashMap<>();
         private final Oauth2 oauth2 = new Oauth2();
@@ -592,6 +598,14 @@ public class AgentProperties {
 
         public void setJwtTenantClaim(String jwtTenantClaim) {
             this.jwtTenantClaim = jwtTenantClaim;
+        }
+
+        public String getJwtRolesClaim() {
+            return jwtRolesClaim;
+        }
+
+        public void setJwtRolesClaim(String jwtRolesClaim) {
+            this.jwtRolesClaim = jwtRolesClaim;
         }
 
         public Map<String, String> getTenantApiKeys() {

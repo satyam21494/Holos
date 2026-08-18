@@ -1636,7 +1636,59 @@ This is where the existing frontend assets get used.
       to carry the right per-tenant ACS URL and Issuer. Suite: 724 → 743, all green (19 new tests:
       `SsoApiTest`, `TenantOidcClientRegistrationRepositoryTest`,
       `TenantSamlRelyingPartyRegistrationRepositoryTest`, `SsoLoginFlowTest`).
-- [ ] Finish `TENANT_ADMIN`/`AGENT_DESIGNER` RBAC enforcement (currently declared, not enforced)
+- [x] Finish `TENANT_ADMIN`/`AGENT_DESIGNER` RBAC enforcement (currently declared, not enforced) —
+      closed two separate, real gaps the delta doc had already named honestly rather than assumed
+      away: (1) no tenant-scoped role assignment store existed, so no request could ever prove it
+      held one of these two roles for a specific tenant; (2) the JWT bearer resource-server path —
+      the mechanism the delta doc's own text described as how these roles "arrive" — never actually
+      worked, because no converter mapped any JWT claim to a `ROLE_*` authority at all.
+
+      **A new `com.holos.security.rbac` package** adds `TenantUserRoleAssignment`
+      (`tenant_user_role`, unique on `(tenant_id, subject)`) and
+      `TenantUserRoleAssignmentService.resolveOrBootstrap`: the first subject to ever authenticate
+      for a tenant becomes its `TENANT_ADMIN` automatically (the same "first user becomes admin"
+      pattern most real multi-tenant SaaS platforms use), every subsequent unrecognized subject is
+      denied — fail closed, matching this codebase's own established discipline — until an existing
+      `TENANT_ADMIN` explicitly grants one via `PUT/GET/DELETE /api/v1/tenants/{tenantId}/roles/{subject}`.
+
+      **The SSO login path (Stage 9's first item) no longer blindly grants `TENANT_ADMIN`.**
+      `TenantAdminOidcUserService`/`TenantAdminSaml2AuthenticationConverter` were renamed to
+      `TenantRoleOidcUserService`/`TenantRoleSaml2AuthenticationConverter` and now call
+      `resolveOrBootstrap` for real, granting whichever role the subject actually holds (or denying
+      login outright via a real `OAuth2AuthenticationException`/`Saml2AuthenticationException` if
+      none). This closes the exact simplification named honestly in Slice 67's own SSO work.
+
+      **A real, previously-nonfunctional JWT bearer path, fixed.** `SecurityConfig`'s
+      `oauth2ResourceServer(...)` used `Customizer.withDefaults()`, whose default converter only
+      ever produces `SCOPE_*` authorities from a `scope`/`scp` claim — a bearer JWT with a real
+      `roles: ["TENANT_ADMIN"]` claim from a real IdP was rejected by every `hasAnyRole(...)` check
+      on `/api/v1/tenants/**` regardless, no matter what it asserted. The new
+      `JwtRoleAuthoritiesConverter` (configurable via `agent.security.jwt-roles-claim`, default
+      `roles`) adds `ROLE_*` mapping alongside the existing scope-based one, not instead of it.
+
+      **Real enforcement, not just a store**: the six tenant-administration controllers this session
+      has built (SSO, API keys, billing, CRM connections, webhooks, telephony provisioning) plus the
+      new role-assignment controller itself all gained `@PreAuthorize(TenantAdminAuthorization.EXPRESSION)`
+      — `TENANT_ADMIN`-or-higher only, excluding `AGENT_DESIGNER`. `AgentController.promote()` drew
+      the actual RBAC line at the one place it genuinely exists in the agent lifecycle
+      (`DRAFT → STAGING → PRODUCTION`): `AGENT_DESIGNER` may promote up to `STAGING` — that is its
+      job — but only `TENANT_ADMIN`-or-higher may promote to `PRODUCTION`, the point an agent starts
+      talking to real customers. A `SecurityGate` bean makes every one of these expressions a no-op
+      under `agent.security.enabled=false`, the same bypass `TenantAccessResolver` already grants at
+      the tenant-context layer — without it, every existing test running with security disabled
+      (the default test profile) would have started failing the moment any controller gained
+      `@PreAuthorize`, caught live by running the full suite, not by inspection.
+
+      Verified live end to end, twice: (1) a real RS256-signed JWT, `openssl`/PyJWT-generated,
+      validated against a real local JWKS endpoint — with a `roles: ["TENANT_ADMIN"]` claim it
+      authorized a `TENANT_ADMIN`-only route (`200`); the identical token without that claim was
+      refused (`403`), proving the JWT bearer path is now real, not just declared. (2) the full
+      MockMvc suite exercises real `OAuth2AuthenticationToken`/`Saml2Authentication` principals
+      against the real filter chain and real `@PreAuthorize` evaluation — an `AGENT_DESIGNER` is
+      refused on every administration controller, a `TENANT_ADMIN` succeeds, and the
+      `STAGING`-vs-`PRODUCTION` promotion split holds exactly as designed. Suite: 743 → 762, all
+      green (19 new tests: `TenantUserRoleAssignmentServiceTest`, `TenantUserRoleApiTest`,
+      `TenantRoleEnforcementTest`, `JwtRoleAuthoritiesConverterTest`, `TenantRoleOidcUserServiceTest`).
 - [ ] On-prem packaging
 - [ ] DPDP DPA + CERT-In VAPT process — organisational work, tracked here for visibility, not code
 

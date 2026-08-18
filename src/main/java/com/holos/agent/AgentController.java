@@ -1,8 +1,10 @@
 package com.holos.agent;
 
+import com.holos.security.rbac.TenantAdminAuthorization;
 import jakarta.validation.Valid;
 import java.util.List;
 import org.springframework.http.HttpStatus;
+import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
@@ -106,6 +108,15 @@ public class AgentController {
         return AgentVersionResponse.from(version, graphOrNull(version));
     }
 
+    /**
+     * {@code AGENT_DESIGNER} may promote a version up to {@code STAGING} -- that is its job. Only
+     * {@code TENANT_ADMIN}-or-higher may promote to {@code PRODUCTION}: that is the point an agent
+     * starts talking to real customers, a materially higher-stakes action than drafting or
+     * validating one, and the one place in this controller where the RBAC line between "authoring
+     * an agent" and "administering the tenant" actually falls. Everything else in this controller
+     * stays open to {@code AGENT_DESIGNER}, unchanged from before this slice.
+     */
+    @PreAuthorize("#request.target().name() != 'PRODUCTION' or " + TenantAdminAuthorization.EXPRESSION)
     @PostMapping("/{agentId}/versions/{versionId}/promote")
     public AgentVersionResponse promote(
             @PathVariable String tenantId,
