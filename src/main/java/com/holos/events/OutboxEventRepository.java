@@ -37,4 +37,15 @@ public interface OutboxEventRepository extends JpaRepository<OutboxEvent, Long> 
     @Query("select event from OutboxEvent event where event.clickhouseSyncedAt is null "
             + "and event.type in :types order by event.createdAt asc")
     List<OutboxEvent> lockBatchUnsyncedToClickHouse(@Param("types") Collection<String> types, Pageable pageable);
+
+    /** A third independent cursor, for {@code WebhookDeliveryRelay} — see
+     * {@code OutboxEvent.webhookFannedOutAt}'s own javadoc for why this can't reuse either of the
+     * two batch-claim queries above. Deliberately not filtered by event type: unlike the
+     * ClickHouse sink (scoped to call-lifecycle events only, since {@code aggregateId} only means
+     * "call id" for those), a webhook subscription can name any event type at all, so every event
+     * is a fan-out candidate. */
+    @Lock(LockModeType.PESSIMISTIC_WRITE)
+    @Query("select event from OutboxEvent event where event.webhookFannedOutAt is null "
+            + "order by event.createdAt asc")
+    List<OutboxEvent> lockBatchUnfannedOutForWebhooks(Pageable pageable);
 }

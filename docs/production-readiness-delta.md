@@ -3657,6 +3657,94 @@ than this slice's actual scope needed, named as a choice rather than an oversigh
 Suite: 648 → 648, unchanged — this slice's proof is live verification and the two SDK smoke tests,
 not new JUnit tests, for the reasons named above.
 
+### Slice 64 — Stage 8: Make/n8n webhook-shaped integration
+
+Closes the third Stage 8 item — the last one in this run, after CRM sync remains unstarted.
+Genuinely platform-agnostic, matching the plan's own "webhook-shaped, low effort once the public
+API exists" framing: any tool that can receive a signed JSON POST — Make, n8n, GoHighLevel, or a
+tenant's own endpoint — subscribes identically, no per-platform integration code.
+
+**`POST/GET/DELETE /api/v1/tenants/{tenantId}/webhooks`** registers, lists, and deletes a
+subscription — a target URL plus an optional comma-separated event-type filter (`null` matches
+every event type for that tenant). The signing secret is returned exactly once, in the creation
+response, and never again: `WebhookSubscriptionResponse.from` omits it from every other read,
+`WebhookSubscriptionResponse.withSecret` is called from exactly one call site. The same "shown
+once" discipline any real webhook provider (Stripe, GitHub) already applies to its own signing
+secrets, not invented here.
+
+**`WebhookDeliveryRelay` is a new consumer of the existing outbox, not a parallel notification
+mechanism.** `OutboxEvent` gained a third independent cursor, `webhookFannedOutAt` — the exact
+"second cursor, not a shared one" reasoning `clickhouse_synced_at` (Slice 49) already established,
+since fan-out (deciding which subscriptions an event matches) has its own progress to track,
+genuinely separate from both the Kafka relay's `status` field and ClickHouse's own sync timestamp.
+`WebhookDelivery` is one row per `(outbox_event, matching subscription)` pair — a real foreign key
+to each, not a fabricated identifier — so a delivery failure to one subscriber never blocks or
+retries delivery to another; each has its own `attempts`/retry state, the same "keep retrying until
+a real limit, then stop" shape `OutboxEvent.markFailed` already established for the Kafka relay.
+`WebhookDeliveryRelay.relay()` wraps both the fan-out step and the delivery HTTP calls in one
+`@Transactional` method — the exact transaction shape `CampaignDispatcher.dispatchPendingCalls`
+already established in this codebase for the identical "claim then call an external service"
+pattern, kept consistent rather than introducing a different boundary for this relay alone.
+
+**Deliveries are HMAC-SHA256 signed** (`X-Holos-Signature`, hex-encoded, computed over the raw JSON
+body) — the same well-known pattern Stripe/GitHub/Twilio all use for their own outbound webhooks,
+so a receiving Make/n8n scenario can verify a delivery genuinely came from this codebase without it
+inventing a bespoke verification scheme.
+
+**A real, pre-existing gap surfaced only by live-verifying this relay against a running app, not by
+inspection or by any test — and the gap turned out to be the common case, not a rare edge.**
+Fan-out silently skips any event whose `tenantId` is null. Tracing why live delivery kept finding
+zero matching subscriptions revealed that `DomainEvent.now()` reads `TenantContextHolder`, which
+only `TenantContextInterceptor` populates — and only for routes carrying a `{tenantId}` path
+variable. Every event published from `/api/v1/ai/sessions` (the Stage 7 chat channel, no such path
+variable) or a Twilio/Exotel telephony webhook (also none) carries a null `tenantId` today, so
+*none* of those events — the majority of real conversation-driven events in this codebase — can
+ever fan out to a subscriber. Not a defect in this relay; a real, separate architectural gap in how
+ambient tenant context propagates across route families, named explicitly here rather than silently
+worked around or quietly left for someone else to discover the hard way.
+
+One narrowly-justified instance of that gap was fixed alongside this relay, since nothing else
+could be live-verified without it: `TenantOnboardingService` published `TenantOnboarded` via
+`DomainEvent.now()` even though the tenant id is sitting right there in a local variable —
+onboarding is a platform-admin operation with no ambient tenant context to read in the first place
+(there is no "current tenant" before the tenant exists), so the event silently carried
+`tenantId: null` despite being unambiguously about one specific tenant. Switched to
+`DomainEvent.forTenant`. Confirmed safe: no existing test references `"TenantOnboarded"` at all: a
+new regression test (`TenantPlatformApiTest.tenantOnboardedEventCarriesTheRealTenantIdNotNull`)
+locks in the fix.
+
+**Verified live, end to end, not just via tests.** Started the real app with
+`agent.webhook-relay.enabled=true`, registered a real subscription pointing at a local HTTP
+receiver (a small Python `http.server` handler logging every request), created a real tenant-scoped
+record (a consumer-services request, published through a route `TenantContextInterceptor` actually
+covers, unlike the chat/telephony routes named above), and confirmed the receiver got a real POST
+with a real body and a real `X-Holos-Signature` header — then independently recomputed the HMAC in
+Python against the subscription's own returned secret and confirmed an exact match, not merely that
+a header was present. Two real deliveries arrived and were logged as such
+(`Webhook delivered subscriptionId=1 eventType=...`) for both `TenantOnboarded` (once the tenant-id
+fix landed) and `ConsumerServiceRequestCreated`.
+
+Proved by 26 new tests: 5 in `WebhookSubscriptionTest` (the event-type filter matches everything
+when null or blank, matches only listed types when set, trims and parses correctly), 4 in
+`WebhookDeliveryTest` (starts `PENDING`; `markDelivered` is terminal; a failed attempt below
+`maxAttempts` stays `PENDING` for retry; reaching `maxAttempts` becomes terminally `FAILED`), 4 in
+`WebhookDeliveryClientTest` (the real wire contract against a local `HttpServer` — body shape,
+`Content-Type`, a correct HMAC signature header verified against an independently computed one; a
+non-success status and an unreachable target both throwing `WebhookDeliveryException` rather than
+failing silently), 4 in `WebhookDeliveryRelayTest` (fan-out queues one delivery per matching enabled
+subscription and skips non-matching ones; a successful delivery is marked delivered; a failed one is
+marked for retry with the real error message preserved; a delivery whose subscription was deleted
+after fan-out is abandoned rather than retried forever), 2 in `WebhookDeliveryRepositoryTest` and 1
+in `OutboxEventRepositoryTest` (the real JPQL claim queries against a real database, with real
+foreign-key-backed parent rows, not fabricated ids), 6 in `WebhookApiTest` (create returns the
+secret exactly once; list never exposes it again; a null event-type filter matches everything;
+deleting an unknown or another tenant's subscription is 404; a full create → list → delete round
+trip), and 1 in `TenantPlatformApiTest` locking in the `TenantOnboardingService` fix — plus the full
+existing suite re-run clean, plus the live end-to-end verification described above.
+
+Suite: 648 → 675, all green, matching exactly the 27 tests added (5 + 4 + 4 + 4 + 2 + 1 + 6 + 1 —
+26 in the new `com.holos.webhook` package plus the 1 `TenantOnboardingService` regression test).
+
 ## Implementation order
 
 Foundational first, because everything downstream depends on tenant context being trustworthy:

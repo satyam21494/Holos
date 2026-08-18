@@ -76,6 +76,16 @@ public class OutboxEvent {
     @Column
     private Instant clickhouseSyncedAt;
 
+    /** A third, independent cursor over this same table, added for {@code WebhookDeliveryRelay} —
+     * exactly the same reasoning as {@link #clickhouseSyncedAt}'s own javadoc: webhook fan-out is a
+     * third destination with its own progress to track, not something that can share a cursor with
+     * either the Kafka relay's {@link #status} or ClickHouse's own timestamp. {@code null} means
+     * "not yet considered for webhook fan-out"; non-null means it was considered, regardless of
+     * whether it matched zero, one, or many subscriptions — {@code WebhookDelivery} rows track the
+     * per-subscription outcome from there. */
+    @Column
+    private Instant webhookFannedOutAt;
+
     protected OutboxEvent() {
     }
 
@@ -172,6 +182,14 @@ public class OutboxEvent {
 
     public void markClickHouseSynced(Instant syncedAt) {
         this.clickhouseSyncedAt = Objects.requireNonNull(syncedAt, "syncedAt");
+    }
+
+    public Instant getWebhookFannedOutAt() {
+        return webhookFannedOutAt;
+    }
+
+    public void markWebhookFannedOut(Instant fannedOutAt) {
+        this.webhookFannedOutAt = Objects.requireNonNull(fannedOutAt, "fannedOutAt");
     }
 
     public void markPublished() {
