@@ -3745,6 +3745,111 @@ existing suite re-run clean, plus the live end-to-end verification described abo
 Suite: 648 → 675, all green, matching exactly the 27 tests added (5 + 4 + 4 + 4 + 2 + 1 + 6 + 1 —
 26 in the new `com.holos.webhook` package plus the 1 `TenantOnboardingService` regression test).
 
+### Slice 65 — Stage 8: CRM sync — Zoho + LeadSquared (India), HubSpot + Salesforce (Global)
+
+Closes the fourth and final Stage 8 item. Built as one slice covering all four named vendors, not
+one primary vendor per market the way SMS (Slice 61) and WhatsApp (Slice 62) each picked a single
+CPaaS/BSP per market — deliberately different, because which CRM a tenant uses is the tenant's own
+prior choice, not something derivable from `TenantMarketProfile` the way carrier selection
+genuinely is from the recipient's country.
+
+**`TenantRoutedCrmSyncPort`** (disabled by default, `agent.provider.crm=tenant-routed`, the same
+`@ConditionalOnProperty` gating every other real provider port in this codebase already uses) looks
+up each tenant's own `CrmConnection` row — a new `crm_connection` table with `tenant_id UNIQUE`, one
+connection per tenant at a time — and dispatches by `CrmProvider` enum (`ZOHO`, `LEADSQUARED`,
+`HUBSPOT`, `SALESFORCE`) to the matching vendor client. `MockCrmSyncPort` (logs only) stays the
+default, matching every other provider slice this session. `CrmInteraction` is deliberately the
+smallest shape needed to upsert a contact/lead and log one activity — `tenantId`,
+`customerPhoneNumber`, `customerName`, `summary`, `occurredAt` — not a full transcript export; a
+"pull" side (looking up CRM data before or during a live call) is named as separate, deferred work,
+the same "not yet wired into live orchestration" gap already named for `SmsProviderPort.send_sms`.
+
+**Four real vendor HTTP clients, each hitting a real, researched API contract — nothing
+fabricated.** `ZohoCrmClient`: `POST {api-domain}/crm/v6/Leads/upsert` with
+`Authorization: Zoho-oauthtoken {token}` and `duplicate_check_fields:["Mobile"]`, then
+`POST .../Leads/{id}/Notes`. `LeadSquaredCrmClient`: `POST {api-domain}/v2/LeadManagement.svc/
+Lead.CreateOrUpdate?accessKey=...&secretKey=...` with an `[{"Attribute":...,"Value":...}]` body
+(phone/email are LeadSquared's own default match fields, no explicit parameter needed) — and a real
+business-logic check most clients would skip: LeadSquared can return HTTP 200 with
+`"Status":"Error"` in the response body, so the client parses the body rather than trusting the
+status code alone, confirmed by a dedicated test (`aTwoHundredResponseWithAnErrorStatusStillThrows`
+-shaped case in `LeadSquaredCrmClientTest`). `HubSpotCrmClient`:
+`POST /crm/v3/objects/contacts/batch/upsert` with `idProperty:"phone"` (confirmed against HubSpot's
+own reference that `idProperty` accepts any unique property, not only email), then
+`POST /crm/v3/objects/notes` with the real, confirmed `associationTypeId: 202` for note-to-contact
+associations. `SalesforceCrmClient`: `PATCH /services/data/v59.0/sobjects/Lead/{externalIdField}/
+{externalIdValue}` — the "sObject Rows by External ID" upsert resource — then `POST .../sobjects/
+Task` with `WhoId` set to the lead id; on a 204 (update, no body), a follow-up `GET` by the same
+external id resolves the lead id before the Task is logged, the one extra round trip this response
+shape requires.
+
+**Three real, named prerequisites, not silently assumed away.** HubSpot's `phone` property is not
+unique by default — matching on it via `idProperty` requires the tenant's own HubSpot portal admin
+to have marked it (or a custom phone field) unique first; without that, HubSpot rejects the upsert
+rather than silently duplicating contacts, an honest failure this client does not route around.
+Salesforce's external-ID upsert has no built-in phone-number match the way Zoho's
+`duplicate_check_fields` or LeadSquared's default matching do — it requires a real,
+org-admin-provisioned custom External ID field (e.g. `Phone_Number__c`); there is no safe default,
+since Salesforce ships no such field out of the box, so `CrmConnection.secondaryCredential` must
+carry its real API name. LeadSquared's activity-logging endpoint is explicitly NOT implemented:
+`apidocs.leadsquared.com` returned HTTP 403 to both `WebFetch` and the in-app browser (worked around
+via `WebSearch` for everything else this client needed), so its exact contract could not be
+verified against a real source — named as a gap in the client's own javadoc rather than guessed at,
+the same "don't fabricate an unverified contract" discipline this session has held to throughout.
+
+**Two real bugs, both caught live, not by inspection.** First, the now-familiar one: all four new
+vendor clients initially broke Spring's implicit single-constructor autowiring the moment a second,
+package-private, test-only constructor was added (`Failed to instantiate [...]: No default
+constructor found`) — fixed by adding `@Autowired` to each intended production constructor, the
+same fix every previous provider client in this codebase (SMS, WhatsApp) already needed for the
+identical reason. Second, a genuinely new one: `CrmConnectionService.connect()` — create-or-replace,
+since a tenant has exactly one CRM connection at a time — deleted the existing row and saved a new
+one inside the same transaction; under Hibernate's default flush deferral, the DELETE's SQL can
+execute *after* the INSERT's, so the INSERT trips the real `crm_connection.tenant_id UNIQUE`
+constraint against a row that, from the database's mid-transaction perspective, still exists. Caught
+by `CrmApiTest.reconnectingReplacesTheExistingConnectionRatherThanAddingASecondOne` — a real
+`@SpringBootTest`, not a mock, throwing `DataIntegrityViolationException` — not by inspection; fixed
+with an explicit `repository.flush()` between the delete and the save, documented in the method's
+own javadoc as required, not defensive.
+
+**`CrmConnectionResponse` masks the stored access token** (`"*" * (len - 4) + last 4 chars`) on
+every read after creation, the same "don't echo secrets back" discipline `WebhookSubscriptionResponse`
+already established for signing secrets in Slice 64 — verified with a small, trivially-checkable
+fixture (a 12-character token masking to `"********1234"`) after an earlier attempt with a
+longer, hand-computed expectation risked being wrong by inspection rather than by calculation.
+
+**Verified live, end to end, not just via tests.** Started the real app with
+`CRM_PROVIDER=tenant-routed`, onboarded a real tenant, connected it to a local Zoho-shaped HTTP
+receiver (a small Python `http.server` handler logging every request) via
+`PUT /api/v1/tenants/{tenantId}/crm/connection`, and triggered a real
+`POST /api/v1/tenants/{tenantId}/crm/sync`. The receiver's log confirmed two real requests arrived,
+in the right order, with the right shapes: `POST /crm/v6/Leads/upsert` with
+`Authorization: Zoho-oauthtoken fake-zoho-token` and body
+`{"data":[{"Last_Name":"Priya","Company":"Unknown","Mobile":"+919000000000"}],
+"duplicate_check_fields":["Mobile"]}`, followed by `POST /crm/v6/Leads/zoho-lead-live-1/Notes` with
+the interaction summary as `Note_Content` — Zoho chosen for the live pass as the first-listed India
+vendor and the one whose contract was verified via direct `WebFetch` research rather than the
+`WebSearch` workaround LeadSquared needed.
+
+Proved by 21 new tests: 2 in `ZohoCrmClientTest` (the upsert and notes POST paths/bodies/auth
+header; a non-2xx response throws `CrmApiException` with the real extracted error message), 3 in
+`LeadSquaredCrmClientTest` (query-param auth, attribute/value body shape, and the HTTP-200-but-body-
+says-`Error` case), 2 in `HubSpotCrmClientTest` (upsert body with `idProperty:"phone"`; note
+association with the correct `associationTypeId` and contact-id chaining), 3 in
+`SalesforceCrmClientTest` (PATCH-by-external-id path/body and the Task POST; the 204-then-GET-lookup
+flow, asserted via `receivedMethods` = `["PATCH","GET","POST"]`; error-message extraction from
+Salesforce's array-wrapped error body), 5 in `TenantRoutedCrmSyncPortTest` (one per provider proving
+exclusive routing — a `ZOHO` connection touches only `zohoCrmClient`, verified via
+`verify(other, never()).sync(any(), any())` for the rest — plus a no-connection case asserting
+`EntityNotFoundException`), and 6 in `CrmApiTest` (masked-token response, reconnect-replaces (the
+test that caught the delete-then-insert race), get/delete 404 on unknown, a full
+connect → get → delete round trip, and `/sync` succeeding against the default `MockCrmSyncPort` with
+no connection configured) — plus the full existing suite re-run clean, plus the live end-to-end
+verification described above.
+
+Suite: 675 → 696, all green, matching exactly the 21 tests added (2 + 3 + 2 + 3 + 5 + 6 — all in the
+new `com.holos.provider.crm` package).
+
 ## Implementation order
 
 Foundational first, because everything downstream depends on tenant context being trustworthy:

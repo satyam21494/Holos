@@ -241,6 +241,11 @@ agent:
     # Same market-routing shape as sms above, via MarketRoutedWhatsAppProviderPort: Gupshup
     # (official BSP) for India, Twilio's WhatsApp Business API for Global.
     whatsapp: ${WHATSAPP_PROVIDER:mock}
+    # mock (default): logs only, syncs nothing. tenant-routed: real Zoho/LeadSquared/HubSpot/
+    # Salesforce sync via TenantRoutedCrmSyncPort, keyed by each tenant's own CrmConnection --
+    # not market-routed like sms/whatsapp above, since which CRM a tenant uses is their own
+    # choice, not something derivable from TenantMarketProfile.
+    crm: ${CRM_PROVIDER:mock}
   gupshup:
     api-key: ${GUPSHUP_API_KEY:}
     source-number: ${GUPSHUP_SOURCE_NUMBER:}
