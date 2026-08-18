@@ -1749,7 +1749,23 @@ This is where the existing frontend assets get used.
       came back healthy afterward and the tenant onboarded before the backup was confirmed to still
       exist through the running API, a genuine backup → restore round trip, not just "the script
       exited zero."
-- [ ] DPDP DPA + CERT-In VAPT process — organisational work, tracked here for visibility, not code
+- [ ] DPDP DPA + CERT-In VAPT process — organisational work, tracked here for visibility, not code.
+      Stays unchecked deliberately: the actual instruments (a counsel-drafted DPA, a CERT-In
+      empanelled VAPT engagement) are external and cannot be produced or "closed" by this repo.
+      What *is* done: [docs/dpdp-cert-in-readiness.md](dpdp-cert-in-readiness.md), a control-by-
+      control engineering self-assessment answering the one question the two pre-existing compliance
+      docs didn't — for each DPDP/CERT-In control either of them assumes, does the code actually do
+      it. It found one critical, previously-undiscovered gap live in the code, not by inspecting
+      config: `CallSessionRecord.apply()` unconditionally hardcodes `consentPrompted`/
+      `recordingConsentCaptured` to `true` on every call regardless of any real signal — the
+      compliance report's own consent metric has been meaningless since it was built. Also confirmed
+      real but partial: retention/export/deletion SLAs are tracked (counted) but never enforced
+      (nothing purges or fulfills them); transcript encryption is real but silently falls back to
+      plaintext if its key is unset; the audit-trail hash is application-level, not database-
+      enforced; call recording is referenced throughout config/schema but was never actually
+      implemented. None of these were fixed in this pass — deliberately, matching this item's own
+      "not code" framing — the readiness doc's own Part 3 is a priority-ordered list for whoever
+      picks that follow-up work up next.
 
 **Total: roughly 60–80 person-weeks**, sequenced so Stages 0–2 alone (~20–25 weeks) already produce
 a rebuilt, dual-market-priced, versioned-agent voice platform — sellable before the builder UI or the
