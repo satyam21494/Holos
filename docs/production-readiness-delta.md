@@ -4291,6 +4291,80 @@ production bug fix, and its own correctness is what the live verification above 
 existing 762-test suite was re-run clean to confirm the `application.yml` change introduced no
 regression elsewhere.
 
+### Slice 70 — Stage 9: DPDP DPA + CERT-In VAPT engineering readiness assessment
+
+The fourth and final Stage 9 item, and deliberately not a code slice — the plan's own checklist
+already names it "organisational work, tracked here for visibility, not code," and it stays that
+way here: no application code changed, and the checklist item stays unchecked, because the actual
+instruments (a counsel-drafted DPA, a CERT-In empanelled VAPT engagement) are external and cannot be
+produced or closed by this repository.
+
+What this slice added: [docs/dpdp-cert-in-readiness.md](dpdp-cert-in-readiness.md), a new document
+answering a question neither pre-existing compliance doc does. `data-access-compliance.md` covers
+the legal/business ladder (Fiduciary/Processor split, DPA clause list, CERT-In cost/timing) for the
+discom scenario specifically. `security-and-compliance.md` is a pre-production checklist of controls
+still to add. Neither states, control by control, what the *code as it exists today* actually does —
+this document is that missing third piece, built the same way every other finding in this rebuild
+has been: by reading the actual methods, not by inspecting config values and assuming they're wired
+up.
+
+**A real, previously-undiscovered critical finding, caught by reading the code, not by
+inspection of a flag.** `CallSessionRecord.apply()`
+(`src/main/java/com/holos/sessions/CallSessionRecord.java:161-164`) unconditionally sets
+`consentPrompted = true` and `recordingConsentCaptured = true` on *every* session update, regardless
+of any real consent signal — there is no branch, nothing gates it. `ComplianceReport`'s own
+`sessionsWithRecordingConsent` metric (`ComplianceService.report()`,
+`src/main/java/com/holos/compliance/ComplianceService.java:31-48`) has therefore always equaled
+`totalCallSessions`: a rubber stamp, not evidence, since the day this code was written. This is
+exactly the kind of gap a real DPA clause ("security safeguards," logging real consent) or a real
+VAPT interview ("show me evidence of consent capture") would surface immediately — better it surface
+here first, in a document that names it plainly, than in front of a bank's legal team.
+
+**Three more real, partial-not-fabricated findings, each confirmed by reading the actual
+implementation rather than trusting a config key's name:**
+- `deletion-sla`/`export-sla` (30d/7d): `ComplianceController`'s export/deletion-request endpoints
+  (`src/main/java/com/holos/compliance/ComplianceController.java`) only stamp a timestamp via
+  `ComplianceService.requestExport`/`requestDeletion` — no scheduled job anywhere in the codebase
+  reads those timestamps and actually exports or deletes anything within the SLA window. The
+  `ComplianceRequestAccepted` response's own status strings (`"EXPORT_REQUEST_RECORDED"`,
+  `"DELETION_REQUEST_RECORDED"`) are honest about this; the SLA config values are not, since nothing
+  enforces them.
+- `TRANSCRIPT_ENCRYPTION_KEY`: `RedactedTextEncryptionConverter.isEncryptionEnabled()`
+  (`src/main/java/com/holos/sessions/RedactedTextEncryptionConverter.java:58-60`) is real
+  AES-256-GCM encryption when the key is set, but silently stores transcript text in plaintext with
+  no fail-fast and no warning when it isn't — the kind of silent security degrade a VAPT would flag
+  on its own.
+- Call recording: referenced throughout `application.yml` (`recording-enabled`,
+  `recording-retention`), the `ComplianceReport` shape, and the `CallRecordingMetadata` entity/schema
+  — but `CallRecordingMetadata` is never instantiated anywhere in `src/main/java` and no `<Record>`
+  TwiML verb exists. The compliance report's recording fields will always read `0`, which reads as
+  "clean" rather than "not built" to anyone who doesn't already know to check.
+
+**CERT-In Directions (April 2022) applicability, checked against the actual infra, not assumed
+satisfied**: `data-access-compliance.md` §3 already names three CERT-In-specific requirements —
+security logs retained within India for 180 days, incident reporting to CERT-In within 6 hours, NTP
+clock sync. Checked each against the real config: `LOG_DESTINATION` defaults to `stdout` and
+`centralized-log-shipping-enabled` defaults to `false` in `application.yml`, and no log-retention or
+India-region guarantee exists in `infra/on-prem`, `infra/aws`, or `infra/oci` today — the first
+requirement is not met. No incident-response alerting pipeline exists to clock a 6-hour CERT-In
+report — `security-and-compliance.md` already names the underlying alerting gap ("add alerting for
+failed verification spikes, webhook signature failures...") this would depend on. NTP sync is likely
+satisfied by the underlying host/container OS but isn't something this repo configures or verifies
+itself.
+
+**What this slice did not do, deliberately.** No confirmed VAPT was performed — a CERT-In empanelled
+VAPT can only be performed by an actual empanelled auditor, and nothing in this repository can
+substitute for that engagement. The `security-review` skill was run against the most recently merged
+change (Slice 69's on-prem packaging PR) as one real data point (clean, no findings above the
+review's own confidence threshold) — genuine evidence the review process works, not evidence the
+whole platform is VAPT-clean. None of the five findings above were fixed; the readiness document's
+own Part 3 is a priority-ordered list for whoever picks that follow-up engineering work up next, with
+the consent-rubber-stamping fix named explicitly as the one to do before any DPA or VAPT conversation
+starts.
+
+No suite delta — no application code changed in this slice; the existing 762-test suite was not
+re-run since nothing it covers moved.
+
 ## Implementation order
 
 Foundational first, because everything downstream depends on tenant context being trustworthy:
