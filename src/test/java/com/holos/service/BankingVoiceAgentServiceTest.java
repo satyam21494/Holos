@@ -284,6 +284,46 @@ class BankingVoiceAgentServiceTest {
         assertThat(realtimeSessionClient.lastInstructions).contains("realtime phone support voice agent");
     }
 
+    @Test
+    void generalSupportUsesTheKnowledgeBaseGatewaysAnswerWhenOneIsAvailable() {
+        com.holos.knowledgebase.KnowledgeBaseFallbackGateway gateway =
+                mock(com.holos.knowledgebase.KnowledgeBaseFallbackGateway.class);
+        when(gateway.answer(eq(CallSession.DEFAULT_TENANT_ID), anyString()))
+                .thenReturn(java.util.Optional.of("Branches are open 9am-5pm on weekdays."));
+        BankingVoiceAgentService service = serviceWithKnowledgeBaseGateway(gateway);
+        service.startSession("call-1", "+15551234567");
+
+        AgentTurn turn = service.handleCustomerUtterance("call-1", "what are your hours");
+
+        assertThat(turn.text()).isEqualTo("Branches are open 9am-5pm on weekdays.");
+    }
+
+    @Test
+    void generalSupportFallsBackToTheCannedTextWhenTheGatewayHasNoAnswer() {
+        com.holos.knowledgebase.KnowledgeBaseFallbackGateway gateway =
+                mock(com.holos.knowledgebase.KnowledgeBaseFallbackGateway.class);
+        when(gateway.answer(any(), anyString())).thenReturn(java.util.Optional.empty());
+        BankingVoiceAgentService service = serviceWithKnowledgeBaseGateway(gateway);
+        service.startSession("call-1", "+15551234567");
+
+        AgentTurn turn = service.handleCustomerUtterance("call-1", "what are your hours");
+
+        assertThat(turn.text())
+                .isEqualTo("I can help with balances, cards, loans, branch information, and safe escalation to a banker.");
+    }
+
+    @Test
+    void aBalanceInquiryNeverConsultsTheKnowledgeBaseGateway() {
+        com.holos.knowledgebase.KnowledgeBaseFallbackGateway gateway =
+                mock(com.holos.knowledgebase.KnowledgeBaseFallbackGateway.class);
+        BankingVoiceAgentService service = serviceWithKnowledgeBaseGateway(gateway);
+        service.startSession("call-1", "+15551234567");
+
+        service.handleCustomerUtterance("call-1", "what is my account balance");
+
+        verifyNoInteractions(gateway);
+    }
+
     private BankingVoiceAgentService service() {
         return service(mock(WorkflowToolRouter.class));
     }
@@ -341,7 +381,44 @@ class BankingVoiceAgentServiceTest {
                 null,
                 null,
                 agentDefinitionRepository,
-                agentVersionRepository
+                agentVersionRepository,
+                null
+        );
+    }
+
+    private BankingVoiceAgentService serviceWithKnowledgeBaseGateway(
+            com.holos.knowledgebase.KnowledgeBaseFallbackGateway knowledgeBaseFallbackGateway
+    ) {
+        AgentProperties properties = new AgentProperties();
+        return new BankingVoiceAgentService(
+                customerAuthService(),
+                new IntentClassifier(),
+                new PolicyGuardrailService(),
+                new TranscriptRedactor(),
+                new PromptPolicyService(properties),
+                mock(WorkflowToolRouter.class),
+                new NoopRealtimeSessionClient(),
+                com.holos.sessions.CallSessionPersistence.noop(),
+                null,
+                new OrchestrationPipeline(
+                        new SafetyHazardDetector(),
+                        new IntentClassifier(),
+                        new PolicyGuardrailService(),
+                        new LanguageDetector(),
+                        new SentimentAnalyzer(),
+                        new IntentInferenceGateway(new DisabledIntentInferencePort(), properties)
+                ),
+                null,
+                properties,
+                null,
+                null,
+                null,
+                null,
+                null,
+                null,
+                null,
+                null,
+                knowledgeBaseFallbackGateway
         );
     }
 

@@ -649,9 +649,18 @@ full account of what has landed.
       `ScenarioRunner`, which is separate integration work, not a property of the interpreter class
       existing in isolation
 
-### Stage 3 — Knowledge base + tools (6–8 wk) — in progress
+### Stage 3 — Knowledge base + tools (6–8 wk) — every originally-scoped item done; one real gap found along the way, named below
 Ingest pipeline, retrieval, and the remaining tool types. See production-readiness-delta.md,
 Slice 27, for the full account of what has landed.
+
+**Gap found while closing this stage, not originally listed here: no `KnowledgeBaseController`
+exists.** Every capability below (create a knowledge base, ingest text/URL, search, enable
+scheduled re-sync) has only ever been exercised through direct service calls in tests — there is no
+REST API surface for a tenant to actually use any of this. Real, not a rounding error: a tenant
+cannot self-serve a knowledge base at all today. Named here rather than silently left for someone to
+discover later; not built in this slice, since it would mean designing a whole new public API
+surface (routes, request/response DTOs, auth gating) on top of an already large slice, not a small
+addition to what this bullet list scoped.
 
 - [x] `knowledge_base` / `knowledge_base_chunk` tables (`V12__knowledge_base.sql`) — with the same
       deliberate deviation as `V11`'s `agent_version`, and for the identical reason: no native
@@ -689,15 +698,69 @@ Slice 27, for the full account of what has landed.
       meaningfully more than a single fetch (link discovery, bounded depth/page count,
       `robots.txt`), and PDF/DOCX each need their own parsing dependency (Apache PDFBox, Apache POI)
       not yet added
-- [ ] Real embedding provider (Sarvam / self-hosted BGE-M3) behind `EmbeddingPort` — not started;
-      needs real credentials or a self-hosted model, the same class of decision as every other real
-      provider adapter in this codebase (Sarvam STT/TTS, Exotel, OpenAI Realtime)
-- [ ] Scheduled re-sync with diffing (don't re-embed unchanged chunks) — `KnowledgeBase.recordSync`
-      is called once per ingest run, so a knowledge base's freshness is now tracked; the *scheduled*
-      and *diffing* halves (don't re-embed unchanged chunks) are not attempted
-- [ ] Retrieval wired into the LLM-fallback path — not started; deterministic workflows correctly do
-      not gain a KB dependency they don't need, and this needs `IntentInferenceGateway`, not touched
-      yet in this rebuild
+- [x] Real embedding provider behind `EmbeddingPort` (2026-08-20) — `OpenAiEmbeddingProvider`
+      (`POST /v1/embeddings`, confirmed against OpenAI's own API reference: `Authorization: Bearer`,
+      `{model, input, dimensions}` → `{data: [{embedding: [...]}]}`). Neither option this bullet
+      originally named panned out: Sarvam has no embeddings API at all (confirmed absent from its
+      own published endpoint list — Chat Completion, Translation, STT, STT-Translate, TTS,
+      Transliteration, Language Identification, no embeddings among them), and self-hosting BGE-M3
+      is a genuinely separate model-serving infrastructure project, the same class of new component
+      `media-runtime` itself is, not a small provider swap. OpenAI is already a real, wired-in vendor
+      in this codebase (`OpenAiPostCallExtractionPort`), so this reuses that account rather than
+      adding a fourth vendor relationship just for embeddings. Unlike the other model-backed ports
+      in this codebase, `embed()` throws rather than degrading to a fallback value on failure — a
+      silently-returned zero vector would corrupt every future similarity score against it far more
+      quietly than an immediate, visible failure, and ingest/search are synchronous, user-facing
+      calls with nothing sensible to degrade to.
+- [x] Scheduled re-sync with diffing (2026-08-20) — both halves. **Diffing**:
+      `KnowledgeBaseService.syncChunks` (now the single path both first-time ingest and every later
+      re-sync go through) diffs freshly chunked content against what's already stored: an unchanged
+      chunk keeps its existing row untouched (no embedding-provider call spent on it), content the
+      source dropped since the last ingest is deleted rather than lingering forever, and only
+      genuinely new content is embedded. **Scheduled**: `KnowledgeBaseResyncScheduler`, disabled by
+      default (same reasoning as `CampaignDispatcher` — this re-fetches a real URL and calls a real
+      embedding-provider API, a cost- and traffic-incurring action, not something that should run
+      unattended). One process-wide sweep (default 15 min, not a per-knowledge-base scheduled task)
+      checks each opted-in `URL` knowledge base's own cron (`KnowledgeBase.sync_schedule`, an inert
+      column since `V12` until now) against its last sync time using Spring's own `CronExpression` —
+      the same class `@Scheduled(cron=...)` itself parses with. `V34` adds `knowledge_base.source_ref`
+      (mirroring `knowledge_base_chunk`'s own per-chunk column, this one per-knowledge-base): the
+      URL a re-sync re-fetches from, since nothing previously recorded where a knowledge base's
+      content had come from. `KnowledgeBaseService.enableScheduledSync` validates the cron
+      expression eagerly (a typo fails the call immediately, not silently never-firing later) and
+      refuses a `TEXT`-sourced knowledge base outright — text was supplied directly, not fetched
+      from anywhere, so there is nothing to periodically re-fetch it from. **Not built**: a REST
+      endpoint to call `enableScheduledSync` — no `KnowledgeBaseController` exists at all yet
+      (knowledge bases have so far only ever been exercised through direct service calls in tests),
+      so adding one endpoint for this alone would mean inventing a public API surface out of scope
+      for this slice; the service method is ready for a controller to call once one exists.
+- [x] Retrieval wired into the LLM-fallback path (2026-08-20) — the "LLM-fallback path" turned out
+      not to exist yet at all: tracing `OrchestrationPipeline`/`BankingVoiceAgentService` found no
+      free-text LLM generation port anywhere in this codebase before this slice — `IntentInferenceGateway`
+      is closed-vocabulary intent *classification*, not generation, and every conversational
+      response (including `CallIntent.GENERAL_SUPPORT`'s own fallback) was a hardcoded string. Built
+      the missing piece: `KnowledgeBaseAnswerPort` (+ `DisabledKnowledgeBaseAnswerPort` /
+      `OpenAiKnowledgeBaseAnswerPort`, the same narrow disabled-by-default-with-a-real-adapter shape
+      `IntentInferencePort`/`PostCallExtractionPort` already established) generates a free-text
+      answer grounded in retrieved chunks, with a system prompt that instructs the model to say
+      plainly when the context doesn't contain an answer rather than inventing one.
+      `KnowledgeBaseFallbackGateway` is the "only path" wrapper (the same role
+      `IntentInferenceGateway`/`PostCallExtractionGateway` play for their own model calls): retrieves
+      across every knowledge base the tenant has (`KnowledgeBaseRepository.findByTenantId`, already
+      existed, never had a caller outside tests before this), filters to chunks clearing a real
+      similarity threshold, and never calls the LLM port at all if nothing relevant was found — an
+      LLM call with no grounding context is worse than the existing canned text, not just
+      unnecessary spend. `BankingVoiceAgentService` tries this gateway only for
+      `GENERAL_SUPPORT` — deliberately scoped to the one intent `IntentInferenceGateway`'s own
+      model-ineligible-intents list would also allow a model to touch, never `CARD_BLOCK`/
+      `BILL_PAYMENT`/`FRAUD_REPORT` or a workflow-pending fallthrough — and falls back to the
+      existing canned string on any empty result, exactly as before this slice for every tenant that
+      hasn't configured a knowledge base or the answer provider. 24 new tests across both new ports,
+      the gateway's retrieval/threshold/tenant-isolation/fail-safe behavior, and the
+      `BankingVoiceAgentService` wiring itself (including a test proving a balance inquiry never
+      touches the gateway at all). Not live-verified against a real OpenAI account in this slice —
+      proven against a mocked HTTP transport instead, the same limit already named for the STT/TTS
+      provider work.
 - [x] Custom webhook tool type: tenant declares a JSON schema + endpoint, calls flow through the
       existing `ToolAuthorizationService` gate unchanged — literally unchanged: the gate's
       allow/deny/confirm rules are the same code path for a built-in tool and a tenant's custom one,
@@ -2681,10 +2744,12 @@ Everything below is a real, checked gap — not a guess — cross-referenced aga
   versions) and re-running the full evaluation-harness scenario suite against the graph-interpreter
   path — the interpreter itself has existed since Stage 2's second slice, but no graph-based agent
   has been wired into `ScenarioRunner` yet to actually exercise it that way.
-- **Stage 3**: a real embedding provider behind `EmbeddingPort` (Sarvam or self-hosted BGE-M3),
-  scheduled re-sync with diff-based re-embedding, and retrieval actually wired into the LLM-fallback
-  path. The knowledge-base ingest/chunking pipeline exists; nothing downstream of "chunks are stored"
-  consumes them yet.
+- **Stage 3**: every originally-scoped item is done (2026-08-20) — real OpenAI embeddings behind
+  `EmbeddingPort`, diffing + scheduled re-sync, and a real KB-grounded LLM-fallback answer path for
+  `GENERAL_SUPPORT` (see §12's Stage 3 entry for the full account, including why Sarvam/BGE-M3 were
+  not the embedding provider after all, and the "LLM-fallback path" turning out not to exist at all
+  before this). One real gap found along the way: no `KnowledgeBaseController` exists, so none of
+  this has a REST API surface a tenant could actually reach yet.
 - **Stage 4**: done in full except one dimension of AI QA sampling that stays honestly named as
   currently impossible rather than deferred — "by agent" sampling needs `CallSession`/`call_sessions`
   to record which `AgentVersion` ran a call, which nothing does today; not a gap in the QA feature

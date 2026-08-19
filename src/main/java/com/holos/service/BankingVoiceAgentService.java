@@ -22,6 +22,7 @@ import com.holos.events.EventPublisher;
 import com.holos.handoff.HandoffChannel;
 import com.holos.handoff.HumanHandoffService;
 import com.holos.flagging.CallFlagPolicyService;
+import com.holos.knowledgebase.KnowledgeBaseFallbackGateway;
 import com.holos.metering.UsageComponent;
 import com.holos.metering.UsageEvent;
 import com.holos.metering.UsageRecorder;
@@ -87,6 +88,7 @@ public class BankingVoiceAgentService {
     private final CallFlagPolicyService callFlagPolicyService;
     private final AgentDefinitionRepository agentDefinitionRepository;
     private final AgentVersionRepository agentVersionRepository;
+    private final KnowledgeBaseFallbackGateway knowledgeBaseFallbackGateway;
     private final Map<String, CallSession> sessions = new ConcurrentHashMap<>();
     private final Deque<CallSessionSnapshot> completedSessions = new ConcurrentLinkedDeque<>();
 
@@ -129,6 +131,7 @@ public class BankingVoiceAgentService {
                 null,
                 null,
                 null,
+                null,
                 null
         );
     }
@@ -154,7 +157,8 @@ public class BankingVoiceAgentService {
             QaRunner qaRunner,
             CallFlagPolicyService callFlagPolicyService,
             AgentDefinitionRepository agentDefinitionRepository,
-            AgentVersionRepository agentVersionRepository
+            AgentVersionRepository agentVersionRepository,
+            KnowledgeBaseFallbackGateway knowledgeBaseFallbackGateway
     ) {
         this.customerAuthService = customerAuthService;
         this.intentClassifier = intentClassifier;
@@ -176,6 +180,7 @@ public class BankingVoiceAgentService {
         this.callFlagPolicyService = callFlagPolicyService;
         this.agentDefinitionRepository = agentDefinitionRepository;
         this.agentVersionRepository = agentVersionRepository;
+        this.knowledgeBaseFallbackGateway = knowledgeBaseFallbackGateway;
     }
 
     public CallSession startSession(String sessionId, String callerPhoneNumber) {
@@ -356,7 +361,9 @@ public class BankingVoiceAgentService {
             }
         }
 
-        String response = responseFor(session, intent);
+        String response = intent == CallIntent.GENERAL_SUPPORT
+                ? generalSupportResponse(session, redactedUtterance)
+                : responseFor(session, intent);
         session.appendRedactedTranscript("agent", response);
         callSessionPersistence.saveActive(session);
         notifyRealtimeText(session, response);
@@ -623,6 +630,23 @@ public class BankingVoiceAgentService {
         if (!session.isChatChannel()) {
             realtimeSessionClient.endSession(session);
         }
+    }
+
+    /** {@code GENERAL_SUPPORT}'s response, tried through {@link KnowledgeBaseFallbackGateway} first
+     * -- a tenant's own knowledge base, if one is configured and real retrieval actually finds
+     * relevant content, answers in place of the generic canned line below. Deliberately scoped to
+     * this one intent, not every fallthrough {@link #responseFor} handles: {@code GENERAL_SUPPORT}
+     * is the one intent {@code IntentInferenceGateway}'s own model-ineligible-intents list would
+     * also allow a model to touch, never {@code CARD_BLOCK}/{@code BILL_PAYMENT}/{@code
+     * FRAUD_REPORT} or a workflow-pending case that merely fell through with no workflow enabled. */
+    private String generalSupportResponse(CallSession session, String redactedUtterance) {
+        if (knowledgeBaseFallbackGateway != null) {
+            Optional<String> generated = knowledgeBaseFallbackGateway.answer(session.getTenantId(), redactedUtterance);
+            if (generated.isPresent()) {
+                return generated.get();
+            }
+        }
+        return responseFor(session, CallIntent.GENERAL_SUPPORT);
     }
 
     private String responseFor(CallSession session, CallIntent intent) {

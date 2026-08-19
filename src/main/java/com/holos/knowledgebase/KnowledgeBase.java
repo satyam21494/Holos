@@ -41,6 +41,13 @@ public class KnowledgeBase {
     @Column(name = "sync_schedule", length = 120)
     private String syncSchedule;
 
+    /** The URL a {@link KnowledgeBaseSourceType#URL} knowledge base was last ingested from --
+     * what {@link KnowledgeBaseResyncScheduler} re-fetches from on a schedule. Always null for
+     * {@link KnowledgeBaseSourceType#TEXT}: text was supplied directly, not fetched from anywhere,
+     * so there is nothing to periodically re-fetch it from. */
+    @Column(name = "source_ref", length = 500)
+    private String sourceRef;
+
     @Column(name = "last_synced_at")
     private Instant lastSyncedAt;
 
@@ -66,6 +73,21 @@ public class KnowledgeBase {
         this.lastSyncedAt = Instant.now();
     }
 
+    /** Remembers where a {@link KnowledgeBaseSourceType#URL} ingest's content came from -- called
+     * once per successful {@code ingestUrl}, whether the caller ever enables scheduled re-sync or
+     * not, so the information is already there the moment they do. */
+    public void recordSourceRef(String sourceRef) {
+        this.sourceRef = sourceRef;
+    }
+
+    /** Opts this knowledge base into periodic re-sync. {@code cronSchedule} is validated by the
+     * caller ({@link KnowledgeBaseService#enableScheduledSync}) before this is called -- this
+     * setter trusts its input, the same "validate at the boundary, not in the entity" split
+     * {@code TenantMarketProfileProperties}'s own binder-level validation already follows. */
+    public void enableScheduledSync(String cronSchedule) {
+        this.syncSchedule = Objects.requireNonNull(cronSchedule, "cronSchedule");
+    }
+
     public Long getId() {
         return id;
     }
@@ -88,6 +110,10 @@ public class KnowledgeBase {
 
     public String getSyncSchedule() {
         return syncSchedule;
+    }
+
+    public String getSourceRef() {
+        return sourceRef;
     }
 
     public Instant getLastSyncedAt() {

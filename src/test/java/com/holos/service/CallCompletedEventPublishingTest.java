@@ -144,6 +144,7 @@ class CallCompletedEventPublishingTest {
                 qaRunner,
                 null,
                 null,
+                null,
                 null
         );
     }
