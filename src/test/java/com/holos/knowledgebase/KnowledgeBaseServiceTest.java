@@ -23,6 +23,9 @@ class KnowledgeBaseServiceTest {
     @Autowired
     private KnowledgeBaseService service;
 
+    @Autowired
+    private KnowledgeBaseRepository knowledgeBaseRepository;
+
     @Test
     void createsAKnowledgeBaseAndFindsItByItsPublicId() {
         KnowledgeBase kb = service.createKnowledgeBase(TENANT_A, "Billing FAQ", KnowledgeBaseSourceType.TEXT);
@@ -92,6 +95,87 @@ class KnowledgeBaseServiceTest {
         assertThatThrownBy(() -> service.search(TENANT_B, kb.getKnowledgeBaseId(), "some content", 5))
                 .isInstanceOf(IllegalArgumentException.class)
                 .hasMessageContaining("Unknown knowledge base");
+    }
+
+    @Test
+    void syncChunksKeepsAnUnchangedChunkAsIsRatherThanReEmbeddingIt() {
+        KnowledgeBase kb = service.createKnowledgeBase(TENANT_A, "FAQ", KnowledgeBaseSourceType.URL);
+        List<KnowledgeBaseChunk> first = service.syncChunks(
+                TENANT_A, kb.getKnowledgeBaseId(), List.of("Branches open 9-5.", "ATMs open 24/7."), "https://example.com/faq");
+        String unchangedChunkId = first.stream()
+                .filter(c -> c.getContent().equals("Branches open 9-5."))
+                .findFirst().orElseThrow().getChunkId();
+
+        List<KnowledgeBaseChunk> second = service.syncChunks(
+                TENANT_A, kb.getKnowledgeBaseId(), List.of("Branches open 9-5.", "ATMs open 24/7."), "https://example.com/faq");
+
+        assertThat(second).hasSize(2);
+        assertThat(second.stream().map(KnowledgeBaseChunk::getContent))
+                .containsExactlyInAnyOrder("Branches open 9-5.", "ATMs open 24/7.");
+        assertThat(second.stream().filter(c -> c.getContent().equals("Branches open 9-5.")).findFirst().orElseThrow().getChunkId())
+                .isEqualTo(unchangedChunkId);
+    }
+
+    @Test
+    void syncChunksRemovesAChunkNoLongerPresentInTheFreshContent() {
+        KnowledgeBase kb = service.createKnowledgeBase(TENANT_A, "FAQ", KnowledgeBaseSourceType.URL);
+        service.syncChunks(TENANT_A, kb.getKnowledgeBaseId(),
+                List.of("Branches open 9-5.", "ATMs open 24/7."), "https://example.com/faq");
+
+        service.syncChunks(TENANT_A, kb.getKnowledgeBaseId(), List.of("Branches open 9-5."), "https://example.com/faq");
+
+        List<KnowledgeBaseService.ScoredChunk> results = service.search(TENANT_A, kb.getKnowledgeBaseId(), "ATMs", 10);
+        assertThat(results).noneMatch(scored -> scored.chunk().getContent().equals("ATMs open 24/7."));
+    }
+
+    @Test
+    void syncChunksEmbedsOnlyGenuinelyNewContent() {
+        KnowledgeBase kb = service.createKnowledgeBase(TENANT_A, "FAQ", KnowledgeBaseSourceType.URL);
+        service.syncChunks(TENANT_A, kb.getKnowledgeBaseId(), List.of("Branches open 9-5."), "https://example.com/faq");
+
+        List<KnowledgeBaseChunk> second = service.syncChunks(
+                TENANT_A, kb.getKnowledgeBaseId(), List.of("Branches open 9-5.", "ATMs open 24/7."), "https://example.com/faq");
+
+        assertThat(second).hasSize(2);
+    }
+
+    @Test
+    void syncChunksRecordsTheSourceRefOnTheKnowledgeBaseItself() {
+        KnowledgeBase kb = service.createKnowledgeBase(TENANT_A, "FAQ", KnowledgeBaseSourceType.URL);
+
+        service.syncChunks(TENANT_A, kb.getKnowledgeBaseId(), List.of("content"), "https://example.com/faq");
+
+        KnowledgeBase reloaded = knowledgeBaseRepository.findByKnowledgeBaseId(kb.getKnowledgeBaseId()).orElseThrow();
+        assertThat(reloaded.getSourceRef()).isEqualTo("https://example.com/faq");
+        assertThat(reloaded.getLastSyncedAt()).isNotNull();
+    }
+
+    @Test
+    void enableScheduledSyncRequiresAUrlSourceType() {
+        KnowledgeBase kb = service.createKnowledgeBase(TENANT_A, "FAQ", KnowledgeBaseSourceType.TEXT);
+
+        assertThatThrownBy(() -> service.enableScheduledSync(TENANT_A, kb.getKnowledgeBaseId(), "0 0 * * * *"))
+                .isInstanceOf(IllegalArgumentException.class)
+                .hasMessageContaining("URL knowledge bases");
+    }
+
+    @Test
+    void enableScheduledSyncRequiresAPriorIngest() {
+        KnowledgeBase kb = service.createKnowledgeBase(TENANT_A, "FAQ", KnowledgeBaseSourceType.URL);
+
+        assertThatThrownBy(() -> service.enableScheduledSync(TENANT_A, kb.getKnowledgeBaseId(), "0 0 * * * *"))
+                .isInstanceOf(IllegalStateException.class)
+                .hasMessageContaining("ingest it at least once first");
+    }
+
+    @Test
+    void enableScheduledSyncRejectsAnInvalidCronExpression() {
+        KnowledgeBase kb = service.createKnowledgeBase(TENANT_A, "FAQ", KnowledgeBaseSourceType.URL);
+        service.syncChunks(TENANT_A, kb.getKnowledgeBaseId(), List.of("content"), "https://example.com/faq");
+
+        assertThatThrownBy(() -> service.enableScheduledSync(TENANT_A, kb.getKnowledgeBaseId(), "not a cron expression"))
+                .isInstanceOf(IllegalArgumentException.class)
+                .hasMessageContaining("Invalid cron schedule");
     }
 
     @Test

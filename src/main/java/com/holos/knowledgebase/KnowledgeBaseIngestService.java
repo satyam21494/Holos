@@ -52,10 +52,9 @@ public class KnowledgeBaseIngestService {
                     "Nothing to ingest — no content extracted" + (sourceRef == null ? "." : " from " + sourceRef + "."));
         }
 
-        List<KnowledgeBaseChunk> stored = pieces.stream()
-                .map(piece -> knowledgeBaseService.addChunk(tenantId, knowledgeBaseId, piece, sourceRef))
-                .toList();
-        knowledgeBaseService.recordSync(tenantId, knowledgeBaseId);
-        return stored;
+        // syncChunks diffs against whatever is already stored — re-ingesting the same source is a
+        // no-op for unchanged chunks, not a full re-embed, and content the source dropped since the
+        // last ingest is removed rather than lingering forever. See its own javadoc.
+        return knowledgeBaseService.syncChunks(tenantId, knowledgeBaseId, pieces, sourceRef);
     }
 }

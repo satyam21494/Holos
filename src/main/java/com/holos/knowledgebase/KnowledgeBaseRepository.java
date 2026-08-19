@@ -9,4 +9,8 @@ public interface KnowledgeBaseRepository extends JpaRepository<KnowledgeBase, Lo
     Optional<KnowledgeBase> findByKnowledgeBaseId(String knowledgeBaseId);
 
     List<KnowledgeBase> findByTenantId(String tenantId);
+
+    /** Every knowledge base opted into scheduled re-sync -- what {@link KnowledgeBaseResyncScheduler}
+     * sweeps, regardless of tenant (the sweep itself is not a tenant-scoped request). */
+    List<KnowledgeBase> findBySyncScheduleIsNotNull();
 }
