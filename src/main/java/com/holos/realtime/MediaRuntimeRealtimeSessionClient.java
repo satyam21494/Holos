@@ -27,6 +27,7 @@ import java.util.concurrent.atomic.AtomicLong;
 import java.util.function.Consumer;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.stereotype.Component;
 
@@ -81,6 +82,7 @@ public class MediaRuntimeRealtimeSessionClient implements RealtimeSessionClient 
      */
     private final Map<String, Queue<RealtimeOutputEvent>> pendingEvents = new ConcurrentHashMap<>();
 
+    @Autowired
     public MediaRuntimeRealtimeSessionClient(AgentProperties properties, TurnCoordinator turnCoordinator) {
         this(
                 turnCoordinator,

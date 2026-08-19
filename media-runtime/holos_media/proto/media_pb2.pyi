@@ -134,3 +134,31 @@ class EndSessionRequest(_message.Message):
 class EndSessionResponse(_message.Message):
     __slots__ = ()
     def __init__(self) -> None: ...
+
+class JoinLiveKitRoomRequest(_message.Message):
+    __slots__ = ("room_name", "java_base_url", "service_api_key")
+    ROOM_NAME_FIELD_NUMBER: _ClassVar[int]
+    JAVA_BASE_URL_FIELD_NUMBER: _ClassVar[int]
+    SERVICE_API_KEY_FIELD_NUMBER: _ClassVar[int]
+    room_name: str
+    java_base_url: str
+    service_api_key: str
+    def __init__(self, room_name: _Optional[str] = ..., java_base_url: _Optional[str] = ..., service_api_key: _Optional[str] = ...) -> None: ...
+
+class JoinLiveKitRoomResponse(_message.Message):
+    __slots__ = ("joined",)
+    JOINED_FIELD_NUMBER: _ClassVar[int]
+    joined: bool
+    def __init__(self, joined: _Optional[bool] = ...) -> None: ...
+
+class LeaveLiveKitRoomRequest(_message.Message):
+    __slots__ = ("room_name",)
+    ROOM_NAME_FIELD_NUMBER: _ClassVar[int]
+    room_name: str
+    def __init__(self, room_name: _Optional[str] = ...) -> None: ...
+
+class LeaveLiveKitRoomResponse(_message.Message):
+    __slots__ = ("left",)
+    LEFT_FIELD_NUMBER: _ClassVar[int]
+    left: bool
+    def __init__(self, left: _Optional[bool] = ...) -> None: ...

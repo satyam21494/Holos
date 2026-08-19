@@ -17,6 +17,7 @@ dev = [
 telephony = [
     "livekit>=1.0",
     "livekit-api>=1.0",
+    "httpx>=0.27",
 ]
 
 [tool.pytest.ini_options]

@@ -33,6 +33,11 @@ class _Session:
 class MediaRuntimeServicer(media_pb2_grpc.MediaRuntimeServicer):
     def __init__(self) -> None:
         self._sessions: dict[str, _Session] = {}
+        # Constructed lazily, on the first JoinLiveKitRoom call, not here: holos_media.livekit_bridge
+        # imports livekit/httpx, both only in the optional `telephony` extra (see that module's own
+        # docstring) — importing it eagerly would make every MediaRuntimeServicer instantiation,
+        # including a base install with no LiveKit use at all, depend on those packages.
+        self._livekit_bridge_manager = None
 
     def StartSession(self, request, context):
         session_id = str(uuid.uuid4())
@@ -52,6 +57,21 @@ class MediaRuntimeServicer(media_pb2_grpc.MediaRuntimeServicer):
     def EndSession(self, request, context):
         self._sessions.pop(request.session_id, None)
         return media_pb2.EndSessionResponse()
+
+    def JoinLiveKitRoom(self, request, context):
+        self._bridge_manager().join(request.room_name, request.java_base_url, request.service_api_key)
+        return media_pb2.JoinLiveKitRoomResponse(joined=True)
+
+    def LeaveLiveKitRoom(self, request, context):
+        self._bridge_manager().leave(request.room_name)
+        return media_pb2.LeaveLiveKitRoomResponse(left=True)
+
+    def _bridge_manager(self):
+        if self._livekit_bridge_manager is None:
+            from holos_media.livekit_bridge import LiveKitBridgeManager
+
+            self._livekit_bridge_manager = LiveKitBridgeManager()
+        return self._livekit_bridge_manager
 
     def _handle_audio_frame(self, frame):
         session = self._sessions.get(frame.session_id)
