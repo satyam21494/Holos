@@ -1,6 +1,7 @@
 package com.holos.controller;
 
 import com.holos.config.LiveKitProperties;
+import com.holos.domain.CallSession;
 import com.holos.observability.OperationalMetrics;
 import com.holos.realtime.LiveKitMediaBridgeClient;
 import com.holos.service.BankingVoiceAgentService;
@@ -93,7 +94,7 @@ public class LiveKitWebhookController {
                     "",
                     VoiceProvider.LIVEKIT.name()
             );
-            mediaBridgeClient.joinRoom(roomName);
+            mediaBridgeClient.joinRoom(roomName, CallSession.DEFAULT_TENANT_ID);
         } else if (isCallEnd) {
             bankingVoiceAgentService.endSession(roomName);
             mediaBridgeClient.leaveRoom(roomName);

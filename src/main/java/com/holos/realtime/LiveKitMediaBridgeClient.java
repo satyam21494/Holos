@@ -37,13 +37,15 @@ public class LiveKitMediaBridgeClient {
     private static final Logger log = LoggerFactory.getLogger(LiveKitMediaBridgeClient.class);
 
     private final AgentProperties properties;
+    private final MarketSttTtsProviderSelector providerSelector;
     private final ManagedChannel channel;
     private final MediaRuntimeGrpc.MediaRuntimeBlockingStub blockingStub;
 
     @Autowired
-    public LiveKitMediaBridgeClient(AgentProperties properties) {
+    public LiveKitMediaBridgeClient(AgentProperties properties, MarketSttTtsProviderSelector providerSelector) {
         this(
                 properties,
+                providerSelector,
                 ManagedChannelBuilder
                         .forAddress(
                                 properties.getRealtime().getMediaRuntimeHost(),
@@ -54,8 +56,11 @@ public class LiveKitMediaBridgeClient {
     }
 
     /** Test-visible: lets a test point this at an in-process server instead of a real network address. */
-    LiveKitMediaBridgeClient(AgentProperties properties, ManagedChannel channel) {
+    LiveKitMediaBridgeClient(
+            AgentProperties properties, MarketSttTtsProviderSelector providerSelector, ManagedChannel channel
+    ) {
         this.properties = properties;
+        this.providerSelector = providerSelector;
         this.channel = channel;
         this.blockingStub = MediaRuntimeGrpc.newBlockingStub(channel);
     }
@@ -75,13 +80,22 @@ public class LiveKitMediaBridgeClient {
 
     /** Never throws — a failed join must not take the inbound webhook down with it; the call
      * degrades to a session that started but has no media flowing, the same honest failure shape a
-     * Twilio/Exotel call has if its own WebSocket never connects. Logged, not swallowed silently. */
-    public void joinRoom(String roomName) {
+     * Twilio/Exotel call has if its own WebSocket never connects. Logged, not swallowed silently.
+     *
+     * <p>{@code tenantId} drives {@link MarketSttTtsProviderSelector} the same way it does for
+     * {@link MediaRuntimeRealtimeSessionClient}'s own {@code StreamAudio} path. Today every LiveKit
+     * session is started under {@code CallSession.DEFAULT_TENANT_ID} (see
+     * {@code LiveKitWebhookController}'s own javadoc on why real per-tenant call routing for a
+     * LiveKit-originated call does not exist yet), so this resolves whichever market that tenant is
+     * configured under -- not yet a real dialed-number-style routing decision. */
+    public void joinRoom(String roomName, String tenantId) {
         try {
             blockingStub.joinLiveKitRoom(JoinLiveKitRoomRequest.newBuilder()
                     .setRoomName(roomName)
                     .setJavaBaseUrl(properties.getPublicBaseUrl())
                     .setServiceApiKey(properties.getSecurity().getServiceApiKey())
+                    .setSttProvider(providerSelector.sttProviderFor(tenantId))
+                    .setTtsProvider(providerSelector.ttsProviderFor(tenantId))
                     .build());
         } catch (StatusRuntimeException exception) {
             log.error("Failed to join LiveKit room {} on the media runtime", roomName, exception);

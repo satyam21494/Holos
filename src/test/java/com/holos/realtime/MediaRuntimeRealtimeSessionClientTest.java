@@ -19,6 +19,8 @@ import com.holos.media.v1.MediaRuntimeGrpc;
 import com.holos.media.v1.StartSessionRequest;
 import com.holos.media.v1.StartSessionResponse;
 import com.holos.media.v1.TurnBoundary;
+import com.holos.tenant.market.TenantMarketProfileProperties;
+import com.holos.tenant.market.TenantMarketProfileProvider;
 import io.grpc.ManagedChannel;
 import io.grpc.Server;
 import io.grpc.inprocess.InProcessChannelBuilder;
@@ -65,7 +67,9 @@ class MediaRuntimeRealtimeSessionClientTest {
         channel = InProcessChannelBuilder.forName(serverName).directExecutor().build();
 
         turnCoordinator = new TurnCoordinator(new AgentProperties());
-        client = new MediaRuntimeRealtimeSessionClient(turnCoordinator, channel);
+        MarketSttTtsProviderSelector providerSelector = new MarketSttTtsProviderSelector(
+                new TenantMarketProfileProvider(new TenantMarketProfileProperties()));
+        client = new MediaRuntimeRealtimeSessionClient(turnCoordinator, providerSelector, channel);
     }
 
     @AfterEach
@@ -82,6 +86,10 @@ class MediaRuntimeRealtimeSessionClientTest {
 
         assertThat(fakeServicer.lastStartRequest.getCallId()).isEqualTo("call-1");
         assertThat(fakeServicer.lastStartRequest.getTenantId()).isEqualTo("metro-power");
+        // An unconfigured tenant defaults to MarketProfile.INDIA (TenantMarketProfileProvider's own
+        // default) -> Sarvam for both STT and TTS.
+        assertThat(fakeServicer.lastStartRequest.getStt().getProvider()).isEqualTo("sarvam");
+        assertThat(fakeServicer.lastStartRequest.getTts().getProvider()).isEqualTo("sarvam");
     }
 
     @Test

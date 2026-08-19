@@ -120,10 +120,19 @@ class _FakeSession:
     just enough shape (room_name, an awaitable run(), an awaitable close()) to prove the manager's
     own scheduling/cancellation/cleanup logic, independent of anything network-related."""
 
-    def __init__(self, room_name: str, java_base_url: str, service_api_key: str = "") -> None:
+    def __init__(
+        self,
+        room_name: str,
+        java_base_url: str,
+        service_api_key: str = "",
+        stt_provider: str = "mock",
+        tts_provider: str = "mock",
+    ) -> None:
         self.room_name = room_name
         self.java_base_url = java_base_url
         self.service_api_key = service_api_key
+        self.stt_provider = stt_provider
+        self.tts_provider = tts_provider
         self.closed = False
         self.ran = asyncio.Event()
 
@@ -141,7 +150,7 @@ class _FakeSession:
 def test_join_schedules_the_session_and_leave_cancels_and_cleans_it_up():
     fake_sessions: dict[str, _FakeSession] = {}
 
-    def factory(room_name: str, java_base_url: str, service_api_key: str = "") -> _FakeSession:
+    def factory(room_name: str, java_base_url: str, service_api_key: str = "", stt_provider: str = "mock", tts_provider: str = "mock") -> _FakeSession:
         session = _FakeSession(room_name, java_base_url)
         fake_sessions[room_name] = session
         return session
@@ -163,7 +172,7 @@ def test_joining_the_same_room_twice_is_a_noop_the_second_time():
     join_count = {"n": 0}
     fake_sessions: dict[str, _FakeSession] = {}
 
-    def factory(room_name: str, java_base_url: str, service_api_key: str = "") -> _FakeSession:
+    def factory(room_name: str, java_base_url: str, service_api_key: str = "", stt_provider: str = "mock", tts_provider: str = "mock") -> _FakeSession:
         join_count["n"] += 1
         session = _FakeSession(room_name, java_base_url)
         fake_sessions[room_name] = session

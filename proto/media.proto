@@ -152,6 +152,12 @@ message JoinLiveKitRoomRequest {
   // unset — the header is simply omitted in that case, the same "off unless configured" default
   // ServiceApiKeyAuthenticationFilter itself already has.
   string service_api_key = 3;
+  // Same provider-selection strings StartSessionRequest.stt/tts.provider already carry
+  // ("mock"/"sarvam"/"deepgram"/"elevenlabs") -- resolved by Java per the tenant's market before
+  // this call is made, the same way MediaRuntimeRealtimeSessionClient resolves them for the
+  // StreamAudio path. Empty defaults to "mock" on the media runtime side.
+  string stt_provider = 4;
+  string tts_provider = 5;
 }
 
 message JoinLiveKitRoomResponse {

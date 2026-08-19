@@ -53,9 +53,13 @@ import org.springframework.stereotype.Component;
  * already confirmed genuine speech the same way OpenAI's own voice-activity detector does, so this
  * mirrors exactly how {@link OpenAiRealtimeSessionClient} calls the same method for the same reason.
  *
- * <p>Not yet true: per-tenant provider selection. {@code agent.realtime.provider} is a single,
- * global choice today, the same as every other realtime provider. Making it per-tenant is part of
- * the shadow-run and migration work later in this stage, not something this class does on its own.
+ * <p>Not yet true: per-tenant *realtime provider* selection. {@code agent.realtime.provider}
+ * (media-runtime vs. OpenAI Realtime vs. mock) is still a single, global choice today. What *is*
+ * per-tenant, via {@link MarketSttTtsProviderSelector}: which STT/TTS vendor media-runtime itself
+ * uses once this provider is selected (Sarvam for India, Deepgram/ElevenLabs for Global) — the same
+ * market-routing shape {@code MarketRoutedSmsProviderPort} already established for SMS. Making
+ * {@code agent.realtime.provider} itself per-tenant is part of the shadow-run and migration work
+ * later in this stage, not something this class does on its own.
  */
 @Component
 @ConditionalOnProperty(name = "agent.realtime.provider", havingValue = "media-runtime")
@@ -64,6 +68,7 @@ public class MediaRuntimeRealtimeSessionClient implements RealtimeSessionClient 
     private static final Logger log = LoggerFactory.getLogger(MediaRuntimeRealtimeSessionClient.class);
 
     private final TurnCoordinator turnCoordinator;
+    private final MarketSttTtsProviderSelector providerSelector;
     private final ManagedChannel channel;
     private final MediaRuntimeGrpc.MediaRuntimeBlockingStub blockingStub;
     private final MediaRuntimeGrpc.MediaRuntimeStub asyncStub;
@@ -83,9 +88,12 @@ public class MediaRuntimeRealtimeSessionClient implements RealtimeSessionClient 
     private final Map<String, Queue<RealtimeOutputEvent>> pendingEvents = new ConcurrentHashMap<>();
 
     @Autowired
-    public MediaRuntimeRealtimeSessionClient(AgentProperties properties, TurnCoordinator turnCoordinator) {
+    public MediaRuntimeRealtimeSessionClient(
+            AgentProperties properties, TurnCoordinator turnCoordinator, MarketSttTtsProviderSelector providerSelector
+    ) {
         this(
                 turnCoordinator,
+                providerSelector,
                 ManagedChannelBuilder
                         .forAddress(
                                 properties.getRealtime().getMediaRuntimeHost(),
@@ -96,8 +104,11 @@ public class MediaRuntimeRealtimeSessionClient implements RealtimeSessionClient 
     }
 
     /** Test-visible: lets a test point this at an in-process server instead of a real network address. */
-    MediaRuntimeRealtimeSessionClient(TurnCoordinator turnCoordinator, ManagedChannel channel) {
+    MediaRuntimeRealtimeSessionClient(
+            TurnCoordinator turnCoordinator, MarketSttTtsProviderSelector providerSelector, ManagedChannel channel
+    ) {
         this.turnCoordinator = turnCoordinator;
+        this.providerSelector = providerSelector;
         this.channel = channel;
         this.blockingStub = MediaRuntimeGrpc.newBlockingStub(channel);
         this.asyncStub = MediaRuntimeGrpc.newStub(channel);
@@ -126,11 +137,12 @@ public class MediaRuntimeRealtimeSessionClient implements RealtimeSessionClient 
     @Override
     public void startSession(CallSession session, String systemInstructions) {
         String callId = session.getSessionId();
+        String tenantId = session.getTenantId();
         StartSessionRequest request = StartSessionRequest.newBuilder()
                 .setCallId(callId)
-                .setTenantId(session.getTenantId())
-                .setStt(ProviderBinding.newBuilder().setProvider("mock").build())
-                .setTts(ProviderBinding.newBuilder().setProvider("mock").build())
+                .setTenantId(tenantId)
+                .setStt(ProviderBinding.newBuilder().setProvider(providerSelector.sttProviderFor(tenantId)).build())
+                .setTts(ProviderBinding.newBuilder().setProvider(providerSelector.ttsProviderFor(tenantId)).build())
                 .build();
 
         // Deliberately the async stub, not the blocking one: this call must return quickly and let

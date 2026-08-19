@@ -9,3 +9,6 @@ from typing import Protocol
 class TtsProvider(Protocol):
     def synthesize(self, text: str) -> Iterator[bytes]:
         """Yields PCM16 chunks. The last chunk yielded is the final one for this utterance."""
+
+    def close(self) -> None:
+        ...

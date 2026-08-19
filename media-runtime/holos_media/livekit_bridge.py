@@ -31,8 +31,7 @@ import threading
 import httpx
 from livekit import api, rtc
 
-from holos_media.providers.stt.mock import MockSttProvider
-from holos_media.providers.tts.mock import MockTtsProvider
+from holos_media.providers.factory import create_stt_provider, create_tts_provider
 from holos_media.providers.turn_detection.mock import MockTurnDetector
 
 logger = logging.getLogger(__name__)
@@ -72,7 +71,14 @@ class RoomBridgeSession:
     `MediaRuntimeServicer`/`livekit_agent.MockLoopSession` already use.
     """
 
-    def __init__(self, room_name: str, java_base_url: str, service_api_key: str = "") -> None:
+    def __init__(
+        self,
+        room_name: str,
+        java_base_url: str,
+        service_api_key: str = "",
+        stt_provider: str = "mock",
+        tts_provider: str = "mock",
+    ) -> None:
         self.room_name = room_name
         self.java_base_url = java_base_url.rstrip("/")
         # The ServiceApiKeyAuthenticationFilter mechanism every other machine-to-machine caller in
@@ -81,14 +87,21 @@ class RoomBridgeSession:
         # agent.security.enabled is false or no service key is configured; the header is simply
         # omitted in that case, matching the filter's own "off unless configured" default.
         self.service_api_key = service_api_key
-        self.stt = MockSttProvider()
+        self.stt = create_stt_provider(stt_provider, sample_rate=SAMPLE_RATE)
         self.turn_detector = MockTurnDetector()
-        self.tts = MockTtsProvider()
+        self.tts = create_tts_provider(tts_provider, sample_rate=SAMPLE_RATE)
         self.room = rtc.Room()
 
     def _on_frame(self, pcm16: bytes, sequence: int) -> str | None:
         """Feeds one inbound frame. Returns the caller's final transcript once their turn ends and
-        one is available; `None` otherwise."""
+        one is available; `None` otherwise.
+
+        Blocking for a real (non-mock) STT provider — `poll_final` makes a real network call once
+        enough audio has accumulated (see e.g. `SarvamSttProvider`'s own docstring) — so `run()`
+        always calls this via `asyncio.to_thread`, never directly on the shared bridge event loop.
+        Cheap and effectively synchronous for the mock, so the thread-pool hop costs nothing that
+        matters there.
+        """
         self.stt.feed(pcm16, sequence)
         self.turn_detector.on_frame(pcm16, sequence)
         if not self.turn_detector.caller_finished():
@@ -142,19 +155,26 @@ class RoomBridgeSession:
                 sequence = 0
                 async for event in stream:
                     sequence += 1
-                    final_text = self._on_frame(bytes(event.frame.data), sequence)
+                    # asyncio.to_thread, not a direct call: a real STT provider's poll_final blocks
+                    # on a network request, and this loop shares one event loop across every room
+                    # LiveKitBridgeManager is bridging — blocking it here would stall all of them.
+                    final_text = await asyncio.to_thread(self._on_frame, bytes(event.frame.data), sequence)
                     if final_text is None:
                         continue
                     logger.info("caller turn finished in room %s, asking Java for a reply", self.room_name)
                     reply_text = await self._decide(http_client, final_text)
                     if not reply_text:
                         continue
-                    for chunk in self.tts.synthesize(reply_text):
+                    # Same reasoning: a real TTS provider's synthesize() blocks on a network request.
+                    chunks = await asyncio.to_thread(lambda: list(self.tts.synthesize(reply_text)))
+                    for chunk in chunks:
                         await source.capture_frame(_pcm16_to_frame(chunk))
         finally:
             await stream.aclose()
 
     async def close(self) -> None:
+        self.stt.close()
+        self.tts.close()
         try:
             await self.room.disconnect()
         except Exception:
@@ -180,7 +200,14 @@ class LiveKitBridgeManager:
         self._sessions: dict[str, concurrent.futures.Future] = {}
         self._lock = threading.Lock()
 
-    def join(self, room_name: str, java_base_url: str, service_api_key: str = "") -> None:
+    def join(
+        self,
+        room_name: str,
+        java_base_url: str,
+        service_api_key: str = "",
+        stt_provider: str = "mock",
+        tts_provider: str = "mock",
+    ) -> None:
         with self._lock:
             if room_name in self._sessions:
                 logger.warning("Already bridging LiveKit room %s; ignoring duplicate join", room_name)
@@ -193,7 +220,8 @@ class LiveKitBridgeManager:
             # "There is no current event loop in thread ...", found only by running this against a
             # real gRPC server, not by writing the code.
             future = asyncio.run_coroutine_threadsafe(
-                self._create_and_run(room_name, java_base_url, service_api_key), self._loop)
+                self._create_and_run(room_name, java_base_url, service_api_key, stt_provider, tts_provider),
+                self._loop)
             self._sessions[room_name] = future
 
     def leave(self, room_name: str) -> None:
@@ -202,8 +230,10 @@ class LiveKitBridgeManager:
         if future is not None:
             future.cancel()
 
-    async def _create_and_run(self, room_name: str, java_base_url: str, service_api_key: str) -> None:
-        session = self._session_factory(room_name, java_base_url, service_api_key)
+    async def _create_and_run(
+        self, room_name: str, java_base_url: str, service_api_key: str, stt_provider: str, tts_provider: str
+    ) -> None:
+        session = self._session_factory(room_name, java_base_url, service_api_key, stt_provider, tts_provider)
         try:
             await session.run()
         except asyncio.CancelledError:
