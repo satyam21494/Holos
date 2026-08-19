@@ -259,6 +259,10 @@ public class BankingVoiceAgentService {
                         .filter(version -> version.getPromptText() != null && !version.getPromptText().isBlank())
                         .findFirst();
                 if (production.isPresent()) {
+                    log.info(
+                            "Using tenant agent's PRODUCTION prompt for session={} tenant={} agent={} version={}",
+                            session.getSessionId(), session.getTenantId(), agentId, production.get().getVersionId()
+                    );
                     return production.get().getPromptText();
                 }
                 log.warn(
