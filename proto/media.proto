@@ -23,6 +23,23 @@ service MediaRuntime {
   // Explicit teardown, called even if the audio stream already closed, so provider-side resources
   // (an open STT connection, a TTS session) are released deterministically rather than on timeout.
   rpc EndSession(EndSessionRequest) returns (EndSessionResponse);
+
+  // LiveKit-native SIP calls are the one case StreamAudio's Java-pushes-audio shape cannot serve:
+  // there is no Java-side LiveKit RTC client (LiveKit's Java SDK is control-plane only — rooms,
+  // tokens, webhooks — not an audio-capable participant), so the control plane cannot capture the
+  // caller's audio itself the way it does from a Twilio/Exotel WebSocket. JoinLiveKitRoom instead
+  // tells the media runtime to become the room participant on Java's behalf: it still only ever
+  // converts audio to text and text to audio, exactly like StreamAudio, but the audio transport for
+  // this one call type is a LiveKit room track rather than a gRPC stream. The "what to say" decision
+  // stays where it always has — the media runtime calls back into Java's own existing
+  // POST /api/v1/ai/sessions/{sessionId}/turns for that, the same synchronous text-in/text-out seat
+  // Stage 7's chat channel already uses, not a new decision surface on this contract.
+  rpc JoinLiveKitRoom(JoinLiveKitRoomRequest) returns (JoinLiveKitRoomResponse);
+
+  // Mirrors EndSession for a LiveKit-native call: releases the room participant and any in-flight
+  // turn-processing for it. Idempotent — leaving a room not currently joined is a no-op, not an
+  // error, the same tolerance EndSession already has for a session that already ended.
+  rpc LeaveLiveKitRoom(LeaveLiveKitRoomRequest) returns (LeaveLiveKitRoomResponse);
 }
 
 message StartSessionRequest {
@@ -117,4 +134,34 @@ message EndSessionRequest {
 }
 
 message EndSessionResponse {
+}
+
+message JoinLiveKitRoomRequest {
+  // The LiveKit room name. Also this call's CallSession id — LiveKitWebhookController starts the
+  // session with the room name as its session id, the same convention a Twilio CallSid already
+  // follows, so no separate correlation id is needed.
+  string room_name = 1;
+  // Where the media runtime calls back for each finished caller turn — normally the Java app's own
+  // base URL (e.g. "http://localhost:8080"), configurable since media-runtime and the Java app are
+  // separate deployable processes.
+  string java_base_url = 2;
+  // Sent back as the "X-Service-Api-Key" header on every /turns call — the same
+  // ServiceApiKeyAuthenticationFilter mechanism every other machine-to-machine caller in this
+  // codebase already uses (grants ROLE_SERVICE, which /api/v1/ai/** already accepts). Empty when
+  // agent.security.enabled is false (nothing to authenticate) or agent.security.service-api-key is
+  // unset — the header is simply omitted in that case, the same "off unless configured" default
+  // ServiceApiKeyAuthenticationFilter itself already has.
+  string service_api_key = 3;
+}
+
+message JoinLiveKitRoomResponse {
+  bool joined = 1;
+}
+
+message LeaveLiveKitRoomRequest {
+  string room_name = 1;
+}
+
+message LeaveLiveKitRoomResponse {
+  bool left = 1;
 }

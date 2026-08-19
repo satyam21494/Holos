@@ -29,6 +29,7 @@ import org.springframework.security.provisioning.InMemoryUserDetailsManager;
 import org.springframework.security.saml2.provider.service.authentication.OpenSaml4AuthenticationProvider;
 import org.springframework.security.web.SecurityFilterChain;
 import org.springframework.security.web.authentication.UsernamePasswordAuthenticationFilter;
+import org.springframework.security.web.util.matcher.AntPathRequestMatcher;
 import org.springframework.web.cors.CorsConfiguration;
 import org.springframework.web.cors.CorsConfigurationSource;
 import org.springframework.web.cors.UrlBasedCorsConfigurationSource;
@@ -89,6 +90,39 @@ public class SecurityConfig {
                         .defaultSuccessUrl("/sso/whoami", true)
                 );
 
+        return http.build();
+    }
+
+    /**
+     * A genuinely separate chain, the same reasoning as {@link #ssoFilterChain}: unlike Twilio's
+     * {@code X-Twilio-Signature} or Exotel's own shared-secret header, LiveKit's webhook auth
+     * (verified inside {@code LiveKitWebhookController} itself, via {@code WebhookReceiver}) is
+     * carried in the standard {@code Authorization} header — the exact header
+     * {@link org.springframework.security.web.authentication.www.BasicAuthenticationFilter}
+     * intercepts on *every* request on the main chain, regardless of that path's own
+     * {@code permitAll} rule, and fails with 401 before authorization is ever evaluated (found only
+     * by sending a real signed webhook against a real running app with security enabled, not by
+     * reading the config). Matching this path to its own chain with no {@code httpBasic} sidesteps
+     * the collision entirely, the same way the SSO chain avoids weakening the main chain's session
+     * policy rather than special-casing it. Always registered, not gated on
+     * {@code agent.livekit.enabled} — when LiveKit is disabled the controller bean simply does not
+     * exist, so a request here 404s the normal way instead of being a security concern.
+     *
+     * <p>Uses {@link AntPathRequestMatcher}, not the plain-string {@code securityMatcher} overload
+     * every other chain here uses: that overload resolves to an MVC-aware matcher requiring a real
+     * {@code HandlerMappingIntrospector} bean, which does not exist when the app boots with
+     * {@code WebApplicationType.NONE} (see {@code ProviderCredentialsValidatorBootTest}) -- found
+     * only by that boot test failing, not by reading the config. A single literal path needs
+     * nothing MVC-aware to match correctly.
+     */
+    @Bean
+    @Order(0)
+    SecurityFilterChain liveKitWebhookFilterChain(HttpSecurity http) throws Exception {
+        http
+                .securityMatcher(new AntPathRequestMatcher("/voice/livekit/webhook"))
+                .csrf(AbstractHttpConfigurer::disable)
+                .sessionManagement(session -> session.sessionCreationPolicy(SessionCreationPolicy.STATELESS))
+                .authorizeHttpRequests(authorize -> authorize.anyRequest().permitAll());
         return http.build();
     }
 

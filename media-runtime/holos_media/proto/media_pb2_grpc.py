@@ -54,6 +54,16 @@ class MediaRuntimeStub:
                 request_serializer=media__pb2.EndSessionRequest.SerializeToString,
                 response_deserializer=media__pb2.EndSessionResponse.FromString,
                 _registered_method=True)
+        self.JoinLiveKitRoom = channel.unary_unary(
+                '/holos.media.v1.MediaRuntime/JoinLiveKitRoom',
+                request_serializer=media__pb2.JoinLiveKitRoomRequest.SerializeToString,
+                response_deserializer=media__pb2.JoinLiveKitRoomResponse.FromString,
+                _registered_method=True)
+        self.LeaveLiveKitRoom = channel.unary_unary(
+                '/holos.media.v1.MediaRuntime/LeaveLiveKitRoom',
+                request_serializer=media__pb2.LeaveLiveKitRoomRequest.SerializeToString,
+                response_deserializer=media__pb2.LeaveLiveKitRoomResponse.FromString,
+                _registered_method=True)
 
 
 class MediaRuntimeServicer:
@@ -88,6 +98,31 @@ class MediaRuntimeServicer:
         context.set_details('Method not implemented!')
         raise NotImplementedError('Method not implemented!')
 
+    def JoinLiveKitRoom(self, request, context):
+        """LiveKit-native SIP calls are the one case StreamAudio's Java-pushes-audio shape cannot serve:
+        there is no Java-side LiveKit RTC client (LiveKit's Java SDK is control-plane only — rooms,
+        tokens, webhooks — not an audio-capable participant), so the control plane cannot capture the
+        caller's audio itself the way it does from a Twilio/Exotel WebSocket. JoinLiveKitRoom instead
+        tells the media runtime to become the room participant on Java's behalf: it still only ever
+        converts audio to text and text to audio, exactly like StreamAudio, but the audio transport for
+        this one call type is a LiveKit room track rather than a gRPC stream. The "what to say" decision
+        stays where it always has — the media runtime calls back into Java's own existing
+        POST /api/v1/ai/sessions/{sessionId}/turns for that, the same synchronous text-in/text-out seat
+        Stage 7's chat channel already uses, not a new decision surface on this contract.
+        """
+        context.set_code(grpc.StatusCode.UNIMPLEMENTED)
+        context.set_details('Method not implemented!')
+        raise NotImplementedError('Method not implemented!')
+
+    def LeaveLiveKitRoom(self, request, context):
+        """Mirrors EndSession for a LiveKit-native call: releases the room participant and any in-flight
+        turn-processing for it. Idempotent — leaving a room not currently joined is a no-op, not an
+        error, the same tolerance EndSession already has for a session that already ended.
+        """
+        context.set_code(grpc.StatusCode.UNIMPLEMENTED)
+        context.set_details('Method not implemented!')
+        raise NotImplementedError('Method not implemented!')
+
 
 def add_MediaRuntimeServicer_to_server(servicer, server):
     rpc_method_handlers = {
@@ -105,6 +140,16 @@ def add_MediaRuntimeServicer_to_server(servicer, server):
                     servicer.EndSession,
                     request_deserializer=media__pb2.EndSessionRequest.FromString,
                     response_serializer=media__pb2.EndSessionResponse.SerializeToString,
+            ),
+            'JoinLiveKitRoom': grpc.unary_unary_rpc_method_handler(
+                    servicer.JoinLiveKitRoom,
+                    request_deserializer=media__pb2.JoinLiveKitRoomRequest.FromString,
+                    response_serializer=media__pb2.JoinLiveKitRoomResponse.SerializeToString,
+            ),
+            'LeaveLiveKitRoom': grpc.unary_unary_rpc_method_handler(
+                    servicer.LeaveLiveKitRoom,
+                    request_deserializer=media__pb2.LeaveLiveKitRoomRequest.FromString,
+                    response_serializer=media__pb2.LeaveLiveKitRoomResponse.SerializeToString,
             ),
     }
     generic_handler = grpc.method_handlers_generic_handler(
@@ -193,6 +238,60 @@ class MediaRuntime:
             '/holos.media.v1.MediaRuntime/EndSession',
             media__pb2.EndSessionRequest.SerializeToString,
             media__pb2.EndSessionResponse.FromString,
+            options,
+            channel_credentials,
+            insecure,
+            call_credentials,
+            compression,
+            wait_for_ready,
+            timeout,
+            metadata,
+            _registered_method=True)
+
+    @staticmethod
+    def JoinLiveKitRoom(request,
+            target,
+            options=(),
+            channel_credentials=None,
+            call_credentials=None,
+            insecure=False,
+            compression=None,
+            wait_for_ready=None,
+            timeout=None,
+            metadata=None):
+        return grpc.experimental.unary_unary(
+            request,
+            target,
+            '/holos.media.v1.MediaRuntime/JoinLiveKitRoom',
+            media__pb2.JoinLiveKitRoomRequest.SerializeToString,
+            media__pb2.JoinLiveKitRoomResponse.FromString,
+            options,
+            channel_credentials,
+            insecure,
+            call_credentials,
+            compression,
+            wait_for_ready,
+            timeout,
+            metadata,
+            _registered_method=True)
+
+    @staticmethod
+    def LeaveLiveKitRoom(request,
+            target,
+            options=(),
+            channel_credentials=None,
+            call_credentials=None,
+            insecure=False,
+            compression=None,
+            wait_for_ready=None,
+            timeout=None,
+            metadata=None):
+        return grpc.experimental.unary_unary(
+            request,
+            target,
+            '/holos.media.v1.MediaRuntime/LeaveLiveKitRoom',
+            media__pb2.LeaveLiveKitRoomRequest.SerializeToString,
+            media__pb2.LeaveLiveKitRoomResponse.FromString,
             options,
             channel_credentials,
             insecure,

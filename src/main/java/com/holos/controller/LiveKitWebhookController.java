@@ -2,6 +2,7 @@ package com.holos.controller;
 
 import com.holos.config.LiveKitProperties;
 import com.holos.observability.OperationalMetrics;
+import com.holos.realtime.LiveKitMediaBridgeClient;
 import com.holos.service.BankingVoiceAgentService;
 import com.holos.voice.VoiceProvider;
 import io.livekit.server.WebhookReceiver;
@@ -35,11 +36,15 @@ import org.springframework.web.server.ResponseStatusException;
  * non-SIP participants (an ordinary browser/WebRTC participant joining the same room later would
  * also fire {@code participant_joined}) so this never starts a second session for the same call.
  *
- * <p>This is deliberately the full extent of the Java-side wiring for now: it creates a
- * {@code CallSession}, exactly as every other inbound provider does, but does not yet bridge that
- * session's audio to anything — {@code holos_media.livekit_agent}'s room participant and this
- * webhook-created session are not yet connected to each other. See
- * docs/holos-rebuild-plan.md's Stage 6 entry for why that bridge is separate, later work.
+ * <p>The Java-side wiring closes the loop with {@link LiveKitMediaBridgeClient}: once the
+ * {@code CallSession} exists, {@code joinRoom} tells the media runtime to become the room
+ * participant and start bridging the caller's audio through the existing mock STT/turn-detection
+ * loop, calling back into this app's own {@code POST /api/v1/ai/sessions/{sessionId}/turns} for
+ * each finished turn — see {@code proto/media.proto}'s {@code JoinLiveKitRoom} javadoc for the full
+ * reasoning. On {@code participant_left}/{@code room_finished} the session and the room participant
+ * are torn down the same way: {@code endSession} closes out billing/QA/post-call analysis exactly
+ * as {@code BankMediaStreamHandler.afterConnectionClosed} already does for a Twilio/Exotel call,
+ * and {@code leaveRoom} releases the media runtime's room participant.
  */
 @RestController
 @RequestMapping("/voice/livekit")
@@ -48,19 +53,24 @@ import org.springframework.web.server.ResponseStatusException;
 public class LiveKitWebhookController {
 
     private static final String PARTICIPANT_JOINED = "participant_joined";
+    private static final String PARTICIPANT_LEFT = "participant_left";
+    private static final String ROOM_FINISHED = "room_finished";
 
     private final BankingVoiceAgentService bankingVoiceAgentService;
     private final OperationalMetrics operationalMetrics;
     private final WebhookReceiver webhookReceiver;
+    private final LiveKitMediaBridgeClient mediaBridgeClient;
 
     public LiveKitWebhookController(
             BankingVoiceAgentService bankingVoiceAgentService,
             OperationalMetrics operationalMetrics,
-            LiveKitProperties properties
+            LiveKitProperties properties,
+            LiveKitMediaBridgeClient mediaBridgeClient
     ) {
         this.bankingVoiceAgentService = bankingVoiceAgentService;
         this.operationalMetrics = operationalMetrics;
         this.webhookReceiver = new WebhookReceiver(properties.getApiKey(), properties.getApiSecret());
+        this.mediaBridgeClient = mediaBridgeClient;
     }
 
     @PostMapping("/webhook")
@@ -69,24 +79,32 @@ public class LiveKitWebhookController {
             @RequestHeader(name = "Authorization", required = false) String authHeader
     ) {
         LivekitWebhook.WebhookEvent event = verify(rawBody, authHeader);
+        String roomName = event.getRoom().getName();
 
-        boolean isSipCallStart = PARTICIPANT_JOINED.equals(event.getEvent())
-                && event.getParticipant().getKind() == LivekitModels.ParticipantInfo.Kind.SIP;
+        boolean isSipParticipant = event.getParticipant().getKind() == LivekitModels.ParticipantInfo.Kind.SIP;
+        boolean isSipCallStart = PARTICIPANT_JOINED.equals(event.getEvent()) && isSipParticipant;
+        boolean isCallEnd = ROOM_FINISHED.equals(event.getEvent())
+                || (PARTICIPANT_LEFT.equals(event.getEvent()) && isSipParticipant);
 
         if (isSipCallStart) {
             bankingVoiceAgentService.startSession(
-                    event.getRoom().getName(),
+                    roomName,
                     event.getParticipant().getIdentity(),
                     "",
                     VoiceProvider.LIVEKIT.name()
             );
+            mediaBridgeClient.joinRoom(roomName);
+        } else if (isCallEnd) {
+            bankingVoiceAgentService.endSession(roomName);
+            mediaBridgeClient.leaveRoom(roomName);
         }
 
         return Map.of(
                 "status", "accepted",
                 "provider", VoiceProvider.LIVEKIT.name(),
                 "event", event.getEvent(),
-                "sessionStarted", isSipCallStart
+                "sessionStarted", isSipCallStart,
+                "sessionEnded", isCallEnd
         );
     }
 

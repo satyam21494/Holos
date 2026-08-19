@@ -1057,7 +1057,7 @@ This is where the existing frontend assets get used.
         unreferenced file noted during research — left untouched as genuinely unrelated dead code, not
         part of "integrating the web assets," flagged separately rather than folded in here.
 
-### Stage 6 — Telephony depth (6–8 wk) — in progress (batch calling done; SIP trunking not started)
+### Stage 6 — Telephony depth (6–8 wk) — in progress (batch calling done; SIP trunking bridge live-verified, real STT/TTS and real carrier trunking remain)
 
 - [ ] SIP trunking via LiveKit Agents (native) or Jambonz
     - [x] Provider research + connectivity scaffold — researched against the real current
@@ -2497,12 +2497,95 @@ above, since the turn-by-turn detail already lives in each checklist item's own 
 file for `[x]`) and in `production-readiness-delta.md`'s Slice log; repeating it here would only be
 duplication, not new information.**
 
-**Stage 6 (Telephony depth) — batch calling done, SIP trunking not started.** Batch calling shipped
-end to end: `CampaignDispatcher` (a scheduled, transactional-batch relay-shaped dialer, the same
+**Stage 6 (Telephony depth) — batch calling done, SIP trunking now end-to-end live-verified
+(2026-08-20), real STT/TTS and real carrier trunking still not built.** Batch calling shipped end
+to end: `CampaignDispatcher` (a scheduled, transactional-batch relay-shaped dialer, the same
 discipline `KafkaOutboxRelay`/`ClickHouseOutboxRelay` already established), `CampaignController`,
 and `CampaignConversionResolver` mapping real Twilio call-status callbacks to a
-`CampaignTargetOutcome`. SIP trunking via LiveKit Agents/Jambonz remains genuinely unstarted — no
-code exists for it.
+`CampaignTargetOutcome`.
+
+SIP trunking via LiveKit was **not** "genuinely unstarted" as this section previously (and, by the
+time this was checked, incorrectly) claimed — that line had gone stale against real code already in
+the repo (`LiveKitWebhookController`, `holos_media/livekit_agent.py`, the `infra/docker-compose.yml`
+`telephony` profile) and was corrected only after being checked against the actual codebase rather
+than trusted. What that earlier work had explicitly and honestly left undone was the one real open
+question: Java has no LiveKit RTC client (LiveKit's Java SDK is control-plane only — rooms, tokens,
+webhooks — never an audio-capable participant), so nothing bridged a LiveKit room's real audio to
+this platform's own decision-making. That bridge is what this slice built and live-verified:
+
+- `proto/media.proto` grew two new RPCs, `JoinLiveKitRoom`/`LeaveLiveKitRoom` — media-runtime
+  becomes the room participant on Java's behalf (the only process with any RTC capability at all),
+  but the "what to say" decision is still made entirely by Java: `holos_media/livekit_bridge.py`'s
+  `RoomBridgeSession` runs the same mock STT/turn-detection loop `MediaRuntimeServicer` already uses
+  for Twilio-sourced calls, and on every finished caller turn calls back into Java's own existing
+  `POST /api/v1/ai/sessions/{sessionId}/turns` — Stage 7's chat channel's endpoint, reused exactly
+  as-is, not a new decision surface. `LiveKitMediaBridgeClient` (Java) and `LiveKitBridgeManager`
+  (Python, one dedicated background asyncio loop per media-runtime process) wire `JoinLiveKitRoom`
+  into `LiveKitWebhookController`'s existing `participant_joined` handling and `LeaveLiveKitRoom`
+  into a new `participant_left`/`room_finished` handler that also now calls
+  `BankingVoiceAgentService.endSession` — the earlier slice created a session on join but never
+  closed one on hangup at all.
+- Machine-to-machine auth for media-runtime's callback into `/turns` reuses
+  `ServiceApiKeyAuthenticationFilter`'s existing `ROLE_SERVICE` mechanism (the `X-Service-Api-Key`
+  header, plumbed through `JoinLiveKitRoomRequest.service_api_key`) rather than inventing a second
+  auth path — the same "reuse what exists" discipline the credential-provider work earlier in this
+  document already established.
+
+  **Four real bugs found only by live-running this against real LiveKit/gRPC/Spring processes, not
+  by writing or unit-testing the code** — matching this stage's own established "two real bugs found
+  only by running this" precedent from the original connectivity-proof slice:
+  1. `MediaRuntimeRealtimeSessionClient` and the new `LiveKitMediaBridgeClient` both had a public
+     constructor Spring could never actually autowire (missing `@Autowired` on a class with more
+     than one constructor) — silent because no existing test ever built either bean through a real
+     Spring container; every test constructed them directly. Fixed by adding the missing annotation
+     to both; `MediaRuntimeRealtimeSessionClient`'s instance of this bug predates this slice
+     entirely and had never been caught.
+  2. `/voice/livekit/webhook` was never added to Spring Security's public-path allowlist (only
+     Twilio/Exotel's inbound/status paths were) — the route 401'd outright with security enabled,
+     the actual application default, before ever reaching `LiveKitWebhookController`'s own JWT
+     verification.
+  3. Even once allowlisted, LiveKit's own bare-JWT `Authorization` header collided with Spring
+     Security's `httpBasic()` filter, which intercepts any `Authorization` header on the main filter
+     chain regardless of that path's own `permitAll` rule and fails closed before authorization is
+     evaluated. Fixed with a genuinely separate `SecurityFilterChain` scoped only to this path (the
+     same pattern the existing SSO chain already uses for its own reason), using
+     `AntPathRequestMatcher` rather than the plain-string `securityMatcher` overload — that overload
+     resolves to an MVC-aware matcher requiring a `HandlerMappingIntrospector` bean, which does not
+     exist when the app boots with `WebApplicationType.NONE`
+     (`ProviderCredentialsValidatorBootTest`), a second real regression this fix itself introduced
+     and then corrected before being called done.
+  4. `RoomBridgeSession`'s `rtc.Room()` must be constructed on the bridge's own background asyncio
+     loop thread, not on whichever gRPC `ThreadPoolExecutor` thread calls `JoinLiveKitRoom` —
+     `rtc.Room.__init__` binds itself to the calling thread's current event loop, and a gRPC handler
+     thread has none. Fixed by moving `session_factory(...)` construction inside the scheduled
+     coroutine itself.
+
+  **Live-verified end to end against real processes** (self-hosted `livekit-server`/`livekit-sip`
+  via `docker compose --profile telephony`, the real `media-runtime` gRPC server, and the real Java
+  app, no mocks): sent a real signed LiveKit `participant_joined` webhook, confirmed the media
+  runtime genuinely joined the real LiveKit room as `holos-livekit-agent`; joined a second,
+  synthetic-caller process into the same room and streamed real WebRTC audio frames; confirmed the
+  bridge's mock STT/turn-detector correctly detected a finished turn and made a real authenticated
+  HTTP call to Java's `/turns` endpoint; confirmed `GET .../memory` afterward showed a genuine
+  recorded transcript exchange (`"customer: mock final transcript"` /
+  `"agent: I can help with balances, cards, loans, branch information, and safe escalation to a
+  banker."`) proving a real `BankingVoiceAgentService` orchestration decision, not a stub, drove the
+  reply; then sent a `room_finished` webhook and confirmed the session was genuinely torn down
+  (`GET .../memory` now 404) and the media runtime disconnected from the room.
+
+  **What this does not yet prove, named honestly rather than silently implied**: real STT/TTS
+  providers (still the mocks, same as every other Stage 3 gap already named for the rest of this
+  platform); a real SIP carrier trunk (no carrier account exists in this environment —
+  `livekit-sip` binding cleanly and resolving a real external IP via STUN, already proven in the
+  original slice, remains the honest limit of what's verifiable here); and real per-tenant call
+  routing for a LiveKit-originated call — unlike Twilio/Exotel's `InboundCallRoutingService`
+  (dialed-number → tenant), `LiveKitWebhookController` still starts every session under
+  `CallSession.DEFAULT_TENANT_ID` unconditionally, which is why the live verification above ran with
+  `agent.security.enabled=false`: with security enabled, `TenantAccessResolver` correctly refuses a
+  bare `ROLE_SERVICE` principal's request against the default tenant ("This principal is not
+  entitled to the requested tenant") once real per-tenant LiveKit routing exists to resolve a real
+  tenant for it. Genuinely deferred, real, and named here rather than worked around by weakening
+  tenant entitlement for the service credential.
 
 **Stage 7 (Channels) — done.** Chat (`AiOrchestratorController`'s existing channel literal changed
 from a placeholder to `"CHAT"`, `BankingVoiceAgentService` routes chat-channel sessions around the
@@ -2558,7 +2641,12 @@ Everything below is a real, checked gap — not a guess — cross-referenced aga
   currently impossible rather than deferred — "by agent" sampling needs `CallSession`/`call_sessions`
   to record which `AgentVersion` ran a call, which nothing does today; not a gap in the QA feature
   itself, a gap in a different, not-yet-built piece of session tracking.
-- **Stage 6**: SIP trunking via LiveKit Agents or Jambonz — genuinely unstarted, no code exists.
+- **Stage 6**: SIP trunking via LiveKit — the Java↔media-runtime audio bridge is now built and
+  live-verified end to end (2026-08-20; see §12's Stage 6 entry for the full account). What
+  remains: real STT/TTS providers (still the mocks), a real SIP carrier trunk (no carrier account
+  exists in this environment), and real per-tenant call routing for a LiveKit-originated call (every
+  session still starts under `CallSession.DEFAULT_TENANT_ID`, unlike Twilio/Exotel's
+  `InboundCallRoutingService`).
 - **Stage 9**: the DPDP DPA and CERT-In empanelled VAPT themselves — external instruments, not
   something more code in this repository can produce. `docs/dpdp-cert-in-readiness.md`'s own
   priority list is the recommended next engineering step before either is pursued, starting with the
