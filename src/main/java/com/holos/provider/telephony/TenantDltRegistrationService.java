@@ -108,7 +108,11 @@ public class TenantDltRegistrationService {
      * the paperwork, not the vendor account" path this whole flow exists for. Supplying all four
      * means the tenant is also bringing their own Exotel account, on top of their own DLT
      * registration -- full BYOC, same as connecting directly through
-     * {@link TenantTelephonyCredentialService#connect}, just arrived at via this guided flow. */
+     * {@link TenantTelephonyCredentialService#connect}, just arrived at via this guided flow.
+     *
+     * <p>Always activates against {@link TelephonyCredentialProvider#EXOTEL}; see
+     * {@link #activate(String, TelephonyCredentialProvider, String, String, String, String)} to
+     * activate against {@link TelephonyCredentialProvider#KALEYRA} instead. */
     @Transactional
     public TenantDltRegistration activate(
             String tenantId,
@@ -117,14 +121,57 @@ public class TenantDltRegistrationService {
             String exotelApiToken,
             String exotelSubdomain
     ) {
+        return activate(tenantId, TelephonyCredentialProvider.EXOTEL, exotelAccountSid, exotelApiKey, exotelApiToken, exotelSubdomain);
+    }
+
+    /** Same shape as {@link #activate(String, String, String, String, String)}, generalized to let
+     * a tenant activate their approved DLT registration against either
+     * {@link TelephonyCredentialProvider#EXOTEL} or {@link TelephonyCredentialProvider#KALEYRA} --
+     * "Keep Kaleyra for SMS/DLT with exotel" made both valid options, since DLT sender-id/entity/
+     * template registration is a TRAI requirement tied to the tenant's brand, not to a specific
+     * vendor account. {@code accountSid}/{@code apiKey}/{@code apiToken}/{@code subdomain} null
+     * together means "use the platform's own shared account for the chosen provider"; supplying
+     * {@code accountSid} brings the tenant's own account for that provider instead. Once activated,
+     * {@code MarketRoutedSmsProviderPort} routes this tenant's India SMS through whichever provider
+     * was chosen here (see {@code TenantTelephonyCredentialResolver#hasKaleyraConnected}). */
+    @Transactional
+    public TenantDltRegistration activate(
+            String tenantId,
+            TelephonyCredentialProvider provider,
+            String accountSid,
+            String apiKey,
+            String apiToken,
+            String subdomain
+    ) {
+        TelephonyCredentialProvider effectiveProvider = provider == null ? TelephonyCredentialProvider.EXOTEL : provider;
+        if (effectiveProvider != TelephonyCredentialProvider.EXOTEL && effectiveProvider != TelephonyCredentialProvider.KALEYRA) {
+            throw new IllegalArgumentException(
+                    "DLT registration can only activate against EXOTEL or KALEYRA, got: " + effectiveProvider);
+        }
+
         TenantDltRegistration registration = require(tenantId);
         registration.requireStatus(DltRegistrationStatus.TEMPLATE_APPROVED);
 
-        boolean bringsOwnExotelAccount = exotelAccountSid != null && !exotelAccountSid.isBlank();
-        if (bringsOwnExotelAccount) {
+        boolean bringsOwnAccount = accountSid != null && !accountSid.isBlank();
+        if (bringsOwnAccount && effectiveProvider == TelephonyCredentialProvider.KALEYRA) {
+            // Kaleyra has one secret (its api-key), not Exotel's separate api-key/api-token pair --
+            // TenantTelephonyCredential.authToken is where that single secret belongs (see
+            // TenantTelephonyCredentialResolver.kaleyraFor), so it is the `apiKey` param that maps
+            // to the authToken slot here, not `apiToken`.
             credentialService.connect(
-                    tenantId, TelephonyCredentialProvider.EXOTEL,
-                    exotelAccountSid, exotelApiToken, exotelApiKey, null, exotelSubdomain,
+                    tenantId, effectiveProvider,
+                    accountSid, apiKey, null, null, subdomain,
+                    registration.getApprovedSenderId(), registration.getPrincipalEntityId(), registration.getDltTemplateId()
+            );
+        } else if (bringsOwnAccount) {
+            credentialService.connect(
+                    tenantId, effectiveProvider,
+                    accountSid, apiToken, apiKey, null, subdomain,
+                    registration.getApprovedSenderId(), registration.getPrincipalEntityId(), registration.getDltTemplateId()
+            );
+        } else if (effectiveProvider == TelephonyCredentialProvider.KALEYRA) {
+            credentialService.connectPlatformManagedKaleyra(
+                    tenantId,
                     registration.getApprovedSenderId(), registration.getPrincipalEntityId(), registration.getDltTemplateId()
             );
         } else {

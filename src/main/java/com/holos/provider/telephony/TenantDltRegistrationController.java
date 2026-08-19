@@ -98,9 +98,9 @@ public class TenantDltRegistrationController {
             @PathVariable String tenantId, @RequestBody(required = false) ActivateDltRegistrationRequest request
     ) {
         ActivateDltRegistrationRequest body = request == null
-                ? new ActivateDltRegistrationRequest(null, null, null, null) : request;
+                ? new ActivateDltRegistrationRequest(null, null, null, null, null) : request;
         return withStateErrorHandling(() -> service.activate(
-                tenantId, body.exotelAccountSid(), body.exotelApiKey(), body.exotelApiToken(), body.exotelSubdomain()));
+                tenantId, body.provider(), body.exotelAccountSid(), body.exotelApiKey(), body.exotelApiToken(), body.exotelSubdomain()));
     }
 
     private TenantDltRegistrationResponse withStateErrorHandling(java.util.function.Supplier<TenantDltRegistration> action) {

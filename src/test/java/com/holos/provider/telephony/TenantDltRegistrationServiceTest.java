@@ -74,6 +74,38 @@ class TenantDltRegistrationServiceTest {
     }
 
     @Test
+    void activatingAgainstKaleyraWithNoAccountSuppliedUsesThePlatformManagedKaleyraPath() {
+        TenantDltRegistration registration = readyToActivate();
+        when(repository.findByTenantId("acme-dlt")).thenReturn(Optional.of(registration));
+        when(credentialService.connectPlatformManagedKaleyra(any(), any(), any(), any()))
+                .thenReturn(mock(TenantTelephonyCredential.class));
+
+        TenantDltRegistration result = service.activate(
+                "acme-dlt", TelephonyCredentialProvider.KALEYRA, null, null, null, null);
+
+        verify(credentialService).connectPlatformManagedKaleyra(
+                eq("acme-dlt"), eq("ACMEUT"), eq("PE12345"), eq("TPL98765"));
+        verify(credentialService, never()).connectPlatformManagedExotel(any(), any(), any(), any());
+        verify(credentialService, never()).connect(any(), any(), any(), any(), any(), any(), any(), any(), any(), any());
+        assertThat(result.getStatus()).isEqualTo(DltRegistrationStatus.ACTIVE);
+    }
+
+    @Test
+    void activatingAgainstKaleyraWithAnAccountSuppliedUsesTheTenantProvidedPathInstead() {
+        TenantDltRegistration registration = readyToActivate();
+        when(repository.findByTenantId("acme-dlt")).thenReturn(Optional.of(registration));
+        when(credentialService.connect(any(), any(), any(), any(), any(), any(), any(), any(), any(), any()))
+                .thenReturn(mock(TenantTelephonyCredential.class));
+
+        service.activate("acme-dlt", TelephonyCredentialProvider.KALEYRA, "KLtenant", "tenant-apikey", null, "api.in.kaleyra.io");
+
+        verify(credentialService).connect(
+                eq("acme-dlt"), eq(TelephonyCredentialProvider.KALEYRA), eq("KLtenant"), eq("tenant-apikey"),
+                eq(null), eq(null), eq("api.in.kaleyra.io"), eq("ACMEUT"), eq("PE12345"), eq("TPL98765"));
+        verify(credentialService, never()).connectPlatformManagedKaleyra(any(), any(), any(), any());
+    }
+
+    @Test
     void activatingBeforeTemplateApprovalIsRejected() {
         TenantDltRegistration registration = new TenantDltRegistration(
                 "acme-dlt", DltPlatform.JIO_TRUECONNECT, "Acme Utilities", "22AAAAA0000A1Z5", "AAAAA0000A", "Jane Doe");

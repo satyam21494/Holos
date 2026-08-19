@@ -68,6 +68,19 @@ public class TenantTelephonyCredentialController {
         return TenantTelephonyCredentialResponse.from(credential);
     }
 
+    /** The Plivo equivalent of {@link #provisionTwilioSubaccount}: creates a real Plivo Subaccount
+     * under the platform's own master account and connects it for the tenant automatically. Credential
+     * storage only — see {@code TelephonyCredentialProvider}'s own javadoc for why live Plivo call
+     * handling is deliberately not built yet. */
+    @PostMapping("/PLIVO/subaccount")
+    public TenantTelephonyCredentialResponse provisionPlivoSubaccount(
+            @PathVariable String tenantId, @RequestBody(required = false) ProvisionPlivoSubaccountRequest request
+    ) {
+        String name = request == null ? null : request.name();
+        TenantTelephonyCredential credential = service.provisionPlivoSubaccount(tenantId, name);
+        return TenantTelephonyCredentialResponse.from(credential);
+    }
+
     @GetMapping
     public List<TenantTelephonyCredentialResponse> list(@PathVariable String tenantId) {
         return service.list(tenantId).stream().map(TenantTelephonyCredentialResponse::from).toList();
