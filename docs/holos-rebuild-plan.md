@@ -2607,6 +2607,33 @@ Everything below is a real, checked gap — not a guess — cross-referenced aga
   LeadSquared's combined "Create Lead and Activity" endpoint contract could not be confirmed against
   a live source, and fabricating a plausible-looking request shape risked silently sending malformed
   requests to a real account.
+- **Tenant-level provider credentials**: closes the "every tenant currently rides on your own
+  Twilio/Exotel/OpenAI keys" gap named above -- for one slice, not all three. `PUT
+  /api/v1/tenants/{tenantId}/telephony-credentials/{TWILIO|EXOTEL}`
+  (`TenantTelephonyCredentialController`) lets a tenant bring their own Twilio and/or Exotel
+  account, encrypted at rest (`EncryptedCredentialConverter`, AES-256-GCM, fails closed if
+  `PROVIDER_CREDENTIAL_ENCRYPTION_KEY` is unset -- deliberately not the same silent-plaintext-
+  fallback `RedactedTextEncryptionConverter` accepts for transcripts, since a real vendor API
+  secret is a materially worse thing to leak). Wired into SMS sending only (`TwilioSmsClient`,
+  `ExotelSmsClient`, both via `TenantTelephonyCredentialResolver`, falling back to the platform
+  default when a tenant hasn't connected their own) -- live-verified against the real database:
+  a tenant's own credentials are genuinely encrypted at rest, decrypt correctly on read, and are
+  never echoed back in plaintext (masked in every response, same discipline `CrmConnectionResponse`
+  already established).
+
+  Deliberately **not** wired in this slice, named honestly rather than silently left broken:
+  1. **OpenAI Realtime** (live-call voice) -- architecturally different from a REST-client credential
+     swap (a per-session WebSocket connection, `OpenAiRealtimeSessionClient`), not a small extension
+     of this pattern.
+  2. **Exotel phone-number provisioning** (`HttpExotelPhoneNumberClient`/`NumberProvisioningService`)
+     -- the `ExotelPhoneNumberClient` interface itself has no `tenantId`/credential parameter today;
+     wiring this in means a breaking interface change, not just a new call site.
+  3. **Inbound webhook signature validation** (`VoiceCallController.validateTwilioIfConfigured`/
+     `validateExotelIfConfigured`) -- runs *before* the dialed number resolves which tenant owns the
+     call, so there is no tenant to look up a credential for yet at that point in the request.
+  4. **Outbound demo calls, WhatsApp (`TwilioWhatsAppClient`), and campaign dispatch
+     (`CampaignDispatcher`)** -- all three already carry a `tenantId` at their call site and could
+     follow this exact same resolver pattern; simply not done yet.
 
 Everything else this document originally scoped — Stage 0 in full, Stage 4 (minus the one named
 exception), and all of Stages 5 through 9's own checklist items (minus the DPA/VAPT instruments

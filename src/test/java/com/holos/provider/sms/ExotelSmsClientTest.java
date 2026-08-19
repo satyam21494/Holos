@@ -2,9 +2,16 @@ package com.holos.provider.sms;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.when;
 
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.holos.config.AgentProperties;
+import com.holos.provider.telephony.TelephonyCredentialProvider;
+import com.holos.provider.telephony.TenantTelephonyCredential;
+import com.holos.provider.telephony.TenantTelephonyCredentialRepository;
+import com.holos.provider.telephony.TenantTelephonyCredentialResolver;
 import com.sun.net.httpserver.HttpServer;
 import java.io.ByteArrayOutputStream;
 import java.io.IOException;
@@ -12,6 +19,7 @@ import java.io.InputStream;
 import java.io.OutputStream;
 import java.net.InetSocketAddress;
 import java.nio.charset.StandardCharsets;
+import java.util.Optional;
 import java.util.concurrent.atomic.AtomicReference;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
@@ -53,7 +61,7 @@ class ExotelSmsClientTest {
         });
         server.start();
         resolveBaseUrl();
-        ExotelSmsClient client = new ExotelSmsClient(new ObjectMapper(), properties(), baseUrl);
+        ExotelSmsClient client = new ExotelSmsClient(new ObjectMapper(), resolver(), baseUrl);
 
         client.send(new SmsMessage("torrent-power", "+919000000000", "Your OTP is 123456"));
 
@@ -79,7 +87,10 @@ class ExotelSmsClientTest {
         AgentProperties properties = properties();
         properties.getVoice().getExotel().setSmsDltEntityId("dlt-entity-1");
         properties.getVoice().getExotel().setSmsDltTemplateId("dlt-template-1");
-        ExotelSmsClient client = new ExotelSmsClient(new ObjectMapper(), properties, baseUrl);
+        TenantTelephonyCredentialRepository repository = mock(TenantTelephonyCredentialRepository.class);
+        when(repository.findByTenantIdAndProviderAndEnabledTrue(any(), any())).thenReturn(Optional.empty());
+        ExotelSmsClient client = new ExotelSmsClient(
+                new ObjectMapper(), new TenantTelephonyCredentialResolver(repository, properties), baseUrl);
 
         client.send(new SmsMessage("torrent-power", "+919000000000", "Your OTP is 123456"));
 
@@ -99,11 +110,48 @@ class ExotelSmsClientTest {
         });
         server.start();
         resolveBaseUrl();
-        ExotelSmsClient client = new ExotelSmsClient(new ObjectMapper(), properties(), baseUrl);
+        ExotelSmsClient client = new ExotelSmsClient(new ObjectMapper(), resolver(), baseUrl);
 
         assertThatThrownBy(() -> client.send(new SmsMessage("torrent-power", "+919000000000", "Hello")))
                 .isInstanceOf(SmsApiException.class)
                 .hasMessageContaining("invalid sender id");
+    }
+
+    @Test
+    void aTenantsOwnConnectedCredentialsAreUsedInsteadOfThePlatformDefault() throws Exception {
+        AtomicReference<String> receivedPath = new AtomicReference<>();
+        AtomicReference<String> receivedBody = new AtomicReference<>();
+        server.createContext("/", exchange -> {
+            receivedPath.set(exchange.getRequestURI().getPath());
+            receivedBody.set(readBody(exchange.getRequestBody()));
+            byte[] payload = ("{\"SMSMessage\":{\"Sid\":\"sm123\",\"Status\":\"queued\"}}")
+                    .getBytes(StandardCharsets.UTF_8);
+            exchange.sendResponseHeaders(200, payload.length);
+            try (OutputStream out = exchange.getResponseBody()) {
+                out.write(payload);
+            }
+        });
+        server.start();
+        resolveBaseUrl();
+        TenantTelephonyCredentialRepository repository = mock(TenantTelephonyCredentialRepository.class);
+        when(repository.findByTenantIdAndProviderAndEnabledTrue("torrent-power-own-exotel", TelephonyCredentialProvider.EXOTEL))
+                .thenReturn(Optional.of(new TenantTelephonyCredential(
+                        "torrent-power-own-exotel", TelephonyCredentialProvider.EXOTEL,
+                        "EXtenantowned", "tenant-token", "tenant-key", null, "api.in.exotel.com",
+                        "TENANTID", null, null)));
+        TenantTelephonyCredentialResolver resolver = new TenantTelephonyCredentialResolver(repository, properties());
+        ExotelSmsClient client = new ExotelSmsClient(new ObjectMapper(), resolver, baseUrl);
+
+        client.send(new SmsMessage("torrent-power-own-exotel", "+919000000000", "Your OTP is 123456"));
+
+        assertThat(receivedPath.get()).isEqualTo("/v1/Accounts/EXtenantowned/Sms/send.json");
+        assertThat(receivedBody.get()).contains("From=TENANTID");
+    }
+
+    private TenantTelephonyCredentialResolver resolver() {
+        TenantTelephonyCredentialRepository repository = mock(TenantTelephonyCredentialRepository.class);
+        when(repository.findByTenantIdAndProviderAndEnabledTrue(any(), any())).thenReturn(Optional.empty());
+        return new TenantTelephonyCredentialResolver(repository, properties());
     }
 
     private AgentProperties properties() {

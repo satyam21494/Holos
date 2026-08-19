@@ -1,0 +1,81 @@
+package com.holos.provider.telephony;
+
+import com.holos.security.rbac.TenantAdminAuthorization;
+import jakarta.persistence.EntityNotFoundException;
+import jakarta.validation.Valid;
+import java.util.List;
+import org.springframework.http.HttpStatus;
+import org.springframework.security.access.prepost.PreAuthorize;
+import org.springframework.web.bind.annotation.DeleteMapping;
+import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.PathVariable;
+import org.springframework.web.bind.annotation.PutMapping;
+import org.springframework.web.bind.annotation.RequestBody;
+import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.ResponseStatus;
+import org.springframework.web.bind.annotation.RestController;
+import org.springframework.web.server.ResponseStatusException;
+
+/**
+ * Lets a tenant bring their own Twilio/Exotel account instead of riding on the platform's shared
+ * one -- see {@link TenantTelephonyCredential}'s own javadoc. {@code TENANT_ADMIN}-or-higher only,
+ * the same gate every other tenant-configuration controller in this codebase uses (CRM, webhooks,
+ * telephony provisioning): these are real third-party account credentials, not agent-authoring.
+ */
+@RestController
+@RequestMapping("/api/v1/tenants/{tenantId}/telephony-credentials")
+@PreAuthorize(TenantAdminAuthorization.EXPRESSION)
+public class TenantTelephonyCredentialController {
+
+    private final TenantTelephonyCredentialService service;
+
+    public TenantTelephonyCredentialController(TenantTelephonyCredentialService service) {
+        this.service = service;
+    }
+
+    @PutMapping("/{provider}")
+    public TenantTelephonyCredentialResponse connect(
+            @PathVariable String tenantId,
+            @PathVariable TelephonyCredentialProvider provider,
+            @Valid @RequestBody ConnectTelephonyCredentialRequest request
+    ) {
+        TenantTelephonyCredential credential = service.connect(
+                tenantId,
+                provider,
+                request.accountSid(),
+                request.authToken(),
+                request.apiKey(),
+                request.fromNumber(),
+                request.subdomain(),
+                request.smsSenderId(),
+                request.smsDltEntityId(),
+                request.smsDltTemplateId()
+        );
+        return TenantTelephonyCredentialResponse.from(credential);
+    }
+
+    @GetMapping
+    public List<TenantTelephonyCredentialResponse> list(@PathVariable String tenantId) {
+        return service.list(tenantId).stream().map(TenantTelephonyCredentialResponse::from).toList();
+    }
+
+    @GetMapping("/{provider}")
+    public TenantTelephonyCredentialResponse get(
+            @PathVariable String tenantId, @PathVariable TelephonyCredentialProvider provider
+    ) {
+        return service.find(tenantId, provider)
+                .map(TenantTelephonyCredentialResponse::from)
+                .orElseThrow(() -> new ResponseStatusException(
+                        HttpStatus.NOT_FOUND, "No " + provider + " credential for tenant: " + tenantId));
+    }
+
+    @DeleteMapping("/{provider}")
+    @ResponseStatus(HttpStatus.NO_CONTENT)
+    public void disconnect(@PathVariable String tenantId, @PathVariable TelephonyCredentialProvider provider) {
+        try {
+            service.disconnect(tenantId, provider);
+        } catch (EntityNotFoundException exception) {
+            throw new ResponseStatusException(HttpStatus.NOT_FOUND, exception.getMessage());
+        }
+    }
+}

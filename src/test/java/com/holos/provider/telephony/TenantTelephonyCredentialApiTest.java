@@ -1,0 +1,130 @@
+package com.holos.provider.telephony;
+
+import static org.hamcrest.Matchers.is;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.delete;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.put;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
+
+import com.fasterxml.jackson.databind.ObjectMapper;
+import java.util.Base64;
+import org.junit.jupiter.api.BeforeAll;
+import org.junit.jupiter.api.Test;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.boot.test.autoconfigure.web.servlet.AutoConfigureMockMvc;
+import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.http.MediaType;
+import org.springframework.test.web.servlet.MockMvc;
+
+@SpringBootTest
+@AutoConfigureMockMvc
+class TenantTelephonyCredentialApiTest {
+
+    @Autowired
+    private MockMvc mockMvc;
+
+    @Autowired
+    private ObjectMapper objectMapper;
+
+    @BeforeAll
+    static void encryptionKey() {
+        // EncryptedCredentialConverter fails closed without this -- a real test key, not the same
+        // value production would ever use.
+        System.setProperty("PROVIDER_CREDENTIAL_ENCRYPTION_KEY", Base64.getEncoder().encodeToString(new byte[32]));
+    }
+
+    @Test
+    void connectingReturnsAMaskedAuthTokenAndApiKeyNeverTheRealOnes() throws Exception {
+        String tenant = "telephony-creds-connect";
+        ConnectTelephonyCredentialRequest request = new ConnectTelephonyCredentialRequest(
+                "AC1234567890", "authtoken1234", null, "+15550001111", null, null, null, null);
+
+        mockMvc.perform(put("/api/v1/tenants/" + tenant + "/telephony-credentials/TWILIO")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(objectMapper.writeValueAsString(request)))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.provider", is("TWILIO")))
+                .andExpect(jsonPath("$.accountSid", is("AC1234567890")))
+                .andExpect(jsonPath("$.maskedAuthToken", is("*********1234")))
+                .andExpect(jsonPath("$.enabled", is(true)));
+    }
+
+    @Test
+    void aTenantCanHoldBothTwilioAndExotelCredentialsAtOnce() throws Exception {
+        String tenant = "telephony-creds-both-providers";
+        mockMvc.perform(put("/api/v1/tenants/" + tenant + "/telephony-credentials/TWILIO")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(objectMapper.writeValueAsString(new ConnectTelephonyCredentialRequest(
+                                "AC1234567890", "authtoken1234", null, "+15550001111", null, null, null, null))))
+                .andExpect(status().isOk());
+
+        mockMvc.perform(put("/api/v1/tenants/" + tenant + "/telephony-credentials/EXOTEL")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(objectMapper.writeValueAsString(new ConnectTelephonyCredentialRequest(
+                                "EX9876543210", "apitoken5678", "apikey5678", null, "api.exotel.com", "TENANT1", null, null))))
+                .andExpect(status().isOk());
+
+        mockMvc.perform(get("/api/v1/tenants/" + tenant + "/telephony-credentials"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.length()", is(2)));
+    }
+
+    @Test
+    void reconnectingTheSameProviderReplacesRatherThanAddingASecondRow() throws Exception {
+        String tenant = "telephony-creds-reconnect";
+        mockMvc.perform(put("/api/v1/tenants/" + tenant + "/telephony-credentials/TWILIO")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(objectMapper.writeValueAsString(new ConnectTelephonyCredentialRequest(
+                                "AC-first", "authtoken-first", null, "+15550001111", null, null, null, null))))
+                .andExpect(status().isOk());
+
+        mockMvc.perform(put("/api/v1/tenants/" + tenant + "/telephony-credentials/TWILIO")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(objectMapper.writeValueAsString(new ConnectTelephonyCredentialRequest(
+                                "AC-second", "authtoken-second", null, "+15550002222", null, null, null, null))))
+                .andExpect(status().isOk());
+
+        mockMvc.perform(get("/api/v1/tenants/" + tenant + "/telephony-credentials"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.length()", is(1)))
+                .andExpect(jsonPath("$[0].accountSid", is("AC-second")));
+    }
+
+    @Test
+    void exotelWithNoSubdomainSuppliedDefaultsToTheStandardOne() throws Exception {
+        String tenant = "telephony-creds-exotel-default-subdomain";
+        mockMvc.perform(put("/api/v1/tenants/" + tenant + "/telephony-credentials/EXOTEL")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(objectMapper.writeValueAsString(new ConnectTelephonyCredentialRequest(
+                                "EX1234567890", "apitoken1234", "apikey1234", null, null, null, null, null))))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.subdomain", is("api.in.exotel.com")));
+    }
+
+    @Test
+    void gettingAnUnknownCredentialIs404() throws Exception {
+        mockMvc.perform(get("/api/v1/tenants/telephony-creds-none/telephony-credentials/TWILIO"))
+                .andExpect(status().isNotFound());
+    }
+
+    @Test
+    void createThenGetThenDeleteRoundTrips() throws Exception {
+        String tenant = "telephony-creds-roundtrip";
+        mockMvc.perform(put("/api/v1/tenants/" + tenant + "/telephony-credentials/TWILIO")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(objectMapper.writeValueAsString(new ConnectTelephonyCredentialRequest(
+                                "AC1234567890", "authtoken1234", null, "+15550001111", null, null, null, null))))
+                .andExpect(status().isOk());
+
+        mockMvc.perform(get("/api/v1/tenants/" + tenant + "/telephony-credentials/TWILIO"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.accountSid", is("AC1234567890")));
+
+        mockMvc.perform(delete("/api/v1/tenants/" + tenant + "/telephony-credentials/TWILIO"))
+                .andExpect(status().isNoContent());
+
+        mockMvc.perform(get("/api/v1/tenants/" + tenant + "/telephony-credentials/TWILIO"))
+                .andExpect(status().isNotFound());
+    }
+}

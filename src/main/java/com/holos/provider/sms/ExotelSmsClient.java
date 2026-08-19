@@ -2,7 +2,8 @@ package com.holos.provider.sms;
 
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
-import com.holos.config.AgentProperties;
+import com.holos.provider.telephony.ResolvedExotelCredentials;
+import com.holos.provider.telephony.TenantTelephonyCredentialResolver;
 import java.io.IOException;
 import java.net.URI;
 import java.net.URLEncoder;
@@ -35,20 +36,20 @@ import org.springframework.stereotype.Component;
 public class ExotelSmsClient {
 
     private final ObjectMapper objectMapper;
-    private final AgentProperties properties;
+    private final TenantTelephonyCredentialResolver credentialResolver;
     private final HttpClient httpClient;
     private final String baseUrl;
 
     @Autowired
-    public ExotelSmsClient(ObjectMapper objectMapper, AgentProperties properties) {
-        this(objectMapper, properties, null);
+    public ExotelSmsClient(ObjectMapper objectMapper, TenantTelephonyCredentialResolver credentialResolver) {
+        this(objectMapper, credentialResolver, null);
     }
 
     /** Package-private: lets tests point this at a real local {@code HttpServer} instead of the
      * real Exotel API, the same discipline {@code HttpExotelPhoneNumberClient} already uses. */
-    ExotelSmsClient(ObjectMapper objectMapper, AgentProperties properties, String baseUrlOverride) {
+    ExotelSmsClient(ObjectMapper objectMapper, TenantTelephonyCredentialResolver credentialResolver, String baseUrlOverride) {
         this.objectMapper = objectMapper;
-        this.properties = properties;
+        this.credentialResolver = credentialResolver;
         this.baseUrl = baseUrlOverride;
         this.httpClient = HttpClient.newBuilder()
                 .connectTimeout(Duration.ofSeconds(10))
@@ -56,9 +57,9 @@ public class ExotelSmsClient {
     }
 
     public void send(SmsMessage message) {
-        AgentProperties.Exotel exotel = properties.getVoice().getExotel();
+        ResolvedExotelCredentials exotel = credentialResolver.exotelFor(message.tenantId());
         String endpoint = "%s/v1/Accounts/%s/Sms/send.json"
-                .formatted(resolveBaseUrl(exotel), exotel.getAccountSid());
+                .formatted(resolveBaseUrl(exotel), exotel.accountSid());
         String form = formBody(exotel, message);
 
         HttpRequest request = HttpRequest.newBuilder(URI.create(endpoint))
@@ -81,25 +82,26 @@ public class ExotelSmsClient {
         }
     }
 
-    private String formBody(AgentProperties.Exotel exotel, SmsMessage message) {
+    private String formBody(ResolvedExotelCredentials exotel, SmsMessage message) {
         StringJoiner form = new StringJoiner("&");
-        form.add("From=" + encode(exotel.getSmsSenderId()));
+        form.add("From=" + encode(exotel.smsSenderId()));
         form.add("To=" + encode(message.toPhoneNumber()));
         form.add("Body=" + encode(message.body()));
-        if (!exotel.getSmsDltEntityId().isBlank() && !exotel.getSmsDltTemplateId().isBlank()) {
-            form.add("DltEntityId=" + encode(exotel.getSmsDltEntityId()));
-            form.add("DltTemplateId=" + encode(exotel.getSmsDltTemplateId()));
+        if (exotel.smsDltEntityId() != null && !exotel.smsDltEntityId().isBlank()
+                && exotel.smsDltTemplateId() != null && !exotel.smsDltTemplateId().isBlank()) {
+            form.add("DltEntityId=" + encode(exotel.smsDltEntityId()));
+            form.add("DltTemplateId=" + encode(exotel.smsDltTemplateId()));
         }
         return form.toString();
     }
 
-    private String resolveBaseUrl(AgentProperties.Exotel exotel) {
-        return baseUrl != null ? baseUrl : "https://" + exotel.getSubdomain();
+    private String resolveBaseUrl(ResolvedExotelCredentials exotel) {
+        return baseUrl != null ? baseUrl : "https://" + exotel.subdomain();
     }
 
-    private String basicAuth(AgentProperties.Exotel exotel) {
+    private String basicAuth(ResolvedExotelCredentials exotel) {
         String credentials = Base64.getEncoder().encodeToString(
-                (exotel.getApiKey() + ":" + exotel.getApiToken()).getBytes(StandardCharsets.UTF_8));
+                (exotel.apiKey() + ":" + exotel.apiToken()).getBytes(StandardCharsets.UTF_8));
         return "Basic " + credentials;
     }
 
