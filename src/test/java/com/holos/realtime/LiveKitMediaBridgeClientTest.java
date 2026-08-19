@@ -1,6 +1,8 @@
 package com.holos.realtime;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.when;
 
 import com.holos.config.AgentProperties;
 import com.holos.media.v1.JoinLiveKitRoomRequest;
@@ -42,7 +44,10 @@ class LiveKitMediaBridgeClientTest {
         AgentProperties properties = new AgentProperties();
         properties.setPublicBaseUrl("http://holos-java:8080");
         properties.getSecurity().setServiceApiKey("service-key-abc");
-        client = new LiveKitMediaBridgeClient(properties, channel);
+        MarketSttTtsProviderSelector providerSelector = mock(MarketSttTtsProviderSelector.class);
+        when(providerSelector.sttProviderFor("acme-tenant")).thenReturn("sarvam");
+        when(providerSelector.ttsProviderFor("acme-tenant")).thenReturn("sarvam");
+        client = new LiveKitMediaBridgeClient(properties, providerSelector, channel);
     }
 
     @AfterEach
@@ -52,12 +57,14 @@ class LiveKitMediaBridgeClientTest {
     }
 
     @Test
-    void joinRoomSendsTheRoomNameAndThePublicBaseUrlForTurnCallbacks() {
-        client.joinRoom("sip-room-1");
+    void joinRoomSendsTheRoomNameThePublicBaseUrlAndTheMarketResolvedProviders() {
+        client.joinRoom("sip-room-1", "acme-tenant");
 
         assertThat(fakeServicer.lastJoinRequest.get().getRoomName()).isEqualTo("sip-room-1");
         assertThat(fakeServicer.lastJoinRequest.get().getJavaBaseUrl()).isEqualTo("http://holos-java:8080");
         assertThat(fakeServicer.lastJoinRequest.get().getServiceApiKey()).isEqualTo("service-key-abc");
+        assertThat(fakeServicer.lastJoinRequest.get().getSttProvider()).isEqualTo("sarvam");
+        assertThat(fakeServicer.lastJoinRequest.get().getTtsProvider()).isEqualTo("sarvam");
     }
 
     @Test
@@ -71,7 +78,7 @@ class LiveKitMediaBridgeClientTest {
     void joinRoomDoesNotThrowWhenTheMediaRuntimeIsUnreachable() {
         channel.shutdownNow();
 
-        client.joinRoom("sip-room-unreachable");
+        client.joinRoom("sip-room-unreachable", "acme-tenant");
     }
 
     @Test

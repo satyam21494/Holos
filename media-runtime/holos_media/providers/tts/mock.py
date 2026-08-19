@@ -12,3 +12,6 @@ class MockTtsProvider:
     def synthesize(self, text: str) -> Iterator[bytes]:
         for _ in range(_CHUNKS_PER_UTTERANCE):
             yield _SILENT_CHUNK
+
+    def close(self) -> None:
+        pass

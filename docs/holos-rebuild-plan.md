@@ -2574,18 +2574,66 @@ this platform's own decision-making. That bridge is what this slice built and li
   (`GET .../memory` now 404) and the media runtime disconnected from the room.
 
   **What this does not yet prove, named honestly rather than silently implied**: real STT/TTS
-  providers (still the mocks, same as every other Stage 3 gap already named for the rest of this
-  platform); a real SIP carrier trunk (no carrier account exists in this environment —
-  `livekit-sip` binding cleanly and resolving a real external IP via STUN, already proven in the
-  original slice, remains the honest limit of what's verifiable here); and real per-tenant call
-  routing for a LiveKit-originated call — unlike Twilio/Exotel's `InboundCallRoutingService`
-  (dialed-number → tenant), `LiveKitWebhookController` still starts every session under
-  `CallSession.DEFAULT_TENANT_ID` unconditionally, which is why the live verification above ran with
-  `agent.security.enabled=false`: with security enabled, `TenantAccessResolver` correctly refuses a
-  bare `ROLE_SERVICE` principal's request against the default tenant ("This principal is not
-  entitled to the requested tenant") once real per-tenant LiveKit routing exists to resolve a real
-  tenant for it. Genuinely deferred, real, and named here rather than worked around by weakening
-  tenant entitlement for the service credential.
+  providers were still the mocks as of this live verification (see the market-routed real-provider
+  entry immediately below, added afterward); a real SIP carrier trunk (no carrier account exists in
+  this environment — `livekit-sip` binding cleanly and resolving a real external IP via STUN,
+  already proven in the original slice, remains the honest limit of what's verifiable here); and
+  real per-tenant call routing for a LiveKit-originated call — unlike Twilio/Exotel's
+  `InboundCallRoutingService` (dialed-number → tenant), `LiveKitWebhookController` still starts
+  every session under `CallSession.DEFAULT_TENANT_ID` unconditionally, which is why the live
+  verification above ran with `agent.security.enabled=false`: with security enabled,
+  `TenantAccessResolver` correctly refuses a bare `ROLE_SERVICE` principal's request against the
+  default tenant ("This principal is not entitled to the requested tenant") once real per-tenant
+  LiveKit routing exists to resolve a real tenant for it. Genuinely deferred, real, and named here
+  rather than worked around by weakening tenant entitlement for the service credential.
+
+  **Real, market-routed STT/TTS providers (2026-08-20) — closes the "still the mocks" gap named
+  just above.** Researched which vendor to use where before writing any code: Sarvam AI (Saaras
+  STT/Bulbul TTS) is purpose-built for Indian languages and Indian-accented English and outperforms
+  Deepgram/Gemini/GPT-4o on Indian-language benchmarks; Deepgram is fastest (200-300ms
+  time-to-first-byte) and tuned for standard English STT; ElevenLabs remains the standing benchmark
+  for natural English TTS, with one source noting its Hindi output sounds noticeably more robotic
+  since its models are primarily English-trained. `MarketSttTtsProviderSelector` (new, shared by
+  both `MediaRuntimeRealtimeSessionClient`'s `StreamAudio` path and `LiveKitMediaBridgeClient`'s
+  room-bridge path) resolves `MarketProfile.INDIA` → Sarvam for both STT and TTS,
+  `MarketProfile.GLOBAL` → Deepgram (STT) + ElevenLabs (TTS) — the same market-routing shape
+  `MarketRoutedSmsProviderPort` already established for SMS, now extended to voice.
+
+  Confirmed each vendor's real REST API shape directly against their own docs before writing any
+  client (Sarvam STT `POST /speech-to-text` multipart, Sarvam TTS `POST /text-to-speech` JSON with a
+  base64-WAV response, Deepgram `POST /v1/listen` with `Authorization: Token`, ElevenLabs
+  `POST /v1/text-to-speech/{voice_id}?output_format=pcm_16000` returning raw PCM directly) rather
+  than guessing at any of them. Deliberately REST (whole-utterance), not each vendor's own streaming
+  WebSocket API: `SttProvider.poll_final`/`poll_partial` are non-blocking by contract, so a real
+  provider accumulates fed frames and calls the real API once enough audio has built up (a
+  configurable frame-count threshold, the same "fires once, resets after" shape `MockSttProvider`
+  established except a real provider resets after each final rather than firing only once ever, per
+  `SttProvider`'s own docstring on what a real provider "will need to" do) — a deliberate
+  simplification chosen because the exact streaming-WebSocket message shape for each of the three
+  vendors could not be confirmed against a live source, and no real account exists in this
+  environment to verify one against; building any of them would have repeated exactly the
+  fabrication risk `ExotelSmsClient`'s own javadoc already refuses to take for DLT fields. Deepgram's
+  own documented shape for headerless raw-PCM upload (the exact Content-Type/query-parameter
+  combination) also could not be confirmed, so both Sarvam and Deepgram STT wrap buffered PCM16 in a
+  real WAV container first (`Content-Type: audio/wav`, confirmed working from Deepgram's own docs
+  example) rather than guessing at the unconfirmed alternative.
+
+  A real network-calling provider blocking the shared LiveKit-bridge event loop (used by *every*
+  room being bridged at once, not just one) is a real hazard `RoomBridgeSession` did not have when
+  every provider was the instant, local mock — `_on_frame`/TTS synthesis now run via
+  `asyncio.to_thread` unconditionally so this never regresses if a provider gets swapped later.
+  Provider credentials (API keys, default voice/speaker/model ids) are read from `media-runtime`'s
+  own process environment, never passed over gRPC — the same choice already made for
+  `LIVEKIT_API_KEY`/`LIVEKIT_API_SECRET`; Java only ever says *which* provider a session uses (the
+  existing `ProviderBinding.provider` string, now genuinely used instead of hardcoded to `"mock"`),
+  never the credential itself.
+
+  Not live-verified against real Sarvam/Deepgram/ElevenLabs accounts in this slice (no test
+  credentials available, the same honest limit already named for Plivo/Kaleyra) — proven instead the
+  same way every other HTTP client in this codebase is: 33 new tests against a mocked HTTP transport
+  covering the real request shape (headers, body fields, multipart field names) and response
+  parsing for all four provider clients, plus the WAV-framing helper and the provider-selection
+  factory. 830 Java tests / 53 Python tests pass, including the full existing suite.
 
 **Stage 7 (Channels) — done.** Chat (`AiOrchestratorController`'s existing channel literal changed
 from a placeholder to `"CHAT"`, `BankingVoiceAgentService` routes chat-channel sessions around the
@@ -2642,11 +2690,13 @@ Everything below is a real, checked gap — not a guess — cross-referenced aga
   to record which `AgentVersion` ran a call, which nothing does today; not a gap in the QA feature
   itself, a gap in a different, not-yet-built piece of session tracking.
 - **Stage 6**: SIP trunking via LiveKit — the Java↔media-runtime audio bridge is now built and
-  live-verified end to end (2026-08-20; see §12's Stage 6 entry for the full account). What
-  remains: real STT/TTS providers (still the mocks), a real SIP carrier trunk (no carrier account
-  exists in this environment), and real per-tenant call routing for a LiveKit-originated call (every
-  session still starts under `CallSession.DEFAULT_TENANT_ID`, unlike Twilio/Exotel's
-  `InboundCallRoutingService`).
+  live-verified end to end (2026-08-20; see §12's Stage 6 entry for the full account), and real
+  market-routed STT/TTS providers (Sarvam for India, Deepgram/ElevenLabs for Global) are wired in
+  behind the same `ProviderBinding.provider` mechanism, tested against a mocked HTTP transport (no
+  real vendor accounts exist in this environment to live-verify against). What remains: a real SIP
+  carrier trunk (no carrier account exists in this environment), and real per-tenant call routing
+  for a LiveKit-originated call (every session still starts under `CallSession.DEFAULT_TENANT_ID`,
+  unlike Twilio/Exotel's `InboundCallRoutingService`).
 - **Stage 9**: the DPDP DPA and CERT-In empanelled VAPT themselves — external instruments, not
   something more code in this repository can produce. `docs/dpdp-cert-in-readiness.md`'s own
   priority list is the recommended next engineering step before either is pursued, starting with the

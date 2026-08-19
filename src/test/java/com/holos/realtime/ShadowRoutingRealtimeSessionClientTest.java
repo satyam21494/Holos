@@ -11,6 +11,8 @@ import com.holos.events.OutboxEventRepository;
 import com.holos.observability.OperationalMetrics;
 import com.holos.service.CustomerAuthService;
 import com.holos.service.WorkflowToolRouter;
+import com.holos.tenant.market.TenantMarketProfileProperties;
+import com.holos.tenant.market.TenantMarketProfileProvider;
 import io.micrometer.core.instrument.simple.SimpleMeterRegistry;
 import java.util.ArrayList;
 import java.util.List;
@@ -134,7 +136,8 @@ class ShadowRoutingRealtimeSessionClientTest {
                 mock(WorkflowToolRouter.class),
                 mock(CustomerAuthService.class),
                 operationalMetrics,
-                new TurnCoordinator(properties)
+                new TurnCoordinator(properties),
+                new MarketSttTtsProviderSelector(new TenantMarketProfileProvider(new TenantMarketProfileProperties()))
         );
         createdClients.add(client);
         return client;

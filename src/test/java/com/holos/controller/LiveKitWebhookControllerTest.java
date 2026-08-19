@@ -12,6 +12,7 @@ import static org.mockito.Mockito.verifyNoInteractions;
 import com.auth0.jwt.JWT;
 import com.auth0.jwt.algorithms.Algorithm;
 import com.holos.config.LiveKitProperties;
+import com.holos.domain.CallSession;
 import com.holos.observability.OperationalMetrics;
 import com.holos.realtime.LiveKitMediaBridgeClient;
 import com.holos.service.BankingVoiceAgentService;
@@ -49,7 +50,7 @@ class LiveKitWebhookControllerTest {
 
         verify(bankingVoiceAgentService).startSession(
                 "sip-room-1", "sip_+15551234567", "", VoiceProvider.LIVEKIT.name());
-        verify(mediaBridgeClient).joinRoom("sip-room-1");
+        verify(mediaBridgeClient).joinRoom("sip-room-1", CallSession.DEFAULT_TENANT_ID);
         verify(bankingVoiceAgentService, never()).endSession(any());
         verify(mediaBridgeClient, never()).leaveRoom(any());
         assertThat(response.get("sessionStarted")).isEqualTo(true);
@@ -102,7 +103,7 @@ class LiveKitWebhookControllerTest {
         verify(bankingVoiceAgentService).endSession("sip-room-5");
         verify(mediaBridgeClient).leaveRoom("sip-room-5");
         verify(bankingVoiceAgentService, never()).startSession(any(), any(), any(), any());
-        verify(mediaBridgeClient, never()).joinRoom(any());
+        verify(mediaBridgeClient, never()).joinRoom(any(), any());
         assertThat(response.get("sessionEnded")).isEqualTo(true);
     }
 

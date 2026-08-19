@@ -5,9 +5,10 @@ rather than assumed: this class never calls an LLM and never invokes a tool. Eve
 what to say, whether to say it, or what to do next belongs to the Java control plane. See
 docs/holos-rebuild-plan.md §7.
 
-Provider construction is hardcoded to the mocks for this first version of the service. Wiring
-StartSessionRequest.stt/tts.provider to real adapter selection (Sarvam, IndicConformer, Deepgram,
-ElevenLabs) is separate, later work in this stage — see docs/technology-stack.md §5-6.
+Provider construction resolves `StartSessionRequest.stt`/`.tts.provider` via
+`holos_media.providers.factory` — real Sarvam/Deepgram adapters exist alongside the mocks; the
+per-tenant market routing that decides *which* string the Java side sends
+(`MediaRuntimeRealtimeSessionClient`) lives on the Java side, not here.
 """
 
 from __future__ import annotations
@@ -16,8 +17,7 @@ import uuid
 from dataclasses import dataclass, field
 
 from holos_media.proto import media_pb2, media_pb2_grpc
-from holos_media.providers.stt.mock import MockSttProvider
-from holos_media.providers.tts.mock import MockTtsProvider
+from holos_media.providers.factory import create_stt_provider, create_tts_provider
 from holos_media.providers.turn_detection.mock import MockTurnDetector
 
 
@@ -25,8 +25,8 @@ from holos_media.providers.turn_detection.mock import MockTurnDetector
 class _Session:
     call_id: str
     tenant_id: str
-    stt: MockSttProvider = field(default_factory=MockSttProvider)
-    tts: MockTtsProvider = field(default_factory=MockTtsProvider)
+    stt: object
+    tts: object
     turn_detector: MockTurnDetector = field(default_factory=MockTurnDetector)
 
 
@@ -41,7 +41,12 @@ class MediaRuntimeServicer(media_pb2_grpc.MediaRuntimeServicer):
 
     def StartSession(self, request, context):
         session_id = str(uuid.uuid4())
-        self._sessions[session_id] = _Session(call_id=request.call_id, tenant_id=request.tenant_id)
+        self._sessions[session_id] = _Session(
+            call_id=request.call_id,
+            tenant_id=request.tenant_id,
+            stt=create_stt_provider(request.stt.provider),
+            tts=create_tts_provider(request.tts.provider),
+        )
         return media_pb2.StartSessionResponse(session_id=session_id)
 
     def StreamAudio(self, request_iterator, context):
@@ -55,11 +60,16 @@ class MediaRuntimeServicer(media_pb2_grpc.MediaRuntimeServicer):
             # client speaking a future, additive version of this contract should degrade, not break.
 
     def EndSession(self, request, context):
-        self._sessions.pop(request.session_id, None)
+        session = self._sessions.pop(request.session_id, None)
+        if session is not None:
+            session.stt.close()
+            session.tts.close()
         return media_pb2.EndSessionResponse()
 
     def JoinLiveKitRoom(self, request, context):
-        self._bridge_manager().join(request.room_name, request.java_base_url, request.service_api_key)
+        self._bridge_manager().join(
+            request.room_name, request.java_base_url, request.service_api_key,
+            request.stt_provider, request.tts_provider)
         return media_pb2.JoinLiveKitRoomResponse(joined=True)
 
     def LeaveLiveKitRoom(self, request, context):

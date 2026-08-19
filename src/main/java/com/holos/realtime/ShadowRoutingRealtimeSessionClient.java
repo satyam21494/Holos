@@ -57,16 +57,17 @@ public class ShadowRoutingRealtimeSessionClient implements RealtimeSessionClient
             WorkflowToolRouter workflowToolRouter,
             CustomerAuthService customerAuthService,
             OperationalMetrics operationalMetrics,
-            TurnCoordinator turnCoordinator
+            TurnCoordinator turnCoordinator,
+            MarketSttTtsProviderSelector providerSelector
     ) {
         this.shadowRunProperties = shadowRunProperties;
         this.operationalMetrics = operationalMetrics;
         this.candidateDelegate = buildDelegate(
                 shadowRunProperties.getCandidateProvider(), properties, objectMapper,
-                workflowToolRouter, customerAuthService, operationalMetrics, turnCoordinator);
+                workflowToolRouter, customerAuthService, operationalMetrics, turnCoordinator, providerSelector);
         this.fallbackDelegate = buildDelegate(
                 shadowRunProperties.getFallbackProvider(), properties, objectMapper,
-                workflowToolRouter, customerAuthService, operationalMetrics, turnCoordinator);
+                workflowToolRouter, customerAuthService, operationalMetrics, turnCoordinator, providerSelector);
     }
 
     @Override
@@ -150,10 +151,11 @@ public class ShadowRoutingRealtimeSessionClient implements RealtimeSessionClient
             WorkflowToolRouter workflowToolRouter,
             CustomerAuthService customerAuthService,
             OperationalMetrics operationalMetrics,
-            TurnCoordinator turnCoordinator
+            TurnCoordinator turnCoordinator,
+            MarketSttTtsProviderSelector providerSelector
     ) {
         return switch (providerName == null ? "" : providerName.trim().toLowerCase(Locale.ROOT)) {
-            case "media-runtime" -> new MediaRuntimeRealtimeSessionClient(properties, turnCoordinator);
+            case "media-runtime" -> new MediaRuntimeRealtimeSessionClient(properties, turnCoordinator, providerSelector);
             case "openai" -> new OpenAiRealtimeSessionClient(
                     properties, objectMapper, workflowToolRouter, customerAuthService,
                     operationalMetrics, turnCoordinator);
