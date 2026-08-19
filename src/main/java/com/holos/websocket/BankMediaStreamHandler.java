@@ -72,7 +72,7 @@ public class BankMediaStreamHandler extends TextWebSocketHandler {
         session.getAttributes().put("tenantId", tenantId);
         session.getAttributes().put("voiceProvider", provider);
         if (provider == VoiceProvider.BROWSER) {
-            startSessionIfNeeded(session, sessionId, caller, deviceId, provider, tenantId);
+            startSessionIfNeeded(session, sessionId, caller, deviceId, provider, tenantId, null);
             sendJson(session, VoiceStreamResponse.sessionStarted(sessionId, provider));
         }
     }
@@ -120,7 +120,11 @@ public class BankMediaStreamHandler extends TextWebSocketHandler {
                 tenantId = customParameters.path("tenantId").asText(tenantId);
                 session.getAttributes().put("tenantId", tenantId);
             }
-            startSessionIfNeeded(session, sessionId, caller, deviceId, provider, tenantId);
+            String agentId = customParameters.hasNonNull("agentId") ? customParameters.path("agentId").asText() : null;
+            if (agentId != null) {
+                session.getAttributes().put("agentId", agentId);
+            }
+            startSessionIfNeeded(session, sessionId, caller, deviceId, provider, tenantId, agentId);
             if (provider == VoiceProvider.BROWSER) {
                 sendJson(session, VoiceStreamResponse.streamStarted(sessionId, streamSid, provider));
             } else {
@@ -432,7 +436,8 @@ public class BankMediaStreamHandler extends TextWebSocketHandler {
             String caller,
             String deviceId,
             VoiceProvider provider,
-            String tenantId
+            String tenantId,
+            String agentId
     ) {
         String startedSessionId = (String) socketSession.getAttributes().get("startedBankSessionId");
         if (sessionId.equals(startedSessionId)) {
@@ -451,7 +456,7 @@ public class BankMediaStreamHandler extends TextWebSocketHandler {
         if (!CallSession.DEFAULT_TENANT_ID.equals(tenantId)) {
             tenantOnboardingService.requireActive(tenantId);
         }
-        bankingVoiceAgentService.startSession(sessionId, caller, deviceId, provider.name(), tenantId);
+        bankingVoiceAgentService.startSession(sessionId, caller, deviceId, provider.name(), tenantId, agentId);
         turnCoordinator.register(sessionId);
         realtimeSessionClient.bindOutput(sessionId, event -> sendRealtimeEvent(
                 socketSession,
