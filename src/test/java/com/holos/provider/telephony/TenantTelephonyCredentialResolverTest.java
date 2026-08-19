@@ -25,6 +25,7 @@ class TenantTelephonyCredentialResolverTest {
         assertThat(resolved.accountSid()).isEqualTo("AC-platform");
         assertThat(resolved.authToken()).isEqualTo("platform-auth-token");
         assertThat(resolved.fromNumber()).isEqualTo("+15550000000");
+        assertThat(resolved.credentialSource()).isEqualTo(TelephonyCredentialSource.PLATFORM_SHARED_DEFAULT);
     }
 
     @Test
@@ -32,13 +33,28 @@ class TenantTelephonyCredentialResolverTest {
         when(repository.findByTenantIdAndProviderAndEnabledTrue("owns-twilio", TelephonyCredentialProvider.TWILIO))
                 .thenReturn(Optional.of(new TenantTelephonyCredential(
                         "owns-twilio", TelephonyCredentialProvider.TWILIO,
-                        "AC-tenant", "tenant-auth-token", null, "+15551110000", null, null, null, null)));
+                        "AC-tenant", "tenant-auth-token", null, "+15551110000", null, null, null, null,
+                        TelephonyCredentialSource.TENANT_PROVIDED)));
 
         ResolvedTwilioCredentials resolved = resolver.twilioFor("owns-twilio");
 
         assertThat(resolved.accountSid()).isEqualTo("AC-tenant");
         assertThat(resolved.authToken()).isEqualTo("tenant-auth-token");
         assertThat(resolved.fromNumber()).isEqualTo("+15551110000");
+        assertThat(resolved.credentialSource()).isEqualTo(TelephonyCredentialSource.TENANT_PROVIDED);
+    }
+
+    @Test
+    void aPlatformManagedSubaccountResolvesWithThatSourceTagged() {
+        when(repository.findByTenantIdAndProviderAndEnabledTrue("has-subaccount", TelephonyCredentialProvider.TWILIO))
+                .thenReturn(Optional.of(new TenantTelephonyCredential(
+                        "has-subaccount", TelephonyCredentialProvider.TWILIO,
+                        "AC-subaccount", "subaccount-auth-token", null, "+15552220000", null, null, null, null,
+                        TelephonyCredentialSource.PLATFORM_MANAGED_SUBACCOUNT)));
+
+        ResolvedTwilioCredentials resolved = resolver.twilioFor("has-subaccount");
+
+        assertThat(resolved.credentialSource()).isEqualTo(TelephonyCredentialSource.PLATFORM_MANAGED_SUBACCOUNT);
     }
 
     @Test
@@ -59,7 +75,7 @@ class TenantTelephonyCredentialResolverTest {
                 .thenReturn(Optional.of(new TenantTelephonyCredential(
                         "owns-exotel", TelephonyCredentialProvider.EXOTEL,
                         "EX-tenant", "tenant-api-token", "tenant-api-key", null, "api.exotel.com",
-                        "TENANTID", "entity-1", "template-1")));
+                        "TENANTID", "entity-1", "template-1", TelephonyCredentialSource.TENANT_PROVIDED)));
 
         ResolvedExotelCredentials resolved = resolver.exotelFor("owns-exotel");
 

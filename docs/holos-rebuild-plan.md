@@ -2635,6 +2635,41 @@ Everything below is a real, checked gap — not a guess — cross-referenced aga
      (`CampaignDispatcher`)** -- all three already carry a `tenantId` at their call site and could
      follow this exact same resolver pattern; simply not done yet.
 
+  **Twilio Subaccounts — the "zero setup burden" alternative, added for Twilio only.**
+  `POST /api/v1/tenants/{tenantId}/telephony-credentials/TWILIO/subaccount`
+  (`TenantTelephonyCredentialService.provisionTwilioSubaccount`) creates a real Twilio Subaccount
+  under the platform's own master account (`HttpTwilioSubaccountClient`, authenticated with the
+  platform-level `agent.voice.twilio.account-sid`/`auth-token`, never a tenant's own) and connects
+  it automatically -- the tenant does nothing. Persisted with
+  `credentialSource=PLATFORM_MANAGED_SUBACCOUNT`, distinct from the tenant-typed-in
+  `TENANT_PROVIDED` rows `connect` creates.
+
+  **Strictly enforced pay-as-you-go, live-verified**: `TwilioSmsClient.send` unconditionally
+  records a `UsageEvent` (`UsageComponent.TELEPHONY`, 1 unit, `"sms"`) via the existing
+  `UsageRecorder` for every successful send against a `PLATFORM_MANAGED_SUBACCOUNT` credential --
+  not optional, not behind a config flag, baked into the one send path itself. `TENANT_PROVIDED`
+  and `PLATFORM_SHARED_DEFAULT` sends are never metered here (the tenant already pays Twilio
+  directly for the former; the latter predates and is out of scope of this metering). A failed
+  send is never metered either -- only what actually happened.
+
+  Live-verified against the real Twilio API, not just mocks: created a genuine, active Twilio
+  Subaccount under the platform's real master account, confirmed via a direct `GET` to Twilio's
+  own Accounts API that it exists (`status: active`, correct `owner_account_sid`), and confirmed
+  the auth token stored in Postgres (`enc:v1:...`, genuinely encrypted) decrypts to exactly the
+  same value Twilio's API reports.
+
+  **What "strictly enforce" does *not* yet mean, named honestly**: this is mandatory metering, not
+  real-time balance/credit-limit enforcement -- there is no wallet or prepaid-balance concept
+  anywhere in this codebase today, so nothing currently blocks a send once some spend threshold is
+  reached. Building that is separate, larger billing infrastructure, not a small extension of this
+  slice.
+
+  **Also not built**: phone-number provisioning for a Twilio Subaccount (`HttpTwilioSubaccountClient`
+  creates the account only; the tenant still has no number to send from until one is provisioned
+  separately -- `NumberProvisioningService` today only provisions Exotel numbers), and Exotel's own
+  subaccount/reseller equivalent was not investigated -- unconfirmed whether Exotel even offers a
+  comparable self-serve API the way Twilio does.
+
 Everything else this document originally scoped — Stage 0 in full, Stage 4 (minus the one named
 exception), and all of Stages 5 through 9's own checklist items (minus the DPA/VAPT instruments
 themselves) — is done, verified live where a live verification was possible, and merged or in an

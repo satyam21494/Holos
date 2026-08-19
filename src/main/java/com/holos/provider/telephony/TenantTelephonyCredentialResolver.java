@@ -28,10 +28,13 @@ public class TenantTelephonyCredentialResolver {
     public ResolvedTwilioCredentials twilioFor(String tenantId) {
         return repository.findByTenantIdAndProviderAndEnabledTrue(tenantId, TelephonyCredentialProvider.TWILIO)
                 .map(credential -> new ResolvedTwilioCredentials(
-                        credential.getAccountSid(), credential.getAuthToken(), credential.getFromNumber()))
+                        credential.getAccountSid(), credential.getAuthToken(), credential.getFromNumber(),
+                        credential.getCredentialSource()))
                 .orElseGet(() -> {
                     AgentProperties.Twilio twilio = properties.getVoice().getTwilio();
-                    return new ResolvedTwilioCredentials(twilio.getAccountSid(), twilio.getAuthToken(), twilio.getFromNumber());
+                    return new ResolvedTwilioCredentials(
+                            twilio.getAccountSid(), twilio.getAuthToken(), twilio.getFromNumber(),
+                            TelephonyCredentialSource.PLATFORM_SHARED_DEFAULT);
                 });
     }
 

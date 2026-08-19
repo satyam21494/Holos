@@ -2,9 +2,14 @@ package com.holos.provider.sms;
 
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
+import com.holos.metering.UsageComponent;
+import com.holos.metering.UsageEvent;
+import com.holos.metering.UsageRecorder;
 import com.holos.provider.telephony.ResolvedTwilioCredentials;
+import com.holos.provider.telephony.TelephonyCredentialSource;
 import com.holos.provider.telephony.TenantTelephonyCredentialResolver;
 import java.io.IOException;
+import java.math.BigDecimal;
 import java.net.URI;
 import java.net.URLEncoder;
 import java.net.http.HttpClient;
@@ -12,7 +17,9 @@ import java.net.http.HttpRequest;
 import java.net.http.HttpResponse;
 import java.nio.charset.StandardCharsets;
 import java.time.Duration;
+import java.time.Instant;
 import java.util.Base64;
+import java.util.UUID;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Component;
 
@@ -21,26 +28,45 @@ import org.springframework.stereotype.Component;
  * same plain {@code java.net.http.HttpClient} shape every other Twilio client in this codebase
  * already uses ({@code HttpTwilioOutboundCallClient}), resolved per-tenant via
  * {@link TenantTelephonyCredentialResolver} (a tenant's own Twilio account if they've connected
- * one, the platform's shared account otherwise).
+ * one, a platform-managed Twilio Subaccount if they had one provisioned for them, or the
+ * platform's shared account otherwise).
+ *
+ * <p>A send against a {@link TelephonyCredentialSource#PLATFORM_MANAGED_SUBACCOUNT} is
+ * unconditionally metered back to the tenant ({@link UsageRecorder}) right after the send
+ * actually succeeds -- not optional, not gated behind any config flag, since Holos (not the
+ * tenant) is the one paying Twilio for that account and unmetered usage against it would be a
+ * real, direct cost leak. {@link TelephonyCredentialSource#TENANT_PROVIDED} and
+ * {@code PLATFORM_SHARED_DEFAULT} sends are never metered here: a tenant-provided credential is
+ * already the tenant's own bill with Twilio directly, and the shared-default path predates and is
+ * out of scope of this metering (it has its own, separate billing story, if any).
  */
 @Component
 public class TwilioSmsClient {
 
     private final ObjectMapper objectMapper;
     private final TenantTelephonyCredentialResolver credentialResolver;
+    private final UsageRecorder usageRecorder;
     private final HttpClient httpClient;
     private final String baseUrl;
 
     @Autowired
-    public TwilioSmsClient(ObjectMapper objectMapper, TenantTelephonyCredentialResolver credentialResolver) {
-        this(objectMapper, credentialResolver, "https://api.twilio.com");
+    public TwilioSmsClient(
+            ObjectMapper objectMapper, TenantTelephonyCredentialResolver credentialResolver, UsageRecorder usageRecorder
+    ) {
+        this(objectMapper, credentialResolver, usageRecorder, "https://api.twilio.com");
     }
 
     /** Package-private: lets tests point this at a real local {@code HttpServer} instead of the
      * real Twilio API, the same discipline every other HTTP client in this codebase follows. */
-    TwilioSmsClient(ObjectMapper objectMapper, TenantTelephonyCredentialResolver credentialResolver, String baseUrl) {
+    TwilioSmsClient(
+            ObjectMapper objectMapper,
+            TenantTelephonyCredentialResolver credentialResolver,
+            UsageRecorder usageRecorder,
+            String baseUrl
+    ) {
         this.objectMapper = objectMapper;
         this.credentialResolver = credentialResolver;
+        this.usageRecorder = usageRecorder;
         this.baseUrl = baseUrl;
         this.httpClient = HttpClient.newBuilder()
                 .connectTimeout(Duration.ofSeconds(10))
@@ -72,6 +98,12 @@ public class TwilioSmsClient {
         } catch (InterruptedException ex) {
             Thread.currentThread().interrupt();
             throw new IllegalStateException("Twilio SMS API call interrupted", ex);
+        }
+
+        if (twilio.credentialSource() == TelephonyCredentialSource.PLATFORM_MANAGED_SUBACCOUNT) {
+            usageRecorder.record(new UsageEvent(
+                    message.tenantId(), UUID.randomUUID().toString(), UsageComponent.TELEPHONY,
+                    BigDecimal.ONE, "sms", Instant.now()));
         }
     }
 

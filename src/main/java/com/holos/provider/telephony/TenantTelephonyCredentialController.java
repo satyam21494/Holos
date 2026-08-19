@@ -9,6 +9,7 @@ import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.web.bind.annotation.DeleteMapping;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
+import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.PutMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
@@ -51,6 +52,19 @@ public class TenantTelephonyCredentialController {
                 request.smsDltEntityId(),
                 request.smsDltTemplateId()
         );
+        return TenantTelephonyCredentialResponse.from(credential);
+    }
+
+    /** The "zero setup burden" alternative to {@link #connect}: creates a real Twilio Subaccount
+     * under the platform's own master account and connects it for the tenant automatically. Every
+     * SMS sent against the resulting credential is metered back to the tenant unconditionally --
+     * see {@code TwilioSmsClient.send} and {@link TelephonyCredentialSource}'s own javadoc. */
+    @PostMapping("/TWILIO/subaccount")
+    public TenantTelephonyCredentialResponse provisionTwilioSubaccount(
+            @PathVariable String tenantId, @RequestBody(required = false) ProvisionTwilioSubaccountRequest request
+    ) {
+        String friendlyName = request == null ? null : request.friendlyName();
+        TenantTelephonyCredential credential = service.provisionTwilioSubaccount(tenantId, friendlyName);
         return TenantTelephonyCredentialResponse.from(credential);
     }
 

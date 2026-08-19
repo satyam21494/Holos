@@ -83,6 +83,16 @@ public class TenantTelephonyCredential {
     @Column(nullable = false)
     private boolean enabled;
 
+    /** {@link TelephonyCredentialSource#PLATFORM_SHARED_DEFAULT} never appears here -- that value
+     * exists only on {@link ResolvedTwilioCredentials}, for the "no row at all" resolver fallback.
+     * A persisted row is always either {@code TENANT_PROVIDED} (the tenant typed these in) or
+     * {@code PLATFORM_MANAGED_SUBACCOUNT} (created via {@link TwilioSubaccountClient}), and that
+     * distinction is what decides whether usage against it gets metered back to the tenant -- see
+     * {@code TwilioSmsClient.send}. */
+    @Enumerated(EnumType.STRING)
+    @Column(name = "credential_source", nullable = false, updatable = false, length = 30)
+    private TelephonyCredentialSource credentialSource;
+
     @Column(name = "created_at", nullable = false, updatable = false)
     private Instant createdAt;
 
@@ -99,7 +109,8 @@ public class TenantTelephonyCredential {
             String subdomain,
             String smsSenderId,
             String smsDltEntityId,
-            String smsDltTemplateId
+            String smsDltTemplateId,
+            TelephonyCredentialSource credentialSource
     ) {
         this.tenantId = Objects.requireNonNull(tenantId, "tenantId");
         this.provider = Objects.requireNonNull(provider, "provider");
@@ -111,6 +122,11 @@ public class TenantTelephonyCredential {
         this.smsSenderId = smsSenderId;
         this.smsDltEntityId = smsDltEntityId;
         this.smsDltTemplateId = smsDltTemplateId;
+        this.credentialSource = Objects.requireNonNull(credentialSource, "credentialSource");
+        if (credentialSource == TelephonyCredentialSource.PLATFORM_SHARED_DEFAULT) {
+            throw new IllegalArgumentException(
+                    "PLATFORM_SHARED_DEFAULT is a resolver-only fallback and can never be persisted");
+        }
         this.enabled = true;
     }
 
@@ -169,6 +185,10 @@ public class TenantTelephonyCredential {
 
     public boolean isEnabled() {
         return enabled;
+    }
+
+    public TelephonyCredentialSource getCredentialSource() {
+        return credentialSource;
     }
 
     public Instant getCreatedAt() {

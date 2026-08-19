@@ -7,6 +7,7 @@ import java.time.Instant;
  * its own {@code accessToken}. */
 public record TenantTelephonyCredentialResponse(
         TelephonyCredentialProvider provider,
+        TelephonyCredentialSource credentialSource,
         String accountSid,
         String maskedAuthToken,
         String maskedApiKey,
@@ -20,6 +21,7 @@ public record TenantTelephonyCredentialResponse(
     public static TenantTelephonyCredentialResponse from(TenantTelephonyCredential credential) {
         return new TenantTelephonyCredentialResponse(
                 credential.getProvider(),
+                credential.getCredentialSource(),
                 credential.getAccountSid(),
                 mask(credential.getAuthToken()),
                 mask(credential.getApiKey()),

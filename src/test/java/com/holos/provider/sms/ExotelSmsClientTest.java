@@ -138,7 +138,7 @@ class ExotelSmsClientTest {
                 .thenReturn(Optional.of(new TenantTelephonyCredential(
                         "torrent-power-own-exotel", TelephonyCredentialProvider.EXOTEL,
                         "EXtenantowned", "tenant-token", "tenant-key", null, "api.in.exotel.com",
-                        "TENANTID", null, null)));
+                        "TENANTID", null, null, com.holos.provider.telephony.TelephonyCredentialSource.TENANT_PROVIDED)));
         TenantTelephonyCredentialResolver resolver = new TenantTelephonyCredentialResolver(repository, properties());
         ExotelSmsClient client = new ExotelSmsClient(new ObjectMapper(), resolver, baseUrl);
 
