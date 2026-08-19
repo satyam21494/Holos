@@ -215,6 +215,7 @@ public class BankingVoiceAgentService {
     ) {
         CallSession session = new CallSession(sessionId, callerPhoneNumber, tenantId);
         session.setChannel(channel);
+        session.setAgentId(agentId);
         try {
             CustomerAuthenticationView authentication = customerAuthService.startCallAuthentication(
                     sessionId,

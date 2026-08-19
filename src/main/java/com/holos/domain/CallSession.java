@@ -33,6 +33,16 @@ public class CallSession {
      * persistence stays disabled by default.
      */
     private String channel = "VOICE";
+
+    /** The external {@code AgentDefinition.agentId} this call resolved to, or null when the dialed
+     * number was unbound. Same non-constructor, not-restored shape as {@link #channel} and for the
+     * same reason: set once by {@code BankingVoiceAgentService.startSession} and read back within
+     * the same request by {@code VoiceCallController.twimlFor} to embed as a {@code <Stream>}
+     * {@code <Parameter>}, which is what actually carries it to the media WebSocket's own
+     * {@code startSession} call once Twilio/Exotel connects -- without that, the resolution done in
+     * the initial webhook is silently discarded the moment the media stream reconnects and
+     * re-resolves from scratch. */
+    private String agentId;
     private String customerId;
     private String authenticationSessionId;
     private AuthenticationStatus authenticationStatus;
@@ -248,6 +258,14 @@ public class CallSession {
 
     public void setChannel(String channel) {
         this.channel = channel == null || channel.isBlank() ? "VOICE" : channel.toUpperCase(Locale.ROOT);
+    }
+
+    public String getAgentId() {
+        return agentId;
+    }
+
+    public void setAgentId(String agentId) {
+        this.agentId = agentId;
     }
 
     /** True for a text-only conversation — no {@link com.holos.realtime.RealtimeSessionClient}
