@@ -45,6 +45,27 @@ class SignupApiTest {
     }
 
     @Test
+    void signupGrantsTheOwnerTenantAdminSoTheyAreNotLockedOutOfTheirOwnTenant() throws Exception {
+        // Regression guard for the chicken-and-egg bootstrap gap: TenantUserRoleController is
+        // TENANT_ADMIN-gated by design, and the only other bootstrap path
+        // (TenantUserRoleAssignmentService.resolveOrBootstrap) fires solely on a first SSO login --
+        // a tenant that never configures SSO had no way for its owner to ever hold any role.
+        String tenant = "signup-api-owner-admin";
+        String ownerEmail = "owner@signup-owner-admin.example";
+        SignupRequest request = new SignupRequest(tenant, "Owner Admin Co", IndustryType.RETAIL, ownerEmail);
+
+        mockMvc.perform(post("/api/v1/signup")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(objectMapper.writeValueAsString(request)))
+                .andExpect(status().isCreated());
+
+        mockMvc.perform(get("/api/v1/tenants/" + tenant + "/roles"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$[0].subject", Matchers.is(ownerEmail)))
+                .andExpect(jsonPath("$[0].role", Matchers.is("TENANT_ADMIN")));
+    }
+
+    @Test
     void signingUpTheSameTenantIdTwiceFails() throws Exception {
         String tenant = "signup-api-duplicate";
         SignupRequest request = new SignupRequest(tenant, "Dup Co", IndustryType.RETAIL, "owner@dup.example");
