@@ -1,5 +1,11 @@
 package com.holos.service;
 
+import com.holos.agent.AgentDefinition;
+import com.holos.agent.AgentDefinitionRepository;
+import com.holos.agent.AgentType;
+import com.holos.agent.AgentVersion;
+import com.holos.agent.AgentVersionRepository;
+import com.holos.agent.AgentVersionStatus;
 import com.holos.bankapi.BankApiException;
 import com.holos.auth.AuthenticationStatus;
 import com.holos.auth.CustomerAuthenticationException;
@@ -79,6 +85,8 @@ public class BankingVoiceAgentService {
     private final PostCallAnalysisRunner postCallAnalysisRunner;
     private final QaRunner qaRunner;
     private final CallFlagPolicyService callFlagPolicyService;
+    private final AgentDefinitionRepository agentDefinitionRepository;
+    private final AgentVersionRepository agentVersionRepository;
     private final Map<String, CallSession> sessions = new ConcurrentHashMap<>();
     private final Deque<CallSessionSnapshot> completedSessions = new ConcurrentLinkedDeque<>();
 
@@ -119,6 +127,8 @@ public class BankingVoiceAgentService {
                 null,
                 null,
                 null,
+                null,
+                null,
                 null
         );
     }
@@ -142,7 +152,9 @@ public class BankingVoiceAgentService {
             EventPublisher eventPublisher,
             PostCallAnalysisRunner postCallAnalysisRunner,
             QaRunner qaRunner,
-            CallFlagPolicyService callFlagPolicyService
+            CallFlagPolicyService callFlagPolicyService,
+            AgentDefinitionRepository agentDefinitionRepository,
+            AgentVersionRepository agentVersionRepository
     ) {
         this.customerAuthService = customerAuthService;
         this.intentClassifier = intentClassifier;
@@ -162,6 +174,8 @@ public class BankingVoiceAgentService {
         this.postCallAnalysisRunner = postCallAnalysisRunner;
         this.qaRunner = qaRunner;
         this.callFlagPolicyService = callFlagPolicyService;
+        this.agentDefinitionRepository = agentDefinitionRepository;
+        this.agentVersionRepository = agentVersionRepository;
     }
 
     public CallSession startSession(String sessionId, String callerPhoneNumber) {
@@ -184,6 +198,21 @@ public class BankingVoiceAgentService {
             String channel,
             String tenantId
     ) {
+        return startSession(sessionId, callerPhoneNumber, deviceId, channel, tenantId, null);
+    }
+
+    /** {@code agentId} is the external {@code AgentDefinition.agentId} resolved by
+     * {@code InboundCallRoutingService} from the dialed number, or null when the number is unbound
+     * (or this is the browser demo / no number was involved at all) -- in which case this falls
+     * back to {@link PromptPolicyService}'s platform-default prompt exactly as before. */
+    public CallSession startSession(
+            String sessionId,
+            String callerPhoneNumber,
+            String deviceId,
+            String channel,
+            String tenantId,
+            String agentId
+    ) {
         CallSession session = new CallSession(sessionId, callerPhoneNumber, tenantId);
         session.setChannel(channel);
         try {
@@ -205,8 +234,41 @@ public class BankingVoiceAgentService {
         session.remember("Call started");
         sessions.put(sessionId, session);
         callSessionPersistence.saveActive(session);
-        notifyRealtimeStart(session, promptPolicyService.policyFor(session).systemInstructions());
+        notifyRealtimeStart(session, resolveSystemInstructions(session, agentId));
         return session;
+    }
+
+    /** A tenant's own {@code SINGLE_PROMPT} {@code PRODUCTION} agent version fully replaces the
+     * platform-default banking prompt -- it is not blended with it, since a tenant's agent defines
+     * its own behaviour rather than inheriting Holos's demo-bank persona. {@code CONVERSATION_FLOW}
+     * agents are deliberately not handled here: {@code FlowGraphInterpreter}/{@code
+     * ConversationFlowRunner} have no connection to the speech-to-speech realtime pipeline today
+     * (only to the text-based browser demo protocol), so running a live phone call from a graph
+     * would mean pretending an execution path exists that doesn't -- a real, separate gap, not
+     * silently faked here. Any resolution failure (no such agent, no production version, wrong
+     * type) falls back to the platform default rather than failing the call. */
+    private String resolveSystemInstructions(CallSession session, String agentId) {
+        if (agentId != null && !agentId.isBlank() && agentDefinitionRepository != null && agentVersionRepository != null) {
+            Optional<AgentDefinition> definition =
+                    agentDefinitionRepository.findByAgentIdAndTenantId(agentId, session.getTenantId());
+            if (definition.isPresent()) {
+                Optional<AgentVersion> production = agentVersionRepository
+                        .findByAgentDefinitionAndStatus(definition.get(), AgentVersionStatus.PRODUCTION)
+                        .stream()
+                        .filter(version -> version.getAgentType() == AgentType.SINGLE_PROMPT)
+                        .filter(version -> version.getPromptText() != null && !version.getPromptText().isBlank())
+                        .findFirst();
+                if (production.isPresent()) {
+                    return production.get().getPromptText();
+                }
+                log.warn(
+                        "No PRODUCTION SINGLE_PROMPT version found for agent {} (tenant {}); "
+                                + "falling back to the platform default prompt",
+                        agentId, session.getTenantId()
+                );
+            }
+        }
+        return promptPolicyService.policyFor(session).systemInstructions();
     }
 
     public AgentTurn handleCustomerUtterance(String sessionId, String utterance) {

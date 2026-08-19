@@ -5,6 +5,7 @@ import com.holos.config.AgentProperties;
 import com.holos.domain.CallSession;
 import com.holos.observability.OperationalMetrics;
 import com.holos.service.BankingVoiceAgentService;
+import com.holos.telephony.InboundCallRoutingService;
 import com.holos.voice.DemoCallRequest;
 import com.holos.voice.DemoCallResponse;
 import com.holos.voice.TelephonySignatureValidator;
@@ -37,6 +38,7 @@ public class VoiceCallController {
     private final TwilioDemoCallService twilioDemoCallService;
     private final OperationalMetrics operationalMetrics;
     private final CampaignConversionResolver campaignConversionResolver;
+    private final InboundCallRoutingService inboundCallRoutingService;
 
     public VoiceCallController(
             AgentProperties properties,
@@ -44,7 +46,8 @@ public class VoiceCallController {
             TelephonySignatureValidator signatureValidator,
             TwilioDemoCallService twilioDemoCallService,
             OperationalMetrics operationalMetrics,
-            CampaignConversionResolver campaignConversionResolver
+            CampaignConversionResolver campaignConversionResolver,
+            InboundCallRoutingService inboundCallRoutingService
     ) {
         this.properties = properties;
         this.bankingVoiceAgentService = bankingVoiceAgentService;
@@ -52,6 +55,7 @@ public class VoiceCallController {
         this.twilioDemoCallService = twilioDemoCallService;
         this.operationalMetrics = operationalMetrics;
         this.campaignConversionResolver = campaignConversionResolver;
+        this.inboundCallRoutingService = inboundCallRoutingService;
     }
 
     @GetMapping("/health")
@@ -77,12 +81,8 @@ public class VoiceCallController {
     public String inboundCall(@RequestParam MultiValueMap<String, String> form) {
         String callSid = firstOrDefault(form, "CallSid", UUID.randomUUID().toString());
         String from = firstOrDefault(form, "From", "unknown");
-        CallSession session = bankingVoiceAgentService.startSession(
-                callSid,
-                from,
-                "",
-                VoiceProvider.TWILIO.name()
-        );
+        String to = firstOrDefault(form, "To", "");
+        CallSession session = startRoutedSession(callSid, from, to, VoiceProvider.TWILIO);
         return twimlFor(session, VoiceProvider.TWILIO);
     }
 
@@ -99,12 +99,8 @@ public class VoiceCallController {
         validateTwilioIfConfigured(form, signature, request);
         String callSid = firstOrDefault(form, "CallSid", UUID.randomUUID().toString());
         String from = firstOrDefault(form, "From", "unknown");
-        CallSession session = bankingVoiceAgentService.startSession(
-                callSid,
-                from,
-                "",
-                VoiceProvider.TWILIO.name()
-        );
+        String to = firstOrDefault(form, "To", "");
+        CallSession session = startRoutedSession(callSid, from, to, VoiceProvider.TWILIO);
         return twimlFor(session, VoiceProvider.TWILIO);
     }
 
@@ -141,12 +137,8 @@ public class VoiceCallController {
         validateExotelIfConfigured(token);
         String callSid = firstOrDefault(form, "CallSid", firstOrDefault(form, "CallUUID", UUID.randomUUID().toString()));
         String from = firstOrDefault(form, "From", firstOrDefault(form, "FromNumber", "unknown"));
-        CallSession session = bankingVoiceAgentService.startSession(
-                callSid,
-                from,
-                "",
-                VoiceProvider.EXOTEL.name()
-        );
+        String to = firstOrDefault(form, "To", firstOrDefault(form, "ToNumber", ""));
+        CallSession session = startRoutedSession(callSid, from, to, VoiceProvider.EXOTEL);
         return twimlFor(session, VoiceProvider.EXOTEL);
     }
 
@@ -208,6 +200,18 @@ public class VoiceCallController {
                     </Dial>
                 </Response>
                 """.formatted(xml(conferenceName));
+    }
+
+    /** Resolves the dialed number to a tenant/agent via {@link InboundCallRoutingService} and
+     * starts the session against that resolution; an unresolved number (never provisioned through
+     * this platform) falls back to the platform-default tenant and prompt exactly as this
+     * controller behaved before number-based routing existed. */
+    private CallSession startRoutedSession(String callSid, String from, String to, VoiceProvider provider) {
+        InboundCallRoutingService.InboundRoute route = inboundCallRoutingService.resolve(to).orElse(null);
+        if (route == null) {
+            return bankingVoiceAgentService.startSession(callSid, from, "", provider.name());
+        }
+        return bankingVoiceAgentService.startSession(callSid, from, "", provider.name(), route.tenantId(), route.agentId());
     }
 
     private String twimlFor(CallSession session, VoiceProvider provider) {

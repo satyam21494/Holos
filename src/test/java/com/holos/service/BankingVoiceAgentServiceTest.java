@@ -9,6 +9,12 @@ import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
+import com.holos.agent.AgentDefinition;
+import com.holos.agent.AgentDefinitionRepository;
+import com.holos.agent.AgentType;
+import com.holos.agent.AgentVersion;
+import com.holos.agent.AgentVersionRepository;
+import com.holos.agent.AgentVersionStatus;
 import com.holos.auth.AuthenticationMethod;
 import com.holos.auth.AuthenticationStatus;
 import com.holos.auth.CustomerAuthenticationView;
@@ -22,6 +28,11 @@ import com.holos.domain.CallIntent;
 import com.holos.domain.CallSession;
 import com.holos.domain.EscalationReason;
 import com.holos.domain.SentimentSignal;
+import com.holos.orchestration.LanguageDetector;
+import com.holos.orchestration.OrchestrationPipeline;
+import com.holos.orchestration.SentimentAnalyzer;
+import com.holos.orchestration.inference.DisabledIntentInferencePort;
+import com.holos.orchestration.inference.IntentInferenceGateway;
 import com.holos.realtime.RealtimeSessionClient;
 import java.time.Instant;
 import java.util.Map;
@@ -221,6 +232,58 @@ class BankingVoiceAgentServiceTest {
         verify(realtimeSessionClient).sendAgentText(any(CallSession.class), anyString());
     }
 
+    @Test
+    void tenantsProductionSinglePromptAgentReplacesTheDefaultPrompt() {
+        AgentDefinition definition = new AgentDefinition("acme-tenant", "Utilities Agent", "utilities");
+        AgentVersion production = mock(AgentVersion.class);
+        when(production.getAgentType()).thenReturn(AgentType.SINGLE_PROMPT);
+        when(production.getPromptText()).thenReturn("You are Acme's utilities agent.");
+
+        AgentDefinitionRepository agentDefinitionRepository = mock(AgentDefinitionRepository.class);
+        when(agentDefinitionRepository.findByAgentIdAndTenantId("agt_utilities", "acme-tenant"))
+                .thenReturn(java.util.Optional.of(definition));
+        AgentVersionRepository agentVersionRepository = mock(AgentVersionRepository.class);
+        when(agentVersionRepository.findByAgentDefinitionAndStatus(definition, AgentVersionStatus.PRODUCTION))
+                .thenReturn(java.util.List.of(production));
+
+        CapturingRealtimeSessionClient realtimeSessionClient = new CapturingRealtimeSessionClient();
+        BankingVoiceAgentService service = service(
+                mock(WorkflowToolRouter.class), realtimeSessionClient, agentDefinitionRepository, agentVersionRepository);
+
+        service.startSession("call-1", "+15551234567", "", "VOICE", "acme-tenant", "agt_utilities");
+
+        assertThat(realtimeSessionClient.lastInstructions).isEqualTo("You are Acme's utilities agent.");
+    }
+
+    @Test
+    void anUnboundNumberFallsBackToThePlatformDefaultPrompt() {
+        CapturingRealtimeSessionClient realtimeSessionClient = new CapturingRealtimeSessionClient();
+        BankingVoiceAgentService service = service(mock(WorkflowToolRouter.class), realtimeSessionClient);
+
+        service.startSession("call-1", "+15551234567", "", "VOICE", "acme-tenant", null);
+
+        assertThat(realtimeSessionClient.lastInstructions).contains("realtime phone support voice agent");
+    }
+
+    @Test
+    void anAgentWithNoProductionVersionFallsBackToThePlatformDefaultPromptRatherThanFailingTheCall() {
+        AgentDefinition definition = new AgentDefinition("acme-tenant", "Utilities Agent", "utilities");
+        AgentDefinitionRepository agentDefinitionRepository = mock(AgentDefinitionRepository.class);
+        when(agentDefinitionRepository.findByAgentIdAndTenantId("agt_utilities", "acme-tenant"))
+                .thenReturn(java.util.Optional.of(definition));
+        AgentVersionRepository agentVersionRepository = mock(AgentVersionRepository.class);
+        when(agentVersionRepository.findByAgentDefinitionAndStatus(definition, AgentVersionStatus.PRODUCTION))
+                .thenReturn(java.util.List.of());
+
+        CapturingRealtimeSessionClient realtimeSessionClient = new CapturingRealtimeSessionClient();
+        BankingVoiceAgentService service = service(
+                mock(WorkflowToolRouter.class), realtimeSessionClient, agentDefinitionRepository, agentVersionRepository);
+
+        service.startSession("call-1", "+15551234567", "", "VOICE", "acme-tenant", "agt_utilities");
+
+        assertThat(realtimeSessionClient.lastInstructions).contains("realtime phone support voice agent");
+    }
+
     private BankingVoiceAgentService service() {
         return service(mock(WorkflowToolRouter.class));
     }
@@ -241,6 +304,44 @@ class BankingVoiceAgentServiceTest {
                 new PromptPolicyService(properties),
                 workflowToolRouter,
                 realtimeSessionClient
+        );
+    }
+
+    private BankingVoiceAgentService service(
+            WorkflowToolRouter workflowToolRouter,
+            RealtimeSessionClient realtimeSessionClient,
+            AgentDefinitionRepository agentDefinitionRepository,
+            AgentVersionRepository agentVersionRepository
+    ) {
+        AgentProperties properties = new AgentProperties();
+        return new BankingVoiceAgentService(
+                customerAuthService(),
+                new IntentClassifier(),
+                new PolicyGuardrailService(),
+                new TranscriptRedactor(),
+                new PromptPolicyService(properties),
+                workflowToolRouter,
+                realtimeSessionClient,
+                com.holos.sessions.CallSessionPersistence.noop(),
+                null,
+                new OrchestrationPipeline(
+                        new SafetyHazardDetector(),
+                        new IntentClassifier(),
+                        new PolicyGuardrailService(),
+                        new LanguageDetector(),
+                        new SentimentAnalyzer(),
+                        new IntentInferenceGateway(new DisabledIntentInferencePort(), properties)
+                ),
+                null,
+                properties,
+                null,
+                null,
+                null,
+                null,
+                null,
+                null,
+                agentDefinitionRepository,
+                agentVersionRepository
         );
     }
 
@@ -291,6 +392,23 @@ class BankingVoiceAgentServiceTest {
     private static class NoopRealtimeSessionClient implements RealtimeSessionClient {
         @Override
         public void startSession(CallSession session, String systemInstructions) {
+        }
+
+        @Override
+        public void sendAgentText(CallSession session, String text) {
+        }
+
+        @Override
+        public void endSession(CallSession session) {
+        }
+    }
+
+    private static class CapturingRealtimeSessionClient implements RealtimeSessionClient {
+        private String lastInstructions;
+
+        @Override
+        public void startSession(CallSession session, String systemInstructions) {
+            this.lastInstructions = systemInstructions;
         }
 
         @Override
