@@ -49,6 +49,11 @@ public class TenantPhoneNumber {
     @Column(name = "provisioned_at", nullable = false, updatable = false)
     private Instant provisionedAt;
 
+    /** Nullable: a number can go unbound, in which case inbound-call routing falls back to the
+     * tenant's default prompt policy rather than a specific {@link com.holos.agent.AgentDefinition}. */
+    @Column(name = "agent_definition_id")
+    private Long agentDefinitionId;
+
     protected TenantPhoneNumber() {
     }
 
@@ -103,5 +108,13 @@ public class TenantPhoneNumber {
 
     public Instant getProvisionedAt() {
         return provisionedAt;
+    }
+
+    public Long getAgentDefinitionId() {
+        return agentDefinitionId;
+    }
+
+    public void bindAgent(Long agentDefinitionId) {
+        this.agentDefinitionId = agentDefinitionId;
     }
 }

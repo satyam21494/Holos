@@ -1,5 +1,8 @@
 package com.holos.telephony;
 
+import com.holos.agent.AgentDefinition;
+import com.holos.agent.AgentDefinitionRepository;
+import jakarta.persistence.EntityNotFoundException;
 import java.util.List;
 import org.springframework.stereotype.Service;
 
@@ -14,10 +17,16 @@ public class NumberProvisioningService {
 
     private final ExotelPhoneNumberClient client;
     private final TenantPhoneNumberRepository repository;
+    private final AgentDefinitionRepository agentDefinitionRepository;
 
-    public NumberProvisioningService(ExotelPhoneNumberClient client, TenantPhoneNumberRepository repository) {
+    public NumberProvisioningService(
+            ExotelPhoneNumberClient client,
+            TenantPhoneNumberRepository repository,
+            AgentDefinitionRepository agentDefinitionRepository
+    ) {
         this.client = client;
         this.repository = repository;
+        this.agentDefinitionRepository = agentDefinitionRepository;
     }
 
     public TenantPhoneNumber provision(String tenantId, PhoneNumberSeries series, String friendlyName) {
@@ -42,5 +51,26 @@ public class NumberProvisioningService {
 
     public List<TenantPhoneNumber> listForTenant(String tenantId) {
         return repository.findByTenantIdOrderByProvisionedAtDesc(tenantId);
+    }
+
+    /** Binds a number to a tenant's own agent. Both lookups are tenant-scoped -- a number or agent
+     * belonging to another tenant fails exactly like one that never existed, so this can never bind
+     * a number to an agent it doesn't own. */
+    public TenantPhoneNumber bindAgent(String tenantId, Long numberId, String agentId) {
+        TenantPhoneNumber number = repository.findByIdAndTenantId(numberId, tenantId)
+                .orElseThrow(() -> new EntityNotFoundException("No phone number " + numberId + " for tenant: " + tenantId));
+        AgentDefinition agentDefinition = agentDefinitionRepository.findByAgentIdAndTenantId(agentId, tenantId)
+                .orElseThrow(() -> new EntityNotFoundException("No agent " + agentId + " for tenant: " + tenantId));
+        number.bindAgent(agentDefinition.getId());
+        return repository.save(number);
+    }
+
+    public String resolveAgentId(TenantPhoneNumber number) {
+        if (number.getAgentDefinitionId() == null) {
+            return null;
+        }
+        return agentDefinitionRepository.findById(number.getAgentDefinitionId())
+                .map(AgentDefinition::getAgentId)
+                .orElse(null);
     }
 }

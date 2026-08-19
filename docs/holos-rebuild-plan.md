@@ -2563,6 +2563,50 @@ Everything below is a real, checked gap — not a guess — cross-referenced aga
   something more code in this repository can produce. `docs/dpdp-cert-in-readiness.md`'s own
   priority list is the recommended next engineering step before either is pursued, starting with the
   fabricated-consent-capture fix.
+- **Local/on-prem deployment**: `SMS_PROVIDER=market-routed` is fully wired and live-verified
+  (Twilio credentials configured; boot succeeds, `MarketRoutedSmsProviderPort` active), but stays on
+  `mock` because `agent.voice.exotel.sms-sender-id` is blank — `ProviderCredentialsValidator`
+  correctly refuses to boot with it set otherwise. This is a real external registration gap, not a
+  code gap: India's DLT (Distributed Ledger Technology) regime requires, before `EXOTEL_SMS_SENDER_ID`
+  / `EXOTEL_SMS_DLT_ENTITY_ID` / `EXOTEL_SMS_DLT_TEMPLATE_ID` can hold real values —
+  1. Register as a Principal Entity on a DLT platform (Jio TrueConnect, Airtel IQ, Vodafone Idea
+     DLT, or Tanla/Vilpower — Exotel's dashboard under Settings → DLT Registration names which one
+     it partners with) using GST certificate, company PAN, a signatory's Aadhaar/PAN, and a company
+     letterhead/authorization document. One-time, entity-level.
+  2. Register a 6-character alphanumeric Sender ID (e.g. `HOLOSX`) under that entity → becomes
+     `EXOTEL_SMS_SENDER_ID`.
+  3. Register each distinct SMS template (exact static text plus `{#var#}` placeholders) for
+     operator/DLT-platform approval → each approved template's id becomes
+     `EXOTEL_SMS_DLT_TEMPLATE_ID`.
+  4. Link the DLT platform's issued numeric PE (entity) id in Exotel's dashboard → becomes
+     `EXOTEL_SMS_DLT_ENTITY_ID`.
+
+     Once approved (days to a couple of weeks depending on the DLT operator), the three values
+     appear in Exotel's dashboard under SMS → Sender IDs / DLT Templates.
+- **Local/on-prem deployment**: `WHATSAPP_PROVIDER=market-routed` is unconfigured — `GUPSHUP_API_KEY`,
+  `GUPSHUP_SOURCE_NUMBER`, `GUPSHUP_APP_NAME` (India, via `MarketRoutedWhatsAppProviderPort`) and
+  `TWILIO_WHATSAPP_FROM_NUMBER` (Global — reuses the Twilio account creds already configured) are all
+  still blank, so this stays on `mock` too. Two distinct gaps once those creds exist:
+  1. **Credentials gap** (external, same shape as Exotel SMS above): Gupshup requires its own
+     account signup as an official WhatsApp Business Solution Provider (BSP) onboarding, which
+     issues `GUPSHUP_API_KEY`/`GUPSHUP_APP_NAME`; `GUPSHUP_SOURCE_NUMBER` is the WhatsApp Business
+     number registered through that same Gupshup onboarding flow.
+  2. **Code gap, real regardless of credentials**: only free-text sends are implemented today. Meta
+     requires a pre-approved message template for any WhatsApp message sent outside the 24-hour
+     customer-service window (the window opens only after the customer messages first); sending a
+     template message is not built, so messages initiated by Holos outside that window will fail at
+     the provider even once real Gupshup/Twilio credentials are configured.
+- **CRM sync**: all four vendor clients (`ZohoCrmClient`, `LeadSquaredCrmClient`, `HubSpotCrmClient`,
+  `SalesforceCrmClient`) are code-complete; connecting a tenant is a runtime API call
+  (`PUT /api/v1/tenants/{tenantId}/crm/connection`), not env-var wiring. **LeadSquared chosen as the
+  first to actually onboard** (2026-08-19 decision — Indian BFSI is Holos's near-term market, and
+  LeadSquared is the dominant CRM there with lighter integration friction than HubSpot's
+  phone-uniqueness prerequisite or Salesforce's custom External ID field). Needs a real LeadSquared
+  access key + secret key + API domain from the tenant's own account to connect. Known real gap in
+  `LeadSquaredCrmClient`: only lead upsert is implemented — activity logging is deferred because
+  LeadSquared's combined "Create Lead and Activity" endpoint contract could not be confirmed against
+  a live source, and fabricating a plausible-looking request shape risked silently sending malformed
+  requests to a real account.
 
 Everything else this document originally scoped — Stage 0 in full, Stage 4 (minus the one named
 exception), and all of Stages 5 through 9's own checklist items (minus the DPA/VAPT instruments

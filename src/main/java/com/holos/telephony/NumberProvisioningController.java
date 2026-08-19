@@ -1,6 +1,7 @@
 package com.holos.telephony;
 
 import com.holos.security.rbac.TenantAdminAuthorization;
+import jakarta.persistence.EntityNotFoundException;
 import jakarta.validation.Valid;
 import java.util.List;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
@@ -9,6 +10,7 @@ import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
+import org.springframework.web.bind.annotation.PutMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.ResponseStatus;
@@ -53,6 +55,22 @@ public class NumberProvisioningController {
 
     @GetMapping
     public List<TenantPhoneNumberResponse> list(@PathVariable String tenantId) {
-        return service.listForTenant(tenantId).stream().map(TenantPhoneNumberResponse::from).toList();
+        return service.listForTenant(tenantId).stream()
+                .map(number -> TenantPhoneNumberResponse.from(number, service.resolveAgentId(number)))
+                .toList();
+    }
+
+    /** Closes the "which agent handles calls to this number" gap: without this, a live inbound call
+     * has no way to resolve which tenant's, let alone which agent's, prompt to use. */
+    @PutMapping("/{numberId}/agent")
+    public TenantPhoneNumberResponse bindAgent(
+            @PathVariable String tenantId, @PathVariable Long numberId, @Valid @RequestBody BindAgentRequest request
+    ) {
+        try {
+            TenantPhoneNumber number = service.bindAgent(tenantId, numberId, request.agentId());
+            return TenantPhoneNumberResponse.from(number, request.agentId());
+        } catch (EntityNotFoundException exception) {
+            throw new ResponseStatusException(HttpStatus.NOT_FOUND, exception.getMessage());
+        }
     }
 }

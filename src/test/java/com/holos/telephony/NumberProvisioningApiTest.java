@@ -5,9 +5,12 @@ import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.when;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.put;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
+import com.holos.agent.AgentDefinition;
+import com.holos.agent.AgentDefinitionRepository;
 import java.util.List;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -29,6 +32,12 @@ class NumberProvisioningApiTest {
 
     @MockBean
     private ExotelPhoneNumberClient exotelPhoneNumberClient;
+
+    @Autowired
+    private AgentDefinitionRepository agentDefinitionRepository;
+
+    @Autowired
+    private TenantPhoneNumberRepository phoneNumberRepository;
 
     @Test
     void provisioningANumberPersistsItAndReturnsItInTheTenantsList() throws Exception {
@@ -72,5 +81,58 @@ class NumberProvisioningApiTest {
         mockMvc.perform(get("/api/v1/tenants/acme-bank-empty-numbers/phone-numbers"))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$", org.hamcrest.Matchers.hasSize(0)));
+    }
+
+    @Test
+    void bindingAnAgentToAProvisionedNumberShowsUpInTheTenantsList() throws Exception {
+        String tenant = "acme-bank-agent-binding";
+        AgentDefinition agent = agentDefinitionRepository.save(
+                new AgentDefinition(tenant, "Utilities Agent", "utilities"));
+        when(exotelPhoneNumberClient.searchAvailable("1600"))
+                .thenReturn(List.of(new ExotelAvailableNumber("+911600333444", "1600333444")));
+        when(exotelPhoneNumberClient.purchase(any(), any()))
+                .thenReturn(new ExotelPurchasedNumber("PN998", "+911600333444", "acme-bank OTP line"));
+
+        mockMvc.perform(post("/api/v1/tenants/" + tenant + "/phone-numbers")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("""
+                                {"series":"TRANSACTIONAL_1600","friendlyName":"acme-bank OTP line"}
+                                """))
+                .andExpect(status().isCreated());
+        long numberId = phoneNumberRepository.findByTenantIdOrderByProvisionedAtDesc(tenant).get(0).getId();
+
+        mockMvc.perform(put("/api/v1/tenants/" + tenant + "/phone-numbers/" + numberId + "/agent")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"agentId\":\"" + agent.getAgentId() + "\"}"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.agentId", org.hamcrest.Matchers.is(agent.getAgentId())));
+
+        mockMvc.perform(get("/api/v1/tenants/" + tenant + "/phone-numbers"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$[0].agentId", org.hamcrest.Matchers.is(agent.getAgentId())));
+    }
+
+    @Test
+    void bindingToAnAgentFromAnotherTenantIsRejected() throws Exception {
+        String tenant = "acme-bank-cross-tenant";
+        AgentDefinition otherTenantsAgent = agentDefinitionRepository.save(
+                new AgentDefinition("some-other-tenant", "Their Agent", "utilities"));
+        when(exotelPhoneNumberClient.searchAvailable("1600"))
+                .thenReturn(List.of(new ExotelAvailableNumber("+911600555666", "1600555666")));
+        when(exotelPhoneNumberClient.purchase(any(), any()))
+                .thenReturn(new ExotelPurchasedNumber("PN997", "+911600555666", "acme-bank OTP line"));
+
+        mockMvc.perform(post("/api/v1/tenants/" + tenant + "/phone-numbers")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("""
+                                {"series":"TRANSACTIONAL_1600","friendlyName":"acme-bank OTP line"}
+                                """))
+                .andExpect(status().isCreated());
+        long numberId = phoneNumberRepository.findByTenantIdOrderByProvisionedAtDesc(tenant).get(0).getId();
+
+        mockMvc.perform(put("/api/v1/tenants/" + tenant + "/phone-numbers/" + numberId + "/agent")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"agentId\":\"" + otherTenantsAgent.getAgentId() + "\"}"))
+                .andExpect(status().isNotFound());
     }
 }
