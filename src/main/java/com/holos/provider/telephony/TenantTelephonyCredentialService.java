@@ -1,5 +1,6 @@
 package com.holos.provider.telephony;
 
+import com.holos.config.AgentProperties;
 import jakarta.persistence.EntityNotFoundException;
 import java.util.List;
 import java.util.Optional;
@@ -11,12 +12,16 @@ public class TenantTelephonyCredentialService {
 
     private final TenantTelephonyCredentialRepository repository;
     private final TwilioSubaccountClient twilioSubaccountClient;
+    private final AgentProperties properties;
 
     public TenantTelephonyCredentialService(
-            TenantTelephonyCredentialRepository repository, TwilioSubaccountClient twilioSubaccountClient
+            TenantTelephonyCredentialRepository repository,
+            TwilioSubaccountClient twilioSubaccountClient,
+            AgentProperties properties
     ) {
         this.repository = repository;
         this.twilioSubaccountClient = twilioSubaccountClient;
+        this.properties = properties;
     }
 
     /** Create-or-replace, scoped to (tenant, provider) -- the real unique constraint enforces
@@ -62,6 +67,27 @@ public class TenantTelephonyCredentialService {
         return replace(tenantId, TelephonyCredentialProvider.TWILIO, new TenantTelephonyCredential(
                 tenantId, TelephonyCredentialProvider.TWILIO, subaccount.sid(), subaccount.authToken(),
                 null, null, null, null, null, null,
+                TelephonyCredentialSource.PLATFORM_MANAGED_SUBACCOUNT
+        ));
+    }
+
+    /** The India equivalent of {@link #provisionTwilioSubaccount}, reached only through
+     * {@link TenantDltRegistrationService#activate} once a tenant's own DLT registration is
+     * genuinely approved: uses the platform's own shared Exotel account
+     * ({@code agent.voice.exotel.*}) but the tenant's *own* DLT-registered sender id/entity/
+     * template, tagged {@link TelephonyCredentialSource#PLATFORM_MANAGED_SUBACCOUNT} so
+     * {@code ExotelSmsClient.send} meters every send back to the tenant -- Holos pays Exotel for
+     * this account, so usage against it must never go unbilled, the same obligation a real Twilio
+     * Subaccount carries. */
+    @Transactional
+    public TenantTelephonyCredential connectPlatformManagedExotel(
+            String tenantId, String smsSenderId, String smsDltEntityId, String smsDltTemplateId
+    ) {
+        AgentProperties.Exotel platformExotel = properties.getVoice().getExotel();
+        return replace(tenantId, TelephonyCredentialProvider.EXOTEL, new TenantTelephonyCredential(
+                tenantId, TelephonyCredentialProvider.EXOTEL,
+                platformExotel.getAccountSid(), platformExotel.getApiToken(), platformExotel.getApiKey(),
+                null, platformExotel.getSubdomain(), smsSenderId, smsDltEntityId, smsDltTemplateId,
                 TelephonyCredentialSource.PLATFORM_MANAGED_SUBACCOUNT
         ));
     }

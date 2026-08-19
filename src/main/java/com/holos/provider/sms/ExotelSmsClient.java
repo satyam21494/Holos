@@ -2,9 +2,14 @@ package com.holos.provider.sms;
 
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
+import com.holos.metering.UsageComponent;
+import com.holos.metering.UsageEvent;
+import com.holos.metering.UsageRecorder;
 import com.holos.provider.telephony.ResolvedExotelCredentials;
+import com.holos.provider.telephony.TelephonyCredentialSource;
 import com.holos.provider.telephony.TenantTelephonyCredentialResolver;
 import java.io.IOException;
+import java.math.BigDecimal;
 import java.net.URI;
 import java.net.URLEncoder;
 import java.net.http.HttpClient;
@@ -12,8 +17,10 @@ import java.net.http.HttpRequest;
 import java.net.http.HttpResponse;
 import java.nio.charset.StandardCharsets;
 import java.time.Duration;
+import java.time.Instant;
 import java.util.Base64;
 import java.util.StringJoiner;
+import java.util.UUID;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Component;
 
@@ -23,7 +30,10 @@ import org.springframework.stereotype.Component;
  * {@code java.net.http.HttpClient} shape and account credentials
  * ({@code agent.voice.exotel.api-key}/{@code api-token}/{@code account-sid}/{@code subdomain})
  * {@code HttpExotelPhoneNumberClient} already established, since this is the same Exotel account,
- * not a separate product.
+ * not a separate product. Resolved per-tenant via {@link TenantTelephonyCredentialResolver} --
+ * a tenant's own Exotel account, the platform's shared account with the tenant's own DLT-
+ * registered sender id (see {@code TenantDltRegistrationService}), or the platform's fully
+ * shared default.
  *
  * <p>India requires a commercial SMS sender id to be linked to a DLT (Distributed Ledger
  * Technology)-registered template — per Exotel's own API reference, "The Sender ID (From) should
@@ -31,25 +41,39 @@ import org.springframework.stereotype.Component;
  * {@code DltTemplateId} are sent only when both are configured non-blank; omitting them here would
  * either fabricate values this codebase has no way to know, or silently send a message likely to
  * be rejected by the carrier without giving the operator the option to configure real ones.
+ *
+ * <p>A send against {@link TelephonyCredentialSource#PLATFORM_MANAGED_SUBACCOUNT} is
+ * unconditionally metered back to the tenant right after it actually succeeds -- same "strictly
+ * enforced pay-as-you-go" obligation {@code TwilioSmsClient} carries for a real Twilio Subaccount,
+ * since Holos (not the tenant) pays Exotel for that account either way.
  */
 @Component
 public class ExotelSmsClient {
 
     private final ObjectMapper objectMapper;
     private final TenantTelephonyCredentialResolver credentialResolver;
+    private final UsageRecorder usageRecorder;
     private final HttpClient httpClient;
     private final String baseUrl;
 
     @Autowired
-    public ExotelSmsClient(ObjectMapper objectMapper, TenantTelephonyCredentialResolver credentialResolver) {
-        this(objectMapper, credentialResolver, null);
+    public ExotelSmsClient(
+            ObjectMapper objectMapper, TenantTelephonyCredentialResolver credentialResolver, UsageRecorder usageRecorder
+    ) {
+        this(objectMapper, credentialResolver, usageRecorder, null);
     }
 
     /** Package-private: lets tests point this at a real local {@code HttpServer} instead of the
      * real Exotel API, the same discipline {@code HttpExotelPhoneNumberClient} already uses. */
-    ExotelSmsClient(ObjectMapper objectMapper, TenantTelephonyCredentialResolver credentialResolver, String baseUrlOverride) {
+    ExotelSmsClient(
+            ObjectMapper objectMapper,
+            TenantTelephonyCredentialResolver credentialResolver,
+            UsageRecorder usageRecorder,
+            String baseUrlOverride
+    ) {
         this.objectMapper = objectMapper;
         this.credentialResolver = credentialResolver;
+        this.usageRecorder = usageRecorder;
         this.baseUrl = baseUrlOverride;
         this.httpClient = HttpClient.newBuilder()
                 .connectTimeout(Duration.ofSeconds(10))
@@ -79,6 +103,12 @@ public class ExotelSmsClient {
         } catch (InterruptedException ex) {
             Thread.currentThread().interrupt();
             throw new IllegalStateException("Exotel SMS API call interrupted", ex);
+        }
+
+        if (exotel.credentialSource() == TelephonyCredentialSource.PLATFORM_MANAGED_SUBACCOUNT) {
+            usageRecorder.record(new UsageEvent(
+                    message.tenantId(), UUID.randomUUID().toString(), UsageComponent.TELEPHONY,
+                    BigDecimal.ONE, "sms", Instant.now()));
         }
     }
 
