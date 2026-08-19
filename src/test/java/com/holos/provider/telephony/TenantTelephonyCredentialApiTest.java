@@ -38,6 +38,12 @@ class TenantTelephonyCredentialApiTest {
     @MockBean
     private TwilioSubaccountClient twilioSubaccountClient;
 
+    /** Same reasoning as {@link #twilioSubaccountClient} -- mocks the real
+     * {@link HttpPlivoSubaccountClient}'s vendor boundary so this test never attempts a genuine
+     * call to Plivo's API. */
+    @MockBean
+    private PlivoSubaccountClient plivoSubaccountClient;
+
     @BeforeAll
     static void encryptionKey() {
         // EncryptedCredentialConverter fails closed without this -- a real test key, not the same
@@ -110,6 +116,34 @@ class TenantTelephonyCredentialApiTest {
                 .andExpect(jsonPath("$.length()", is(1)))
                 .andExpect(jsonPath("$[0].accountSid", is("ACreplacement")))
                 .andExpect(jsonPath("$[0].credentialSource", is("PLATFORM_MANAGED_SUBACCOUNT")));
+    }
+
+    @Test
+    void provisioningAPlivoSubaccountConnectsItAsPlatformManaged() throws Exception {
+        String tenant = "telephony-creds-plivo-subaccount";
+        when(plivoSubaccountClient.createSubaccount(tenant))
+                .thenReturn(new PlivoSubaccount("SAprovisioned", "provisioned-secret", tenant));
+
+        mockMvc.perform(post("/api/v1/tenants/" + tenant + "/telephony-credentials/PLIVO/subaccount")
+                        .contentType(MediaType.APPLICATION_JSON))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.provider", is("PLIVO")))
+                .andExpect(jsonPath("$.credentialSource", is("PLATFORM_MANAGED_SUBACCOUNT")))
+                .andExpect(jsonPath("$.accountSid", is("SAprovisioned")));
+    }
+
+    @Test
+    void aTenantCanBringTheirOwnKaleyraAccount() throws Exception {
+        String tenant = "telephony-creds-kaleyra-byoc";
+
+        mockMvc.perform(put("/api/v1/tenants/" + tenant + "/telephony-credentials/KALEYRA")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(objectMapper.writeValueAsString(new ConnectTelephonyCredentialRequest(
+                                "KL1234567890", "kaleyraapikey1234", null, null, "api.in.kaleyra.io", "TENANT1", null, null))))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.provider", is("KALEYRA")))
+                .andExpect(jsonPath("$.credentialSource", is("TENANT_PROVIDED")))
+                .andExpect(jsonPath("$.accountSid", is("KL1234567890")));
     }
 
     @Test

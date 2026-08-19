@@ -2808,6 +2808,115 @@ Everything below is a real, checked gap — not a guess — cross-referenced aga
   subaccount/reseller equivalent was not investigated -- unconfirmed whether Exotel even offers a
   comparable self-serve API the way Twilio does.
 
+  **India's real "zero burden" equivalent, since Exotel has no subaccount API.** Confirmed by
+  checking `developer.exotel.com` directly: no public API exists to create a separate billable
+  Exotel account the way Twilio's `POST /Accounts.json` does -- Exotel's own "Users" API only adds
+  team members to one existing account. Building `HttpExotelSubaccountClient` against a
+  nonexistent endpoint would have been exactly the "fabricating a plausible-looking shape" risk
+  `ExotelSmsClient`'s own javadoc already refuses to take for DLT fields. More fundamentally, even
+  a real subaccount API wouldn't remove the actual India burden: TRAI's DLT sender-id/template
+  registration is legally tied to the *tenant's own brand*, not to which Exotel account technically
+  routes the API call -- no account-provisioning trick makes a bank's OTPs legally sendable under
+  "HOLOS" instead of their own name.
+
+  So `TenantDltRegistrationService` + `TenantDltRegistrationController`
+  (`/api/v1/tenants/{tenantId}/dlt-registration`) is a guided, status-tracked wizard instead --
+  mirroring `AgentVersionStatus`'s own forward-only promotion discipline
+  (`DltRegistrationStatus`: `ENTITY_SUBMITTED → ENTITY_APPROVED → SENDER_ID_SUBMITTED →
+  SENDER_ID_APPROVED → TEMPLATE_SUBMITTED → TEMPLATE_APPROVED → ACTIVE`). Holos records the
+  tenant's KYC and their real DLT platform's real approvals as the tenant reports them back
+  (nothing here is submitted to a DLT platform automatically or fabricated); each response carries
+  `nextStepGuidance` naming the one concrete external action to take next. Once every step is
+  genuinely approved, `activate` wires the tenant's own sender id/entity/template ids into a real
+  `TenantTelephonyCredential` -- against the tenant's own Exotel account if they supply one
+  (`TENANT_PROVIDED`), or against the platform's shared Exotel account if they don't
+  (`connectPlatformManagedExotel`, tagged `PLATFORM_MANAGED_SUBACCOUNT` -- the same enum value a
+  real Twilio Subaccount gets, extended to cover this second real case: Holos pays Exotel for the
+  underlying account either way, so `ExotelSmsClient.send` now meters every send against it back
+  to the tenant unconditionally, exactly like the Twilio path). This is the honest "zero
+  infrastructure burden, real paperwork burden" version of zero-burden onboarding for India: no
+  Exotel account setup required, but the DLT registration itself is real, external, and cannot be
+  skipped or faked.
+
+  Live-verified against the real running app and real Postgres, not just mocks: ran a full
+  registration through every step for a real tenant, confirmed `nextStepGuidance` text at each
+  stage, confirmed `activate` produced a real `tenant_telephony_credential` row with
+  `credential_source=PLATFORM_MANAGED_SUBACCOUNT`, the platform's own Exotel `account_sid`, the
+  tenant's own tracked sender id/entity id/template id, and a genuinely encrypted `auth_token`.
+  Did not attempt a real SMS send through it -- that would mean placing a live Exotel API call
+  using fabricated-for-this-test DLT identifiers against a real account, which is a different and
+  worse thing than testing the wiring; the send-path metering itself is proven by
+  `ExotelSmsClientTest`'s real local-HTTP-server tests instead.
+
+  **Plivo credentials and subaccount auto-provisioning (voice provider #2, storage-only).**
+  Researched against Twilio, Exotel, and Kaleyra as India/global telephony alternatives (2026-08-20
+  decision): Plivo confirmed to have a real bidirectional Audio Streaming API
+  (`plivo.com/docs/voice-agents/audio-streaming/overview`, exact XML confirmed via direct fetch of
+  `plivo.com/docs/voice/xml/audio-streaming`) and the *same* dynamic per-call
+  `<Response>`/webhook-Answer-URL architecture Twilio and Exotel already use (confirmed via
+  `plivo.com/docs/voice/quickstart/quickstart`) -- unlike Kaleyra, whose voice product is a static
+  pre-built Flow Builder with no real-time audio streaming or WebSocket access (confirmed via direct
+  fetch of `developers.kaleyra.io/docs/voice-api`, listed there under "Notable Absences"), and is
+  therefore not architecturally compatible with `BankMediaStreamHandler`'s per-call model at all.
+  Plivo is also meaningfully cheaper for Indian traffic (₹0.38/min confirmed on Plivo's own India
+  pricing page vs Twilio's ₹4.1-5.8/min) and ~15-20% cheaper than Twilio for US/international voice.
+
+  `TelephonyCredentialProvider.PLIVO` added; BYOC connect (`PUT
+  /api/v1/tenants/{tenantId}/telephony-credentials/PLIVO`) works immediately since `connect` was
+  already generic across providers. `POST
+  /api/v1/tenants/{tenantId}/telephony-credentials/PLIVO/subaccount`
+  (`TenantTelephonyCredentialService.provisionPlivoSubaccount`, `HttpPlivoSubaccountClient`) mirrors
+  the Twilio Subaccount path exactly: real `POST /v1/Account/{auth_id}/Subaccount/` against Plivo's
+  own confirmed API (`plivo.com/docs/account/api/subaccount/create-a-subaccount`), HTTP Basic Auth
+  with the platform's own master `auth_id`/`auth_token` (`agent.voice.plivo.*`), tagged
+  `PLATFORM_MANAGED_SUBACCOUNT`.
+
+  **Deliberately not built, named honestly rather than silently left broken**: live Plivo call
+  handling -- inbound webhook routing, `<Stream>` XML response, `BankMediaStreamHandler` support for
+  a `VoiceProvider.PLIVO` case, and audio codec reconciliation (Plivo's confirmed default stream
+  format is linear PCM16 @ 8kHz, `audio/x-l16;rate=8000`, different from this codebase's current
+  `g711_ulaw` OpenAI Realtime configuration). Two of the three pieces this would need were not
+  found and were not fabricated: Plivo's inbound-webhook signature validation scheme, and its
+  WebSocket media-event JSON message schema. Building either from a plausible guess would repeat
+  exactly the risk this codebase's own `ExotelSmsClient`/`TenantDltRegistrationService` javadoc
+  already refuses to take for DLT fields and DLT platform APIs. `resolver.plivoFor()` /
+  `ResolvedPlivoCredentials` were also not added in this slice for the same reason `TwilioSmsClient`
+  exists before a resolver method is added for it elsewhere: there is no live Plivo call/SMS client
+  yet to consume one.
+
+  **Kaleyra added as a second India SMS/DLT provider, alongside Exotel, per explicit instruction
+  ("Keep Kaleyra for SMS/DLT with exotel") -- not a replacement.** `TelephonyCredentialProvider.KALEYRA`
+  added; `KaleyraSmsClient` (`com.holos.provider.sms`) mirrors `ExotelSmsClient` exactly: real
+  `POST /v1/{sid}/sms/json`, header `api-key`, JSON body `{from, body, sms:[{to, body}], entity_id,
+  template_id}` sent only when both DLT fields are configured -- confirmed against Kaleyra's own
+  docs (`developers.kaleyra.io`). `TenantTelephonyCredentialService.connectPlatformManagedKaleyra`
+  mirrors `connectPlatformManagedExotel` (platform's own shared Kaleyra account,
+  `agent.voice.kaleyra.*`, tenant's own DLT-approved sender id/entity/template, tagged
+  `PLATFORM_MANAGED_SUBACCOUNT`, metered identically). `TenantDltRegistrationService.activate` grew
+  a provider-choice overload (`activate(tenantId, provider, ...)`, `EXOTEL` still the default when
+  omitted, fully backward compatible) so the same guided DLT wizard can activate a tenant's approved
+  registration against either vendor -- DLT sender-id/entity/template registration is a TRAI
+  requirement tied to the tenant's brand, not to a specific vendor account, so nothing about the
+  wizard itself needed to change per vendor.
+
+  `MarketRoutedSmsProviderPort` no longer hardcodes India→Exotel: it now checks
+  `TenantTelephonyCredentialResolver.hasKaleyraConnected(tenantId)` and routes to `KaleyraSmsClient`
+  only when a tenant actually has one connected, falling back to `ExotelSmsClient` otherwise --
+  additive, not a default change; every tenant who has never touched Kaleyra keeps going through
+  Exotel exactly as before this change.
+
+  **Field-mapping note, same "generic columns, vendor-specific meaning" pattern
+  `TenantTelephonyCredential`'s own javadoc already establishes**: Kaleyra has one secret (its
+  `api-key`), not Exotel's separate api-key/api-token pair, so it maps to the entity's `authToken`
+  column (the encrypted secret slot), leaving `apiKey` unused for Kaleyra rows.
+
+  Not live-verified against a real Plivo or Kaleyra account in this slice (no test credentials
+  available) -- proven instead the same way the rest of this codebase's HTTP clients are. Every new
+  wire-contract claim (Plivo Subaccount request/response shape, Kaleyra SMS request shape, DLT field
+  names) is tested against a real local `com.sun.net.httpserver.HttpServer`, not a mock of Java's
+  own `HttpClient`, so the tests exercise real HTTP serialization/parsing rather than a
+  reimplementation of the assertion. 850/850 tests pass, including the full existing suite.
+
 Everything else this document originally scoped — Stage 0 in full, Stage 4 (minus the one named
 exception), and all of Stages 5 through 9's own checklist items (minus the DPA/VAPT instruments
 themselves) — is done, verified live where a live verification was possible, and merged or in an

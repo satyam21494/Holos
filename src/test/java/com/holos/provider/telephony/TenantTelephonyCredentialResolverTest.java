@@ -85,6 +85,44 @@ class TenantTelephonyCredentialResolverTest {
         assertThat(resolved.smsSenderId()).isEqualTo("TENANTID");
     }
 
+    @Test
+    void aTenantsOwnKaleyraCredentialTakesPriorityOverThePlatformDefault() {
+        when(repository.findByTenantIdAndProviderAndEnabledTrue("owns-kaleyra", TelephonyCredentialProvider.KALEYRA))
+                .thenReturn(Optional.of(new TenantTelephonyCredential(
+                        "owns-kaleyra", TelephonyCredentialProvider.KALEYRA,
+                        "KL-tenant", "tenant-api-key", null, null, "api.in.kaleyra.io",
+                        "TENANTID", "entity-1", "template-1", TelephonyCredentialSource.TENANT_PROVIDED)));
+
+        ResolvedKaleyraCredentials resolved = resolver.kaleyraFor("owns-kaleyra");
+
+        assertThat(resolved.sid()).isEqualTo("KL-tenant");
+        assertThat(resolved.apiKey()).isEqualTo("tenant-api-key");
+        assertThat(resolved.smsSenderId()).isEqualTo("TENANTID");
+        assertThat(resolved.credentialSource()).isEqualTo(TelephonyCredentialSource.TENANT_PROVIDED);
+    }
+
+    @Test
+    void aTenantWithNoOwnKaleyraCredentialFallsBackToThePlatformDefault() {
+        when(repository.findByTenantIdAndProviderAndEnabledTrue("no-own-kaleyra", TelephonyCredentialProvider.KALEYRA))
+                .thenReturn(Optional.empty());
+
+        ResolvedKaleyraCredentials resolved = resolver.kaleyraFor("no-own-kaleyra");
+
+        assertThat(resolved.sid()).isEqualTo("KL-platform");
+        assertThat(resolved.credentialSource()).isEqualTo(TelephonyCredentialSource.PLATFORM_SHARED_DEFAULT);
+    }
+
+    @Test
+    void hasKaleyraConnectedReflectsWhetherAnEnabledRowExists() {
+        when(repository.findByTenantIdAndProviderAndEnabledTrue("owns-kaleyra", TelephonyCredentialProvider.KALEYRA))
+                .thenReturn(Optional.of(mock(TenantTelephonyCredential.class)));
+        when(repository.findByTenantIdAndProviderAndEnabledTrue("no-own-kaleyra", TelephonyCredentialProvider.KALEYRA))
+                .thenReturn(Optional.empty());
+
+        assertThat(resolver.hasKaleyraConnected("owns-kaleyra")).isTrue();
+        assertThat(resolver.hasKaleyraConnected("no-own-kaleyra")).isFalse();
+    }
+
     private AgentProperties platformDefaults() {
         AgentProperties properties = new AgentProperties();
         properties.getVoice().getTwilio().setAccountSid("AC-platform");
@@ -93,6 +131,8 @@ class TenantTelephonyCredentialResolverTest {
         properties.getVoice().getExotel().setAccountSid("EX-platform");
         properties.getVoice().getExotel().setApiKey("platform-api-key");
         properties.getVoice().getExotel().setApiToken("platform-api-token");
+        properties.getVoice().getKaleyra().setSid("KL-platform");
+        properties.getVoice().getKaleyra().setApiKey("platform-kaleyra-key");
         return properties;
     }
 }
