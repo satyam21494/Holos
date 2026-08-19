@@ -214,9 +214,15 @@ public class VoiceCallController {
         return bankingVoiceAgentService.startSession(callSid, from, "", provider.name(), route.tenantId(), route.agentId());
     }
 
+    /** {@code tenantId}/{@code agentId} MUST be carried as {@code <Stream><Parameter>} values, not
+     * left to be re-resolved once the media WebSocket connects: {@code BankMediaStreamHandler}'s own
+     * {@code startSession} call on the Twilio/Exotel "start" event creates a second, distinct
+     * {@link CallSession} for the same call id and overwrites this one -- without these parameters
+     * that second call silently falls back to the platform default, discarding whatever this
+     * webhook resolved. See {@code InboundCallRoutingService}. */
     private String twimlFor(CallSession session, VoiceProvider provider) {
         String streamUrl = mediaStreamUrl(session, provider);
-        return """
+        StringBuilder response = new StringBuilder("""
                 <?xml version="1.0" encoding="UTF-8"?>
                 <Response>
                     <Say voice="alice">Welcome to %s. This call may be handled by an automated assistant and may be recorded for security, quality, and compliance. By continuing, you consent to automated assistance and call recording where permitted by law.</Say>
@@ -225,16 +231,26 @@ public class VoiceCallController {
                             <Parameter name="sessionId" value="%s"/>
                             <Parameter name="caller" value="%s"/>
                             <Parameter name="provider" value="%s"/>
-                        </Stream>
-                    </Connect>
-                </Response>
+                            <Parameter name="tenantId" value="%s"/>
                 """.formatted(
                 xml(properties.getBankName()),
                 xml(streamUrl),
                 xml(session.getSessionId()),
                 xml(session.getCallerPhoneNumber()),
-                provider.name()
-        );
+                provider.name(),
+                xml(session.getTenantId())
+        ));
+        if (session.getAgentId() != null && !session.getAgentId().isBlank()) {
+            response.append("            <Parameter name=\"agentId\" value=\"")
+                    .append(xml(session.getAgentId()))
+                    .append("\"/>\n");
+        }
+        response.append("""
+                        </Stream>
+                    </Connect>
+                </Response>
+                """);
+        return response.toString();
     }
 
     private String mediaStreamUrl(CallSession session, VoiceProvider provider) {

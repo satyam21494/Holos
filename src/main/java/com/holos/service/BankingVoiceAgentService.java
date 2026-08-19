@@ -215,6 +215,7 @@ public class BankingVoiceAgentService {
     ) {
         CallSession session = new CallSession(sessionId, callerPhoneNumber, tenantId);
         session.setChannel(channel);
+        session.setAgentId(agentId);
         try {
             CustomerAuthenticationView authentication = customerAuthService.startCallAuthentication(
                     sessionId,
@@ -259,6 +260,10 @@ public class BankingVoiceAgentService {
                         .filter(version -> version.getPromptText() != null && !version.getPromptText().isBlank())
                         .findFirst();
                 if (production.isPresent()) {
+                    log.info(
+                            "Using tenant agent's PRODUCTION prompt for session={} tenant={} agent={} version={}",
+                            session.getSessionId(), session.getTenantId(), agentId, production.get().getVersionId()
+                    );
                     return production.get().getPromptText();
                 }
                 log.warn(

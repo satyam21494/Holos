@@ -104,6 +104,40 @@ class BankMediaStreamHandlerTest {
     }
 
     @Test
+    void aTwilioStartEventWithTenantAndAgentParametersThreadsBothIntoStartSession() throws Exception {
+        // The bug this guards against: VoiceCallController resolves tenant/agent from the dialed
+        // number and uses it for the HTTP webhook's own startSession call, but the real live call
+        // is actually driven by *this* event -- the media WebSocket's "start" event, which creates
+        // a second, distinct CallSession for the same call id and overwrites the first one. Without
+        // tenantId/agentId threaded through here, that resolution was silently discarded the moment
+        // a real call's media stream connected.
+        FakeWebSocketSession session = new FakeWebSocketSession("ws-conn-1");
+        handler.afterConnectionEstablished(session);
+
+        handler.handleTextMessage(session, new org.springframework.web.socket.TextMessage(
+                "{\"event\":\"start\",\"start\":{\"callSid\":\"call-twilio-1\",\"streamSid\":\"MZ1\","
+                        + "\"customParameters\":{\"sessionId\":\"call-twilio-1\",\"caller\":\"+15559998888\","
+                        + "\"provider\":\"TWILIO\",\"tenantId\":\"acme-utilities-demo\",\"agentId\":\"agt_utilities\"}}}"));
+
+        verify(bankingVoiceAgentService).startSession(
+                "call-twilio-1", "+15559998888", "", "TWILIO", "acme-utilities-demo", "agt_utilities");
+    }
+
+    @Test
+    void aTwilioStartEventWithNoAgentParameterPassesNullRatherThanAFabricatedValue() throws Exception {
+        FakeWebSocketSession session = new FakeWebSocketSession("ws-conn-2");
+        handler.afterConnectionEstablished(session);
+
+        handler.handleTextMessage(session, new org.springframework.web.socket.TextMessage(
+                "{\"event\":\"start\",\"start\":{\"callSid\":\"call-twilio-2\",\"streamSid\":\"MZ2\","
+                        + "\"customParameters\":{\"sessionId\":\"call-twilio-2\",\"caller\":\"+15559998888\","
+                        + "\"provider\":\"TWILIO\",\"tenantId\":\"acme-utilities-demo\"}}}"));
+
+        verify(bankingVoiceAgentService).startSession(
+                "call-twilio-2", "+15559998888", "", "TWILIO", "acme-utilities-demo", null);
+    }
+
+    @Test
     void typedTextOverTheWebsocketStillRunsOrchestration() throws Exception {
         // The pre-existing browser-demo path must keep working unchanged.
         FakeWebSocketSession session = new FakeWebSocketSession("call-4");
