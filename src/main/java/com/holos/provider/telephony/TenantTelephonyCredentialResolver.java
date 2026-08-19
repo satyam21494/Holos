@@ -1,0 +1,65 @@
+package com.holos.provider.telephony;
+
+import com.holos.config.AgentProperties;
+import org.springframework.stereotype.Component;
+
+/**
+ * The one place that decides "this tenant's own credentials, or the platform's" -- every caller
+ * that used to read {@code AgentProperties.getVoice().getTwilio()/getExotel()} directly for a
+ * tenant-scoped operation should go through here instead, so the fallback logic lives in exactly
+ * one place rather than being reimplemented per call site.
+ *
+ * <p>Falls back to the platform-default credentials from {@link AgentProperties} when a tenant
+ * has not configured their own -- not every tenant will bring their own Twilio/Exotel account,
+ * and the platform default is what keeps the existing shared-credential behavior working for
+ * everyone who doesn't.
+ */
+@Component
+public class TenantTelephonyCredentialResolver {
+
+    private final TenantTelephonyCredentialRepository repository;
+    private final AgentProperties properties;
+
+    public TenantTelephonyCredentialResolver(TenantTelephonyCredentialRepository repository, AgentProperties properties) {
+        this.repository = repository;
+        this.properties = properties;
+    }
+
+    public ResolvedTwilioCredentials twilioFor(String tenantId) {
+        return repository.findByTenantIdAndProviderAndEnabledTrue(tenantId, TelephonyCredentialProvider.TWILIO)
+                .map(credential -> new ResolvedTwilioCredentials(
+                        credential.getAccountSid(), credential.getAuthToken(), credential.getFromNumber(),
+                        credential.getCredentialSource()))
+                .orElseGet(() -> {
+                    AgentProperties.Twilio twilio = properties.getVoice().getTwilio();
+                    return new ResolvedTwilioCredentials(
+                            twilio.getAccountSid(), twilio.getAuthToken(), twilio.getFromNumber(),
+                            TelephonyCredentialSource.PLATFORM_SHARED_DEFAULT);
+                });
+    }
+
+    public ResolvedExotelCredentials exotelFor(String tenantId) {
+        return repository.findByTenantIdAndProviderAndEnabledTrue(tenantId, TelephonyCredentialProvider.EXOTEL)
+                .map(credential -> new ResolvedExotelCredentials(
+                        credential.getAccountSid(),
+                        credential.getApiKey(),
+                        credential.getAuthToken(),
+                        credential.getSubdomain(),
+                        credential.getSmsSenderId(),
+                        credential.getSmsDltEntityId(),
+                        credential.getSmsDltTemplateId()
+                ))
+                .orElseGet(() -> {
+                    AgentProperties.Exotel exotel = properties.getVoice().getExotel();
+                    return new ResolvedExotelCredentials(
+                            exotel.getAccountSid(),
+                            exotel.getApiKey(),
+                            exotel.getApiToken(),
+                            exotel.getSubdomain(),
+                            exotel.getSmsSenderId(),
+                            exotel.getSmsDltEntityId(),
+                            exotel.getSmsDltTemplateId()
+                    );
+                });
+    }
+}
