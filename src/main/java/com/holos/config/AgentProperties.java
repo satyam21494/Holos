@@ -310,6 +310,8 @@ public class AgentProperties {
         private boolean browserDemoEnabled = true;
         private final Twilio twilio = new Twilio();
         private final Exotel exotel = new Exotel();
+        private final Plivo plivo = new Plivo();
+        private final Kaleyra kaleyra = new Kaleyra();
         private final OpenAi openai = new OpenAi();
 
         public boolean isBrowserDemoEnabled() {
@@ -326,6 +328,14 @@ public class AgentProperties {
 
         public Exotel getExotel() {
             return exotel;
+        }
+
+        public Plivo getPlivo() {
+            return plivo;
+        }
+
+        public Kaleyra getKaleyra() {
+            return kaleyra;
         }
 
         public OpenAi getOpenai() {
@@ -514,6 +524,99 @@ public class AgentProperties {
 
         public void setStatusCallbackPath(String statusCallbackPath) {
             this.statusCallbackPath = statusCallbackPath;
+        }
+
+        public String getSmsSenderId() {
+            return smsSenderId;
+        }
+
+        public void setSmsSenderId(String smsSenderId) {
+            this.smsSenderId = smsSenderId;
+        }
+
+        public String getSmsDltEntityId() {
+            return smsDltEntityId;
+        }
+
+        public void setSmsDltEntityId(String smsDltEntityId) {
+            this.smsDltEntityId = smsDltEntityId;
+        }
+
+        public String getSmsDltTemplateId() {
+            return smsDltTemplateId;
+        }
+
+        public void setSmsDltTemplateId(String smsDltTemplateId) {
+            this.smsDltTemplateId = smsDltTemplateId;
+        }
+    }
+
+    /** Platform master Plivo account, authenticated by {@code com.holos.provider.telephony.
+     * HttpPlivoSubaccountClient} to create real Plivo Subaccounts under it -- the same "zero setup
+     * burden" role {@link Twilio}'s master credentials play for
+     * {@code HttpTwilioSubaccountClient}. No inbound-call/webhook fields here: this codebase does
+     * not yet handle live Plivo voice traffic, only tenant credential storage and subaccount
+     * provisioning (see {@code docs/holos-rebuild-plan.md} #13). */
+    public static class Plivo {
+        private String authId = "";
+        private String authToken = "";
+
+        public String getAuthId() {
+            return authId;
+        }
+
+        public void setAuthId(String authId) {
+            this.authId = authId;
+        }
+
+        public String getAuthToken() {
+            return authToken;
+        }
+
+        public void setAuthToken(String authToken) {
+            this.authToken = authToken;
+        }
+    }
+
+    /** Platform master Kaleyra account -- used two ways, mirroring {@link Exotel}'s dual role for
+     * SMS: (1) {@code com.holos.provider.telephony.TenantTelephonyCredentialService
+     * #connectPlatformManagedKaleyra} wires a tenant's own DLT-approved sender id/entity/template
+     * into this shared account, same as the Exotel platform-managed path; (2) {@code
+     * TenantTelephonyCredentialResolver#kaleyraFor} falls back to it when a tenant has not
+     * connected their own Kaleyra account at all. */
+    public static class Kaleyra {
+        private String sid = "";
+        private String apiKey = "";
+        /** India pod by default (confirmed: {@code api.in.kaleyra.io}), matching this codebase's
+         * India-first telephony focus -- Kaleyra also has {@code api.ap.kaleyra.io} (Singapore) and
+         * {@code api.eu.kaleyra.io} (EU) pods. */
+        private String domain = "api.in.kaleyra.io";
+        private String smsSenderId = "";
+        private String smsDltEntityId = "";
+        private String smsDltTemplateId = "";
+
+        public String getSid() {
+            return sid;
+        }
+
+        public void setSid(String sid) {
+            this.sid = sid;
+        }
+
+        public String getApiKey() {
+            return apiKey;
+        }
+
+        public void setApiKey(String apiKey) {
+            this.apiKey = apiKey;
+        }
+
+        public String getDomain() {
+            return domain;
+        }
+
+        public void setDomain(String domain) {
+            this.domain = domain;
         }
 
         public String getSmsSenderId() {

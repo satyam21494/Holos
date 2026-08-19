@@ -12,15 +12,18 @@ public class TenantTelephonyCredentialService {
 
     private final TenantTelephonyCredentialRepository repository;
     private final TwilioSubaccountClient twilioSubaccountClient;
+    private final PlivoSubaccountClient plivoSubaccountClient;
     private final AgentProperties properties;
 
     public TenantTelephonyCredentialService(
             TenantTelephonyCredentialRepository repository,
             TwilioSubaccountClient twilioSubaccountClient,
+            PlivoSubaccountClient plivoSubaccountClient,
             AgentProperties properties
     ) {
         this.repository = repository;
         this.twilioSubaccountClient = twilioSubaccountClient;
+        this.plivoSubaccountClient = plivoSubaccountClient;
         this.properties = properties;
     }
 
@@ -92,6 +95,43 @@ public class TenantTelephonyCredentialService {
         ));
     }
 
+    /** The Plivo equivalent of {@link #provisionTwilioSubaccount}: creates a real Plivo Subaccount
+     * under the platform's own master account ({@link PlivoSubaccountClient}, authenticated with
+     * {@code agent.voice.plivo.auth-id}/{@code auth-token} — never a tenant's own credentials) and
+     * stores the result as {@link TelephonyCredentialSource#PLATFORM_MANAGED_SUBACCOUNT}. Credential
+     * storage only — see {@code TelephonyCredentialProvider}'s own javadoc for why live Plivo call
+     * handling is deliberately not built yet. */
+    @Transactional
+    public TenantTelephonyCredential provisionPlivoSubaccount(String tenantId, String name) {
+        PlivoSubaccount subaccount = plivoSubaccountClient.createSubaccount(
+                name == null || name.isBlank() ? tenantId : name);
+        return replace(tenantId, TelephonyCredentialProvider.PLIVO, new TenantTelephonyCredential(
+                tenantId, TelephonyCredentialProvider.PLIVO, subaccount.authId(), subaccount.authToken(),
+                null, null, null, null, null, null,
+                TelephonyCredentialSource.PLATFORM_MANAGED_SUBACCOUNT
+        ));
+    }
+
+    /** The Kaleyra equivalent of {@link #connectPlatformManagedExotel}: uses the platform's own
+     * shared Kaleyra account ({@code agent.voice.kaleyra.*}) but the tenant's *own* DLT-registered
+     * sender id/entity/template, tagged {@link TelephonyCredentialSource#PLATFORM_MANAGED_SUBACCOUNT}
+     * so {@code KaleyraSmsClient.send} meters every send back to the tenant — Holos pays Kaleyra for
+     * this account, so usage against it must never go unbilled, the same obligation a real Twilio
+     * Subaccount or the Exotel platform-managed path carries. Reached only through
+     * {@link TenantDltRegistrationService#activate} once a tenant chooses Kaleyra. */
+    @Transactional
+    public TenantTelephonyCredential connectPlatformManagedKaleyra(
+            String tenantId, String smsSenderId, String smsDltEntityId, String smsDltTemplateId
+    ) {
+        AgentProperties.Kaleyra platformKaleyra = properties.getVoice().getKaleyra();
+        return replace(tenantId, TelephonyCredentialProvider.KALEYRA, new TenantTelephonyCredential(
+                tenantId, TelephonyCredentialProvider.KALEYRA,
+                platformKaleyra.getSid(), platformKaleyra.getApiKey(), null,
+                null, platformKaleyra.getDomain(), smsSenderId, smsDltEntityId, smsDltTemplateId,
+                TelephonyCredentialSource.PLATFORM_MANAGED_SUBACCOUNT
+        ));
+    }
+
     public Optional<TenantTelephonyCredential> find(String tenantId, TelephonyCredentialProvider provider) {
         return repository.findByTenantIdAndProvider(tenantId, provider);
     }
@@ -119,11 +159,16 @@ public class TenantTelephonyCredentialService {
     }
 
     private String resolveSubdomain(TelephonyCredentialProvider provider, String subdomain) {
-        // Same default Exotel's own dashboard and this codebase's platform-level config both use
-        // (see application.yml's EXOTEL_SUBDOMAIN default) -- an unset subdomain must not resolve
-        // to a literal "https://null" base URL at send time.
-        return provider == TelephonyCredentialProvider.EXOTEL && (subdomain == null || subdomain.isBlank())
-                ? "api.in.exotel.com"
-                : subdomain;
+        // Same defaults Exotel/Kaleyra's own dashboards and this codebase's platform-level config
+        // use -- an unset subdomain must not resolve to a literal "https://null" base URL at send
+        // time.
+        if (subdomain != null && !subdomain.isBlank()) {
+            return subdomain;
+        }
+        return switch (provider) {
+            case EXOTEL -> "api.in.exotel.com";
+            case KALEYRA -> "api.in.kaleyra.io";
+            default -> subdomain;
+        };
     }
 }

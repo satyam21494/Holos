@@ -64,4 +64,39 @@ public class TenantTelephonyCredentialResolver {
                     );
                 });
     }
+
+    public ResolvedKaleyraCredentials kaleyraFor(String tenantId) {
+        return repository.findByTenantIdAndProviderAndEnabledTrue(tenantId, TelephonyCredentialProvider.KALEYRA)
+                .map(credential -> new ResolvedKaleyraCredentials(
+                        credential.getAccountSid(),
+                        credential.getAuthToken(),
+                        credential.getSubdomain(),
+                        credential.getSmsSenderId(),
+                        credential.getSmsDltEntityId(),
+                        credential.getSmsDltTemplateId(),
+                        credential.getCredentialSource()
+                ))
+                .orElseGet(() -> {
+                    AgentProperties.Kaleyra kaleyra = properties.getVoice().getKaleyra();
+                    return new ResolvedKaleyraCredentials(
+                            kaleyra.getSid(),
+                            kaleyra.getApiKey(),
+                            kaleyra.getDomain(),
+                            kaleyra.getSmsSenderId(),
+                            kaleyra.getSmsDltEntityId(),
+                            kaleyra.getSmsDltTemplateId(),
+                            TelephonyCredentialSource.PLATFORM_SHARED_DEFAULT
+                    );
+                });
+    }
+
+    /** Whether this India tenant has connected their own or a platform-managed Kaleyra account --
+     * the switch {@code MarketRoutedSmsProviderPort} uses to decide Kaleyra vs. Exotel for a given
+     * India tenant's SMS, since "Keep Kaleyra for SMS/DLT with exotel" made both valid options
+     * rather than one replacing the other. Absent any connected Kaleyra row, every India tenant
+     * keeps going through Exotel exactly as before -- this is additive, not a default change. */
+    public boolean hasKaleyraConnected(String tenantId) {
+        return repository.findByTenantIdAndProviderAndEnabledTrue(tenantId, TelephonyCredentialProvider.KALEYRA)
+                .isPresent();
+    }
 }
