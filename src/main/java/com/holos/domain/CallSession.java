@@ -43,6 +43,24 @@ public class CallSession {
      * the initial webhook is silently discarded the moment the media stream reconnects and
      * re-resolves from scratch. */
     private String agentId;
+
+    /** True only once the actual consent-disclosure TwiML/ExoML (the {@code <Say>} telling the
+     * caller the call may be recorded) has genuinely been returned for this call --
+     * {@code VoiceCallController.twimlFor} is the one place that sets this, since reaching that
+     * method is what guarantees the disclosure text is in the response. Replaces what {@link
+     * com.holos.sessions.CallSessionRecord#apply} used to hardcode to {@code true} unconditionally
+     * regardless of whether any disclosure had actually happened -- see that class's own javadoc for
+     * why that was a real compliance-data fabrication, not a simplification. */
+    private boolean consentDisclosed;
+
+    /** True only once the call actually continued past the disclosure into a connected media
+     * stream -- i.e. the caller did not hang up during the {@code <Say>} and audio genuinely began
+     * flowing. This is a notice-and-proceed implied-consent model, not an explicit spoken "yes":
+     * this codebase has no gather/confirmation step, and claiming one exists would be exactly the
+     * same fabrication this field replaces. Set by {@code BankMediaStreamHandler} once the Twilio/
+     * Exotel media stream's "start" event is actually processed. */
+    private boolean recordingProceeded;
+
     private String customerId;
     private String authenticationSessionId;
     private AuthenticationStatus authenticationStatus;
@@ -266,6 +284,22 @@ public class CallSession {
 
     public void setAgentId(String agentId) {
         this.agentId = agentId;
+    }
+
+    public boolean isConsentDisclosed() {
+        return consentDisclosed;
+    }
+
+    public void markConsentDisclosed() {
+        this.consentDisclosed = true;
+    }
+
+    public boolean isRecordingProceeded() {
+        return recordingProceeded;
+    }
+
+    public void markRecordingProceeded() {
+        this.recordingProceeded = true;
     }
 
     /** True for a text-only conversation — no {@link com.holos.realtime.RealtimeSessionClient}
