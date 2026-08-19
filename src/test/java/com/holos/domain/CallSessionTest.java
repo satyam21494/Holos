@@ -34,4 +34,24 @@ class CallSessionTest {
         session.setChannel(null);
         assertThat(session.getChannel()).isEqualTo("VOICE");
     }
+
+    @Test
+    void consentAndRecordingFlagsDefaultToFalseRatherThanBeingAssumed() {
+        CallSession session = new CallSession("call-1", "+15551234567", "acme-bank");
+
+        assertThat(session.isConsentDisclosed()).isFalse();
+        assertThat(session.isRecordingProceeded()).isFalse();
+    }
+
+    @Test
+    void consentAndRecordingFlagsAreSetOnlyWhenExplicitlyMarked() {
+        CallSession session = new CallSession("call-1", "+15551234567", "acme-bank");
+
+        session.markConsentDisclosed();
+        assertThat(session.isConsentDisclosed()).isTrue();
+        assertThat(session.isRecordingProceeded()).isFalse();
+
+        session.markRecordingProceeded();
+        assertThat(session.isRecordingProceeded()).isTrue();
+    }
 }

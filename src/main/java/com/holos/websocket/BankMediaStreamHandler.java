@@ -456,7 +456,20 @@ public class BankMediaStreamHandler extends TextWebSocketHandler {
         if (!CallSession.DEFAULT_TENANT_ID.equals(tenantId)) {
             tenantOnboardingService.requireActive(tenantId);
         }
-        bankingVoiceAgentService.startSession(sessionId, caller, deviceId, provider.name(), tenantId, agentId);
+        CallSession startedSession =
+                bankingVoiceAgentService.startSession(sessionId, caller, deviceId, provider.name(), tenantId, agentId);
+        // Reaching this event for TWILIO/EXOTEL is itself proof the consent-disclosure <Say> was
+        // already delivered: VoiceCallController.twimlFor is the only source of a TwiML/ExoML
+        // response containing <Connect><Stream>, and it always puts that <Say> immediately before
+        // it in the same document -- Twilio/Exotel execute verbs in order, so this WebSocket could
+        // not have connected without it having played first. markRecordingProceeded is the separate,
+        // narrower claim that the caller didn't hang up during it and audio genuinely started
+        // flowing; both are marked here (not in twimlFor) because that method's own CallSession is
+        // discarded and replaced by this one the moment the stream connects -- see its javadoc.
+        if (startedSession != null && (provider == VoiceProvider.TWILIO || provider == VoiceProvider.EXOTEL)) {
+            startedSession.markConsentDisclosed();
+            startedSession.markRecordingProceeded();
+        }
         turnCoordinator.register(sessionId);
         realtimeSessionClient.bindOutput(sessionId, event -> sendRealtimeEvent(
                 socketSession,

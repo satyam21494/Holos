@@ -158,10 +158,21 @@ public class CallSessionRecord {
         this.lastToolReference = session.getLastToolReference();
         this.handoffTarget = session.isEscalationRequired() ? "human_support" : null;
         this.handoffRequestedAt = session.isEscalationRequired() && this.handoffRequestedAt == null ? Instant.now() : this.handoffRequestedAt;
-        this.consentPrompted = true;
-        this.consentPromptedAt = this.consentPromptedAt == null ? session.getStartedAt() : this.consentPromptedAt;
-        this.recordingConsentCaptured = true;
-        this.recordingConsentCapturedAt = this.recordingConsentCapturedAt == null ? session.getStartedAt() : this.recordingConsentCapturedAt;
+        // Monotonic, never fabricated: true once CallSession itself reports the real thing happened
+        // (the disclosure was actually returned to the caller / the media stream actually connected
+        // past it), and stays true afterward even if a later apply() call sees a session object that
+        // doesn't carry the flag (e.g. one rebuilt from persistence -- see CallSession's own javadoc
+        // on why these two fields aren't carried through restore). Previously hardcoded to true
+        // unconditionally regardless of whether either had actually happened -- see
+        // docs/dpdp-cert-in-readiness.md's "fix consent rubber-stamping" finding.
+        this.consentPrompted = this.consentPrompted || session.isConsentDisclosed();
+        if (this.consentPrompted && this.consentPromptedAt == null) {
+            this.consentPromptedAt = Instant.now();
+        }
+        this.recordingConsentCaptured = this.recordingConsentCaptured || session.isRecordingProceeded();
+        if (this.recordingConsentCaptured && this.recordingConsentCapturedAt == null) {
+            this.recordingConsentCapturedAt = Instant.now();
+        }
         this.endedAt = endedAt;
     }
 
