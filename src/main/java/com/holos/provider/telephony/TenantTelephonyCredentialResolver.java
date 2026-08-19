@@ -47,7 +47,8 @@ public class TenantTelephonyCredentialResolver {
                         credential.getSubdomain(),
                         credential.getSmsSenderId(),
                         credential.getSmsDltEntityId(),
-                        credential.getSmsDltTemplateId()
+                        credential.getSmsDltTemplateId(),
+                        credential.getCredentialSource()
                 ))
                 .orElseGet(() -> {
                     AgentProperties.Exotel exotel = properties.getVoice().getExotel();
@@ -58,7 +59,8 @@ public class TenantTelephonyCredentialResolver {
                             exotel.getSubdomain(),
                             exotel.getSmsSenderId(),
                             exotel.getSmsDltEntityId(),
-                            exotel.getSmsDltTemplateId()
+                            exotel.getSmsDltTemplateId(),
+                            TelephonyCredentialSource.PLATFORM_SHARED_DEFAULT
                     );
                 });
     }

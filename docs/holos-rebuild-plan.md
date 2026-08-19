@@ -2670,6 +2670,46 @@ Everything below is a real, checked gap — not a guess — cross-referenced aga
   subaccount/reseller equivalent was not investigated -- unconfirmed whether Exotel even offers a
   comparable self-serve API the way Twilio does.
 
+  **India's real "zero burden" equivalent, since Exotel has no subaccount API.** Confirmed by
+  checking `developer.exotel.com` directly: no public API exists to create a separate billable
+  Exotel account the way Twilio's `POST /Accounts.json` does -- Exotel's own "Users" API only adds
+  team members to one existing account. Building `HttpExotelSubaccountClient` against a
+  nonexistent endpoint would have been exactly the "fabricating a plausible-looking shape" risk
+  `ExotelSmsClient`'s own javadoc already refuses to take for DLT fields. More fundamentally, even
+  a real subaccount API wouldn't remove the actual India burden: TRAI's DLT sender-id/template
+  registration is legally tied to the *tenant's own brand*, not to which Exotel account technically
+  routes the API call -- no account-provisioning trick makes a bank's OTPs legally sendable under
+  "HOLOS" instead of their own name.
+
+  So `TenantDltRegistrationService` + `TenantDltRegistrationController`
+  (`/api/v1/tenants/{tenantId}/dlt-registration`) is a guided, status-tracked wizard instead --
+  mirroring `AgentVersionStatus`'s own forward-only promotion discipline
+  (`DltRegistrationStatus`: `ENTITY_SUBMITTED → ENTITY_APPROVED → SENDER_ID_SUBMITTED →
+  SENDER_ID_APPROVED → TEMPLATE_SUBMITTED → TEMPLATE_APPROVED → ACTIVE`). Holos records the
+  tenant's KYC and their real DLT platform's real approvals as the tenant reports them back
+  (nothing here is submitted to a DLT platform automatically or fabricated); each response carries
+  `nextStepGuidance` naming the one concrete external action to take next. Once every step is
+  genuinely approved, `activate` wires the tenant's own sender id/entity/template ids into a real
+  `TenantTelephonyCredential` -- against the tenant's own Exotel account if they supply one
+  (`TENANT_PROVIDED`), or against the platform's shared Exotel account if they don't
+  (`connectPlatformManagedExotel`, tagged `PLATFORM_MANAGED_SUBACCOUNT` -- the same enum value a
+  real Twilio Subaccount gets, extended to cover this second real case: Holos pays Exotel for the
+  underlying account either way, so `ExotelSmsClient.send` now meters every send against it back
+  to the tenant unconditionally, exactly like the Twilio path). This is the honest "zero
+  infrastructure burden, real paperwork burden" version of zero-burden onboarding for India: no
+  Exotel account setup required, but the DLT registration itself is real, external, and cannot be
+  skipped or faked.
+
+  Live-verified against the real running app and real Postgres, not just mocks: ran a full
+  registration through every step for a real tenant, confirmed `nextStepGuidance` text at each
+  stage, confirmed `activate` produced a real `tenant_telephony_credential` row with
+  `credential_source=PLATFORM_MANAGED_SUBACCOUNT`, the platform's own Exotel `account_sid`, the
+  tenant's own tracked sender id/entity id/template id, and a genuinely encrypted `auth_token`.
+  Did not attempt a real SMS send through it -- that would mean placing a live Exotel API call
+  using fabricated-for-this-test DLT identifiers against a real account, which is a different and
+  worse thing than testing the wiring; the send-path metering itself is proven by
+  `ExotelSmsClientTest`'s real local-HTTP-server tests instead.
+
 Everything else this document originally scoped — Stage 0 in full, Stage 4 (minus the one named
 exception), and all of Stages 5 through 9's own checklist items (minus the DPA/VAPT instruments
 themselves) — is done, verified live where a live verification was possible, and merged or in an
