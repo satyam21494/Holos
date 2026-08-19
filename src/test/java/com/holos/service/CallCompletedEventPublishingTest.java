@@ -145,6 +145,7 @@ class CallCompletedEventPublishingTest {
                 null,
                 null,
                 null,
+                null,
                 null
         );
     }

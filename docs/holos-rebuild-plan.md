@@ -1948,14 +1948,47 @@ in-memory-only fields (`pendingFlowNodeId`, `awaitingFlowConfirmation`) matching
 confirmation, completion — through the genuine `meter_reading_submission` workflow, not just
 interpreter transitions in isolation. Full account in Slices 24 through 26.
 
-Not started: the promotion REST endpoint (belongs with Stage 8's public API), A/B routing (needs
-that endpoint and a second `PRODUCTION` version to route between), re-running the evaluation harness
-against the interpreter path (needs a graph-based agent registered with `ScenarioRunner`), and any
-tenant-level concept of "the active production agent for this tenant" — `agentVersionId` is still
-supplied by the caller on every turn, not resolved from the tenant.
+**Fourth slice (2026-08-20): A/B routing and evaluation-harness wiring.** `AgentVersion` gained a
+mutable `trafficPercentage` column (`V35__agent_version_traffic_percentage.sql`) — mutable unlike
+every other field on that otherwise-immutable-once-created entity, since it is routing configuration,
+not authored content. `AgentVersionTrafficRouter` picks which of a tenant's `PRODUCTION` versions
+serves one call, bucketed deterministically by hashing the call's own session id — the same idiom
+`QaRunner.isSampledIn` already established for percentage sampling, for the same reason: a config
+diff explains why a call landed where it did, not a coin flip a log line has to reconstruct after the
+fact. Versions with no explicit percentage split whatever the explicit ones didn't claim, evenly, with
+any remainder going to the earliest versions by id so shares always sum to exactly 100.
+`BankingVoiceAgentService.resolveSystemInstructions` now calls the router instead of an arbitrary
+`.findFirst()` over `findByAgentDefinitionAndStatus` — which is what silently made two simultaneous
+`PRODUCTION` versions possible to create in the first place (no exclusivity check in
+`AgentVersion.promoteTo`), but never decided between them. The version actually chosen is recorded on
+`CallSession.agentVersionId` (new field, same non-constructor/not-restored shape as the existing
+`agentId`) and persisted to `call_sessions.agent_version_id`
+(`V36__call_sessions_agent_version_id.sql`) — closing the exact gap Stage 4's own "by agent" QA
+sampling entry named as blocking it.
 
-Stage 2's promotion endpoint and A/B routing remain backlog rather than blocking — a `DRAFT` version
-already runs correctly through the interpreter, so neither was required before moving on.
+`ScenarioRunner` now drives `ConversationScenario.throughFlow(agentVersionId)` scenarios through
+`ConversationFlowRunner` instead of the hand-coded `BankingVoiceAgentService` turn methods, adapting
+`FlowExecutionResult` into a synthetic `AgentTurn` so the existing assertion machinery applies
+unchanged to both paths. That adapter is honest about a real structural gap: `WorkflowResult` has no
+`CallIntent`/`toolName`/`EscalationReason` equivalent, so a flow scenario that asserts
+`expectedIntent`/`expectedTool`/`expectedReason` fails loudly rather than silently passing on a
+fabricated value — verified with a test that asserts exactly that failure. Only `UTTERANCE` steps run
+through the interpreter; a flow scenario with a `SECURE_OTP`/`VOICE_BIOMETRIC` step is rejected rather
+than misrouted, since `ConversationFlowRunner` starts no authentication challenge on that path (see
+its own javadoc). The new `ScenarioRunnerConversationFlowTest` reuses the same one-node
+`meter_reading_submission` graph fixture as `ConversationFlowRunnerTest`, run end to end through
+`ScenarioRunner` rather than calling `ConversationFlowRunner` directly, and exercises the interpreter's
+real, un-verified-session behaviour (intake still runs before the identity gate, matching
+`WorkflowExecutor`'s existing phase ordering) rather than a synthetic happy path — there was no seam to
+inject a pre-verified session into `ScenarioRunner`'s own `startSession` call, and building one was out
+of scope for this slice.
+
+Not started: the promotion REST endpoint (belongs with Stage 8's public API), any UI/API to actually
+set `trafficPercentage` from outside a direct service call, extending `CallSessionSnapshot` to surface
+`agentVersionId` on dashboard/monitoring surfaces (deliberately not done in this slice — a display
+concern separate from the persistence gap being closed), and any tenant-level concept of "the active
+production agent for this tenant" — `agentVersionId` is still supplied by the caller on every turn,
+not resolved from the tenant.
 
 **Stage 3** has its first slice done: `knowledge_base`/`knowledge_base_chunk`
 (`V12__knowledge_base.sql`, the same jsonb-as-text deviation as `V11` and for the identical
@@ -2740,10 +2773,10 @@ Everything below is a real, checked gap — not a guess — cross-referenced aga
 - **Stage 1**: routing real Exotel traffic through the shadow-run mechanism and a per-tenant live
   migration off the current in-process audio path. Both need a real, reachable deployment of
   `media-runtime/` outside this repository — not blocked on any more code existing here.
-- **Stage 2**: the A/B routing mechanism (split a tenant's calls between two `PRODUCTION`-tagged
-  versions) and re-running the full evaluation-harness scenario suite against the graph-interpreter
-  path — the interpreter itself has existed since Stage 2's second slice, but no graph-based agent
-  has been wired into `ScenarioRunner` yet to actually exercise it that way.
+- **Stage 2**: done except the promotion REST endpoint (belongs with Stage 8's public API) and any
+  UI/API to set a version's traffic percentage from outside a direct service call (2026-08-20; see
+  §12's Stage 2 fourth-slice entry for the full account) — A/B routing between two `PRODUCTION`
+  versions and evaluation-harness coverage of the graph-interpreter path are both built and tested now.
 - **Stage 3**: every originally-scoped item is done (2026-08-20) — real OpenAI embeddings behind
   `EmbeddingPort`, diffing + scheduled re-sync, and a real KB-grounded LLM-fallback answer path for
   `GENERAL_SUPPORT` (see §12's Stage 3 entry for the full account, including why Sarvam/BGE-M3 were

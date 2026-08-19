@@ -6,6 +6,7 @@ import com.holos.agent.AgentType;
 import com.holos.agent.AgentVersion;
 import com.holos.agent.AgentVersionRepository;
 import com.holos.agent.AgentVersionStatus;
+import com.holos.agent.AgentVersionTrafficRouter;
 import com.holos.bankapi.BankApiException;
 import com.holos.auth.AuthenticationStatus;
 import com.holos.auth.CustomerAuthenticationException;
@@ -89,6 +90,7 @@ public class BankingVoiceAgentService {
     private final AgentDefinitionRepository agentDefinitionRepository;
     private final AgentVersionRepository agentVersionRepository;
     private final KnowledgeBaseFallbackGateway knowledgeBaseFallbackGateway;
+    private final AgentVersionTrafficRouter trafficRouter;
     private final Map<String, CallSession> sessions = new ConcurrentHashMap<>();
     private final Deque<CallSessionSnapshot> completedSessions = new ConcurrentLinkedDeque<>();
 
@@ -132,6 +134,7 @@ public class BankingVoiceAgentService {
                 null,
                 null,
                 null,
+                null,
                 null
         );
     }
@@ -158,7 +161,8 @@ public class BankingVoiceAgentService {
             CallFlagPolicyService callFlagPolicyService,
             AgentDefinitionRepository agentDefinitionRepository,
             AgentVersionRepository agentVersionRepository,
-            KnowledgeBaseFallbackGateway knowledgeBaseFallbackGateway
+            KnowledgeBaseFallbackGateway knowledgeBaseFallbackGateway,
+            AgentVersionTrafficRouter trafficRouter
     ) {
         this.customerAuthService = customerAuthService;
         this.intentClassifier = intentClassifier;
@@ -181,6 +185,7 @@ public class BankingVoiceAgentService {
         this.agentDefinitionRepository = agentDefinitionRepository;
         this.agentVersionRepository = agentVersionRepository;
         this.knowledgeBaseFallbackGateway = knowledgeBaseFallbackGateway;
+        this.trafficRouter = trafficRouter;
     }
 
     public CallSession startSession(String sessionId, String callerPhoneNumber) {
@@ -258,13 +263,20 @@ public class BankingVoiceAgentService {
             Optional<AgentDefinition> definition =
                     agentDefinitionRepository.findByAgentIdAndTenantId(agentId, session.getTenantId());
             if (definition.isPresent()) {
-                Optional<AgentVersion> production = agentVersionRepository
+                List<AgentVersion> eligible = agentVersionRepository
                         .findByAgentDefinitionAndStatus(definition.get(), AgentVersionStatus.PRODUCTION)
                         .stream()
                         .filter(version -> version.getAgentType() == AgentType.SINGLE_PROMPT)
                         .filter(version -> version.getPromptText() != null && !version.getPromptText().isBlank())
-                        .findFirst();
+                        .toList();
+                // More than one PRODUCTION SINGLE_PROMPT version is an A/B split, not an accident
+                // of query order — see AgentVersionTrafficRouter's own javadoc. Bucketed by this
+                // call's own session id so the same call always resolves to the same version.
+                Optional<AgentVersion> production = trafficRouter == null
+                        ? eligible.stream().findFirst()
+                        : trafficRouter.select(eligible, session.getSessionId());
                 if (production.isPresent()) {
+                    session.setAgentVersionId(production.get().getVersionId());
                     log.info(
                             "Using tenant agent's PRODUCTION prompt for session={} tenant={} agent={} version={}",
                             session.getSessionId(), session.getTenantId(), agentId, production.get().getVersionId()

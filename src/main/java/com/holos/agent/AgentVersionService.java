@@ -114,6 +114,25 @@ public class AgentVersionService {
         return agentVersionRepository.save(version);
     }
 
+    /** Configures {@code version}'s share of A/B traffic — see {@link AgentVersionTrafficRouter}.
+     * Only meaningful once the version is {@link AgentVersionStatus#PRODUCTION} (an unpromoted
+     * version is never eligible to serve a call at all, split or not), so this refuses to set one
+     * on anything else rather than silently accepting a value that can never take effect.
+     * {@code percentage} of {@code null} clears an explicit share back to "split the remainder
+     * evenly," the router's own default. */
+    public AgentVersion setTrafficPercentage(AgentVersion version, Integer percentage) {
+        if (version.getStatus() != AgentVersionStatus.PRODUCTION) {
+            throw new IllegalArgumentException(
+                    "Traffic percentage only applies to a PRODUCTION version; " + version.getVersionId()
+                            + " is " + version.getStatus() + ".");
+        }
+        if (percentage != null && (percentage < 0 || percentage > 100)) {
+            throw new IllegalArgumentException("Traffic percentage must be between 0 and 100, got: " + percentage);
+        }
+        version.setTrafficPercentage(percentage);
+        return agentVersionRepository.save(version);
+    }
+
     private int nextVersionNumber(AgentDefinition agentDefinition) {
         return agentVersionRepository.findTopByAgentDefinitionOrderByVersionNumberDesc(agentDefinition)
                 .map(latest -> latest.getVersionNumber() + 1)
