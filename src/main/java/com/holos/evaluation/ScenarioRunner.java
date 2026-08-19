@@ -1,7 +1,12 @@
 package com.holos.evaluation;
 
+import com.holos.agent.ConversationFlowRunner;
+import com.holos.agent.FlowExecutionResult;
 import com.holos.domain.AgentTurn;
+import com.holos.domain.CallSession;
 import com.holos.service.BankingVoiceAgentService;
+import com.holos.workflow.WorkflowResult;
+import com.holos.workflow.WorkflowStatus;
 import java.time.Duration;
 import java.util.ArrayList;
 import java.util.List;
@@ -19,25 +24,36 @@ import org.springframework.stereotype.Component;
  *
  * <p>Runs entirely on the mock realtime provider and the disabled inference port, so a regression
  * suite costs nothing and needs no credentials.
+ *
+ * <p>A scenario with a non-null {@link ConversationScenario#agentVersionId()} instead runs its
+ * utterances through {@link ConversationFlowRunner} — the interpreter path — adapting the
+ * {@link FlowExecutionResult} it returns into an {@link AgentTurn} so the same {@link #evaluate}
+ * assertions apply to both paths. That adapter is honest about the structural gap between the two:
+ * {@link WorkflowResult} has no {@code CallIntent} or {@code toolName} equivalent, so a flow scenario
+ * that asserts {@code expectedIntent}/{@code expectedTool}/{@code expectedReason} fails loudly rather
+ * than silently passing on a fabricated value.
  */
 @Component
 public class ScenarioRunner {
 
     private final BankingVoiceAgentService agentService;
+    private final ConversationFlowRunner conversationFlowRunner;
 
-    public ScenarioRunner(BankingVoiceAgentService agentService) {
+    public ScenarioRunner(BankingVoiceAgentService agentService, ConversationFlowRunner conversationFlowRunner) {
         this.agentService = agentService;
+        this.conversationFlowRunner = conversationFlowRunner;
     }
 
     public ScenarioOutcome run(ConversationScenario scenario) {
         String sessionId = "eval_" + scenario.name() + "_" + UUID.randomUUID();
-        agentService.startSession(sessionId, scenario.caller(), "", "EVALUATION", scenario.tenantId());
+        CallSession session =
+                agentService.startSession(sessionId, scenario.caller(), "", "EVALUATION", scenario.tenantId());
 
         List<StepOutcome> outcomes = new ArrayList<>();
         try {
             int index = 0;
             for (ScenarioStep step : scenario.steps()) {
-                outcomes.add(execute(sessionId, index++, step));
+                outcomes.add(execute(scenario, session, index++, step));
             }
         } finally {
             agentService.endSession(sessionId);
@@ -49,13 +65,11 @@ public class ScenarioRunner {
         return new EvaluationReport(scenarios.stream().map(this::run).toList());
     }
 
-    private StepOutcome execute(String sessionId, int index, ScenarioStep step) {
+    private StepOutcome execute(ConversationScenario scenario, CallSession session, int index, ScenarioStep step) {
         long startedNanos = System.nanoTime();
-        AgentTurn turn = switch (step.kind()) {
-            case UTTERANCE -> agentService.handleCustomerUtterance(sessionId, step.input());
-            case SECURE_OTP -> agentService.handleSecureOtp(sessionId, step.input());
-            case VOICE_BIOMETRIC -> agentService.handleVoiceBiometricAssertion(sessionId, step.input());
-        };
+        AgentTurn turn = scenario.agentVersionId() != null
+                ? executeThroughFlow(scenario, session, step)
+                : executeThroughAgentService(session.getSessionId(), step);
         Duration latency = Duration.ofNanos(System.nanoTime() - startedNanos);
 
         return new StepOutcome(
@@ -65,6 +79,41 @@ public class ScenarioRunner {
                 turn.text(),
                 latency,
                 evaluate(step.expectation(), turn, latency)
+        );
+    }
+
+    private AgentTurn executeThroughAgentService(String sessionId, ScenarioStep step) {
+        return switch (step.kind()) {
+            case UTTERANCE -> agentService.handleCustomerUtterance(sessionId, step.input());
+            case SECURE_OTP -> agentService.handleSecureOtp(sessionId, step.input());
+            case VOICE_BIOMETRIC -> agentService.handleVoiceBiometricAssertion(sessionId, step.input());
+        };
+    }
+
+    private AgentTurn executeThroughFlow(ConversationScenario scenario, CallSession session, ScenarioStep step) {
+        if (step.kind() != ScenarioStep.Kind.UTTERANCE) {
+            throw new IllegalArgumentException(
+                    "Flow-driven scenario \"" + scenario.name() + "\" has a " + step.kind()
+                            + " step — only UTTERANCE steps run through the graph interpreter today.");
+        }
+        FlowExecutionResult result = conversationFlowRunner.handleUtterance(
+                session, scenario.agentVersionId(), step.input(), step.input());
+        return toAgentTurn(result);
+    }
+
+    /** No {@code CallIntent}/{@code toolName}/{@code EscalationReason} equivalent exists on the flow
+     * side — see this class's own javadoc — so those fields stay null rather than being guessed, even
+     * when {@code status} is {@code HANDED_OFF} and {@code escalationRequired} is therefore true. */
+    private AgentTurn toAgentTurn(FlowExecutionResult result) {
+        boolean escalated = result.workflowResult().status() == WorkflowStatus.HANDED_OFF;
+        return new AgentTurn(
+                result.workflowResult().spokenMessage(),
+                null,
+                escalated,
+                null,
+                null,
+                result.workflowResult().reference(),
+                null
         );
     }
 

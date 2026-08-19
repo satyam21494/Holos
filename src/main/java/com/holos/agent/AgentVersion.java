@@ -72,6 +72,16 @@ public class AgentVersion {
     @Column(name = "promoted_by", length = 120)
     private String promotedBy;
 
+    /** This version's share of A/B traffic when more than one {@code PRODUCTION} version of the
+     * same {@link AgentDefinition} exists — see {@link AgentVersionTrafficRouter}. Null means
+     * "unset": when exactly one {@code PRODUCTION} version exists it is irrelevant (that version
+     * gets every call regardless), and when two or more do, the unset ones split whatever
+     * percentage the explicitly-set ones didn't claim, evenly. Mutable (unlike every other field on
+     * this otherwise-immutable-once-created entity) because it is traffic-routing configuration,
+     * not authored content — changing a split does not change what either version says or does. */
+    @Column(name = "traffic_percentage")
+    private Integer trafficPercentage;
+
     protected AgentVersion() {
     }
 
@@ -164,5 +174,16 @@ public class AgentVersion {
 
     public String getPromotedBy() {
         return promotedBy;
+    }
+
+    public Integer getTrafficPercentage() {
+        return trafficPercentage;
+    }
+
+    /** Validated by the caller ({@link AgentVersionService#setTrafficPercentage}), not here — this
+     * setter trusts its input, the same "validate at the boundary" split
+     * {@code KnowledgeBase.enableScheduledSync} already follows for its own cron string. */
+    public void setTrafficPercentage(Integer trafficPercentage) {
+        this.trafficPercentage = trafficPercentage;
     }
 }

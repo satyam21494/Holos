@@ -84,6 +84,9 @@ public class CallSessionRecord {
     @Column(length = 120)
     private String lastToolReference;
 
+    @Column(name = "agent_version_id", length = 80)
+    private String agentVersionId;
+
     @Column(length = 80)
     private String handoffTarget;
 
@@ -156,6 +159,10 @@ public class CallSessionRecord {
         this.pendingWorkflowInput = session.getPendingWorkflowInput();
         this.lastToolName = session.getLastToolName();
         this.lastToolReference = session.getLastToolReference();
+        // Monotonic like consentPrompted above, for the same reason: a session rebuilt from
+        // persistence doesn't carry agentVersionId (see CallSession's own javadoc), so a later
+        // apply() call must not overwrite an already-recorded value with null.
+        this.agentVersionId = session.getAgentVersionId() != null ? session.getAgentVersionId() : this.agentVersionId;
         this.handoffTarget = session.isEscalationRequired() ? "human_support" : null;
         this.handoffRequestedAt = session.isEscalationRequired() && this.handoffRequestedAt == null ? Instant.now() : this.handoffRequestedAt;
         // Monotonic, never fabricated: true once CallSession itself reports the real thing happened
@@ -190,6 +197,13 @@ public class CallSessionRecord {
 
     public String getSessionId() {
         return sessionId;
+    }
+
+    /** Not yet surfaced on {@link com.holos.domain.CallSessionSnapshot}/the dashboard -- this is
+     * the persistence half of the Stage 4 "by agent" QA-sampling gap, not the reporting half;
+     * extending the snapshot/dashboard layer to display it is separate, later work. */
+    public String getAgentVersionId() {
+        return agentVersionId;
     }
 
     public CallSessionStatus getStatus() {

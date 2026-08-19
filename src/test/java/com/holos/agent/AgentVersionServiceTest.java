@@ -146,6 +146,42 @@ class AgentVersionServiceTest {
                 .isInstanceOf(IllegalStateException.class);
     }
 
+    @Test
+    void trafficPercentageCanOnlyBeSetOnAProductionVersion() {
+        AgentDefinition agent = agentVersionService.createAgent(TENANT, "Utilities agent", "utilities");
+        AgentVersion draft = agentVersionService.createConversationFlowVersion(agent, simpleValidGraph());
+
+        assertThatThrownBy(() -> agentVersionService.setTrafficPercentage(draft, 50))
+                .isInstanceOf(IllegalArgumentException.class);
+    }
+
+    @Test
+    void trafficPercentageMustBeWithinZeroToOneHundred() {
+        AgentDefinition agent = agentVersionService.createAgent(TENANT, "Utilities agent", "utilities");
+        AgentVersion version = agentVersionService.promote(
+                agentVersionService.createConversationFlowVersion(agent, simpleValidGraph()),
+                AgentVersionStatus.PRODUCTION, "ops@holos");
+
+        assertThatThrownBy(() -> agentVersionService.setTrafficPercentage(version, -1))
+                .isInstanceOf(IllegalArgumentException.class);
+        assertThatThrownBy(() -> agentVersionService.setTrafficPercentage(version, 101))
+                .isInstanceOf(IllegalArgumentException.class);
+    }
+
+    @Test
+    void trafficPercentageIsSettableAndClearableOnAProductionVersion() {
+        AgentDefinition agent = agentVersionService.createAgent(TENANT, "Utilities agent", "utilities");
+        AgentVersion version = agentVersionService.promote(
+                agentVersionService.createConversationFlowVersion(agent, simpleValidGraph()),
+                AgentVersionStatus.PRODUCTION, "ops@holos");
+
+        AgentVersion updated = agentVersionService.setTrafficPercentage(version, 30);
+        assertThat(updated.getTrafficPercentage()).isEqualTo(30);
+
+        AgentVersion cleared = agentVersionService.setTrafficPercentage(updated, null);
+        assertThat(cleared.getTrafficPercentage()).isNull();
+    }
+
     private FlowGraph simpleValidGraph() {
         return new FlowGraph(
                 List.of(

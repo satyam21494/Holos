@@ -44,6 +44,17 @@ public class CallSession {
      * re-resolves from scratch. */
     private String agentId;
 
+    /** Which {@code AgentVersion.versionId} actually served this call, when {@link #agentId}
+     * resolved to a tenant agent with more than one {@code PRODUCTION} version in play (an A/B
+     * split — see {@code AgentVersionTrafficRouter}) or just one. Same non-constructor,
+     * not-restored shape as {@link #agentId} and {@link #channel}, for the same reason: set once
+     * by {@code BankingVoiceAgentService.resolveSystemInstructions} at session start, which is the
+     * one place that already decides which version's prompt this call actually runs. Persisted to
+     * {@code call_sessions.agent_version_id} so a completed call's outcome can be attributed back
+     * to the version that produced it — the gap named in `docs/holos-rebuild-plan.md`'s Stage 4
+     * entry on "by agent" QA sampling. */
+    private String agentVersionId;
+
     /** True only once the actual consent-disclosure TwiML/ExoML (the {@code <Say>} telling the
      * caller the call may be recorded) has genuinely been returned for this call --
      * {@code VoiceCallController.twimlFor} is the one place that sets this, since reaching that
@@ -284,6 +295,14 @@ public class CallSession {
 
     public void setAgentId(String agentId) {
         this.agentId = agentId;
+    }
+
+    public String getAgentVersionId() {
+        return agentVersionId;
+    }
+
+    public void setAgentVersionId(String agentVersionId) {
+        this.agentVersionId = agentVersionId;
     }
 
     public boolean isConsentDisclosed() {

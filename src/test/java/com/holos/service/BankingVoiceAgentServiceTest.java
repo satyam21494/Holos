@@ -285,6 +285,44 @@ class BankingVoiceAgentServiceTest {
     }
 
     @Test
+    void twoProductionVersionsSplitTrafficDeterministicallyAndRecordTheChosenVersionOnTheSession() {
+        AgentDefinition definition = new AgentDefinition("acme-tenant", "Utilities Agent", "utilities");
+        AgentVersion versionA = mock(AgentVersion.class);
+        when(versionA.getVersionId()).thenReturn("ver_a");
+        when(versionA.getAgentType()).thenReturn(AgentType.SINGLE_PROMPT);
+        when(versionA.getPromptText()).thenReturn("Prompt A");
+        when(versionA.getTrafficPercentage()).thenReturn(50);
+        AgentVersion versionB = mock(AgentVersion.class);
+        when(versionB.getVersionId()).thenReturn("ver_b");
+        when(versionB.getAgentType()).thenReturn(AgentType.SINGLE_PROMPT);
+        when(versionB.getPromptText()).thenReturn("Prompt B");
+        when(versionB.getTrafficPercentage()).thenReturn(50);
+
+        AgentDefinitionRepository agentDefinitionRepository = mock(AgentDefinitionRepository.class);
+        when(agentDefinitionRepository.findByAgentIdAndTenantId("agt_utilities", "acme-tenant"))
+                .thenReturn(java.util.Optional.of(definition));
+        AgentVersionRepository agentVersionRepository = mock(AgentVersionRepository.class);
+        when(agentVersionRepository.findByAgentDefinitionAndStatus(definition, AgentVersionStatus.PRODUCTION))
+                .thenReturn(java.util.List.of(versionA, versionB));
+
+        CapturingRealtimeSessionClient realtimeSessionClient = new CapturingRealtimeSessionClient();
+        BankingVoiceAgentService service = serviceWithTrafficRouter(
+                realtimeSessionClient, agentDefinitionRepository, agentVersionRepository,
+                new com.holos.agent.AgentVersionTrafficRouter());
+
+        java.util.Set<String> promptsSeen = new java.util.HashSet<>();
+        for (int i = 0; i < 50; i++) {
+            String sessionId = "call-" + i;
+            CallSession session = service.startSession(
+                    sessionId, "+15551234567", "", "VOICE", "acme-tenant", "agt_utilities");
+            promptsSeen.add(realtimeSessionClient.lastInstructions);
+            assertThat(session.getAgentVersionId()).isIn("ver_a", "ver_b");
+        }
+
+        assertThat(promptsSeen).containsExactlyInAnyOrder("Prompt A", "Prompt B");
+    }
+
+    @Test
     void generalSupportUsesTheKnowledgeBaseGatewaysAnswerWhenOneIsAvailable() {
         com.holos.knowledgebase.KnowledgeBaseFallbackGateway gateway =
                 mock(com.holos.knowledgebase.KnowledgeBaseFallbackGateway.class);
@@ -382,7 +420,48 @@ class BankingVoiceAgentServiceTest {
                 null,
                 agentDefinitionRepository,
                 agentVersionRepository,
+                null,
                 null
+        );
+    }
+
+    private BankingVoiceAgentService serviceWithTrafficRouter(
+            RealtimeSessionClient realtimeSessionClient,
+            AgentDefinitionRepository agentDefinitionRepository,
+            AgentVersionRepository agentVersionRepository,
+            com.holos.agent.AgentVersionTrafficRouter trafficRouter
+    ) {
+        AgentProperties properties = new AgentProperties();
+        return new BankingVoiceAgentService(
+                customerAuthService(),
+                new IntentClassifier(),
+                new PolicyGuardrailService(),
+                new TranscriptRedactor(),
+                new PromptPolicyService(properties),
+                mock(WorkflowToolRouter.class),
+                realtimeSessionClient,
+                com.holos.sessions.CallSessionPersistence.noop(),
+                null,
+                new OrchestrationPipeline(
+                        new SafetyHazardDetector(),
+                        new IntentClassifier(),
+                        new PolicyGuardrailService(),
+                        new LanguageDetector(),
+                        new SentimentAnalyzer(),
+                        new IntentInferenceGateway(new DisabledIntentInferencePort(), properties)
+                ),
+                null,
+                properties,
+                null,
+                null,
+                null,
+                null,
+                null,
+                null,
+                agentDefinitionRepository,
+                agentVersionRepository,
+                null,
+                trafficRouter
         );
     }
 
@@ -418,7 +497,8 @@ class BankingVoiceAgentServiceTest {
                 null,
                 null,
                 null,
-                knowledgeBaseFallbackGateway
+                knowledgeBaseFallbackGateway,
+                null
         );
     }
 
