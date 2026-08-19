@@ -220,6 +220,15 @@ public class VoiceCallController {
      * {@link CallSession} for the same call id and overwrites this one -- without these parameters
      * that second call silently falls back to the platform default, discarding whatever this
      * webhook resolved. See {@code InboundCallRoutingService}. */
+    /** Does NOT mark {@code session.markConsentDisclosed()} here despite this being where the
+     * {@code <Say>} disclosure text is generated: this {@code session} object is the one created by
+     * the HTTP webhook's own {@code startSession} call, which {@code BankMediaStreamHandler}'s
+     * "start" event handler discards and replaces with a second, distinct {@link CallSession} the
+     * moment the media stream actually connects (see that class's own comment on why) -- a flag set
+     * here would be silently lost exactly like {@code tenantId}/{@code agentId} were before this
+     * fix, and was live-verified doing exactly that before this comment was written. Consent is
+     * marked in {@code BankMediaStreamHandler.startSessionIfNeeded} instead, on the session object
+     * that actually survives. */
     private String twimlFor(CallSession session, VoiceProvider provider) {
         String streamUrl = mediaStreamUrl(session, provider);
         StringBuilder response = new StringBuilder("""

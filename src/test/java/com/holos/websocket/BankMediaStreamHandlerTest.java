@@ -48,12 +48,21 @@ class BankMediaStreamHandlerTest {
     private TurnCoordinator turnCoordinator;
     private ConversationFlowRunner conversationFlowRunner;
     private BankMediaStreamHandler handler;
+    private final java.util.concurrent.atomic.AtomicReference<com.holos.domain.CallSession> lastStartedSession =
+            new java.util.concurrent.atomic.AtomicReference<>();
 
     @BeforeEach
     void setUp() {
         bankingVoiceAgentService = mock(BankingVoiceAgentService.class);
         when(bankingVoiceAgentService.handleCustomerUtterance(any(), any()))
                 .thenReturn(new AgentTurn("ok", CallIntent.GENERAL_SUPPORT, false, null, null, null, null));
+        when(bankingVoiceAgentService.startSession(any(), any(), any(), any(), any(), any()))
+                .thenAnswer(invocation -> {
+                    com.holos.domain.CallSession session = new com.holos.domain.CallSession(
+                            invocation.getArgument(0), invocation.getArgument(1), invocation.getArgument(4));
+                    lastStartedSession.set(session);
+                    return session;
+                });
         realtimeSessionClient = new FakeRealtimeSessionClient();
         turnCoordinator = new TurnCoordinator(new AgentProperties());
         conversationFlowRunner = mock(ConversationFlowRunner.class);
@@ -121,6 +130,35 @@ class BankMediaStreamHandlerTest {
 
         verify(bankingVoiceAgentService).startSession(
                 "call-twilio-1", "+15559998888", "", "TWILIO", "acme-utilities-demo", "agt_utilities");
+    }
+
+    @Test
+    void aTwilioStartEventMarksConsentDisclosedAndRecordingProceededOnTheSurvivingSession() throws Exception {
+        // Regression guard for a bug found live-verifying the fix above: marking these flags inside
+        // VoiceCallController.twimlFor doesn't work, because that method's CallSession is exactly the
+        // one this "start" event replaces -- a mark made there is silently lost. Both must land on
+        // the object THIS handler creates and that actually gets persisted at call end.
+        FakeWebSocketSession session = new FakeWebSocketSession("ws-conn-consent");
+
+        handler.handleTextMessage(session, new org.springframework.web.socket.TextMessage(
+                "{\"event\":\"start\",\"start\":{\"callSid\":\"call-twilio-consent\",\"streamSid\":\"MZc\","
+                        + "\"customParameters\":{\"sessionId\":\"call-twilio-consent\",\"caller\":\"+15559998888\","
+                        + "\"provider\":\"TWILIO\"}}}"));
+
+        assertThat(lastStartedSession.get().isConsentDisclosed()).isTrue();
+        assertThat(lastStartedSession.get().isRecordingProceeded()).isTrue();
+    }
+
+    @Test
+    void aBrowserSessionIsNotMarkedAsHavingReceivedAConsentDisclosureItNeverGot() throws Exception {
+        // The browser demo has no server-rendered <Say> disclosure equivalent -- marking it here
+        // would be exactly the same kind of fabrication this fix removes elsewhere.
+        FakeWebSocketSession session = new FakeWebSocketSession("ws-conn-browser");
+
+        handler.afterConnectionEstablished(session);
+
+        assertThat(lastStartedSession.get().isConsentDisclosed()).isFalse();
+        assertThat(lastStartedSession.get().isRecordingProceeded()).isFalse();
     }
 
     @Test
