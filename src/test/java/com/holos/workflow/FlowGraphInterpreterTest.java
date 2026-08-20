@@ -161,6 +161,142 @@ class FlowGraphInterpreterTest {
                 .hasMessageContaining("does-not-exist");
     }
 
+    // ---------- branching (FlowEdge.when) ----------
+
+    /** The flow the graph could not express before conditions existed: validate, and on failure go
+     * somewhere else entirely rather than re-asking the same node forever. */
+    @Test
+    void aRejectedNodeFollowsItsRejectedEdgeInsteadOfReRunningItself() {
+        StubWorkflow check = StubWorkflow.rejected("check");
+        StubWorkflow fallback = StubWorkflow.completed("fallback");
+        FlowGraphInterpreter interpreter = interpreterFor(check, fallback);
+        FlowGraph graph = graphOf(
+                List.of(
+                        new FlowNode("n1", WorkflowPhase.VALIDATION, "check"),
+                        new FlowNode("n2", WorkflowPhase.HANDOFF, "fallback")
+                ),
+                List.of(new FlowEdge("n1", "n2", WorkflowStatus.REJECTED))
+        );
+
+        FlowExecutionResult result = interpreter.run(graph, null, context());
+
+        assertThat(result.workflowResult()).isSameAs(check.fixedResult);
+        assertThat(result.nextNodeId()).isEqualTo("n2");
+        assertThat(result.flowComplete()).isFalse();
+    }
+
+    /** Without a matching edge, REJECTED keeps its pre-conditions behaviour exactly: re-run the
+     * same node. This is what makes the change safe for every already-stored graph. */
+    @Test
+    void aRejectedNodeWithNoMatchingEdgeStillParksOnItself() {
+        StubWorkflow check = StubWorkflow.rejected("check");
+        StubWorkflow next = StubWorkflow.completed("next");
+        FlowGraphInterpreter interpreter = interpreterFor(check, next);
+        FlowGraph graph = graphOf(
+                List.of(
+                        new FlowNode("n1", WorkflowPhase.VALIDATION, "check"),
+                        new FlowNode("n2", WorkflowPhase.ACTION, "next")
+                ),
+                List.of(new FlowEdge("n1", "n2", WorkflowStatus.COMPLETED))
+        );
+
+        FlowExecutionResult result = interpreter.run(graph, null, context());
+
+        assertThat(result.nextNodeId()).isEqualTo("n1");
+        assertThat(result.flowComplete()).isFalse();
+    }
+
+    @Test
+    void aCompletedNodeFansOutToItsCompletedEdgeNotTheRejectedOne() {
+        StubWorkflow check = StubWorkflow.completed("check");
+        StubWorkflow happy = StubWorkflow.completed("happy");
+        StubWorkflow sad = StubWorkflow.completed("sad");
+        FlowGraphInterpreter interpreter = interpreterFor(check, happy, sad);
+        FlowGraph graph = graphOf(
+                List.of(
+                        new FlowNode("n1", WorkflowPhase.VALIDATION, "check"),
+                        new FlowNode("n2", WorkflowPhase.ACTION, "happy"),
+                        new FlowNode("n3", WorkflowPhase.HANDOFF, "sad")
+                ),
+                List.of(
+                        new FlowEdge("n1", "n2", WorkflowStatus.COMPLETED),
+                        new FlowEdge("n1", "n3", WorkflowStatus.REJECTED)
+                )
+        );
+
+        FlowExecutionResult result = interpreter.run(graph, null, context());
+
+        assertThat(result.nextNodeId()).isEqualTo("n2");
+    }
+
+    /** A status-specific edge beats an unconditional one — an author writing both means the
+     * specific edge for that case and the fallback for everything else. */
+    @Test
+    void aStatusSpecificEdgeWinsOverAnUnconditionalFallback() {
+        StubWorkflow check = StubWorkflow.rejected("check");
+        StubWorkflow fallback = StubWorkflow.completed("fallback");
+        StubWorkflow specific = StubWorkflow.completed("specific");
+        FlowGraphInterpreter interpreter = interpreterFor(check, fallback, specific);
+        FlowGraph graph = graphOf(
+                List.of(
+                        new FlowNode("n1", WorkflowPhase.VALIDATION, "check"),
+                        new FlowNode("n2", WorkflowPhase.ACTION, "fallback"),
+                        new FlowNode("n3", WorkflowPhase.HANDOFF, "specific")
+                ),
+                List.of(
+                        new FlowEdge("n1", "n2"),
+                        new FlowEdge("n1", "n3", WorkflowStatus.REJECTED)
+                )
+        );
+
+        FlowExecutionResult result = interpreter.run(graph, null, context());
+
+        assertThat(result.nextNodeId()).isEqualTo("n3");
+    }
+
+    /** NEEDS_INPUT is a mid-turn state of a node still collecting a slot. Routing away on it would
+     * abandon a live conversation, so edges are ignored entirely for it. */
+    @Test
+    void needsInputIgnoresEdgesEvenWhenOneMatchesTheStatus() {
+        StubWorkflow collecting = StubWorkflow.needsInput("collecting");
+        StubWorkflow elsewhere = StubWorkflow.completed("elsewhere");
+        FlowGraphInterpreter interpreter = interpreterFor(collecting, elsewhere);
+        FlowGraph graph = graphOf(
+                List.of(
+                        new FlowNode("n1", WorkflowPhase.INTAKE, "collecting"),
+                        new FlowNode("n2", WorkflowPhase.ACTION, "elsewhere")
+                ),
+                List.of(new FlowEdge("n1", "n2", WorkflowStatus.NEEDS_INPUT))
+        );
+
+        FlowExecutionResult result = interpreter.run(graph, null, context());
+
+        assertThat(result.nextNodeId()).isEqualTo("n1");
+    }
+
+    @Test
+    void aHandedOffNodeCanRouteOnwardWhenAnEdgeSaysSoAndOtherwiseEndsTheFlow() {
+        StubWorkflow handoff = StubWorkflow.handedOff("handoff");
+        StubWorkflow audit = StubWorkflow.completed("audit");
+        FlowGraphInterpreter routed = interpreterFor(handoff, audit);
+        FlowGraph withEdge = graphOf(
+                List.of(
+                        new FlowNode("n1", WorkflowPhase.ACTION, "handoff"),
+                        new FlowNode("n2", WorkflowPhase.AUDIT, "audit")
+                ),
+                List.of(new FlowEdge("n1", "n2", WorkflowStatus.HANDED_OFF))
+        );
+
+        FlowExecutionResult routedResult = routed.run(withEdge, null, context());
+        assertThat(routedResult.nextNodeId()).isEqualTo("n2");
+        assertThat(routedResult.flowComplete()).isFalse();
+
+        FlowGraph withoutEdge = graphOf(new FlowNode("n1", WorkflowPhase.ACTION, "handoff"));
+        FlowExecutionResult endedResult = interpreterFor(handoff).run(withoutEdge, null, context());
+        assertThat(endedResult.flowComplete()).isTrue();
+        assertThat(endedResult.nextNodeId()).isNull();
+    }
+
     private FlowGraphInterpreter interpreterFor(StubWorkflow... workflows) {
         LifecycleWorkflowRegistry registry = new LifecycleWorkflowRegistry(List.of(workflows));
         registry.index();

@@ -5,6 +5,7 @@ import com.holos.workflow.LifecycleWorkflowRegistry;
 import com.holos.workflow.WorkflowContext;
 import com.holos.workflow.WorkflowExecutor;
 import com.holos.workflow.WorkflowResult;
+import com.holos.workflow.WorkflowStatus;
 import java.util.Map;
 import java.util.Set;
 import java.util.stream.Collectors;
@@ -25,10 +26,19 @@ import org.springframework.stereotype.Component;
  * the customer in between would be a UX problem and arguably a safety one; it is not something this
  * interpreter does.
  *
- * <p>{@code NEEDS_INPUT}/{@code NEEDS_VERIFICATION}/{@code NEEDS_CONFIRMATION}/{@code REJECTED} keep
- * the conversation on the same node — the same multi-turn-within-one-workflow pattern that already
- * exists for a single hand-coded run, just tracked one level up. {@code HANDED_OFF} ends the flow:
- * there is nothing left for the interpreter to run once a person has been brought in.
+ * <p><b>Branching.</b> {@link FlowEdge#when()} lets a node fan out by result status, which makes
+ * "if it validates, submit; otherwise hand off" expressible — it was not, before.
+ *
+ * <p>An <em>unconditional</em> edge applies to {@code COMPLETED} only. That is precisely what a
+ * plain edge meant before conditions existed, so every stored graph keeps its behaviour exactly.
+ * {@code REJECTED} and {@code HANDED_OFF} route only on an edge that names them: letting a plain
+ * edge catch those would silently redirect graphs whose author only ever drew the happy path, and
+ * for {@code HANDED_OFF} it would quietly break the invariant that the interpreter stops once a
+ * person is on the call.
+ *
+ * <p>{@code NEEDS_INPUT}/{@code NEEDS_VERIFICATION}/{@code NEEDS_CONFIRMATION} ignore edges
+ * entirely: they are mid-turn states of a node that has not finished, so routing away would
+ * abandon a live conversation.
  *
  * <p>Not this class's job, and deliberately not built here: persisting which node a session is
  * currently on across real HTTP/WebSocket turns. That is the same kind of state
@@ -68,25 +78,56 @@ public class FlowGraphInterpreter {
                                 + "registered. FlowGraphValidator should have refused this graph at save time."));
 
         WorkflowResult result = workflowExecutor.run(workflow, context);
+        String explicitTarget = edgeFor(graph, nodeId, result.status());
 
         return switch (result.status()) {
+            // COMPLETED is the only status an unconditional edge applies to. That is exactly what a
+            // plain edge has always meant, so every graph authored before conditions existed keeps
+            // its behaviour to the letter.
             case COMPLETED -> {
-                String successor = successorOf(graph, nodeId);
-                yield successor == null
+                String target = explicitTarget != null ? explicitTarget : unconditionalEdgeFrom(graph, nodeId);
+                yield target == null
                         ? new FlowExecutionResult(result, null, true)
-                        : new FlowExecutionResult(result, successor, false);
+                        : new FlowExecutionResult(result, target, false);
             }
-            case HANDED_OFF -> new FlowExecutionResult(result, null, true);
-            case NEEDS_INPUT, NEEDS_VERIFICATION, NEEDS_CONFIRMATION, REJECTED ->
+
+            // Routes only on an edge that names REJECTED. "Validation failed -> offer a callback" is
+            // a real flow that could not be expressed before; letting a plain edge catch it instead
+            // would silently redirect graphs whose author only ever meant the happy path.
+            case REJECTED -> explicitTarget == null
+                    ? new FlowExecutionResult(result, nodeId, false)
+                    : new FlowExecutionResult(result, explicitTarget, false);
+
+            // Same rule, and here it protects a real invariant rather than just intent: once a
+            // person is on the call the interpreter stops. Only an edge explicitly naming
+            // HANDED_OFF — an author deliberately modelling post-handoff work such as an AUDIT
+            // node — continues, and a plain edge never does.
+            case HANDED_OFF -> explicitTarget == null
+                    ? new FlowExecutionResult(result, null, true)
+                    : new FlowExecutionResult(result, explicitTarget, false);
+
+            // Mid-turn states of the *same* node — still collecting a slot, still waiting on
+            // verification, still waiting on a yes. Routing away would abandon a conversation the
+            // node has not finished, so these ignore edges entirely.
+            case NEEDS_INPUT, NEEDS_VERIFICATION, NEEDS_CONFIRMATION ->
                     new FlowExecutionResult(result, nodeId, false);
         };
     }
 
-    private String successorOf(FlowGraph graph, String nodeId) {
-        // At most one outgoing edge per node is enforced by FlowGraphValidator — findFirst is safe
-        // precisely because a validated graph can never have a second one to find.
+    /** The edge out of {@code nodeId} that explicitly names {@code status}, if the author drew one.
+     * {@link FlowGraphValidator} guarantees at most one per (node, status), so this never picks
+     * arbitrarily from several. */
+    private String edgeFor(FlowGraph graph, String nodeId, WorkflowStatus status) {
         return graph.edges().stream()
-                .filter(edge -> edge.from().equals(nodeId))
+                .filter(edge -> edge.from().equals(nodeId) && edge.when() == status)
+                .map(FlowEdge::to)
+                .findFirst()
+                .orElse(null);
+    }
+
+    private String unconditionalEdgeFrom(FlowGraph graph, String nodeId) {
+        return graph.edges().stream()
+                .filter(edge -> edge.from().equals(nodeId) && edge.when() == null)
                 .map(FlowEdge::to)
                 .findFirst()
                 .orElse(null);

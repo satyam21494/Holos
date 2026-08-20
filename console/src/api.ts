@@ -17,11 +17,22 @@ export interface FlowNodeDto {
   id: string;
   phase: WorkflowPhase;
   workflowKey: string;
+  /** Canvas position, persisted server-side so a layout survives a save/load round trip. Null on
+   * graphs authored before positions existed, or by API rather than by canvas. */
+  x?: number | null;
+  y?: number | null;
 }
+
+/** Mirrors com.holos.workflow.WorkflowStatus. Only the statuses an edge can meaningfully branch on
+ * are offered: the interpreter ignores edges for NEEDS_INPUT/NEEDS_VERIFICATION/NEEDS_CONFIRMATION,
+ * because those are mid-turn states of a node that has not finished. */
+export type EdgeCondition = "COMPLETED" | "REJECTED" | "HANDED_OFF";
 
 export interface FlowEdgeDto {
   from: string;
   to: string;
+  /** null means unconditional — taken on COMPLETED, which is what a plain edge has always meant. */
+  when?: EdgeCondition | null;
 }
 
 export interface FlowGraphDto {
@@ -128,4 +139,26 @@ export function promoteVersion(
       body: JSON.stringify({ target, promotedBy }),
     },
   );
+}
+
+export interface TenantPhoneNumberDto {
+  id: number;
+  phoneNumber: string;
+  series: string;
+  provider: string;
+  friendlyName: string | null;
+  provisionedAt: string;
+  agentId: string | null;
+}
+
+/**
+ * Numbers are provisioned per tenant and carry their own provider — which is why the carrier is a
+ * property of the *number*, not something a conversation node could choose: by the time any node
+ * runs, the call already arrived over a specific carrier.
+ *
+ * NumberProvisioningController is @ConditionalOnProperty, so this 404s unless
+ * agent.telephony-provisioning.enabled=true. Callers should treat that as "unknown", not an error.
+ */
+export function listPhoneNumbers(tenantId: string): Promise<TenantPhoneNumberDto[]> {
+  return request(`/api/v1/tenants/${encodeURIComponent(tenantId)}/phone-numbers`);
 }

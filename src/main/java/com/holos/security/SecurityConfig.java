@@ -173,6 +173,11 @@ public class SecurityConfig {
                                 "/retail.html",
                                 "/utilities.html",
                                 "/restaurants.html",
+                                // Was the one industry landing page missing from this list, which made
+                                // both /telecom.html and /industries/telecom return 401 to the public
+                                // (the latter because IndustrySolutionPageController serves it via
+                                // forward:/telecom.html, and the denied forward target propagates).
+                                "/telecom.html",
                                 "/industry-solution.html",
                                 "/voice/demo",
                                 "/voice-demo.html",
@@ -181,12 +186,28 @@ public class SecurityConfig {
                                 "/robots.txt",
                                 "/sitemap.xml"
                         ).permitAll()
+                        // Self-serve signup page: unauthenticated for the same reason
+                        // /api/v1/signup itself is -- there is no principal to authenticate as
+                        // before the tenant exists.
+                        .requestMatchers("/signup", "/signup.html").permitAll()
+                        // Platform-operator surfaces: genuinely internal, unchanged.
                         .requestMatchers(
                                 "/admin/dashboard", "/dashboard.html",
-                                "/admin/graph-editor", "/graph-editor.html",
                                 "/api/v1/admin/**"
                         )
                         .hasAnyRole("ADMIN", "OPERATOR", "AUDITOR")
+                        // Tenant-facing product surfaces. The graph editor moved here from the
+                        // operator-only rule above: it was already wired to AgentController's real
+                        // tenant-scoped API (which TENANT_ADMIN/AGENT_DESIGNER have held all along,
+                        // see the /api/v1/tenants/** rule below), but the *page* admitted only the
+                        // four built-in operator accounts -- so the one real agent-authoring UI in
+                        // this codebase could never be opened by the customer it was built for.
+                        .requestMatchers(
+                                "/console", "/console.html",
+                                "/admin/graph-editor", "/graph-editor.html"
+                        )
+                        .hasAnyRole("PLATFORM_ADMIN", "TENANT_ADMIN", "AGENT_DESIGNER",
+                                "ADMIN", "OPERATOR", "AUDITOR")
                         .requestMatchers("/swagger-ui.html", "/swagger-ui/**", "/api-docs/**")
                         .hasRole("ADMIN")
                         .requestMatchers("/actuator/prometheus", "/actuator/metrics/**")
