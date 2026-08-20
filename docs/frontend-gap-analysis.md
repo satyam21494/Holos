@@ -1,6 +1,6 @@
 # Holos — Frontend Gap Analysis
 
-**Audited:** 2026-08-20 · **Last updated:** 2026-08-20 (P0 + P1 landed)
+**Audited:** 2026-08-20 · **Last updated:** 2026-08-20 (P0 + P1 + most of P2 landed)
 **Scope:** every HTML page, JS/TS bundle, and frontend build path in this repository, cross-referenced
 against all 144 backend HTTP endpoints.
 **Method:** static analysis of `src/main/resources/static/`, `web/`, `console/`, and every
@@ -14,7 +14,7 @@ against all 144 backend HTTP endpoints.
 |---|---|---|
 | **P0** | Unlock the editor, fix the telecom 401, wire the frontend build | ✅ **Done** |
 | **P1** | Signup page, tenant console, carrier form, number binding, live status | ✅ **Done** |
-| **P2** | Edge conditions / branching, custom-tool nodes, layout persistence | ❌ Not started |
+| **P2** | Edge conditions / branching, layout persistence, custom-tool API, trigger node | ⚠️ **Mostly done** — 2 items open |
 | **P3** | Knowledge base UI, call history, campaigns, frontend tests | ❌ Not started |
 
 **What changed.** A customer can now sign up in a browser, land in a console, connect a carrier,
@@ -36,10 +36,16 @@ the thing:
 5. **`.field { display: flex }` beat the `hidden` attribute**, so Exotel-only fields showed under
    Twilio and the signup submit row never hid. Caught in the browser, fixed with one global rule.
 
-**What is still honestly missing** is in §7 under P2/P3, and one thing worth naming here: the
-console resolves its workspace from `?tenant=` and `localStorage`, **not** from a session, because
-this app still has no tenant browser session (§4). That is real, and the console says so rather
-than implying otherwise.
+**P2 update — the canvas can branch now.** `FlowEdge` carries a `when` status, the interpreter
+routes on it, and the editor lets you author it: a Validation step now fans out to "on success" and
+"on rejection" targets. Node positions persist. `CustomToolController` exists. A trigger bar shows
+which number and carrier feed the flow.
+
+**What is still honestly missing:** two P2 items — a custom tool still cannot be *placed as a node*
+(the controller exists; `FlowNode` cannot reference a `customToolId` yet), and there is no in-editor
+test run. All of P3. And the console resolves its workspace from `?tenant=`/`localStorage`, **not**
+from a session, because this app still has no tenant browser session (§4) — the console says so
+rather than implying otherwise.
 
 ---
 
@@ -182,7 +188,7 @@ Every API endpoint referenced by *any* frontend file in the repository:
 | Number provisioning + agent binding | `NumberProvisioningController` | 3 | ✅ **console** (still feature-flagged off) |
 | **Agent authoring** | `AgentController` | 7 | ✅ **graph editor, now tenant-reachable** |
 | Knowledge bases | `KnowledgeBaseController` | 7 | ❌ none |
-| Custom webhook tools | `CustomToolDefinitionService` | **0** | ❌ **no controller either** |
+| Custom webhook tools | `CustomToolDefinitionService` | 3 | ✅ **`CustomToolController`** (not yet placeable as a node) |
 | Campaigns (outbound) | `CampaignController` | 6 | ❌ none |
 | CRM sync (Zoho/LeadSquared/HubSpot/Salesforce) | `CrmController` | 4 | ❌ none |
 | Webhooks | `WebhookController` | 3 | ❌ none |
@@ -281,15 +287,16 @@ correctly modelled, and it doubles as the missing "am I live?" indicator from §
 
 | Rule | Where | Consequence for a flow builder |
 |---|---|---|
-| **≤ 1 outgoing edge per node** | `FlowGraphValidator.java:92` | **No branching.** Cannot build "if yes → X, if no → Y". The validator says so outright: *"Branching is not yet supported — FlowGraphInterpreter does not evaluate conditions on a WorkflowResult."* |
+| ~~≤ 1 outgoing edge per node~~ → **≤ 1 per condition** | `FlowGraphValidator` | ✅ **Fixed.** A node fans out by `FlowEdge.when`; two edges claiming the same status are still rejected as ambiguous. |
 | Acyclic | `:152` | No loops; retries are a `NEEDS_INPUT` result, not an edge |
 | Exactly one root | `:114–118` | Single entry point |
 | Phase order forward-only | `:84` | `INTAKE → IDENTITY → … → HANDOFF`, never backward |
-| `workflowKey` must resolve in `LifecycleWorkflowRegistry` | `:64` | **Node types are Java beans fixed at build time — 11 of them.** A customer cannot create a node type without a deploy. |
+| `workflowKey` must resolve in `LifecycleWorkflowRegistry` | `:64` | **Still true.** Node types remain 11 build-time Java beans. `CustomToolController` now exists, but `FlowNode` cannot reference a custom tool, so a customer still cannot add a node type without a deploy. |
 
-**Today's "graph" is a linear pipeline of pre-built workflows, not a flow builder.** It is a
-legitimate and well-guarded design — it inherits `WorkflowExecutor`'s phase-ordering safety — but it
-cannot express what a customer means by "my own flow."
+**Was:** a linear pipeline of pre-built workflows, not a flow builder. **Now:** it branches, and it
+remembers its layout — so it is a flow builder over a fixed palette. The remaining gap to "my own
+flow" is the palette itself: node types are still Java beans, and a tenant's own webhook tool cannot
+yet be one.
 
 ### 6.3 The custom-tool seam that already exists (and is stranded)
 
@@ -359,13 +366,29 @@ node.
    the console detects the resulting 404 and explains the flag instead of showing a generic error.
 9. ✅ "You're live" status — the call path.
 
-### ❌ P2 — make it a real flow builder · **not started**
+### ⚠️ P2 — make it a real flow builder · **mostly done**
 
-10. Edge conditions + interpreter branching — the single biggest unlock.
-11. `CustomToolController` + custom-tool nodes.
-12. Node-position persistence.
-13. Trigger node showing number/provider (§6.1).
-14. In-editor test run via `ScenarioRunner`.
+10. ✅ **Edge conditions + interpreter branching.** `FlowEdge` gained `when`; the validator's blunt
+    "at most one outgoing edge" became "at most one *per condition*"; the interpreter routes on the
+    status a node produced. A Validation step can now fan out to "on success" and "on rejection".
+    **Backward compatible by construction:** an unconditional edge applies to `COMPLETED` only —
+    exactly what a plain edge always meant — so no stored graph changes behaviour.
+    *An existing test caught the first attempt at this*: letting a plain edge also catch
+    `HANDED_OFF` would have quietly broken the invariant that the interpreter stops once a person
+    is on the call.
+11. ⚠️ **`CustomToolController` done; custom-tool nodes not.** A tenant can now register, list and
+    disable webhook tools over HTTP — the whole feature was previously unreachable. But `FlowNode`
+    still resolves only against `LifecycleWorkflowRegistry`, so a custom tool **cannot yet be placed
+    on the canvas**. That needs a `LifecycleWorkflow` adapter around a webhook, which carries real
+    auth/confirmation/PII semantics and deserves its own slice rather than a rushed one.
+12. ✅ **Node-position persistence.** `FlowNode` carries nullable `x`/`y`; the editor saves and
+    restores them. Graphs without positions still fall back to left-to-right, so nothing regresses.
+13. ✅ **Trigger bar showing number and carrier.** Rendered above the canvas, deliberately *not* as
+    a draggable node — it is not part of the graph and must never be saved into one. This is the
+    honest form of "pick Twilio or Exotel in my flow" (§6.1): it shows the real binding and links to
+    where it is changed. Degrades to a plain explanation when provisioning is flagged off.
+14. ❌ **In-editor test run — not started.** `ScenarioRunner` drives a graph headlessly already, but
+    it has no HTTP endpoint, so exposing "try this flow" needs a small backend surface first.
 
 ### ❌ P3 — surface the rest of the backend · **not started**
 

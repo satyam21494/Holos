@@ -49,8 +49,9 @@
     <h1>Conversation flow graph editor.</h1>
     <p>A working canvas for the node-and-edge shape a <code>CONVERSATION_FLOW</code> agent's
       <code>agent_version.graph</code> uses server-side, wired to a real read/write API through
-      <code>AgentController</code>. Node layout is not yet persisted — a loaded graph is re-laid-out
-      left to right every time, since <code>FlowGraph</code> itself carries no position data.</p>
+      <code>AgentController</code>. A step can branch: give a path a condition and it is taken only
+      on that outcome — "on rejection" routes somewhere else instead of asking again. Layout is
+      saved with the graph, so an arrangement survives a reload.</p>
   </div>
   <div id="graph-editor-root"></div>
 </main>

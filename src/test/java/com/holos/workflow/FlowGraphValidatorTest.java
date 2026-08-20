@@ -54,6 +54,80 @@ class FlowGraphValidatorTest {
         assertThatCode(() -> validator.validate(graph)).doesNotThrowAnyException();
     }
 
+    /** The shape the old "at most one outgoing edge" rule made impossible: one node, two targets,
+     * disambiguated by the status each edge names. */
+    @Test
+    void aNodeMayFanOutToADifferentTargetPerResultStatus() {
+        FlowGraph graph = new FlowGraph(
+                List.of(
+                        new FlowNode("check", WorkflowPhase.VALIDATION, "meter_reading_submission"),
+                        new FlowNode("submit", WorkflowPhase.ACTION, "meter_reading_submission"),
+                        new FlowNode("escalate", WorkflowPhase.HANDOFF, "meter_reading_submission")
+                ),
+                List.of(
+                        new FlowEdge("check", "submit", WorkflowStatus.COMPLETED),
+                        new FlowEdge("check", "escalate", WorkflowStatus.REJECTED)
+                )
+        );
+
+        assertThatCode(() -> validator.validate(graph)).doesNotThrowAnyException();
+    }
+
+    /** A conditional edge plus one unconditional fallback is still unambiguous. */
+    @Test
+    void aConditionalEdgeAlongsideAnUnconditionalFallbackIsAccepted() {
+        FlowGraph graph = new FlowGraph(
+                List.of(
+                        new FlowNode("check", WorkflowPhase.VALIDATION, "meter_reading_submission"),
+                        new FlowNode("submit", WorkflowPhase.ACTION, "meter_reading_submission"),
+                        new FlowNode("escalate", WorkflowPhase.HANDOFF, "meter_reading_submission")
+                ),
+                List.of(
+                        new FlowEdge("check", "submit"),
+                        new FlowEdge("check", "escalate", WorkflowStatus.REJECTED)
+                )
+        );
+
+        assertThatCode(() -> validator.validate(graph)).doesNotThrowAnyException();
+    }
+
+    /** The ambiguity the original one-edge rule existed to prevent, still prevented — now scoped to
+     * a single status rather than banning fan-out outright. */
+    @Test
+    void twoEdgesClaimingTheSameStatusAreStillRejected() {
+        FlowGraph graph = new FlowGraph(
+                List.of(
+                        new FlowNode("check", WorkflowPhase.VALIDATION, "meter_reading_submission"),
+                        new FlowNode("a", WorkflowPhase.ACTION, "meter_reading_submission"),
+                        new FlowNode("b", WorkflowPhase.ACTION, "meter_reading_submission")
+                ),
+                List.of(
+                        new FlowEdge("check", "a", WorkflowStatus.COMPLETED),
+                        new FlowEdge("check", "b", WorkflowStatus.COMPLETED)
+                )
+        );
+
+        assertThatThrownBy(() -> validator.validate(graph))
+                .isInstanceOf(FlowGraphValidationException.class)
+                .hasMessageContaining("COMPLETED");
+    }
+
+    @Test
+    void twoUnconditionalEdgesFromOneNodeAreStillRejected() {
+        FlowGraph graph = new FlowGraph(
+                List.of(
+                        new FlowNode("check", WorkflowPhase.VALIDATION, "meter_reading_submission"),
+                        new FlowNode("a", WorkflowPhase.ACTION, "meter_reading_submission"),
+                        new FlowNode("b", WorkflowPhase.ACTION, "meter_reading_submission")
+                ),
+                List.of(new FlowEdge("check", "a"), new FlowEdge("check", "b"))
+        );
+
+        assertThatThrownBy(() -> validator.validate(graph))
+                .isInstanceOf(FlowGraphValidationException.class)
+                .hasMessageContaining("unconditional");
+    }
+
     @Test
     void anEdgeStayingWithinTheSamePhaseIsAccepted() {
         // Two INTAKE nodes collecting different values in sequence is a real, legitimate shape.

@@ -30,9 +30,12 @@ import {
   type FlowEdgeDto,
   type FlowGraphDto,
   type FlowNodeDto,
+  type EdgeCondition,
   type WorkflowPhase,
 } from "./api";
 import { PhaseNode, type PhaseNodeData } from "./PhaseNode";
+import { EdgeInspector } from "./EdgeInspector";
+import { TriggerBar } from "./TriggerBar";
 import { PHASE_META } from "./phaseMeta";
 import { EXAMPLE_GRAPH } from "./exampleGraph";
 import { AgentSidebar } from "./AgentSidebar";
@@ -52,24 +55,43 @@ function toFlowNode(id: string, position: { x: number; y: number }, data: PhaseN
 }
 
 function layoutGraph(graph: FlowGraphDto): { nodes: Node[]; edges: Edge[] } {
+  // Use the stored position when the graph carries one; fall back to the original left-to-right
+  // placement only for graphs authored before positions existed (or created over the API).
   const nodes = graph.nodes.map((node, index) =>
-    toFlowNode(node.id, { x: 40 + 260 * index, y: 80 }, { phase: node.phase, workflowKey: node.workflowKey }),
+    toFlowNode(
+      node.id,
+      typeof node.x === "number" && typeof node.y === "number"
+        ? { x: node.x, y: node.y }
+        : { x: 40 + 260 * index, y: 80 },
+      { phase: node.phase, workflowKey: node.workflowKey },
+    ),
   );
   const edges: Edge[] = graph.edges.map((edge) => ({
-    id: `e-${edge.from}-${edge.to}`,
+    id: `e-${edge.from}-${edge.to}-${edge.when ?? "any"}`,
     source: edge.from,
     target: edge.to,
+    label: edgeLabel(edge.when ?? null),
+    data: { when: edge.when ?? null },
   }));
   return { nodes, edges };
+}
+
+/** Empty for an unconditional edge: labelling the ordinary path adds noise to every graph, while an
+ * unlabelled branch would be genuinely ambiguous. */
+function edgeLabel(when: EdgeCondition | null): string | undefined {
+  if (when === "REJECTED") return "on rejection";
+  if (when === "HANDED_OFF") return "after handoff";
+  if (when === "COMPLETED") return "on success";
+  return undefined;
 }
 
 /**
  * Stage 5's graph editor. "Save" always creates a new draft version — {@code AgentVersion} has no
  * in-place edit, by design, so there is no "save this version" action, only "author a new one"
- * (see {@code AgentController}'s own javadoc). Node layout is still not persisted server-side
- * ({@code FlowGraph} carries no position data) — a loaded graph is always laid out fresh,
- * left to right in array order; "Tidy layout" makes that an explicit, honest action instead of
- * something that only ever happens invisibly on load.
+ * (see {@code AgentController}'s own javadoc). Node layout now IS persisted — {@code FlowNode}
+ * carries x/y — so an arrangement survives a save/load round trip instead of being re-laid left to
+ * right and discarded. "Tidy layout" remains as an explicit action for when you want that reset.
+ * Edges carry a {@code when} condition, so a node can fan out by result status.
  */
 function GraphEditorAppInner() {
   const [nodes, setNodes] = useState<Node[]>([]);
@@ -80,6 +102,9 @@ function GraphEditorAppInner() {
   // addNode() got silently unselected the instant that click's native event bubbled to
   // document — confirmed live, not a hypothetical. See PhaseNodeData.isOpen's own comment.
   const [inspectorNodeId, setInspectorNodeId] = useState<string | null>(null);
+  // Same reasoning as inspectorNodeId: XyFlow's own selection is cleared by any click outside the
+  // pane, so which edge is being edited needs state a toolbar click cannot wipe.
+  const [inspectorEdgeId, setInspectorEdgeId] = useState<string | null>(null);
 
   const [tenantId, setTenantId] = useState("");
   const [agents, setAgents] = useState<AgentDefinitionDto[]>([]);
@@ -110,6 +135,7 @@ function GraphEditorAppInner() {
     [versions, versionId],
   );
   const inspectorNode = useMemo(() => nodes.find((n) => n.id === inspectorNodeId) ?? null, [nodes, inspectorNodeId]);
+  const inspectorEdge = useMemo(() => edges.find((e) => e.id === inspectorEdgeId) ?? null, [edges, inspectorEdgeId]);
   // The array actually handed to <ReactFlow>: isOpen is a render-time projection, not part of
   // the canonical node data saved to the server (handleSaveAsNewVersion reads phase/workflowKey
   // off the un-projected `nodes` state directly).
@@ -148,9 +174,37 @@ function GraphEditorAppInner() {
     [],
   );
   const onConnect = useCallback(
-    (connection: Connection) => setEdges((current) => addEdge(connection, current)),
+    (connection: Connection) =>
+      setEdges((current) =>
+        addEdge({ ...connection, data: { when: null }, label: undefined }, current),
+      ),
     [],
   );
+
+  const onEdgeClick = useCallback((_: unknown, edge: Edge) => {
+    setInspectorEdgeId(edge.id);
+    setInspectorNodeId(null);
+  }, []);
+
+  const updateInspectorEdgeCondition = useCallback(
+    (next: EdgeCondition | "") => {
+      const when = next === "" ? null : next;
+      setEdges((current) =>
+        current.map((edge) =>
+          edge.id === inspectorEdgeId
+            ? { ...edge, data: { ...edge.data, when }, label: edgeLabel(when) }
+            : edge,
+        ),
+      );
+    },
+    [inspectorEdgeId],
+  );
+
+  const deleteInspectorEdge = useCallback(() => {
+    if (!inspectorEdgeId) return;
+    setEdges((current) => current.filter((edge) => edge.id !== inspectorEdgeId));
+    setInspectorEdgeId(null);
+  }, [inspectorEdgeId]);
   const addNode = useCallback(() => {
     const id = `node-${nextNodeSeq++}`;
     const index = nodes.length;
@@ -159,8 +213,14 @@ function GraphEditorAppInner() {
     setInspectorNodeId(id);
   }, [nodes.length]);
 
-  const onNodeClick = useCallback((_: unknown, node: Node) => setInspectorNodeId(node.id), []);
-  const onPaneClick = useCallback(() => setInspectorNodeId(null), []);
+  const onNodeClick = useCallback((_: unknown, node: Node) => {
+    setInspectorNodeId(node.id);
+    setInspectorEdgeId(null);
+  }, []);
+  const onPaneClick = useCallback(() => {
+    setInspectorNodeId(null);
+    setInspectorEdgeId(null);
+  }, []);
 
   const updateInspectorNodeData = useCallback(
     (next: PhaseNodeData) => {
@@ -278,9 +338,21 @@ function GraphEditorAppInner() {
     }
     const graphNodes: FlowNodeDto[] = nodes.map((node) => {
       const data = node.data as unknown as PhaseNodeData;
-      return { id: node.id, phase: data.phase, workflowKey: data.workflowKey };
+      // Positions ride along so the next load restores this exact arrangement instead of
+      // re-laying the graph left to right and discarding it.
+      return {
+        id: node.id,
+        phase: data.phase,
+        workflowKey: data.workflowKey,
+        x: node.position.x,
+        y: node.position.y,
+      };
     });
-    const graphEdges: FlowEdgeDto[] = edges.map((edge) => ({ from: edge.source, to: edge.target }));
+    const graphEdges: FlowEdgeDto[] = edges.map((edge) => ({
+      from: edge.source,
+      to: edge.target,
+      when: ((edge.data as { when?: EdgeCondition | null } | undefined)?.when) ?? null,
+    }));
     setStatus({ kind: "busy", message: "Saving new draft version…" });
     try {
       const created = await createConversationFlowVersion(tenantId.trim(), agentId, {
@@ -409,6 +481,8 @@ function GraphEditorAppInner() {
             </button>
           </div>
 
+          <TriggerBar tenantId={tenantId.trim()} agentId={agentId} />
+
           <div className="graph-editor-canvas" ref={canvasRef}>
             <ReactFlow
               nodes={canvasNodes}
@@ -418,6 +492,7 @@ function GraphEditorAppInner() {
               onEdgesChange={onEdgesChange}
               onConnect={onConnect}
               onNodeClick={onNodeClick}
+              onEdgeClick={onEdgeClick}
               onPaneClick={onPaneClick}
               defaultEdgeOptions={{ style: { stroke: "var(--product-signal, #e6ff63)", strokeWidth: 1.6 } }}
               connectionLineStyle={{ stroke: "var(--product-signal, #e6ff63)", strokeWidth: 1.6 }}
@@ -446,6 +521,20 @@ function GraphEditorAppInner() {
             )}
           </div>
         </div>
+
+        <AnimatePresence>
+          {inspectorEdge && (
+            <EdgeInspector
+              edgeId={inspectorEdge.id}
+              source={inspectorEdge.source}
+              target={inspectorEdge.target}
+              condition={((inspectorEdge.data as { when?: EdgeCondition | null } | undefined)?.when) ?? ""}
+              onChange={updateInspectorEdgeCondition}
+              onDelete={deleteInspectorEdge}
+              onClose={() => setInspectorEdgeId(null)}
+            />
+          )}
+        </AnimatePresence>
 
         <AnimatePresence>
           {inspectorNode && (

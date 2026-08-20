@@ -708,3 +708,85 @@ kbd {
     max-height: none;
   }
 }
+
+/* ---------- edge inspector ---------- */
+
+.node-inspector-badge.edge-badge {
+  background: var(--product-signal, #e6ff63);
+}
+
+.edge-route {
+  margin: 0;
+  font-size: 0.82rem;
+  color: var(--product-muted, #8c99a2);
+  word-break: break-all;
+}
+.edge-route span {
+  color: var(--product-signal, #e6ff63);
+  padding: 0 4px;
+}
+
+/* Branch labels on the canvas. XyFlow renders these inside the SVG, so they need their own
+   background to stay legible where an edge crosses the dotted grid. */
+.react-flow__edge-text {
+  fill: var(--product-text, #f4f7f6);
+  font-size: 10px;
+  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+}
+.react-flow__edge-textbg {
+  fill: var(--product-panel-raised, #131920);
+}
+
+/* ---------- trigger bar ---------- */
+
+.trigger-bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 9px;
+  padding: 9px 14px;
+  border: 1px dashed var(--product-line-strong, rgba(255, 255, 255, 0.2));
+  border-radius: var(--product-radius, 8px);
+  background: var(--product-panel, #0e1217);
+  font-size: 0.82rem;
+}
+.trigger-bar.is-live {
+  border-style: solid;
+  border-color: color-mix(in srgb, var(--product-green, #60e6ad) 45%, transparent);
+}
+
+.trigger-label {
+  font-size: 0.68rem;
+  text-transform: uppercase;
+  letter-spacing: 0.09em;
+  font-weight: 700;
+  color: var(--product-muted, #8c99a2);
+}
+
+.trigger-number {
+  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+  color: var(--product-text, #f4f7f6);
+}
+
+.trigger-via { color: var(--product-dim, #5f6a72); }
+
+.trigger-provider {
+  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+  font-size: 0.74rem;
+  padding: 2px 8px;
+  border-radius: 999px;
+  border: 1px solid color-mix(in srgb, var(--product-green, #60e6ad) 40%, transparent);
+  color: var(--product-green, #60e6ad);
+}
+
+.trigger-muted { color: var(--product-muted, #8c99a2); }
+.trigger-arrow { color: var(--product-signal, #e6ff63); }
+
+.trigger-link {
+  margin-left: auto;
+  color: var(--product-cyan, #55ddff);
+  text-decoration: none;
+  font-size: 0.8rem;
+}
+.trigger-link:hover { text-decoration: underline; }
+.trigger-link:focus-visible { outline: 3px solid var(--product-cyan, #55ddff); outline-offset: 2px; border-radius: 4px; }
