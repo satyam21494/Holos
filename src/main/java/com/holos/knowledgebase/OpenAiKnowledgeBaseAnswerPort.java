@@ -13,6 +13,7 @@ import java.time.Duration;
 import java.util.Optional;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.stereotype.Component;
 
@@ -48,6 +49,11 @@ public class OpenAiKnowledgeBaseAnswerPort implements KnowledgeBaseAnswerPort {
     private final ObjectMapper objectMapper;
     private final HttpClient httpClient;
 
+    /** {@code @Autowired} is load-bearing — see {@code OpenAiAgentDraftPort}'s identical
+     * constructor for the full explanation of why two unannotated constructors fail Spring's
+     * container boot the moment {@code agent.knowledge-base.answer.provider=openai} is actually
+     * set. */
+    @Autowired
     public OpenAiKnowledgeBaseAnswerPort(KnowledgeBaseAnswerProperties properties, ObjectMapper objectMapper) {
         this(properties, objectMapper, HttpClient.newBuilder().connectTimeout(Duration.ofSeconds(5)).build());
     }

@@ -4,6 +4,7 @@ import com.holos.agent.AgentVersionPromotionException;
 import com.holos.agent.FlowGraphValidationException;
 import com.holos.bankapi.BankApiException;
 import com.holos.auth.CustomerAuthenticationException;
+import com.holos.conductor.AgentDraftUnavailableException;
 import com.holos.knowledgebase.UrlFetchException;
 import com.holos.provider.telephony.CredentialEncryptionUnavailableException;
 import com.holos.tenant.context.TenantAccessDeniedException;
@@ -146,6 +147,18 @@ public class ApiExceptionHandler {
         ProblemDetail problem =
                 ProblemDetail.forStatusAndDetail(HttpStatus.SERVICE_UNAVAILABLE, exception.getMessage());
         problem.setTitle("Credential encryption is not configured");
+        decorate(problem);
+        return problem;
+    }
+
+    /** 503, not 500 or a silent no-op: the request was well formed, but this deployment has no
+     * {@code agent.conductor.draft.provider} configured (or the configured one is rejecting every
+     * call) — telling the caller precisely that is what lets them either configure it or fall back
+     * to building the agent by hand. */
+    @ExceptionHandler(AgentDraftUnavailableException.class)
+    ProblemDetail handleAgentDraftUnavailable(AgentDraftUnavailableException exception) {
+        ProblemDetail problem = ProblemDetail.forStatusAndDetail(HttpStatus.SERVICE_UNAVAILABLE, exception.getMessage());
+        problem.setTitle("Agent drafting is not configured");
         decorate(problem);
         return problem;
     }

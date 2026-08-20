@@ -85,11 +85,16 @@
       return;
     }
 
+    // persona / expectedMonthlyCallVolume are the only two optional fields on this form — an
+    // empty <select> becomes null, not an empty string, so the backend treats "skipped" and
+    // "never asked" identically rather than persisting a blank enum value.
     var payload = {
       tenantId: form.elements.tenantId.value.trim(),
       displayName: form.elements.displayName.value.trim(),
       industry: form.elements.industry.value,
-      ownerEmail: form.elements.ownerEmail.value.trim()
+      ownerEmail: form.elements.ownerEmail.value.trim(),
+      persona: form.elements.persona.value || null,
+      expectedMonthlyCallVolume: form.elements.expectedMonthlyCallVolume.value || null
     };
 
     submit.disabled = true;

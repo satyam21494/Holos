@@ -45,7 +45,9 @@ public class TenantOnboardingService {
                 industry,
                 defaultIfBlank(request.timezone(), DEFAULT_TIMEZONE),
                 defaultIfBlank(request.defaultLanguage(), DEFAULT_LANGUAGE),
-                blankToNull(request.ownerEmail())
+                blankToNull(request.ownerEmail()),
+                request.persona(),
+                request.expectedMonthlyCallVolume()
         );
         try {
             TenantRecord saved = tenantRepository.save(tenant);

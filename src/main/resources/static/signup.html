@@ -82,6 +82,31 @@
                  placeholder="ops@acme.example" required>
           <span class="error" role="alert"></span>
         </div>
+
+        <div class="field" data-field="persona">
+          <label for="persona">What best describes you? <span class="hint-inline">(optional)</span></label>
+          <select id="persona" name="persona">
+            <option value="">Prefer not to say</option>
+            <option value="BUSINESS">Business — answering our own phones</option>
+            <option value="AGENCY">Agency — building for clients</option>
+            <option value="DEVELOPER">Developer — embedding Holos</option>
+            <option value="OTHER">Other</option>
+          </select>
+          <span class="hint">Helps us tailor onboarding. Never used to gate anything.</span>
+        </div>
+
+        <div class="field" data-field="expectedMonthlyCallVolume">
+          <label for="expectedMonthlyCallVolume">Expected monthly call minutes <span class="hint-inline">(optional)</span></label>
+          <select id="expectedMonthlyCallVolume" name="expectedMonthlyCallVolume">
+            <option value="">Prefer not to say</option>
+            <option value="UNDER_1000">Under 1,000</option>
+            <option value="FROM_1000_TO_5000">1,000–5,000</option>
+            <option value="FROM_5000_TO_20000">5,000–20,000</option>
+            <option value="FROM_20000_TO_100000">20,000–100,000</option>
+            <option value="FROM_100000_TO_1000000">100,000–1,000,000</option>
+            <option value="OVER_1000000">1,000,000+</option>
+          </select>
+        </div>
       </div>
 
       <div class="btn-row">

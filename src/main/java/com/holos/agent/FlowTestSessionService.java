@@ -19,7 +19,10 @@ import org.springframework.stereotype.Service;
  * back (see {@code CallHistoryController}) — routing a test through it would put every trial run a
  * builder makes on a draft agent into the same list as their customers' real calls, with no way to
  * tell them apart. A test session here lives only in {@link #sessions}, is never billed, never
- * generates an outbox event, and disappears the moment it is ended or the process restarts.
+ * generates an outbox event, and disappears the moment it is ended or the process restarts. The one
+ * deliberate exception is {@code AgentDefinition.hasBeenTested}, a single boolean flipped once via
+ * {@link AgentVersionService#markTested} — not the conversation itself, just the fact that one
+ * happened, which is what the onboarding checklist needs.
  *
  * <p>{@link ConversationFlowRunner#handleUtterance} still requires a real {@link CallSession} — it
  * reads and mutates slot-capture and confirmation state directly on it — so one is constructed
@@ -59,6 +62,8 @@ public class FlowTestSessionService {
                     "Only a CONVERSATION_FLOW version can be tested here today; " + versionId
                             + " is " + version.getAgentType() + ".");
         }
+        // The one thing this deliberately-unpersisted feature leaves behind — see OnboardingService.
+        agentVersionService.markTested(agent);
 
         String testSessionId = "test_" + UUID.randomUUID();
         CallSession callSession = new CallSession(testSessionId, "test-caller", tenantId);

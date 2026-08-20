@@ -286,6 +286,13 @@
   color: var(--product-dim, #5f6a72);
 }
 
+.hint-inline {
+  font-weight: 400;
+  color: var(--product-dim, #5f6a72);
+  text-transform: none;
+  letter-spacing: 0;
+}
+
 .field.has-error input,
 .field.has-error select {
   border-color: var(--product-danger, #ff756f);
@@ -1175,3 +1182,116 @@
 /* The fields are bare .field elements with no grid wrapper of their own, unlike the signup form's
    .field-grid, so the gap has to come from the form. */
 #signin-form { display: grid; gap: 18px; }
+
+/* ---------- onboarding checklist ---------- */
+
+.onboarding-checklist {
+  border: 1px solid var(--product-line, rgba(255, 255, 255, 0.12));
+  border-radius: var(--product-radius, 8px);
+  background: var(--product-panel, #0e1217);
+  padding: 18px 20px;
+  margin-bottom: 18px;
+}
+
+.onboarding-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 10px;
+  margin-bottom: 12px;
+}
+
+.onboarding-title {
+  font-size: 0.74rem;
+  text-transform: uppercase;
+  letter-spacing: 0.09em;
+  color: var(--product-muted, #8c99a2);
+  font-weight: 700;
+}
+
+.onboarding-progress {
+  font-size: 0.84rem;
+  font-weight: 700;
+  color: var(--product-signal, #e6ff63);
+  font-family: "SFMono-Regular", Consolas, "Liberation Mono", monospace;
+}
+
+.onboarding-steps {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.onboarding-step {
+  display: grid;
+  grid-template-columns: 20px 1fr;
+  align-items: baseline;
+  gap: 10px;
+  padding: 8px 6px;
+  border-radius: 6px;
+  font-size: 0.86rem;
+}
+.onboarding-step:hover { background: var(--product-hover-tint, rgba(255, 255, 255, 0.04)); }
+
+.onboarding-step-mark {
+  font-family: "SFMono-Regular", Consolas, "Liberation Mono", monospace;
+  font-size: 0.8rem;
+  text-align: center;
+}
+.onboarding-step.is-complete .onboarding-step-mark { color: var(--product-green, #60e6ad); }
+.onboarding-step.is-incomplete .onboarding-step-mark { color: var(--product-muted, #8c99a2); }
+.onboarding-step.is-inapplicable .onboarding-step-mark { color: var(--product-dim, #5f6a72); }
+
+.onboarding-step.is-complete .onboarding-step-label {
+  color: var(--product-dim, #5f6a72);
+  text-decoration: line-through;
+}
+.onboarding-step.is-inapplicable {
+  opacity: 0.55;
+}
+
+.onboarding-step-note {
+  display: block;
+  font-size: 0.74rem;
+  color: var(--product-muted, #8c99a2);
+  margin-top: 1px;
+}
+
+/* ---------- conductor card ---------- */
+
+.conductor-card {
+  border: 1px solid var(--product-line, rgba(255, 255, 255, 0.12));
+  border-radius: var(--product-radius, 8px);
+  background: var(--product-panel, #0e1217);
+  padding: 20px;
+  margin-bottom: 18px;
+}
+.conductor-card .lede {
+  color: var(--product-muted, #8c99a2);
+  font-size: 0.86rem;
+  margin: 4px 0 14px;
+}
+
+.conductor-result {
+  margin-top: 16px;
+  padding-top: 14px;
+  border-top: 1px dashed var(--product-line, rgba(255, 255, 255, 0.14));
+}
+.conductor-result h3 { margin: 0 0 6px; font-size: 1rem; }
+.conductor-result pre {
+  white-space: pre-wrap;
+  font-family: "SFMono-Regular", Consolas, "Liberation Mono", monospace;
+  font-size: 0.8rem;
+  line-height: 1.5;
+  background: var(--product-black, #050608);
+  border: 1px solid var(--product-line, rgba(255, 255, 255, 0.1));
+  border-radius: 6px;
+  padding: 12px 14px;
+  max-height: 260px;
+  overflow-y: auto;
+  margin: 10px 0 0;
+}

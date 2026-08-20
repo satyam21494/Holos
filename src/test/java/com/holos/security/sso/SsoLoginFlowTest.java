@@ -217,7 +217,7 @@ class SsoLoginFlowTest {
                         .with(httpBasic("admin", "admin-pass"))
                         .contentType(MediaType.APPLICATION_JSON)
                         .content(objectMapper.writeValueAsString(new TenantOnboardingRequest(
-                                tenant, "SSO Flow Co", IndustryType.RETAIL, null, null, "owner@ssoflow.example"))))
+                                tenant, "SSO Flow Co", IndustryType.RETAIL, null, null, "owner@ssoflow.example", null, null))))
                 .andExpect(status().isCreated());
     }
 }

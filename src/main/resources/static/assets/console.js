@@ -23,6 +23,17 @@
   var verdict = document.querySelector("#call-path-verdict");
   var builderLink = document.querySelector("#open-builder");
 
+  var onboardingSection = document.querySelector("#onboarding-checklist");
+  var onboardingProgress = document.querySelector("#onboarding-progress");
+  var onboardingStepsEl = document.querySelector("#onboarding-steps");
+  var conductorSection = document.querySelector("#conductor-card");
+  var conductorForm = document.querySelector("#conductor-form");
+  var conductorSubmit = document.querySelector("#conductor-submit");
+  var conductorResult = document.querySelector("#conductor-result");
+  var conductorResultName = document.querySelector("#conductor-result-name");
+  var conductorResultPrompt = document.querySelector("#conductor-result-prompt");
+  var conductorResultLink = document.querySelector("#conductor-result-link");
+
   var state = { tenantId: "", credentials: [], numbers: [], agents: [], productionAgentIds: [] };
 
   /* ---------- plumbing ---------- */
@@ -328,8 +339,41 @@
       .catch(function () { state.credentials = []; });
   }
 
+  function loadOnboarding() {
+    return api("/onboarding")
+      .then(function (status) { renderOnboarding(status); })
+      .catch(function () { onboardingSection.hidden = true; });
+  }
+
+  function renderOnboarding(status) {
+    if (!status || !status.steps) { onboardingSection.hidden = true; return; }
+    onboardingSection.hidden = false;
+    onboardingProgress.textContent = status.completedCount + " / " + status.applicableCount;
+    onboardingStepsEl.innerHTML = "";
+    status.steps.forEach(function (step) {
+      if (!step.applicable) return; // an inapplicable step (DLT outside India) is not shown at all
+      var li = document.createElement("li");
+      li.className = "onboarding-step " + (step.complete ? "is-complete" : "is-incomplete");
+      var mark = document.createElement("span");
+      mark.className = "onboarding-step-mark";
+      mark.textContent = step.complete ? "✓" : "○";
+      var label = document.createElement("span");
+      var labelText = document.createElement("span");
+      labelText.className = "onboarding-step-label";
+      labelText.textContent = step.label;
+      var note = document.createElement("span");
+      note.className = "onboarding-step-note";
+      note.textContent = step.note;
+      label.appendChild(labelText);
+      label.appendChild(note);
+      li.appendChild(mark);
+      li.appendChild(label);
+      onboardingStepsEl.appendChild(li);
+    });
+  }
+
   function refresh() {
-    return Promise.all([loadCredentials(), loadAgents()])
+    return Promise.all([loadCredentials(), loadAgents(), loadOnboarding()])
       .then(loadNumbers)
       .then(function () {
         renderAgents();
@@ -347,6 +391,8 @@
     }
     try { localStorage.setItem("holos-tenant", state.tenantId); } catch (e) { /* storage off */ }
     if (builderLink) builderLink.setAttribute("href", "/graph-editor.html?tenant=" + encodeURIComponent(state.tenantId));
+    if (conductorSection) conductorSection.hidden = false;
+    if (conductorResultLink) conductorResultLink.setAttribute("href", "/graph-editor.html?tenant=" + encodeURIComponent(state.tenantId));
     verdict.textContent = "Checking…";
     refresh();
   }
@@ -355,6 +401,56 @@
   tenantInput.addEventListener("keydown", function (event) {
     if (event.key === "Enter") { event.preventDefault(); load(tenantInput.value); }
   });
+
+  /* ---------- conductor: draft your first agent ---------- */
+
+  if (conductorForm) {
+    conductorForm.addEventListener("submit", function (event) {
+      event.preventDefault();
+      if (!state.tenantId) { setNote(conductorForm, "err", "Load a workspace first."); return; }
+
+      var urlWrap = conductorForm.querySelector('[data-field="websiteUrl"]');
+      var urlInput = conductorForm.elements.websiteUrl;
+      var url = urlInput.value.trim();
+      if (!url) {
+        urlWrap.classList.add("has-error");
+        urlWrap.querySelector(".error").textContent = "Enter a website URL.";
+        setNote(conductorForm, "err", "Fix the highlighted field, then draft.");
+        return;
+      }
+      urlWrap.classList.remove("has-error");
+
+      var payload = {
+        websiteUrl: url,
+        businessDescription: conductorForm.elements.businessDescription.value.trim() || null
+      };
+
+      conductorSubmit.disabled = true;
+      conductorResult.hidden = true;
+      // 20s+ is a real wait, not a stalled request -- Conductor reads a whole page and drafts a
+      // full prompt in one model call. Said plainly so a builder does not assume it hung.
+      setNote(conductorForm, "busy", "Reading your site and drafting an agent — this can take up to 30 seconds…");
+
+      api("/conductor/draft-agent", {
+        method: "POST",
+        headers: { "Content-Type": "application/json", Accept: "application/json" },
+        body: JSON.stringify(payload)
+      })
+        .then(function (draft) {
+          setNote(conductorForm, "ok", "Created " + draft.name + ".");
+          conductorResultName.textContent = draft.name;
+          conductorResultPrompt.textContent = draft.promptText;
+          conductorResult.hidden = false;
+          return loadOnboarding();
+        })
+        .catch(function (error) {
+          // AgentDraftUnavailableException (503) and a UrlFetchException (400) both arrive here
+          // with a message already written for a human, not a status code to translate.
+          setNote(conductorForm, "err", error.message);
+        })
+        .then(function () { conductorSubmit.disabled = false; });
+    });
+  }
 
   // Session first, then ?tenant=, then the last one used. See holosResolveWorkspace in session.js:
   // a signed-in workspace fixes this bar, a platform account keeps it a picker.

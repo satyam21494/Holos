@@ -63,6 +63,50 @@
     <a class="btn" href="/signup">Create a workspace</a>
   </div>
 
+  <!-- Getting started: every step here is computed server-side from real state (see
+       com.holos.onboarding.OnboardingService) — never a separate tracked checklist that could
+       disagree with what actually happened. -->
+  <section class="onboarding-checklist" aria-labelledby="onboarding-title" id="onboarding-checklist" hidden>
+    <div class="onboarding-head">
+      <span class="onboarding-title" id="onboarding-title">Getting started</span>
+      <span class="onboarding-progress" id="onboarding-progress">—</span>
+    </div>
+    <ul class="onboarding-steps" id="onboarding-steps"></ul>
+  </section>
+
+  <!-- Conductor's first slice: "provide your website and we'll generate a ready-to-deploy voice
+       agent" — a real SINGLE_PROMPT agent + version, not a preview. See ConductorService's own
+       javadoc for why it produces SINGLE_PROMPT rather than a Conversation Flow graph. -->
+  <section class="conductor-card" aria-labelledby="conductor-title" id="conductor-card" hidden>
+    <span class="product-kicker" id="conductor-title">Draft your first agent</span>
+    <p class="lede">Paste your website and Conductor will draft a ready-to-test agent from it.</p>
+    <form id="conductor-form" novalidate>
+      <div class="field-grid">
+        <div class="field" data-field="websiteUrl">
+          <label for="conductor-url">Website</label>
+          <input id="conductor-url" name="websiteUrl" placeholder="https://acme.example" inputmode="url" autocomplete="off">
+          <span class="error" role="alert"></span>
+        </div>
+        <div class="field" data-field="businessDescription">
+          <label for="conductor-description">What do you do? <span class="hint-inline">(optional)</span></label>
+          <input id="conductor-description" name="businessDescription" placeholder="We sell industrial widgets" autocomplete="off">
+        </div>
+      </div>
+      <div class="btn-row">
+        <button class="btn btn-primary" type="submit" id="conductor-submit">Draft it</button>
+      </div>
+      <div class="note" data-note hidden></div>
+    </form>
+    <div class="conductor-result" id="conductor-result" hidden>
+      <h3 id="conductor-result-name"></h3>
+      <p class="hint">
+        There is no editor for this agent type yet — <a id="conductor-result-link" href="/graph-editor.html">open the agent builder</a>
+        to see it in your agent list, or build a Conversation Flow agent by hand instead.
+      </p>
+      <pre id="conductor-result-prompt"></pre>
+    </div>
+  </section>
+
   <!-- The signature element: a call literally traverses these four hops before a caller hears
        anything, so showing them as a path makes "am I live?" answerable at a glance and makes the
        next unfinished step self-evident. -->
