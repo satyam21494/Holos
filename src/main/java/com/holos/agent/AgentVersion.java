@@ -51,27 +51,77 @@ public class AgentVersion {
     @Column(name = "agent_type", nullable = false, updatable = false, length = 30)
     private AgentType agentType;
 
-    @Column(name = "prompt_text", updatable = false, length = 8000)
+    // None of the seven fields below carry updatable=false. That is deliberate, not an oversight:
+    // see AgentVersionService.updateDraft's javadoc for why a DRAFT version is mutable in place
+    // (autosave needs a real target to save into) while STAGING/PRODUCTION/ARCHIVED stay exactly as
+    // immutable as this class's own header javadoc has always promised -- the invariant is enforced
+    // by that one service method checking status before ever calling a setter here, not by the JPA
+    // column mapping, the same split promoteTo's forward-only rule already uses.
+
+    @Column(name = "prompt_text", length = 8000)
     private String promptText;
 
-    @Column(name = "graph_json", updatable = false, length = 20000)
+    @Column(name = "graph_json", length = 20000)
     private String graphJson;
 
-    @Column(name = "tool_bindings_json", nullable = false, updatable = false, length = 4000)
+    @Column(name = "tool_bindings_json", nullable = false, length = 4000)
     private String toolBindingsJson;
 
-    @Column(name = "knowledge_base_refs_json", nullable = false, updatable = false, length = 4000)
+    @Column(name = "knowledge_base_refs_json", nullable = false, length = 4000)
     private String knowledgeBaseRefsJson;
 
     /** See {@link AgentVoiceConfig} — null means "use the platform default for this tenant's market." */
-    @Column(name = "voice_id", updatable = false, length = 120)
+    @Column(name = "voice_id", length = 120)
     private String voiceId;
 
-    @Column(name = "language_code", updatable = false, length = 20)
+    @Column(name = "language_code", length = 20)
     private String languageCode;
 
-    @Column(name = "llm_model", updatable = false, length = 80)
+    @Column(name = "llm_model", length = 80)
     private String llmModel;
+
+    /** See {@link AgentBehaviorConfig} — every field null means every one falls back to the
+     * platform default. */
+    @Column(name = "welcome_message", length = 2000)
+    private String welcomeMessage;
+
+    @Enumerated(EnumType.STRING)
+    @Column(name = "who_speaks_first", length = 20)
+    private WhoSpeaksFirst whoSpeaksFirst;
+
+    @Column(name = "pause_before_speaking_ms")
+    private Integer pauseBeforeSpeakingMs;
+
+    @Column(name = "interruption_sensitivity")
+    private Integer interruptionSensitivity;
+
+    @Column(name = "reminder_interval_seconds")
+    private Integer reminderIntervalSeconds;
+
+    @Column(name = "reminder_count")
+    private Integer reminderCount;
+
+    @Column(name = "voicemail_detection_enabled")
+    private Boolean voicemailDetectionEnabled;
+
+    @Column(name = "ivr_hangup_enabled")
+    private Boolean ivrHangupEnabled;
+
+    @Enumerated(EnumType.STRING)
+    @Column(name = "data_retention_policy", length = 20)
+    private DataRetentionPolicy dataRetentionPolicy;
+
+    @Enumerated(EnumType.STRING)
+    @Column(name = "pii_handling", length = 30)
+    private PiiHandling piiHandling;
+
+    /** {@code {{key}}} defaults a builder can reference in {@code promptText} — see
+     * {@code BankingVoiceAgentService.resolveSystemInstructions} for where interpolation actually
+     * happens today (SINGLE_PROMPT only; CONVERSATION_FLOW's spoken text is generated per-node by
+     * hand-coded workflow classes, a different, larger surface not covered by this field yet).
+     * Plain JSON text, matching graphJson's own documented reason. */
+    @Column(name = "default_dynamic_variables_json", length = 4000)
+    private String defaultDynamicVariablesJson;
 
     @Column(name = "created_at", nullable = false, updatable = false)
     private Instant createdAt;
@@ -118,6 +168,22 @@ public class AgentVersion {
             String knowledgeBaseRefsJson,
             AgentVoiceConfig voiceConfig
     ) {
+        this(agentDefinition, versionNumber, agentType, promptText, graphJson, toolBindingsJson,
+                knowledgeBaseRefsJson, voiceConfig, AgentBehaviorConfig.UNSET, null);
+    }
+
+    AgentVersion(
+            AgentDefinition agentDefinition,
+            int versionNumber,
+            AgentType agentType,
+            String promptText,
+            String graphJson,
+            String toolBindingsJson,
+            String knowledgeBaseRefsJson,
+            AgentVoiceConfig voiceConfig,
+            AgentBehaviorConfig behaviorConfig,
+            String defaultDynamicVariablesJson
+    ) {
         this.versionId = "ver_" + UUID.randomUUID();
         this.agentDefinition = Objects.requireNonNull(agentDefinition, "agentDefinition");
         this.versionNumber = versionNumber;
@@ -127,15 +193,58 @@ public class AgentVersion {
         this.graphJson = graphJson;
         this.toolBindingsJson = Objects.requireNonNull(toolBindingsJson, "toolBindingsJson");
         this.knowledgeBaseRefsJson = Objects.requireNonNull(knowledgeBaseRefsJson, "knowledgeBaseRefsJson");
+        applyVoiceConfig(voiceConfig);
+        applyBehaviorConfig(behaviorConfig);
+        this.defaultDynamicVariablesJson = defaultDynamicVariablesJson;
+    }
+
+    private void applyVoiceConfig(AgentVoiceConfig voiceConfig) {
         AgentVoiceConfig config = voiceConfig == null ? AgentVoiceConfig.UNSET : voiceConfig;
         this.voiceId = config.voiceId();
         this.languageCode = config.languageCode();
         this.llmModel = config.llmModel();
     }
 
+    private void applyBehaviorConfig(AgentBehaviorConfig behaviorConfig) {
+        AgentBehaviorConfig config = behaviorConfig == null ? AgentBehaviorConfig.UNSET : behaviorConfig;
+        this.welcomeMessage = config.welcomeMessage();
+        this.whoSpeaksFirst = config.whoSpeaksFirst();
+        this.pauseBeforeSpeakingMs = config.pauseBeforeSpeakingMs();
+        this.interruptionSensitivity = config.interruptionSensitivity();
+        this.reminderIntervalSeconds = config.reminderIntervalSeconds();
+        this.reminderCount = config.reminderCount();
+        this.voicemailDetectionEnabled = config.voicemailDetectionEnabled();
+        this.ivrHangupEnabled = config.ivrHangupEnabled();
+        this.dataRetentionPolicy = config.dataRetentionPolicy();
+        this.piiHandling = config.piiHandling();
+    }
+
     @PrePersist
     void prePersist() {
         this.createdAt = Instant.now();
+    }
+
+    /**
+     * Overwrites this DRAFT's own content in place — the mutation {@code
+     * AgentVersionService.updateDraft} enforces {@code status == DRAFT} before ever calling. Package-
+     * private for the same reason: this class does not re-check the invariant itself, the same
+     * "the service enforces it, the entity trusts the call" split {@link #setTrafficPercentage}
+     * already documents for its own caller-validated field. {@code agentType} is never among the
+     * parameters — whether a draft is SINGLE_PROMPT or CONVERSATION_FLOW is fixed at creation, the
+     * one piece of identity autosave does not get to change.
+     */
+    void applyDraftUpdate(
+            String promptText,
+            String graphJson,
+            AgentVoiceConfig voiceConfig,
+            AgentBehaviorConfig behaviorConfig,
+            String defaultDynamicVariablesJson
+    ) {
+        this.promptText = promptText;
+        this.graphJson = graphJson;
+        applyVoiceConfig(voiceConfig);
+        applyBehaviorConfig(behaviorConfig);
+        this.defaultDynamicVariablesJson = defaultDynamicVariablesJson;
     }
 
     public void promoteTo(AgentVersionStatus target, String promotedBy) {
@@ -207,6 +316,59 @@ public class AgentVersion {
     /** Convenience accessor for {@code AgentVersionService} and the response DTO — never null. */
     public AgentVoiceConfig getVoiceConfig() {
         return new AgentVoiceConfig(voiceId, languageCode, llmModel);
+    }
+
+    public String getWelcomeMessage() {
+        return welcomeMessage;
+    }
+
+    public WhoSpeaksFirst getWhoSpeaksFirst() {
+        return whoSpeaksFirst;
+    }
+
+    public Integer getPauseBeforeSpeakingMs() {
+        return pauseBeforeSpeakingMs;
+    }
+
+    public Integer getInterruptionSensitivity() {
+        return interruptionSensitivity;
+    }
+
+    public Integer getReminderIntervalSeconds() {
+        return reminderIntervalSeconds;
+    }
+
+    public Integer getReminderCount() {
+        return reminderCount;
+    }
+
+    public Boolean getVoicemailDetectionEnabled() {
+        return voicemailDetectionEnabled;
+    }
+
+    public Boolean getIvrHangupEnabled() {
+        return ivrHangupEnabled;
+    }
+
+    public DataRetentionPolicy getDataRetentionPolicy() {
+        return dataRetentionPolicy;
+    }
+
+    public PiiHandling getPiiHandling() {
+        return piiHandling;
+    }
+
+    /** Convenience accessor for {@code AgentVersionService} and the response DTO — never null. */
+    public AgentBehaviorConfig getBehaviorConfig() {
+        return new AgentBehaviorConfig(
+                welcomeMessage, whoSpeaksFirst, pauseBeforeSpeakingMs, interruptionSensitivity,
+                reminderIntervalSeconds, reminderCount, voicemailDetectionEnabled, ivrHangupEnabled,
+                dataRetentionPolicy, piiHandling
+        );
+    }
+
+    public String getDefaultDynamicVariablesJson() {
+        return defaultDynamicVariablesJson;
     }
 
     public Instant getCreatedAt() {

@@ -5,6 +5,7 @@ import com.holos.agent.AgentDefinitionRepository;
 import com.holos.agent.AgentType;
 import com.holos.agent.AgentVersion;
 import com.holos.agent.AgentVersionRepository;
+import com.holos.agent.DynamicVariableInterpolator;
 import com.holos.agent.AgentVersionStatus;
 import com.holos.agent.AgentVersionTrafficRouter;
 import com.holos.bankapi.BankApiException;
@@ -281,7 +282,11 @@ public class BankingVoiceAgentService {
                             "Using tenant agent's PRODUCTION prompt for session={} tenant={} agent={} version={}",
                             session.getSessionId(), session.getTenantId(), agentId, production.get().getVersionId()
                     );
-                    return production.get().getPromptText();
+                    // {{key}} interpolation against this version's own default dynamic variables --
+                    // see DynamicVariableInterpolator's own javadoc for why this only ever
+                    // substitutes a default, never a live per-call value.
+                    return DynamicVariableInterpolator.interpolate(
+                            production.get().getPromptText(), production.get().getDefaultDynamicVariablesJson());
                 }
                 log.warn(
                         "No PRODUCTION SINGLE_PROMPT version found for agent {} (tenant {}); "

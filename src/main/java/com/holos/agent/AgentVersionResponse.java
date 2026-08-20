@@ -1,6 +1,7 @@
 package com.holos.agent;
 
 import java.time.Instant;
+import java.util.Map;
 
 public record AgentVersionResponse(
         String versionId,
@@ -13,15 +14,30 @@ public record AgentVersionResponse(
         String voiceId,
         String languageCode,
         String llmModel,
+        String welcomeMessage,
+        WhoSpeaksFirst whoSpeaksFirst,
+        Integer pauseBeforeSpeakingMs,
+        Integer interruptionSensitivity,
+        Integer reminderIntervalSeconds,
+        Integer reminderCount,
+        Boolean voicemailDetectionEnabled,
+        Boolean ivrHangupEnabled,
+        DataRetentionPolicy dataRetentionPolicy,
+        PiiHandling piiHandling,
+        Map<String, String> dynamicVariables,
         Instant createdAt,
         Instant promotedAt,
         String promotedBy
 ) {
 
     /** {@code graph} is {@code null} for a {@link AgentType#SINGLE_PROMPT} version, never an empty
-     * one. {@code voiceId}/{@code languageCode}/{@code llmModel} are {@code null} when the version
-     * was authored without them — see {@link AgentVoiceConfig#UNSET}. */
-    public static AgentVersionResponse from(AgentVersion version, FlowGraph graph) {
+     * one. Every voice/behavior field is {@code null} when the version was authored without it —
+     * see {@link AgentVoiceConfig#UNSET}/{@link AgentBehaviorConfig#UNSET}. {@code graph} and
+     * {@code dynamicVariables} are passed in rather than read from {@code version} directly because
+     * deserializing either needs {@code AgentVersionService}'s {@code ObjectMapper}, which this
+     * static factory has no access to — the same reason {@code graph} was already a parameter here
+     * before this change. */
+    public static AgentVersionResponse from(AgentVersion version, FlowGraph graph, Map<String, String> dynamicVariables) {
         return new AgentVersionResponse(
                 version.getVersionId(),
                 version.getAgentDefinition().getAgentId(),
@@ -33,6 +49,17 @@ public record AgentVersionResponse(
                 version.getVoiceId(),
                 version.getLanguageCode(),
                 version.getLlmModel(),
+                version.getWelcomeMessage(),
+                version.getWhoSpeaksFirst(),
+                version.getPauseBeforeSpeakingMs(),
+                version.getInterruptionSensitivity(),
+                version.getReminderIntervalSeconds(),
+                version.getReminderCount(),
+                version.getVoicemailDetectionEnabled(),
+                version.getIvrHangupEnabled(),
+                version.getDataRetentionPolicy(),
+                version.getPiiHandling(),
+                dynamicVariables,
                 version.getCreatedAt(),
                 version.getPromotedAt(),
                 version.getPromotedBy()

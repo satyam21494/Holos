@@ -7,6 +7,7 @@ import static org.hamcrest.Matchers.notNullValue;
 import static org.hamcrest.Matchers.nullValue;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.put;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
@@ -294,6 +295,121 @@ class AgentApiTest {
                                 """))
                 .andExpect(status().isConflict())
                 .andExpect(jsonPath("$.detail", containsString("archived")));
+    }
+
+    @Test
+    void aBehaviorConfigAndDynamicVariablesRoundTripThroughCreateAndGet() throws Exception {
+        String agentId = createAgent("agent-api-behavior-config");
+
+        mockMvc.perform(post("/api/v1/tenants/agent-api-behavior-config/agents/" + agentId + "/versions")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("""
+                                {
+                                  "agentType": "SINGLE_PROMPT",
+                                  "promptText": "You are {{business_name}}'s agent.",
+                                  "welcomeMessage": "Hi there!",
+                                  "whoSpeaksFirst": "AGENT",
+                                  "pauseBeforeSpeakingMs": 250,
+                                  "interruptionSensitivity": 1,
+                                  "reminderIntervalSeconds": 8,
+                                  "reminderCount": 2,
+                                  "voicemailDetectionEnabled": true,
+                                  "ivrHangupEnabled": false,
+                                  "dataRetentionPolicy": "DAYS_90",
+                                  "piiHandling": "EVERYTHING_EXCEPT_PII",
+                                  "dynamicVariables": {"business_name": "Torrent Power"}
+                                }
+                                """))
+                .andExpect(status().isCreated())
+                .andExpect(jsonPath("$.welcomeMessage", is("Hi there!")))
+                .andExpect(jsonPath("$.whoSpeaksFirst", is("AGENT")))
+                .andExpect(jsonPath("$.pauseBeforeSpeakingMs", is(250)))
+                .andExpect(jsonPath("$.interruptionSensitivity", is(1)))
+                .andExpect(jsonPath("$.reminderIntervalSeconds", is(8)))
+                .andExpect(jsonPath("$.reminderCount", is(2)))
+                .andExpect(jsonPath("$.voicemailDetectionEnabled", is(true)))
+                .andExpect(jsonPath("$.ivrHangupEnabled", is(false)))
+                .andExpect(jsonPath("$.dataRetentionPolicy", is("DAYS_90")))
+                .andExpect(jsonPath("$.piiHandling", is("EVERYTHING_EXCEPT_PII")))
+                .andExpect(jsonPath("$.dynamicVariables.business_name", is("Torrent Power")));
+    }
+
+    @Test
+    void anOutOfRangeBehaviorFieldIs400BeforeAnythingIsWritten() throws Exception {
+        String agentId = createAgent("agent-api-behavior-invalid");
+
+        mockMvc.perform(post("/api/v1/tenants/agent-api-behavior-invalid/agents/" + agentId + "/versions")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("""
+                                {
+                                  "agentType": "SINGLE_PROMPT",
+                                  "promptText": "You are a helpful assistant.",
+                                  "interruptionSensitivity": 5
+                                }
+                                """))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.detail", containsString("interruptionSensitivity")));
+
+        mockMvc.perform(get("/api/v1/tenants/agent-api-behavior-invalid/agents/" + agentId + "/versions"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$", hasSize(0)));
+    }
+
+    @Test
+    void updateDraftOverwritesInPlaceOverHttp() throws Exception {
+        String tenant = "agent-api-update-draft";
+        String agentId = createAgent(tenant);
+
+        MvcResult created = mockMvc.perform(post("/api/v1/tenants/" + tenant + "/agents/" + agentId + "/versions")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("""
+                                {"agentType": "SINGLE_PROMPT", "promptText": "Original prompt."}
+                                """))
+                .andExpect(status().isCreated())
+                .andReturn();
+        String versionId = extract(created, "versionId");
+
+        mockMvc.perform(put("/api/v1/tenants/" + tenant + "/agents/" + agentId + "/versions/" + versionId)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("""
+                                {"promptText": "Updated prompt.", "welcomeMessage": "New greeting"}
+                                """))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.versionId", is(versionId)))
+                .andExpect(jsonPath("$.versionNumber", is(1)))
+                .andExpect(jsonPath("$.promptText", is("Updated prompt.")))
+                .andExpect(jsonPath("$.welcomeMessage", is("New greeting")));
+
+        mockMvc.perform(get("/api/v1/tenants/" + tenant + "/agents/" + agentId + "/versions"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$", hasSize(1)));
+    }
+
+    @Test
+    void updateDraftOnAPromotedVersionIsRejected() throws Exception {
+        String tenant = "agent-api-update-promoted";
+        String agentId = createAgent(tenant);
+
+        MvcResult created = mockMvc.perform(post("/api/v1/tenants/" + tenant + "/agents/" + agentId + "/versions")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("""
+                                {"agentType": "SINGLE_PROMPT", "promptText": "Original prompt."}
+                                """))
+                .andReturn();
+        String versionId = extract(created, "versionId");
+        mockMvc.perform(post("/api/v1/tenants/" + tenant + "/agents/" + agentId + "/versions/" + versionId + "/promote")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("""
+                                {"target": "STAGING", "promotedBy": "ops@holos"}
+                                """));
+
+        mockMvc.perform(put("/api/v1/tenants/" + tenant + "/agents/" + agentId + "/versions/" + versionId)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("""
+                                {"promptText": "Trying to sneak an edit in."}
+                                """))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.detail", containsString("STAGING")));
     }
 
     private String createAgent(String tenantId) throws Exception {

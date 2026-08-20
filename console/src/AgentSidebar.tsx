@@ -1,7 +1,26 @@
 import { motion } from "framer-motion";
-import type { AgentDefinitionDto, AgentVersionDto, AgentVersionStatus } from "./api";
+import type {
+  AgentDefinitionDto,
+  AgentVersionDto,
+  AgentVersionStatus,
+  DataRetentionPolicy,
+  PiiHandling,
+  WhoSpeaksFirst,
+} from "./api";
+import type { AutosaveStatus } from "./costEstimate";
+import { estimateCallCost } from "./costEstimate";
 
 const PROMOTABLE_STATUSES: AgentVersionStatus[] = ["STAGING", "PRODUCTION", "ARCHIVED"];
+
+const WHO_SPEAKS_FIRST_OPTIONS: WhoSpeaksFirst[] = ["AGENT", "CALLER"];
+const RETENTION_OPTIONS: DataRetentionPolicy[] = ["KEEP_FOREVER", "DAYS_30", "DAYS_90", "DAYS_365"];
+const PII_OPTIONS: PiiHandling[] = ["EVERYTHING", "EVERYTHING_EXCEPT_PII", "BASIC_ATTRIBUTES_ONLY"];
+const INTERRUPTION_LABELS = ["Relaxed", "Balanced", "Aggressive"];
+
+export interface DynamicVariableRow {
+  key: string;
+  value: string;
+}
 
 export interface AgentSidebarProps {
   collapsed: boolean;
@@ -41,6 +60,32 @@ export interface AgentSidebarProps {
   promotedBy: string;
   onPromotedByChange: (value: string) => void;
   onPromote: () => void;
+
+  welcomeMessage: string;
+  onWelcomeMessageChange: (value: string) => void;
+  whoSpeaksFirst: WhoSpeaksFirst | "";
+  onWhoSpeaksFirstChange: (value: WhoSpeaksFirst | "") => void;
+  pauseBeforeSpeakingMs: string;
+  onPauseBeforeSpeakingMsChange: (value: string) => void;
+  interruptionSensitivity: string;
+  onInterruptionSensitivityChange: (value: string) => void;
+  reminderIntervalSeconds: string;
+  onReminderIntervalSecondsChange: (value: string) => void;
+  reminderCount: string;
+  onReminderCountChange: (value: string) => void;
+  voicemailDetectionEnabled: boolean;
+  onVoicemailDetectionEnabledChange: (value: boolean) => void;
+  ivrHangupEnabled: boolean;
+  onIvrHangupEnabledChange: (value: boolean) => void;
+  dataRetentionPolicy: DataRetentionPolicy | "";
+  onDataRetentionPolicyChange: (value: DataRetentionPolicy | "") => void;
+  piiHandling: PiiHandling | "";
+  onPiiHandlingChange: (value: PiiHandling | "") => void;
+
+  dynamicVariables: DynamicVariableRow[];
+  onDynamicVariablesChange: (rows: DynamicVariableRow[]) => void;
+
+  autosaveStatus: AutosaveStatus;
 }
 
 /** Everything that used to be four stacked rows above the canvas, now grouped into collapsible
@@ -154,6 +199,7 @@ export function AgentSidebar(props: AgentSidebarProps) {
               placeholder="workspace default"
             />
           </label>
+          <CostEstimateRow voiceId={props.voiceId} llmModel={props.llmModel} />
         </details>
 
         <div className="sidebar-field-row">
@@ -161,6 +207,150 @@ export function AgentSidebar(props: AgentSidebarProps) {
             Save canvas as new draft
           </button>
         </div>
+        <AutosaveIndicator status={props.autosaveStatus} />
+      </section>
+
+      <section className="sidebar-section">
+        <h3>Behavior &amp; compliance</h3>
+        <p className="sidebar-hint">
+          Changes here autosave to this draft a moment after you stop typing — no separate save
+          step. Only meaningful while the loaded version is still DRAFT.
+        </p>
+
+        <label className="sidebar-field">
+          Welcome message
+          <textarea
+            value={props.welcomeMessage}
+            onChange={(e) => props.onWelcomeMessageChange(e.target.value)}
+            placeholder="Thanks for calling — how can I help?"
+            rows={2}
+            maxLength={2000}
+          />
+        </label>
+
+        <label className="sidebar-field">
+          Who speaks first
+          <select
+            value={props.whoSpeaksFirst}
+            onChange={(e) => props.onWhoSpeaksFirstChange(e.target.value as WhoSpeaksFirst | "")}
+          >
+            <option value="">workspace default</option>
+            {WHO_SPEAKS_FIRST_OPTIONS.map((option) => (
+              <option key={option} value={option}>{option === "AGENT" ? "Agent" : "Caller"}</option>
+            ))}
+          </select>
+        </label>
+
+        <div className="sidebar-field-row">
+          <label className="sidebar-field">
+            Pause before speaking (ms)
+            <input
+              type="number"
+              min={0}
+              max={10000}
+              value={props.pauseBeforeSpeakingMs}
+              onChange={(e) => props.onPauseBeforeSpeakingMsChange(e.target.value)}
+              placeholder="0"
+            />
+          </label>
+          <label className="sidebar-field">
+            Interruption sensitivity
+            <select
+              value={props.interruptionSensitivity}
+              onChange={(e) => props.onInterruptionSensitivityChange(e.target.value)}
+            >
+              <option value="">workspace default</option>
+              {INTERRUPTION_LABELS.map((label, index) => (
+                <option key={label} value={index}>{label}</option>
+              ))}
+            </select>
+          </label>
+        </div>
+
+        <details className="sidebar-details">
+          <summary>Voicemail &amp; IVR</summary>
+          <div className="sidebar-field-row">
+            <label className="sidebar-field">
+              Reminder interval (s)
+              <input
+                type="number"
+                min={1}
+                max={300}
+                value={props.reminderIntervalSeconds}
+                onChange={(e) => props.onReminderIntervalSecondsChange(e.target.value)}
+                placeholder="10"
+              />
+            </label>
+            <label className="sidebar-field">
+              Reminder count
+              <input
+                type="number"
+                min={0}
+                max={10}
+                value={props.reminderCount}
+                onChange={(e) => props.onReminderCountChange(e.target.value)}
+                placeholder="0"
+              />
+            </label>
+          </div>
+          <label className="sidebar-field sidebar-field-checkbox">
+            <input
+              type="checkbox"
+              checked={props.voicemailDetectionEnabled}
+              onChange={(e) => props.onVoicemailDetectionEnabledChange(e.target.checked)}
+            />
+            Detect voicemail and leave a message instead of talking to a machine
+          </label>
+          <label className="sidebar-field sidebar-field-checkbox">
+            <input
+              type="checkbox"
+              checked={props.ivrHangupEnabled}
+              onChange={(e) => props.onIvrHangupEnabledChange(e.target.checked)}
+            />
+            Hang up automatically on IVR/hold-music detection
+          </label>
+        </details>
+
+        <details className="sidebar-details" open>
+          <summary>Compliance (BFSI)</summary>
+          <label className="sidebar-field">
+            Data retention
+            <select
+              value={props.dataRetentionPolicy}
+              onChange={(e) => props.onDataRetentionPolicyChange(e.target.value as DataRetentionPolicy | "")}
+            >
+              <option value="">workspace default</option>
+              {RETENTION_OPTIONS.map((option) => (
+                <option key={option} value={option}>{option.replace("_", " ")}</option>
+              ))}
+            </select>
+          </label>
+          <label className="sidebar-field">
+            PII in transcripts
+            <select
+              value={props.piiHandling}
+              onChange={(e) => props.onPiiHandlingChange(e.target.value as PiiHandling | "")}
+            >
+              <option value="">workspace default</option>
+              {PII_OPTIONS.map((option) => (
+                <option key={option} value={option}>{option.replace(/_/g, " ")}</option>
+              ))}
+            </select>
+          </label>
+          <p className="sidebar-hint">
+            Configuration only for now — transcripts are always redacted the same way regardless of
+            this setting until enforcement wiring ships.
+          </p>
+        </details>
+      </section>
+
+      <section className="sidebar-section">
+        <h3>Dynamic variables</h3>
+        <p className="sidebar-hint">
+          Reference these in the prompt as <code>{"{{variable_name}}"}</code>. Substituted at call
+          time; an unknown placeholder is left as literal text.
+        </p>
+        <DynamicVariableEditor rows={props.dynamicVariables} onChange={props.onDynamicVariablesChange} />
       </section>
 
       <section className="sidebar-section">
@@ -189,5 +379,68 @@ export function AgentSidebar(props: AgentSidebarProps) {
         <button type="button" onClick={props.onPromote} disabled={!props.versionId}>Promote</button>
       </section>
     </motion.aside>
+  );
+}
+
+const AUTOSAVE_LABEL: Record<AutosaveStatus, string> = {
+  idle: "",
+  pending: "Unsaved changes…",
+  saving: "Saving…",
+  saved: "Saved",
+  error: "Autosave failed",
+};
+
+function AutosaveIndicator({ status }: { status: AutosaveStatus }) {
+  if (status === "idle") return null;
+  return <span className={`sidebar-autosave sidebar-autosave-${status}`}>{AUTOSAVE_LABEL[status]}</span>;
+}
+
+/** Illustrative only — see costEstimate.ts's own comment. Not a quote from any provider. */
+function CostEstimateRow({ voiceId, llmModel }: { voiceId: string; llmModel: string }) {
+  const estimate = estimateCallCost(voiceId, llmModel);
+  return (
+    <p className="sidebar-hint sidebar-cost-estimate">
+      ~${estimate.costPerMinuteUsd.toFixed(3)}/min · ~{estimate.latencyMs}ms turn latency
+      <span className="sidebar-cost-estimate-caveat"> (illustrative, not metered)</span>
+    </p>
+  );
+}
+
+function DynamicVariableEditor({
+  rows,
+  onChange,
+}: {
+  rows: DynamicVariableRow[];
+  onChange: (rows: DynamicVariableRow[]) => void;
+}) {
+  const updateRow = (index: number, patch: Partial<DynamicVariableRow>) => {
+    onChange(rows.map((row, i) => (i === index ? { ...row, ...patch } : row)));
+  };
+  const removeRow = (index: number) => {
+    onChange(rows.filter((_, i) => i !== index));
+  };
+  const addRow = () => {
+    onChange([...rows, { key: "", value: "" }]);
+  };
+
+  return (
+    <div className="dynamic-variable-editor">
+      {rows.map((row, index) => (
+        <div className="sidebar-field-row dynamic-variable-row" key={index}>
+          <input
+            value={row.key}
+            onChange={(e) => updateRow(index, { key: e.target.value })}
+            placeholder="business_name"
+          />
+          <input
+            value={row.value}
+            onChange={(e) => updateRow(index, { value: e.target.value })}
+            placeholder="Acme Bank"
+          />
+          <button type="button" onClick={() => removeRow(index)} aria-label="Remove variable">×</button>
+        </div>
+      ))}
+      <button type="button" className="graph-editor-toolbar-ghost" onClick={addRow}>+ Add variable</button>
+    </div>
   );
 }

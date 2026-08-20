@@ -117,7 +117,8 @@
 }
 
 .sidebar-field input,
-.sidebar-field select {
+.sidebar-field select,
+.sidebar-field textarea {
   padding: 7px 9px;
   border-radius: 6px;
   border: 1px solid var(--product-line-strong, rgba(255, 255, 255, 0.18));
@@ -125,16 +126,83 @@
   color: var(--product-text, #f2f2f2);
   font-size: 0.86rem;
   width: 100%;
+  font-family: inherit;
+  resize: vertical;
 }
 
 .sidebar-field input:focus,
-.sidebar-field select:focus {
+.sidebar-field select:focus,
+.sidebar-field textarea:focus {
   background: var(--product-input-bg-focus, #16181d);
+}
+
+.sidebar-field-checkbox {
+  flex-direction: row;
+  align-items: center;
+  gap: 8px;
+}
+
+.sidebar-field-checkbox input {
+  width: auto;
 }
 
 .sidebar-hint {
   font-size: 0.74rem;
   color: var(--product-dim, #5f6a72);
+}
+
+.sidebar-cost-estimate {
+  font-variant-numeric: tabular-nums;
+}
+
+.sidebar-cost-estimate-caveat {
+  opacity: 0.7;
+}
+
+.sidebar-autosave {
+  font-size: 0.72rem;
+  align-self: flex-end;
+}
+
+.sidebar-autosave-pending,
+.sidebar-autosave-saving {
+  color: var(--product-muted, #8c99a2);
+}
+
+.sidebar-autosave-saved {
+  color: var(--product-success, #6fd28c);
+}
+
+.sidebar-autosave-error {
+  color: var(--product-danger, #ff6b6b);
+}
+
+.dynamic-variable-editor {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.dynamic-variable-row {
+  align-items: center;
+}
+
+.dynamic-variable-row input {
+  padding: 6px 8px;
+  border-radius: 6px;
+  border: 1px solid var(--product-line-strong, rgba(255, 255, 255, 0.18));
+  background: var(--product-input-bg, #101216);
+  color: var(--product-text, #f2f2f2);
+  font-size: 0.82rem;
+  min-width: 0;
+  flex: 1;
+}
+
+.dynamic-variable-row button {
+  flex: 0 0 auto;
+  padding: 4px 9px;
+  font-size: 0.9rem;
+  line-height: 1;
 }
 
 .sidebar-details {

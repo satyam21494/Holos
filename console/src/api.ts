@@ -50,6 +50,16 @@ export interface AgentDefinitionDto {
 
 export type AgentVersionStatus = "DRAFT" | "STAGING" | "PRODUCTION" | "ARCHIVED";
 
+export type WhoSpeaksFirst = "AGENT" | "CALLER";
+
+/** Mirrors com.holos.agent.DataRetentionPolicy. Configuration layer only today — not yet wired
+ * into CallSessionRecord.retentionUntil or any compliance sweep. */
+export type DataRetentionPolicy = "KEEP_FOREVER" | "DAYS_30" | "DAYS_90" | "DAYS_365";
+
+/** Mirrors com.holos.agent.PiiHandling. Configuration layer only today — TranscriptRedactor still
+ * runs unconditionally regardless of this field. */
+export type PiiHandling = "EVERYTHING" | "EVERYTHING_EXCEPT_PII" | "BASIC_ATTRIBUTES_ONLY";
+
 export interface AgentVersionDto {
   versionId: string;
   agentId: string;
@@ -65,6 +75,17 @@ export interface AgentVersionDto {
   voiceId: string | null;
   languageCode: string | null;
   llmModel: string | null;
+  welcomeMessage: string | null;
+  whoSpeaksFirst: WhoSpeaksFirst | null;
+  pauseBeforeSpeakingMs: number | null;
+  interruptionSensitivity: number | null;
+  reminderIntervalSeconds: number | null;
+  reminderCount: number | null;
+  voicemailDetectionEnabled: boolean | null;
+  ivrHangupEnabled: boolean | null;
+  dataRetentionPolicy: DataRetentionPolicy | null;
+  piiHandling: PiiHandling | null;
+  dynamicVariables: Record<string, string> | null;
   createdAt: string;
   promotedAt: string | null;
   promotedBy: string | null;
@@ -74,6 +95,20 @@ export interface AgentVoiceConfigDto {
   voiceId?: string | null;
   languageCode?: string | null;
   llmModel?: string | null;
+}
+
+/** Mirrors com.holos.agent.AgentBehaviorConfig — every field null means "unset" (UNSET). */
+export interface AgentBehaviorConfigDto {
+  welcomeMessage?: string | null;
+  whoSpeaksFirst?: WhoSpeaksFirst | null;
+  pauseBeforeSpeakingMs?: number | null;
+  interruptionSensitivity?: number | null;
+  reminderIntervalSeconds?: number | null;
+  reminderCount?: number | null;
+  voicemailDetectionEnabled?: boolean | null;
+  ivrHangupEnabled?: boolean | null;
+  dataRetentionPolicy?: DataRetentionPolicy | null;
+  piiHandling?: PiiHandling | null;
 }
 
 export class ApiError extends Error {
@@ -129,6 +164,8 @@ export function createConversationFlowVersion(
   agentId: string,
   graph: FlowGraphDto,
   voiceConfig?: AgentVoiceConfigDto,
+  behaviorConfig?: AgentBehaviorConfigDto,
+  dynamicVariables?: Record<string, string>,
 ): Promise<AgentVersionDto> {
   return request(`/api/v1/tenants/${encodeURIComponent(tenantId)}/agents/${encodeURIComponent(agentId)}/versions`, {
     method: "POST",
@@ -138,8 +175,43 @@ export function createConversationFlowVersion(
       voiceId: voiceConfig?.voiceId || null,
       languageCode: voiceConfig?.languageCode || null,
       llmModel: voiceConfig?.llmModel || null,
+      ...behaviorConfig,
+      dynamicVariables: dynamicVariables ?? null,
     }),
   });
+}
+
+/**
+ * Overwrites a DRAFT version's own content in place — see AgentVersionService.updateDraft. This
+ * is what autosave calls: full-replace, same shape as create, but PUT to the existing versionId
+ * instead of minting a new one. A 400 comes back if the version is no longer DRAFT (already
+ * promoted out from under the editor), shown via the promoted version's own status.
+ */
+export function updateDraftVersion(
+  tenantId: string,
+  agentId: string,
+  versionId: string,
+  promptText: string | null,
+  graph: FlowGraphDto | null,
+  voiceConfig?: AgentVoiceConfigDto,
+  behaviorConfig?: AgentBehaviorConfigDto,
+  dynamicVariables?: Record<string, string>,
+): Promise<AgentVersionDto> {
+  return request(
+    `/api/v1/tenants/${encodeURIComponent(tenantId)}/agents/${encodeURIComponent(agentId)}/versions/${encodeURIComponent(versionId)}`,
+    {
+      method: "PUT",
+      body: JSON.stringify({
+        promptText: promptText ?? null,
+        graph: graph ?? null,
+        voiceId: voiceConfig?.voiceId || null,
+        languageCode: voiceConfig?.languageCode || null,
+        llmModel: voiceConfig?.llmModel || null,
+        ...behaviorConfig,
+        dynamicVariables: dynamicVariables ?? null,
+      }),
+    },
+  );
 }
 
 // AgentVersion.promoteTo only ever moves forward (or to ARCHIVED from anywhere non-archived) — see
