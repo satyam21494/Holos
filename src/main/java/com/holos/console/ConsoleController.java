@@ -39,6 +39,16 @@ public class ConsoleController {
         return "redirect:/sms-registration.html";
     }
 
+    @GetMapping("/settings")
+    public String settings() {
+        return "redirect:/settings.html";
+    }
+
+    @GetMapping("/integrations")
+    public String integrations() {
+        return "redirect:/integrations.html";
+    }
+
     @GetMapping("/operations")
     public String operations() {
         return "redirect:/operations.html";

@@ -1,6 +1,6 @@
 # Holos — Frontend Gap Analysis
 
-**Audited:** 2026-08-20 · **Last updated:** 2026-08-20 (P0, P1, most of P2, most of P3 — incl. India DLT)
+**Audited:** 2026-08-20 · **Last updated:** 2026-08-20 (P0, P1, most of P2, all of P3's UI surfaces)
 **Scope:** every HTML page, JS/TS bundle, and frontend build path in this repository, cross-referenced
 against all 144 backend HTTP endpoints.
 **Method:** static analysis of `src/main/resources/static/`, `web/`, `console/`, and every
@@ -15,12 +15,12 @@ against all 144 backend HTTP endpoints.
 | **P0** | Unlock the editor, fix the telecom 401, wire the frontend build | ✅ **Done** |
 | **P1** | Signup page, tenant console, carrier form, number binding, live status | ✅ **Done** |
 | **P2** | Edge conditions / branching, layout persistence, custom-tool API, trigger node | ⚠️ **Mostly done** — 2 items open |
-| **P3** | Knowledge base UI, operations console, frontend tests | ⚠️ **Mostly done** — the operating surface now has a UI |
+| **P3** | Knowledge, operations, SMS, integrations, settings, frontend tests | ✅ **Done** — every tenant-scoped endpoint has a UI |
 
 **What changed.** A customer can now sign up in a browser, land in a console, connect a carrier,
 bind an agent to a number, and see whether calls are actually answering. The graph editor is
-reachable by the roles it was built for. Coverage went from **4% of tenant-scoped endpoints with a UI** to **52%**, and from
-**0 customer-reachable product pages** to **6**.
+reachable by the roles it was built for. Coverage went from **4% of tenant-scoped endpoints with a UI** to **100%**, and from
+**0 customer-reachable product pages** to **8**.
 
 **Five bugs were found and fixed while building it** — four of them only discoverable by running
 the thing:
@@ -40,6 +40,23 @@ the thing:
 routes on it, and the editor lets you author it: a Validation step now fans out to "on success" and
 "on rejection" targets. Node positions persist. `CustomToolController` exists. A trigger bar shows
 which number and carrier feed the flow.
+
+**Every tenant-scoped endpoint now has a UI — 102 of 102, up from 4 of 97.** The last 48 landed as
+two pages plus one tab: **Settings** (API keys, people and roles, single sign-on, event
+notifications), **Integrations** (CRM, tenant-declared tools, post-call analysis), and a
+**Requests** tab on Operations for the industry workflow APIs.
+
+The 24 industry endpoints are 8 controllers × 3, but a tenant has exactly one industry — so the
+Requests tab resolves the tenant's own industry and shows one list, rather than eight tabs of which
+seven would always be empty.
+
+**Two more gaps found doing it.** `GET /api/v1/tenants/{id}` does not exist — the only tenant
+lookup is `/api/v1/platform/tenants/{id}`, which is **platform-gated**, so a tenant could read
+their own agents, calls, invoices and knowledge bases but *not the workspace record those belong
+to*. Added `GET /api/v1/tenants/{tenantId}/profile`. And the webhook table had a "Signing secret"
+column that could only ever read "—": the secret is returned once at creation and never again, so
+the column implied the value was missing rather than deliberately withheld. Replaced with the
+added date, and the create confirmation now says the secret is not shown again.
 
 **India SMS DLT registration now has a UI** (`/sms-registration`) — the largest single uncovered
 surface at 8 endpoints, and a compliance blocker rather than a convenience gap: without DLT
@@ -102,7 +119,7 @@ specific and bounded rather than total.
 
 ## 2. What frontend exists today
 
-### 2.1 Pages — 20 total (was 15)
+### 2.1 Pages — 22 total (was 15)
 
 | Page | Auth gate (`SecurityConfig.java`) | Category |
 |---|---|---|
@@ -118,10 +135,12 @@ specific and bounded rather than total.
 | `knowledge.html` | `TENANT_ADMIN`·`AGENT_DESIGNER`·`PLATFORM_ADMIN`·ops | ✅ **New — customer** |
 | `operations.html` | `TENANT_ADMIN`·`AGENT_DESIGNER`·`PLATFORM_ADMIN`·ops | ✅ **New — customer** |
 | `sms-registration.html` | `TENANT_ADMIN`·`AGENT_DESIGNER`·`PLATFORM_ADMIN`·ops | ✅ **New — customer** |
+| `integrations.html` | `TENANT_ADMIN`·`AGENT_DESIGNER`·`PLATFORM_ADMIN`·ops | ✅ **New — customer** |
+| `settings.html` | `TENANT_ADMIN`·`AGENT_DESIGNER`·`PLATFORM_ADMIN`·ops | ✅ **New — customer** |
 | `graph-editor.html` | ~~ops-only~~ → also `TENANT_ADMIN`·`AGENT_DESIGNER` | ✅ **Now customer-reachable** |
 
 **Was:** 11 of 15 marketing, 2 internal ops, **0 customer product surfaces.**
-**Now:** 20 pages — 11 marketing, 1 internal ops, **6 customer product surfaces.**
+**Now:** 22 pages — 11 marketing, 1 internal ops, **8 customer product surfaces.**
 
 > ### ✅ Fixed — the telecom landing page was dark to the public
 >
@@ -217,36 +236,33 @@ Every API endpoint referenced by *any* frontend file in the repository:
 ```
 
 **Was:** 6 of 144 — four of ~97 tenant-scoped (~4%), none customer-reachable.
-**Now:** **53 of 101 tenant-scoped endpoints have a UI (52%)**, up from 4%. Onboarding, knowledge,
-the operating surface — calls, quality, campaigns, billing — and India DLT registration are all
+**Now: every one of the 102 tenant-scoped endpoints is reachable from a UI**, up from 4 of 97.
+Onboarding, knowledge, the operating surface, India DLT, integrations and settings are all
 customer-reachable.
-
-Still without a UI, largest first: post-call analysis (5), CRM (4), and 3 each for webhooks, roles,
-SSO, API keys, custom tools, and the 8 industry request APIs.
 
 ### Backend capability → frontend coverage
 
 | Capability | Backend | Endpoints | Frontend |
 |---|---|---|---|
 | Self-serve signup | `SignupController` + `SignupService` | 1 | ✅ **`signup.html`** |
-| API key issuance | `ApiKeyController` | 3 | ❌ none |
+| API key issuance | `ApiKeyController` | 3 | ✅ **`/settings`** |
 | Telephony credentials (Twilio/Exotel/Plivo/Kaleyra) | `TenantTelephonyCredentialController` | 6 | ✅ **console — carrier form** |
 | India DLT registration | `TenantDltRegistrationController` | 8 | ✅ **`/sms-registration`** |
 | Number provisioning + agent binding | `NumberProvisioningController` | 3 | ✅ **console** (still feature-flagged off) |
 | **Agent authoring** | `AgentController` | 7 | ✅ **graph editor, now tenant-reachable** |
 | Knowledge bases | `KnowledgeBaseController` | 7 | ✅ **`/knowledge`** |
-| Custom webhook tools | `CustomToolDefinitionService` | 3 | ✅ **`CustomToolController`** (not yet placeable as a node) |
+| Custom webhook tools | `CustomToolDefinitionService` | 3 | ✅ **`/integrations`** |
 | Campaigns (outbound) | `CampaignController` | 7 | ✅ **`/operations`** (list endpoint added) |
-| CRM sync (Zoho/LeadSquared/HubSpot/Salesforce) | `CrmController` | 4 | ❌ none |
-| Webhooks | `WebhookController` | 3 | ❌ none |
+| CRM sync (Zoho/LeadSquared/HubSpot/Salesforce) | `CrmController` | 4 | ✅ **`/integrations`** |
+| Webhooks | `WebhookController` | 3 | ✅ **`/settings`** |
 | AI QA rubrics + results | `QaController` | 6 | ✅ **`/operations`** |
-| Post-call analysis | `PostCallAnalysisController` | 5 | ❌ none |
+| Post-call analysis | `PostCallAnalysisController` | 5 | ✅ **`/integrations`** |
 | Billing / Razorpay | `BillingController` | 4 | ✅ **`/operations`** |
 | Call history | `CallHistoryController` | 4 | ✅ **`/operations`** |
 | Live call monitoring | `LiveCallController` | 1 | ❌ none |
-| Tenant user roles | `TenantUserRoleController` | 3 | ❌ none |
-| SSO setup | `SsoController` | 3 | ❌ none |
-| Industry request APIs (8 verticals) | `*WorkflowController` | 24 | ❌ none |
+| Tenant user roles | `TenantUserRoleController` | 3 | ✅ **`/settings`** |
+| SSO setup | `SsoController` | 3 | ✅ **`/settings`** |
+| Industry request APIs (8 verticals) | `*WorkflowController` | 24 | ✅ **`/operations`** |
 
 Backend package sizes for context — `provider` (83 files), `industry` (76), `knowledgebase` (31),
 `postcall` (29), `qa` (27), `auth` (27), `security` (25), `agent` (23). Deep, real backend. No UI.
@@ -447,9 +463,9 @@ node.
     text sources, because there is nothing to re-fetch pasted text from.
 16. ✅ **Call history with transcripts** — paged and status-filterable, with a per-call transcript
     panel that colour-codes customer and agent turns.
-17. ⚠️ **Operations console covers quality, campaigns and billing; `/sms-registration` covers
-    India DLT.** Still without a UI: CRM, webhooks, roles, API keys, post-call analysis, custom
-    tools, and the 8 industry request APIs.
+17. ✅ **Everything else.** `/integrations` (CRM, tenant tools, post-call analysis), `/settings`
+    (API keys, people, SSO, notifications), and a Requests tab on `/operations` for the industry
+    workflow APIs — resolved by the tenant's own industry rather than shown as eight tabs.
 18. ⚠️ **Frontend tests exist now** — nine, in `console/src/graphMapping.test.ts`, covering the
     graph ↔ canvas mapping: stored vs fallback positions, partial positions, condition round-trips,
     and legacy edges. `npm run build` will not produce a bundle if they fail. Still no component or

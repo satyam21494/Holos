@@ -1,0 +1,176 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <script>try{if(localStorage.getItem("holos-theme")==="light"){document.documentElement.setAttribute("data-theme","light")}}catch(e){}</script>
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="description" content="Connect your CRM, let your agent call your own APIs, and extract structured data from calls.">
+  <meta name="theme-color" content="#050608">
+  <title>Integrations — Holos</title>
+  <link rel="stylesheet" href="/assets/foundation.css?v=20260820e">
+  <link rel="stylesheet" href="/assets/product-shell.css?v=20260820e">
+  <link rel="stylesheet" href="/assets/console.css?v=20260820e">
+  <script defer src="/assets/site.js?v=20260820e"></script>
+  <script defer src="/assets/integrations.js?v=20260820e"></script>
+</head>
+<body class="product-page">
+<a class="skip-link" href="#integrations-main">Skip to integrations</a>
+
+<header class="product-header">
+  <div class="product-header-inner">
+    <a class="product-brand" href="/" aria-label="Holos home">
+      <span class="brand-symbol" aria-hidden="true"><i></i><i></i><i></i></span>
+      <span>Holos</span>
+      <small>Integrations</small>
+    </a>
+    <nav class="product-nav" aria-label="Product navigation">
+      <a href="/console"><span>Setup</span></a>
+      <a href="/knowledge"><span>Knowledge</span></a>
+      <a href="/operations"><span>Operations</span></a>
+      <a href="/sms-registration"><span>SMS</span></a>
+      <a href="/integrations" aria-current="page"><span>Integrations</span></a>
+      <a href="/settings"><span>Settings</span></a>
+    </nav>
+    <div class="product-header-meta">
+      <button class="theme-toggle" type="button" data-theme-toggle aria-label="Switch to light mode">
+        <span aria-hidden="true">◐</span>
+      </button>
+    </div>
+  </div>
+</header>
+
+<main class="console-main" id="integrations-main">
+  <div class="console-intro">
+    <span class="product-kicker">Integrations</span>
+    <h1>Connect Holos to your systems.</h1>
+    <p>
+      Push call outcomes into your CRM, let your agent call your own APIs mid-conversation, and pull
+      structured data out of finished calls.
+    </p>
+  </div>
+
+  <div class="tenant-bar">
+    <label for="tenant-id">Workspace</label>
+    <input id="tenant-id" placeholder="acme-bank" autocomplete="off" spellcheck="false">
+    <button class="btn" type="button" id="load-workspace">Load</button>
+  </div>
+
+  <section class="dlt-card">
+    <h2>CRM</h2>
+    <p class="dlt-lede">Holos writes the outcome of a call into your CRM — who called, what they
+      wanted, what happened. Credentials are stored encrypted and never shown again.</p>
+    <div id="crm-state"></div>
+    <form id="crm-form" novalidate>
+      <div class="field-grid">
+        <div class="field">
+          <label for="crmProvider">Provider</label>
+          <select id="crmProvider">
+            <option value="ZOHO">Zoho — India</option>
+            <option value="LEADSQUARED">LeadSquared — India</option>
+            <option value="HUBSPOT">HubSpot</option>
+            <option value="SALESFORCE">Salesforce</option>
+          </select>
+        </div>
+        <div class="field">
+          <label for="accessToken">Access token</label>
+          <input id="accessToken" type="password" autocomplete="off">
+          <span class="error" role="alert"></span>
+        </div>
+        <div class="field">
+          <label for="secondaryCredential">Refresh token</label>
+          <input id="secondaryCredential" type="password" autocomplete="off">
+          <span class="hint">If your provider issues one.</span>
+        </div>
+        <div class="field">
+          <label for="apiDomain">API domain</label>
+          <input id="apiDomain" placeholder="https://www.zohoapis.in">
+          <span class="hint">Region-specific for Zoho and LeadSquared.</span>
+        </div>
+      </div>
+      <div class="btn-row">
+        <button class="btn btn-primary" type="submit">Connect CRM</button>
+        <button class="btn" type="button" id="crm-disconnect">Disconnect</button>
+      </div>
+      <div class="note" data-note hidden></div>
+    </form>
+  </section>
+
+  <section class="dlt-card">
+    <h2>Your own tools</h2>
+    <p class="dlt-lede">A tool lets the agent call one of your APIs during a conversation — look up
+      an order, check a policy. Holos refuses endpoints that are not publicly reachable, and a tool
+      that changes something must require an authenticated caller.</p>
+    <form id="tool-form" novalidate>
+      <div class="field-grid">
+        <div class="field">
+          <label for="toolName">Name</label>
+          <input id="toolName" placeholder="policy_lookup">
+          <span class="hint">Lowercase and underscores. The agent refers to it by this.</span>
+          <span class="error" role="alert"></span>
+        </div>
+        <div class="field">
+          <label for="toolDescription">What it does</label>
+          <input id="toolDescription" placeholder="Look up a policy by number">
+          <span class="error" role="alert"></span>
+        </div>
+        <div class="field">
+          <label for="endpointUrl">Endpoint</label>
+          <input id="endpointUrl" placeholder="https://api.acme.example/policy">
+          <span class="error" role="alert"></span>
+        </div>
+        <div class="field">
+          <label for="authLevel">Caller must be</label>
+          <select id="authLevel">
+            <option value="NONE">Anyone</option>
+            <option value="IDENTIFIED">Identified</option>
+            <option value="VERIFIED">Verified</option>
+            <option value="STEP_UP">Re-verified for this action</option>
+          </select>
+        </div>
+        <div class="field">
+          <label for="idempotency">Safe to retry</label>
+          <select id="idempotency">
+            <option value="READ_ONLY">Read-only</option>
+            <option value="IDEMPOTENT_KEYED">Yes, with a key</option>
+            <option value="NON_IDEMPOTENT">No — changes something</option>
+          </select>
+        </div>
+        <div class="field">
+          <label for="piiClass">Handles</label>
+          <select id="piiClass">
+            <option value="NONE">No personal data</option>
+            <option value="CONTACT">Contact details</option>
+            <option value="FINANCIAL">Financial data</option>
+            <option value="HEALTH">Health data</option>
+            <option value="BIOMETRIC">Biometric data</option>
+          </select>
+        </div>
+      </div>
+      <button class="btn btn-primary" type="submit">Add tool</button>
+      <div class="note" data-note hidden></div>
+    </form>
+    <div class="tablewrap"><table>
+      <thead><tr><th>Tool</th><th>Endpoint</th><th>Caller</th><th>Status</th><th></th></tr></thead>
+      <tbody id="tools-body"></tbody>
+    </table></div>
+  </section>
+
+  <section class="dlt-card">
+    <h2>Call analysis</h2>
+    <p class="dlt-lede">After a call ends, Holos can extract the fields you define — a disposition,
+      a sentiment, an order number — and deliver them to your webhook.</p>
+    <div class="panel-head"><span class="panel-title">Schemas</span></div>
+    <div class="tablewrap"><table>
+      <thead><tr><th>Schema</th><th>Fields</th><th>Delivers to</th><th>Status</th></tr></thead>
+      <tbody id="schemas-body"></tbody>
+    </table></div>
+    <div class="panel-head"><span class="panel-title">Recent extractions</span></div>
+    <div class="tablewrap"><table>
+      <thead><tr><th>When</th><th>Call</th><th>Extracted</th></tr></thead>
+      <tbody id="analysis-body"></tbody>
+    </table></div>
+    <div class="note" id="analysis-note" hidden></div>
+  </section>
+</main>
+</body>
+</html>

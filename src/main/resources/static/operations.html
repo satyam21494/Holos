@@ -28,6 +28,8 @@
       <a href="/knowledge"><span>Knowledge</span></a>
       <a href="/operations" aria-current="page"><span>Operations</span></a>
       <a href="/sms-registration"><span>SMS</span></a>
+      <a href="/integrations"><span>Integrations</span></a>
+      <a href="/settings"><span>Settings</span></a>
       <a href="/graph-editor.html"><span>Agent builder</span></a>
       <a href="/api-docs.html"><span>API</span></a>
     </nav>
@@ -72,6 +74,7 @@
     <button class="tab" role="tab" aria-selected="false" data-tab="quality">Quality</button>
     <button class="tab" role="tab" aria-selected="false" data-tab="campaigns">Campaigns</button>
     <button class="tab" role="tab" aria-selected="false" data-tab="billing">Billing</button>
+    <button class="tab" role="tab" aria-selected="false" data-tab="requests">Requests</button>
   </div>
 
   <section class="tab-panel is-active" data-panel="calls" role="tabpanel" aria-label="Calls">
@@ -124,6 +127,20 @@
       <tbody id="campaign-body"></tbody>
     </table></div>
     <div class="note" id="campaign-note" hidden></div>
+  </section>
+
+  <section class="tab-panel" data-panel="requests" role="tabpanel" aria-label="Requests" hidden>
+    <div class="panel-head">
+      <span class="panel-title">Workflow requests</span>
+      <span class="panel-meta" id="requests-meta"></span>
+    </div>
+    <p class="dlt-lede">Things a caller asked your agent to do that became a tracked request — an
+      outage report, a claim, a booking. Raised by calls, and by your own systems through the API.</p>
+    <div class="tablewrap"><table>
+      <thead><tr><th>Raised</th><th>Workflow</th><th>Customer</th><th>Summary</th><th>Reference</th></tr></thead>
+      <tbody id="requests-body"></tbody>
+    </table></div>
+    <div class="note" id="requests-note" hidden></div>
   </section>
 
   <section class="tab-panel" data-panel="billing" role="tabpanel" aria-label="Billing" hidden>

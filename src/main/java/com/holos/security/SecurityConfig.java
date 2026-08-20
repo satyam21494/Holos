@@ -207,6 +207,8 @@ public class SecurityConfig {
                                 "/knowledge", "/knowledge.html",
                                 "/operations", "/operations.html",
                                 "/sms-registration", "/sms-registration.html",
+                                "/settings", "/settings.html",
+                                "/integrations", "/integrations.html",
                                 "/admin/graph-editor", "/graph-editor.html"
                         )
                         .hasAnyRole("PLATFORM_ADMIN", "TENANT_ADMIN", "AGENT_DESIGNER",

@@ -6,6 +6,7 @@
  *   GET  /campaigns                   GET /campaigns/{id}/summary
  *   POST /campaigns/{id}/start        POST /campaigns/{id}/pause
  *   GET  /billing/account             GET /billing/invoices
+ *   GET  /profile                     GET /{industry}/requests
  *
  * `GET /campaigns` did not exist before this page: CampaignController offered only get-by-id, so
  * no client could discover the ids every other campaign endpoint is addressed by.
@@ -16,7 +17,16 @@
   var tenantInput = document.querySelector("#tenant-id");
   if (!tenantInput) return;
 
-  var state = { tenantId: "", callPage: 0, calls: null, flagged: [], campaigns: [], invoices: [] };
+  var state = { tenantId: "", callPage: 0, calls: null, flagged: [], campaigns: [], invoices: [], industry: null };
+
+  // Every industry exposes the same three endpoints under its own slug, and a tenant has exactly
+  // one industry — so this resolves to one list, not eight tabs of which seven would always be
+  // empty. Mirrors IndustryType's own slugs.
+  var INDUSTRY_SLUGS = {
+    CONSUMER_SERVICES: "consumer-services", FINANCIAL_SERVICES: "financial-services",
+    HEALTHCARE: "healthcare", HOTELS: "hotels", INSURANCE: "insurance",
+    RESTAURANTS: "restaurants", RETAIL: "retail", TELECOM: "telecom", UTILITIES: "utilities"
+  };
 
   function api(path) {
     return fetch("/api/v1/tenants/" + encodeURIComponent(state.tenantId) + path,
@@ -341,6 +351,49 @@
       .catch(function (e) { note("#campaign-note", "err", e.message); b.disabled = false; });
   });
 
+  /* ---------- industry requests ---------- */
+
+  function loadRequests() {
+    skeleton("#requests-body", 5);
+    note("#requests-note", null, null);
+    // The workspace record is the only place the industry is recorded, so resolve it first.
+    // /profile rather than /api/v1/platform/tenants/{id}: that one is platform-gated, so a tenant
+    // admin cannot read their own record through it.
+    return api("/profile").catch(function () { return null; })
+      .then(function (tenant) {
+        var slug = tenant && INDUSTRY_SLUGS[tenant.industry];
+        state.industry = tenant ? tenant.industry : null;
+        if (!slug) {
+          emptyRow("#requests-body", 5, "No industry set for this workspace.",
+            "Requests are grouped by the industry chosen at signup.");
+          return null;
+        }
+        document.querySelector("#requests-meta").textContent = tenant.industry.replace(/_/g, " ").toLowerCase();
+        return api("/" + slug + "/requests");
+      })
+      .then(function (list) {
+        if (list === null) return;
+        if (!list.length) {
+          emptyRow("#requests-body", 5, "No requests yet.",
+            "A request is raised when a caller asks for something your workflows track.");
+          return;
+        }
+        document.querySelector("#requests-body").innerHTML = list.map(function (q) {
+          return "<tr>" +
+            "<td>" + when(q.createdAt || q.raisedAt) + "</td>" +
+            '<td class="mono">' + esc(q.workflowKey) + "</td>" +
+            '<td class="mono">' + esc(q.customerReference) + "</td>" +
+            "<td>" + esc(q.summary) + "</td>" +
+            '<td class="mono">' + esc(q.externalReference || "—") + "</td>" +
+            "</tr>";
+        }).join("");
+      })
+      .catch(function (e) {
+        emptyRow("#requests-body", 5, "Could not load requests.");
+        note("#requests-note", "err", e.message);
+      });
+  }
+
   /* ---------- billing ---------- */
 
   function metric(label, value, tone) {
@@ -393,7 +446,7 @@
 
   function refresh() {
     if (!state.tenantId) return Promise.resolve();
-    return Promise.all([loadCalls(), loadQuality(), loadCampaigns(), loadBilling()]);
+    return Promise.all([loadCalls(), loadQuality(), loadCampaigns(), loadBilling(), loadRequests()]);
   }
 
   function load(tenantId) {
