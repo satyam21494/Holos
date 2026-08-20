@@ -28,4 +28,9 @@ public class ConsoleController {
     public String console() {
         return "redirect:/console.html";
     }
+
+    @GetMapping("/knowledge")
+    public String knowledge() {
+        return "redirect:/knowledge.html";
+    }
 }

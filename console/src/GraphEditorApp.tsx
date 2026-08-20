@@ -27,13 +27,11 @@ import {
   type AgentDefinitionDto,
   type AgentVersionDto,
   type AgentVersionStatus,
-  type FlowEdgeDto,
-  type FlowGraphDto,
-  type FlowNodeDto,
   type EdgeCondition,
   type WorkflowPhase,
 } from "./api";
 import { PhaseNode, type PhaseNodeData } from "./PhaseNode";
+import { edgeLabel, layoutGraph, toFlowNode, toGraphDto } from "./graphMapping";
 import { EdgeInspector } from "./EdgeInspector";
 import { TriggerBar } from "./TriggerBar";
 import { PHASE_META } from "./phaseMeta";
@@ -49,41 +47,6 @@ const NODE_TYPES = { phaseNode: PhaseNode };
 const DEFAULT_PHASE: WorkflowPhase = "INTAKE";
 
 let nextNodeSeq = 1;
-
-function toFlowNode(id: string, position: { x: number; y: number }, data: PhaseNodeData): Node {
-  return { id, type: "phaseNode", position, data };
-}
-
-function layoutGraph(graph: FlowGraphDto): { nodes: Node[]; edges: Edge[] } {
-  // Use the stored position when the graph carries one; fall back to the original left-to-right
-  // placement only for graphs authored before positions existed (or created over the API).
-  const nodes = graph.nodes.map((node, index) =>
-    toFlowNode(
-      node.id,
-      typeof node.x === "number" && typeof node.y === "number"
-        ? { x: node.x, y: node.y }
-        : { x: 40 + 260 * index, y: 80 },
-      { phase: node.phase, workflowKey: node.workflowKey },
-    ),
-  );
-  const edges: Edge[] = graph.edges.map((edge) => ({
-    id: `e-${edge.from}-${edge.to}-${edge.when ?? "any"}`,
-    source: edge.from,
-    target: edge.to,
-    label: edgeLabel(edge.when ?? null),
-    data: { when: edge.when ?? null },
-  }));
-  return { nodes, edges };
-}
-
-/** Empty for an unconditional edge: labelling the ordinary path adds noise to every graph, while an
- * unlabelled branch would be genuinely ambiguous. */
-function edgeLabel(when: EdgeCondition | null): string | undefined {
-  if (when === "REJECTED") return "on rejection";
-  if (when === "HANDED_OFF") return "after handoff";
-  if (when === "COMPLETED") return "on success";
-  return undefined;
-}
 
 /**
  * Stage 5's graph editor. "Save" always creates a new draft version — {@code AgentVersion} has no
@@ -336,29 +299,10 @@ function GraphEditorAppInner() {
       setStatus({ kind: "error", message: "Select (or create) an agent before saving." });
       return;
     }
-    const graphNodes: FlowNodeDto[] = nodes.map((node) => {
-      const data = node.data as unknown as PhaseNodeData;
-      // Positions ride along so the next load restores this exact arrangement instead of
-      // re-laying the graph left to right and discarding it.
-      return {
-        id: node.id,
-        phase: data.phase,
-        workflowKey: data.workflowKey,
-        x: node.position.x,
-        y: node.position.y,
-      };
-    });
-    const graphEdges: FlowEdgeDto[] = edges.map((edge) => ({
-      from: edge.source,
-      to: edge.target,
-      when: ((edge.data as { when?: EdgeCondition | null } | undefined)?.when) ?? null,
-    }));
+    const graph = toGraphDto(nodes, edges);
     setStatus({ kind: "busy", message: "Saving new draft version…" });
     try {
-      const created = await createConversationFlowVersion(tenantId.trim(), agentId, {
-        nodes: graphNodes,
-        edges: graphEdges,
-      });
+      const created = await createConversationFlowVersion(tenantId.trim(), agentId, graph);
       setVersions((current) => [created, ...current]);
       setVersionId(created.versionId);
       setStatus({

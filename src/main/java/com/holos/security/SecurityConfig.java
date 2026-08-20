@@ -204,6 +204,7 @@ public class SecurityConfig {
                         // this codebase could never be opened by the customer it was built for.
                         .requestMatchers(
                                 "/console", "/console.html",
+                                "/knowledge", "/knowledge.html",
                                 "/admin/graph-editor", "/graph-editor.html"
                         )
                         .hasAnyRole("PLATFORM_ADMIN", "TENANT_ADMIN", "AGENT_DESIGNER",

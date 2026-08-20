@@ -1,0 +1,165 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <script>try{if(localStorage.getItem("holos-theme")==="light"){document.documentElement.setAttribute("data-theme","light")}}catch(e){}</script>
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="description" content="Give your agent something to answer from, and check what it would find.">
+  <meta name="theme-color" content="#050608">
+  <title>Knowledge — Holos</title>
+  <link rel="stylesheet" href="/assets/foundation.css?v=20260820b">
+  <link rel="stylesheet" href="/assets/product-shell.css?v=20260820b">
+  <link rel="stylesheet" href="/assets/console.css?v=20260820b">
+  <script defer src="/assets/site.js?v=20260820b"></script>
+  <script defer src="/assets/knowledge.js?v=20260820b"></script>
+</head>
+<body class="product-page">
+<a class="skip-link" href="#knowledge-main">Skip to knowledge bases</a>
+
+<header class="product-header">
+  <div class="product-header-inner">
+    <a class="product-brand" href="/" aria-label="Holos home">
+      <span class="brand-symbol" aria-hidden="true"><i></i><i></i><i></i></span>
+      <span>Holos</span>
+      <small>Knowledge</small>
+    </a>
+    <nav class="product-nav" aria-label="Product navigation">
+      <a href="/console"><span>Setup</span></a>
+      <a href="/knowledge" aria-current="page"><span>Knowledge</span></a>
+      <a href="/graph-editor.html"><span>Agent builder</span></a>
+      <a href="/api-docs.html"><span>API</span></a>
+    </nav>
+    <div class="product-header-meta">
+      <button class="theme-toggle" type="button" data-theme-toggle aria-label="Switch to light mode">
+        <span aria-hidden="true">◐</span>
+      </button>
+    </div>
+  </div>
+</header>
+
+<main class="console-main" id="knowledge-main">
+
+  <div class="console-intro">
+    <span class="product-kicker">Knowledge</span>
+    <h1>Give your agent something to answer from.</h1>
+    <p>
+      A knowledge base holds your own content — a policy page, an FAQ, tariff notes. When a caller
+      asks something your workflows do not cover, the agent retrieves from here instead of guessing.
+      Ask a question below to see exactly what it would find.
+    </p>
+  </div>
+
+  <div class="tenant-bar">
+    <label for="tenant-id">Workspace</label>
+    <input id="tenant-id" placeholder="acme-bank" autocomplete="off" spellcheck="false">
+    <button class="btn" type="button" id="load-workspace">Load</button>
+  </div>
+
+  <div class="kb-layout">
+    <section class="kb-list-panel" aria-labelledby="kb-list-title">
+      <div class="kb-panel-head">
+        <span class="kb-panel-title" id="kb-list-title">Knowledge bases</span>
+      </div>
+      <div class="rows" id="kb-rows"></div>
+
+      <details class="sidebar-details kb-create">
+        <summary>New knowledge base</summary>
+        <form id="kb-create-form" novalidate>
+          <div class="field">
+            <label for="kb-name">Name</label>
+            <input id="kb-name" name="name" placeholder="Billing FAQ" required>
+            <span class="error" role="alert"></span>
+          </div>
+          <div class="field">
+            <label for="kb-source">Source</label>
+            <select id="kb-source" name="sourceType">
+              <option value="TEXT">Text you paste in</option>
+              <option value="URL">A page we fetch</option>
+            </select>
+            <span class="hint">A URL source can be re-fetched on a schedule; text cannot.</span>
+          </div>
+          <button class="btn btn-primary" type="submit">Create</button>
+          <div class="note" data-note hidden></div>
+        </form>
+      </details>
+    </section>
+
+    <section class="kb-detail" id="kb-detail" aria-labelledby="kb-detail-title" hidden>
+      <div class="kb-panel-head">
+        <span class="kb-panel-title" id="kb-detail-title">Selected</span>
+        <span class="kb-detail-name" id="kb-detail-name"></span>
+      </div>
+
+      <!-- The page's centrepiece. Retrieval is the only thing that actually matters about a
+           knowledge base, and it is invisible until a caller hits it — so asking the question here,
+           against the real search endpoint, is how an author finds out before a customer does. -->
+      <div class="kb-ask">
+        <label for="kb-query">What would the agent find?</label>
+        <div class="kb-ask-row">
+          <input id="kb-query" placeholder="when is my bill due" autocomplete="off">
+          <button class="btn btn-primary" type="button" id="kb-search">Ask</button>
+        </div>
+        <span class="hint">Runs the same retrieval a live call would, and ranks what comes back.</span>
+        <div class="kb-results" id="kb-results"></div>
+        <div class="note" id="kb-search-note" hidden></div>
+      </div>
+
+      <details class="step kb-step" id="kb-ingest-text">
+        <summary>
+          <span class="step-title">Add text</span>
+          <svg class="step-chevron" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 3l5 5-5 5"/></svg>
+        </summary>
+        <div class="step-body">
+          <form id="kb-text-form" novalidate>
+            <div class="field">
+              <label for="kb-text">Content</label>
+              <textarea id="kb-text" name="text" rows="5" placeholder="Bills are issued on the first of each month and are due fifteen days later."></textarea>
+              <span class="hint">Split into passages automatically. Re-adding the same text changes nothing.</span>
+              <span class="error" role="alert"></span>
+            </div>
+            <div class="field">
+              <label for="kb-source-ref">Label (optional)</label>
+              <input id="kb-source-ref" name="sourceRef" placeholder="billing-faq">
+              <span class="hint">Shown beside results so you can tell where an answer came from.</span>
+            </div>
+            <button class="btn btn-primary" type="submit">Add to knowledge base</button>
+            <div class="note" data-note hidden></div>
+          </form>
+        </div>
+      </details>
+
+      <details class="step kb-step" id="kb-ingest-url">
+        <summary>
+          <span class="step-title">Add a page</span>
+          <svg class="step-chevron" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 3l5 5-5 5"/></svg>
+        </summary>
+        <div class="step-body">
+          <form id="kb-url-form" novalidate>
+            <div class="field">
+              <label for="kb-url">Page address</label>
+              <input id="kb-url" name="url" placeholder="https://example.com/billing-faq" inputmode="url">
+              <span class="hint">Must be reachable from the public internet. Private addresses are refused.</span>
+              <span class="error" role="alert"></span>
+            </div>
+            <button class="btn btn-primary" type="submit">Fetch and add</button>
+            <div class="note" data-note hidden></div>
+          </form>
+
+          <form id="kb-schedule-form" novalidate>
+            <div class="field">
+              <label for="kb-cron">Re-fetch on a schedule</label>
+              <input id="kb-cron" name="cronSchedule" placeholder="0 0 3 * * *">
+              <span class="hint">Six-field cron. Available once the page has been fetched at least once.</span>
+              <span class="error" role="alert"></span>
+            </div>
+            <button class="btn" type="submit">Save schedule</button>
+            <div class="note" data-note hidden></div>
+          </form>
+        </div>
+      </details>
+    </section>
+  </div>
+</main>
+
+</body>
+</html>

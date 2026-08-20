@@ -490,3 +490,157 @@
   .btn { transition: none; }
   .btn:active:not(:disabled) { transform: none; }
 }
+
+/* ---------- knowledge base page ---------- */
+
+.kb-layout {
+  display: grid;
+  grid-template-columns: minmax(260px, 340px) 1fr;
+  gap: 14px;
+  align-items: start;
+}
+
+.kb-list-panel,
+.kb-detail {
+  border: 1px solid var(--product-line, rgba(255, 255, 255, 0.12));
+  border-radius: var(--product-radius, 8px);
+  background: var(--product-panel, #0e1217);
+  padding: 16px;
+}
+
+.kb-detail { display: flex; flex-direction: column; gap: 14px; }
+
+.kb-panel-head {
+  display: flex;
+  align-items: baseline;
+  gap: 10px;
+  margin-bottom: 12px;
+}
+
+.kb-panel-title {
+  font-size: 0.7rem;
+  text-transform: uppercase;
+  letter-spacing: 0.09em;
+  font-weight: 700;
+  color: var(--product-muted, #8c99a2);
+}
+
+.kb-detail-name { font-weight: 700; font-size: 0.95rem; }
+
+.kb-row {
+  width: 100%;
+  text-align: left;
+  cursor: pointer;
+  font: inherit;
+}
+.kb-row.is-selected {
+  border-color: var(--product-signal, #e6ff63);
+  box-shadow: inset 2px 0 0 var(--product-signal, #e6ff63);
+}
+.kb-row:focus-visible { outline: 3px solid var(--product-cyan, #55ddff); outline-offset: 2px; }
+
+.kb-create { margin-top: 12px; }
+.kb-create .field { margin-bottom: 10px; }
+
+/* The page's centrepiece: retrieval is invisible until a caller hits it, so asking here is how an
+   author finds out first. */
+.kb-ask {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: 14px;
+  border: 1px solid var(--product-line-strong, rgba(255, 255, 255, 0.18));
+  border-radius: var(--product-radius, 8px);
+  background: var(--product-panel-raised, #131920);
+}
+
+.kb-ask > label {
+  font-size: 0.78rem;
+  font-weight: 700;
+  color: var(--product-text, #f4f7f6);
+}
+
+.kb-ask-row { display: flex; gap: 8px; }
+
+.kb-ask-row input {
+  flex: 1;
+  min-height: 42px;
+  padding: 9px 11px;
+  border-radius: 6px;
+  border: 1px solid var(--product-line-strong, rgba(255, 255, 255, 0.18));
+  background: var(--product-input-bg, #101216);
+  color: var(--product-text, #f2f2f2);
+  font-size: 0.9rem;
+}
+.kb-ask-row input:focus-visible { outline: 3px solid var(--product-cyan, #55ddff); outline-offset: 1px; }
+
+.kb-results { display: flex; flex-direction: column; gap: 8px; margin-top: 10px; }
+
+.kb-result {
+  padding: 10px 12px;
+  border: 1px solid var(--product-line, rgba(255, 255, 255, 0.12));
+  border-radius: 7px;
+  background: var(--product-panel, #0e1217);
+}
+
+.kb-result-head { display: flex; align-items: center; gap: 9px; margin-bottom: 6px; }
+
+.kb-rank {
+  flex: none;
+  width: 18px; height: 18px;
+  display: grid; place-items: center;
+  border-radius: 50%;
+  background: var(--product-hover-tint, rgba(255, 255, 255, 0.09));
+  font-size: 0.68rem;
+  font-weight: 700;
+  color: var(--product-muted, #8c99a2);
+}
+
+.kb-score-bar {
+  flex: 1;
+  height: 4px;
+  border-radius: 999px;
+  background: var(--product-hover-tint, rgba(255, 255, 255, 0.08));
+  overflow: hidden;
+}
+.kb-score-bar > span {
+  display: block;
+  height: 100%;
+  background: var(--product-signal, #e6ff63);
+}
+
+.kb-score {
+  font-size: 0.74rem;
+  color: var(--product-muted, #8c99a2);
+  font-variant-numeric: tabular-nums;
+}
+
+.kb-result-text {
+  margin: 0;
+  font-size: 0.85rem;
+  line-height: 1.55;
+  color: var(--product-muted, #8c99a2);
+}
+
+.kb-step { background: var(--product-panel-raised, #131920); }
+.kb-step > summary { min-height: 42px; }
+
+.kb-detail textarea {
+  min-height: 96px;
+  padding: 9px 11px;
+  border-radius: 6px;
+  border: 1px solid var(--product-line-strong, rgba(255, 255, 255, 0.18));
+  background: var(--product-input-bg, #101216);
+  color: var(--product-text, #f2f2f2);
+  font: inherit;
+  font-size: 0.88rem;
+  resize: vertical;
+  width: 100%;
+}
+.kb-detail textarea:focus-visible { outline: 3px solid var(--product-cyan, #55ddff); outline-offset: 1px; }
+
+#kb-schedule-form { margin-top: 14px; padding-top: 14px; border-top: 1px dashed var(--product-line, rgba(255, 255, 255, 0.12)); }
+
+@media (max-width: 900px) {
+  .kb-layout { grid-template-columns: 1fr; }
+}

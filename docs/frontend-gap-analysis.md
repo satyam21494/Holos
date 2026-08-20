@@ -1,6 +1,6 @@
 # Holos — Frontend Gap Analysis
 
-**Audited:** 2026-08-20 · **Last updated:** 2026-08-20 (P0 + P1 + most of P2 landed)
+**Audited:** 2026-08-20 · **Last updated:** 2026-08-20 (P0, P1, most of P2, and P3 started)
 **Scope:** every HTML page, JS/TS bundle, and frontend build path in this repository, cross-referenced
 against all 144 backend HTTP endpoints.
 **Method:** static analysis of `src/main/resources/static/`, `web/`, `console/`, and every
@@ -15,12 +15,12 @@ against all 144 backend HTTP endpoints.
 | **P0** | Unlock the editor, fix the telecom 401, wire the frontend build | ✅ **Done** |
 | **P1** | Signup page, tenant console, carrier form, number binding, live status | ✅ **Done** |
 | **P2** | Edge conditions / branching, layout persistence, custom-tool API, trigger node | ⚠️ **Mostly done** — 2 items open |
-| **P3** | Knowledge base UI, call history, campaigns, frontend tests | ❌ Not started |
+| **P3** | Knowledge base UI, call history, campaigns, frontend tests | ⚠️ **Started** — KB UI + first frontend tests done |
 
 **What changed.** A customer can now sign up in a browser, land in a console, connect a carrier,
 bind an agent to a number, and see whether calls are actually answering. The graph editor is
 reachable by the roles it was built for. Coverage went from **6 endpoints with a frontend** to
-**11**, and from **0 customer-reachable product pages** to **3**.
+**16**, and from **0 customer-reachable product pages** to **4**.
 
 **Five bugs were found and fixed while building it** — four of them only discoverable by running
 the thing:
@@ -41,11 +41,18 @@ routes on it, and the editor lets you author it: a Validation step now fans out 
 "on rejection" targets. Node positions persist. `CustomToolController` exists. A trigger bar shows
 which number and carrier feed the flow.
 
-**What is still honestly missing:** two P2 items — a custom tool still cannot be *placed as a node*
-(the controller exists; `FlowNode` cannot reference a `customToolId` yet), and there is no in-editor
-test run. All of P3. And the console resolves its workspace from `?tenant=`/`localStorage`, **not**
-from a session, because this app still has no tenant browser session (§4) — the console says so
-rather than implying otherwise.
+**P3 update — knowledge has a UI, and the frontend has tests.** `/knowledge` is a real page over
+`KnowledgeBaseController`'s seven endpoints: create a base, paste text or fetch a page, schedule a
+re-fetch, and — the point of it — **ask a question and see exactly what the agent would retrieve**,
+ranked with scores. And there are now frontend tests where there were none: nine covering the
+graph ↔ canvas mapping, the riskiest frontend code, since a mistake there silently loses a node
+position or drops an edge condition rather than throwing.
+
+**What is still honestly missing:** two P2 items — a custom tool cannot be *placed as a node*
+(the controller exists; `FlowNode` cannot reference a `customToolId`), and there is no in-editor
+test run. Most of P3 — call history, campaigns, CRM, webhooks, QA, billing. And the console resolves
+its workspace from `?tenant=`/`localStorage`, **not** from a session, because this app still has no
+tenant browser session (§4) — the console says so rather than implying otherwise.
 
 ---
 
@@ -69,7 +76,7 @@ specific and bounded rather than total.
 
 ## 2. What frontend exists today
 
-### 2.1 Pages — 17 total (was 15)
+### 2.1 Pages — 18 total (was 15)
 
 | Page | Auth gate (`SecurityConfig.java`) | Category |
 |---|---|---|
@@ -82,10 +89,11 @@ specific and bounded rather than total.
 | `dashboard.html` | `hasAnyRole("ADMIN","OPERATOR","AUDITOR")` | Internal ops |
 | `signup.html` | `permitAll` | ✅ **New — customer** |
 | `console.html` | `TENANT_ADMIN`·`AGENT_DESIGNER`·`PLATFORM_ADMIN`·ops | ✅ **New — customer** |
+| `knowledge.html` | `TENANT_ADMIN`·`AGENT_DESIGNER`·`PLATFORM_ADMIN`·ops | ✅ **New — customer** |
 | `graph-editor.html` | ~~ops-only~~ → also `TENANT_ADMIN`·`AGENT_DESIGNER` | ✅ **Now customer-reachable** |
 
 **Was:** 11 of 15 marketing, 2 internal ops, **0 customer product surfaces.**
-**Now:** 17 pages — 11 marketing, 1 internal ops, **3 customer product surfaces.**
+**Now:** 18 pages — 11 marketing, 1 internal ops, **4 customer product surfaces.**
 
 > ### ✅ Fixed — the telecom landing page was dark to the public
 >
@@ -147,10 +155,11 @@ open — ✅ **now reachable by `TENANT_ADMIN`/`AGENT_DESIGNER`.**
 - **`spring-boot:run` does not hot-reload static assets.** Confirmed empirically, twice: after a
   console rebuild the stale bundle keeps serving until restart. Worth knowing before debugging a
   change that "didn't apply."
-- **Still zero *unit* frontend tests** — no Playwright/Cypress/jsdom. Partly mitigated: the new
-  pages are covered at the HTTP level by `ConsoleApiTest`, which asserts each page ships its script
-  and its real controls, and that `console.js` calls only endpoints that exist. That catches a
-  rename on either side; it does not catch a rendering regression.
+- ✅ **Frontend tests exist now** — nine in `console/src/graphMapping.test.ts` (Vitest), covering the
+  graph ↔ canvas mapping, and `npm run build` will not emit a bundle if they fail. Still no
+  component or end-to-end tests; the vanilla-JS pages are covered only at the HTTP level by
+  `ConsoleApiTest`/`KnowledgeApiTest`, which catch a rename on either side but not a rendering
+  regression.
 - **No design system.** `foundation.css` + `product-shell.css` define real tokens
   (`--product-*`), but there is no component library — every page re-implements its own controls.
 
@@ -172,10 +181,16 @@ Every API endpoint referenced by *any* frontend file in the repository:
 ++ /api/v1/tenants/{id}/telephony-credentials/{provider}  console.js
 ++ /api/v1/tenants/{id}/phone-numbers                     console.js
 ++ /api/v1/tenants/{id}/phone-numbers/{id}/agent          console.js
+++ /api/v1/tenants/{id}/knowledge-bases                   knowledge.js
+++ /api/v1/tenants/{id}/knowledge-bases/{id}/ingest/text  knowledge.js
+++ /api/v1/tenants/{id}/knowledge-bases/{id}/ingest/url   knowledge.js
+++ /api/v1/tenants/{id}/knowledge-bases/{id}/search       knowledge.js
+++ /api/v1/tenants/{id}/knowledge-bases/{id}/sync-schedule knowledge.js
 ```
 
 **Was:** 6 of 144 — four of ~97 tenant-scoped (~4%), none customer-reachable.
-**Now:** 11 of 144 — nine tenant-scoped (~9%), and the whole onboarding path is customer-reachable.
+**Now:** 16 of 144 — fourteen tenant-scoped (~14%), and onboarding plus knowledge are
+customer-reachable.
 
 ### Backend capability → frontend coverage
 
@@ -187,7 +202,7 @@ Every API endpoint referenced by *any* frontend file in the repository:
 | India DLT registration | `TenantDltRegistrationController` | 8 | ❌ none |
 | Number provisioning + agent binding | `NumberProvisioningController` | 3 | ✅ **console** (still feature-flagged off) |
 | **Agent authoring** | `AgentController` | 7 | ✅ **graph editor, now tenant-reachable** |
-| Knowledge bases | `KnowledgeBaseController` | 7 | ❌ none |
+| Knowledge bases | `KnowledgeBaseController` | 7 | ✅ **`/knowledge`** |
 | Custom webhook tools | `CustomToolDefinitionService` | 3 | ✅ **`CustomToolController`** (not yet placeable as a node) |
 | Campaigns (outbound) | `CampaignController` | 6 | ❌ none |
 | CRM sync (Zoho/LeadSquared/HubSpot/Salesforce) | `CrmController` | 4 | ❌ none |
@@ -390,12 +405,21 @@ node.
 14. ❌ **In-editor test run — not started.** `ScenarioRunner` drives a graph headlessly already, but
     it has no HTTP endpoint, so exposing "try this flow" needs a small backend surface first.
 
-### ❌ P3 — surface the rest of the backend · **not started**
+### ⚠️ P3 — surface the rest of the backend · **started**
 
-15. Knowledge base UI — 7 endpoints, still zero UI.
-16. Call history, recordings, transcripts.
-17. Campaigns, CRM, webhooks, QA, billing.
-18. A real frontend test suite (unit/e2e); `ConsoleApiTest` covers wiring only.
+15. ✅ **Knowledge base UI** (`/knowledge`). All seven endpoints reachable: create, ingest text,
+    ingest URL, schedule re-fetch, list, search. Its centrepiece is a **"what would the agent
+    find?"** query box that runs the real retrieval and ranks results *with their scores* —
+    retrieval is invisible until a caller hits it, and a top hit scoring 9% means the agent will
+    technically find something and still answer badly. The scheduled-re-fetch section is hidden for
+    text sources, because there is nothing to re-fetch pasted text from.
+16. ❌ Call history, recordings, transcripts — not started.
+17. ❌ Campaigns, CRM, webhooks, QA, billing — not started.
+18. ⚠️ **Frontend tests exist now** — nine, in `console/src/graphMapping.test.ts`, covering the
+    graph ↔ canvas mapping: stored vs fallback positions, partial positions, condition round-trips,
+    and legacy edges. `npm run build` will not produce a bundle if they fail. Still no component or
+    end-to-end tests, and the vanilla-JS pages (`console.js`, `knowledge.js`, `signup.js`) are
+    covered only at the HTTP level by `ConsoleApiTest`/`KnowledgeApiTest`.
 
 ---
 
