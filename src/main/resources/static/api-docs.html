@@ -11,6 +11,7 @@
   <link rel="stylesheet" href="/assets/api-docs.css?v=20260809g">
   <script defer src="https://unpkg.com/lucide@0.468.0/dist/umd/lucide.min.js"></script>
   <script defer src="/assets/site.js?v=20260809g"></script>
+  <script defer src="/assets/session.js?v=20260809g"></script>
 </head>
 <body class="api-reference-page">
 <a class="skip-link" href="#api-content">Skip to API reference</a>
@@ -21,12 +22,20 @@
     <span>Holos</span>
     <small>API</small>
   </a>
-  <nav aria-label="API reference navigation">
+  <nav aria-label="Product navigation">
+    <a href="/admin/dashboard"><i data-lucide="layout-dashboard"></i> Dashboard</a>
+    <a href="/console"><i data-lucide="phone-outgoing"></i> Setup</a>
+    <a href="/knowledge"><i data-lucide="book-open"></i> Knowledge</a>
+    <a href="/operations"><i data-lucide="activity"></i> Operations</a>
+    <a href="/sms-registration"><i data-lucide="message-square"></i> SMS</a>
+    <a href="/integrations"><i data-lucide="plug"></i> Integrations</a>
+    <a href="/settings"><i data-lucide="settings"></i> Settings</a>
+    <a href="/graph-editor.html"><i data-lucide="workflow"></i> Agent builder</a>
     <a href="/voice/demo"><i data-lucide="audio-lines"></i> Voice lab</a>
-    <a href="/admin/dashboard"><i data-lucide="layout-dashboard"></i> Operations</a>
-    <a href="/"><i data-lucide="arrow-up-right"></i> Platform</a>
+    <a href="/api-docs.html" aria-current="page"><i data-lucide="braces"></i> API</a>
   </nav>
-  <button class="theme-toggle" type="button" data-theme-toggle aria-label="Switch to light mode">
+  <div class="session-slot" data-session-slot></div>
+      <button class="theme-toggle" type="button" data-theme-toggle aria-label="Switch to light mode">
     <i data-lucide="sun" class="theme-toggle-icon--sun" aria-hidden="true"></i>
     <i data-lucide="moon" class="theme-toggle-icon--moon" aria-hidden="true"></i>
   </button>

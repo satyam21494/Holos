@@ -11,6 +11,7 @@
   <link rel="stylesheet" href="/assets/product-shell.css?v=20260820b">
   <link rel="stylesheet" href="/assets/console.css?v=20260820b">
   <script defer src="/assets/site.js?v=20260820b"></script>
+  <script defer src="/assets/session.js?v=20260820b"></script>
   <script defer src="/assets/knowledge.js?v=20260820b"></script>
 </head>
 <body class="product-page">
@@ -24,16 +25,18 @@
       <small>Knowledge</small>
     </a>
     <nav class="product-nav" aria-label="Product navigation">
-      <a href="/console"><span>Setup</span></a>
-      <a href="/knowledge" aria-current="page"><span>Knowledge</span></a>
-      <a href="/operations"><span>Operations</span></a>
-      <a href="/sms-registration"><span>SMS</span></a>
-      <a href="/integrations"><span>Integrations</span></a>
-      <a href="/settings"><span>Settings</span></a>
-      <a href="/graph-editor.html"><span>Agent builder</span></a>
-      <a href="/api-docs.html"><span>API</span></a>
+      <a href="/console"><i data-lucide="phone-outgoing"></i><span>Setup</span></a>
+      <a href="/knowledge" aria-current="page"><i data-lucide="book-open"></i><span>Knowledge</span></a>
+      <a href="/operations"><i data-lucide="activity"></i><span>Operations</span></a>
+      <a href="/sms-registration"><i data-lucide="message-square"></i><span>SMS</span></a>
+      <a href="/integrations"><i data-lucide="plug"></i><span>Integrations</span></a>
+      <a href="/settings"><i data-lucide="settings"></i><span>Settings</span></a>
+      <a href="/graph-editor.html"><i data-lucide="workflow"></i><span>Agent builder</span></a>
+      <a href="/voice/demo"><i data-lucide="audio-lines"></i><span>Voice lab</span></a>
+      <a href="/api-docs.html"><i data-lucide="braces"></i><span>API</span></a>
     </nav>
     <div class="product-header-meta">
+      <div class="session-slot" data-session-slot></div>
       <button class="theme-toggle" type="button" data-theme-toggle aria-label="Switch to light mode">
         <span aria-hidden="true">◐</span>
       </button>

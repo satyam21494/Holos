@@ -12,6 +12,7 @@
   <link rel="stylesheet" href="/assets/graph-editor.css?v=20260817l">
   <script defer src="https://unpkg.com/lucide@0.468.0/dist/umd/lucide.min.js"></script>
   <script defer src="/assets/site.js?v=20260809j"></script>
+  <script defer src="/assets/session.js?v=20260809j"></script>
   <script defer src="/assets/product-motion.js?v=20260809j"></script>
   <script defer src="/assets/graph-editor.js?v=20260817l"></script>
 </head>
@@ -26,19 +27,24 @@
       <small>Graph editor</small>
     </a>
     <nav class="product-nav" aria-label="Product navigation">
-      <a href="/"><i data-lucide="panels-top-left"></i><span>Platform</span></a>
-      <a href="/admin/dashboard"><i data-lucide="layout-dashboard"></i><span>Operations</span></a>
-      <a href="/admin/graph-editor" aria-current="page"><i data-lucide="workflow"></i><span>Graph editor</span></a>
+      <a href="/admin/dashboard"><i data-lucide="layout-dashboard"></i><span>Dashboard</span></a>
+      <a href="/console"><i data-lucide="phone-outgoing"></i><span>Setup</span></a>
+      <a href="/knowledge"><i data-lucide="book-open"></i><span>Knowledge</span></a>
+      <a href="/operations"><i data-lucide="activity"></i><span>Operations</span></a>
+      <a href="/sms-registration"><i data-lucide="message-square"></i><span>SMS</span></a>
+      <a href="/integrations"><i data-lucide="plug"></i><span>Integrations</span></a>
+      <a href="/settings"><i data-lucide="settings"></i><span>Settings</span></a>
+      <a href="/graph-editor.html" aria-current="page"><i data-lucide="workflow"></i><span>Agent builder</span></a>
       <a href="/voice/demo"><i data-lucide="audio-lines"></i><span>Voice lab</span></a>
       <a href="/api-docs.html"><i data-lucide="braces"></i><span>API</span></a>
     </nav>
     <div class="product-header-meta">
+      <div class="session-slot" data-session-slot></div>
       <button class="theme-toggle" type="button" data-theme-toggle aria-label="Switch to light mode">
         <i data-lucide="sun" class="theme-toggle-icon--sun" aria-hidden="true"></i>
         <i data-lucide="moon" class="theme-toggle-icon--moon" aria-hidden="true"></i>
       </button>
       <span class="product-live"><i class="product-status-dot"></i> Live API</span>
-      <span class="product-user"><i><i data-lucide="user-round"></i></i><span>Holos operator<small>Agent builder</small></span></span>
     </div>
   </div>
 </header>

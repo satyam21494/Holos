@@ -1,0 +1,90 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <script>try{if(localStorage.getItem("holos-theme")==="light"){document.documentElement.setAttribute("data-theme","light")}}catch(e){}</script>
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="description" content="Sign in to your Holos workspace.">
+  <meta name="theme-color" content="#050608">
+  <title>Sign in — Holos</title>
+  <link rel="stylesheet" href="/assets/foundation.css?v=20260820c">
+  <link rel="stylesheet" href="/assets/product-shell.css?v=20260820c">
+  <link rel="stylesheet" href="/assets/console.css?v=20260820c">
+  <script defer src="/assets/site.js?v=20260820c"></script>
+  <script defer src="/assets/signin.js?v=20260820c"></script>
+</head>
+<body class="product-page">
+<a class="skip-link" href="#signin-form">Skip to the sign-in form</a>
+
+<header class="product-header">
+  <div class="product-header-inner">
+    <a class="product-brand" href="/" aria-label="Holos home">
+      <span class="brand-symbol" aria-hidden="true"><i></i><i></i><i></i></span>
+      <span>Holos</span>
+      <small>Sign in</small>
+    </a>
+    <div class="product-header-meta">
+      <button class="theme-toggle" type="button" data-theme-toggle aria-label="Switch to light mode">
+        <span aria-hidden="true">◐</span>
+      </button>
+    </div>
+  </div>
+</header>
+
+<main class="signup-main">
+  <span class="product-kicker">Sign in</span>
+  <h1>Open your console.</h1>
+  <p class="lede">
+    Sign in with your workspace and an API key. Once you are in, every page knows which workspace
+    it is looking at, so you never type the id again.
+  </p>
+
+  <div class="signup-card">
+    <div class="signin-modes" role="tablist" aria-label="How you sign in">
+      <button type="button" role="tab" id="mode-workspace" aria-selected="true"
+              aria-controls="signin-form" data-signin-mode="workspace">
+        <strong>Workspace</strong>
+        <small>You are a customer</small>
+      </button>
+      <button type="button" role="tab" id="mode-platform" aria-selected="false" tabindex="-1"
+              aria-controls="signin-form" data-signin-mode="platform">
+        <strong>Holos team</strong>
+        <small>Internal account</small>
+      </button>
+    </div>
+
+    <div class="note is-err" id="signin-error" hidden role="alert"></div>
+    <div class="note is-ok" id="signin-signedout" hidden>You are signed out.</div>
+
+    <form id="signin-form" method="post" action="/signin">
+      <div class="field">
+        <label for="account" data-signin-label-account>Workspace ID</label>
+        <input id="account" name="account" autocomplete="organization" autocapitalize="none"
+               spellcheck="false" placeholder="acme-bank" required autofocus>
+        <span class="hint" data-signin-hint-account>The id you chose at signup. It appears in every API path.</span>
+      </div>
+
+      <div class="field">
+        <label for="secret" data-signin-label-secret>API key</label>
+        <input id="secret" name="secret" type="password" autocomplete="current-password"
+               spellcheck="false" placeholder="hlk_…" required>
+        <span class="hint" data-signin-hint-secret>
+          The key shown once when you created the workspace, or any key you have issued since in
+          Settings. Revoking that key signs this session out.
+        </span>
+      </div>
+
+      <button class="btn btn-primary" type="submit" id="signin-submit">Sign in</button>
+    </form>
+
+    <p class="signin-alt" data-signin-alt-workspace>
+      No workspace yet? <a href="/signup">Create one</a> — it issues your first API key.
+    </p>
+    <p class="signin-alt" data-signin-alt-platform hidden>
+      Internal accounts are configured under <code>agent.security.users</code>, not self-serve.
+    </p>
+  </div>
+</main>
+
+</body>
+</html>

@@ -1094,3 +1094,84 @@
   .dlt-track { grid-template-columns: repeat(4, 1fr); row-gap: 14px; }
   .dlt-step::before, .dlt-step::after { display: none; }
 }
+
+/* ---------- sign-in ---------- */
+
+.signin-modes {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 8px;
+  margin-bottom: 20px;
+}
+.signin-modes button {
+  display: grid;
+  gap: 3px;
+  padding: 11px 13px;
+  text-align: left;
+  border: 1px solid var(--product-line, rgba(255, 255, 255, 0.12));
+  border-radius: 8px;
+  background: var(--product-black, #050608);
+  color: var(--product-muted, #8c99a2);
+  cursor: pointer;
+  transition: border-color 0.15s ease, color 0.15s ease, background 0.15s ease;
+}
+.signin-modes button strong { font-size: 0.86rem; font-weight: 600; }
+.signin-modes button small { font-size: 0.74rem; }
+.signin-modes button:hover { border-color: var(--product-line-strong, rgba(255, 255, 255, 0.24)); }
+.signin-modes button[aria-selected="true"] {
+  border-color: var(--product-signal, #e6ff63);
+  background: rgba(230, 255, 99, 0.06);
+  color: var(--product-text, #e8edf2);
+}
+.signin-modes button:focus-visible {
+  outline: 2px solid var(--product-signal, #e6ff63);
+  outline-offset: 2px;
+}
+
+.signin-alt {
+  margin: 16px 0 0;
+  font-size: 0.82rem;
+  color: var(--product-muted, #8c99a2);
+  line-height: 1.55;
+}
+.signin-alt a { color: var(--product-signal, #e6ff63); }
+.signin-alt code {
+  font-family: "SFMono-Regular", Consolas, "Liberation Mono", monospace;
+  font-size: 0.78rem;
+}
+
+#signin-submit { width: 100%; margin-top: 4px; }
+
+/* ---------- signed-in header control ---------- */
+
+.session-user > i { border-color: rgba(230, 255, 99, 0.3); color: var(--product-signal, #e6ff63); }
+.session-user strong { font-size: 10px; font-weight: 700; }
+.session-signout { margin: 0; }
+
+.btn-small {
+  padding: 5px 10px;
+  font-size: 0.76rem;
+  border-radius: 6px;
+}
+
+@media (max-width: 720px) {
+  .signin-modes { grid-template-columns: 1fr; }
+  .session-user span { display: none; }
+}
+
+.tenant-bar.is-session-scoped input {
+  border-color: transparent;
+  background: transparent;
+  color: var(--product-text, #e8edf2);
+  font-weight: 600;
+  cursor: default;
+}
+.tenant-bar-source {
+  font-size: 0.74rem;
+  color: var(--product-muted, #8c99a2);
+  letter-spacing: 0.02em;
+}
+
+/* The fields are bare .field elements with no grid wrapper of their own, unlike the signup form's
+   .field-grid, so the gap has to come from the form. */
+#signin-form { display: grid; gap: 18px; }

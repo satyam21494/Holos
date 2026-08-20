@@ -8,10 +8,10 @@
  *   GET  /api/v1/tenants/{t}/agents
  *   GET  /api/v1/tenants/{t}/agents/{a}/versions
  *
- * The workspace id comes from ?tenant=, then localStorage, then the field in the header bar.
- * It is deliberately NOT claimed to be session-derived: this app has no tenant browser session
- * yet (SSO is off by default and lands on a JSON whoami), so pretending otherwise would be a lie
- * in the UI. See docs/frontend-gap-analysis.md §4.
+ * The workspace id comes from the signed-in session when there is one, then ?tenant=, then the
+ * last one used. A workspace sign-in (/signin) carries its tenant on the principal, so the bar in
+ * the header becomes read-only and states where the value came from rather than asking for it.
+ * A platform account has no single workspace and keeps the picker -- see holosResolveWorkspace.
  */
 (function () {
   "use strict";
@@ -356,9 +356,7 @@
     if (event.key === "Enter") { event.preventDefault(); load(tenantInput.value); }
   });
 
-  var fromQuery = new URLSearchParams(window.location.search).get("tenant");
-  var remembered = null;
-  try { remembered = localStorage.getItem("holos-tenant"); } catch (e) { /* storage off */ }
-  var initial = fromQuery || remembered;
-  if (initial) { tenantInput.value = initial; load(initial); }
+  // Session first, then ?tenant=, then the last one used. See holosResolveWorkspace in session.js:
+  // a signed-in workspace fixes this bar, a platform account keeps it a picker.
+  window.holosResolveWorkspace({ input: tenantInput, load: load });
 })();

@@ -62,7 +62,10 @@ class DashboardApiTest {
                 .getContentAsString();
 
         assertThat(page)
-                .contains("Holos Operations")
+                // Was "Holos Operations" -- renamed once /operations became a real, different
+                // tenant page, so the staff dashboard's own title stopped being safe to reuse
+                // for it. See ConsoleController and the unified product nav.
+                .contains("Holos Dashboard")
                 .contains("/api/v1/admin/dashboard")
                 .contains("/assets/dashboard.js")
                 .contains("Recent Calls")

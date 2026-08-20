@@ -2,6 +2,21 @@ server:
   port: ${PORT:8080}
   shutdown: graceful
   forward-headers-strategy: framework
+  servlet:
+    session:
+      cookie:
+        # The console signs in against the same chain that serves the API, and that chain has CSRF
+        # disabled for the webhook and API-key senders that cannot carry a token. SameSite=Lax is
+        # what stops another origin from riding this cookie on a state-changing request; it is load
+        # bearing, not hygiene. http-only keeps it away from page scripts.
+        #
+        # `secure` is deliberately left unset rather than pinned true: unset means Tomcat marks the
+        # cookie Secure exactly when the request arrived over HTTPS, which is right in production
+        # (forward-headers-strategy: framework makes it read X-Forwarded-Proto behind a proxy) and
+        # still lets a plain-http local run sign in. Pinning it true would silently break every
+        # local login instead.
+        same-site: lax
+        http-only: true
 
 spring:
   application:
