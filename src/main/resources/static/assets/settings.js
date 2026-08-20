@@ -316,9 +316,7 @@
     if (e.key === "Enter") { e.preventDefault(); load(tenantInput.value); }
   });
 
-  var fromQuery = new URLSearchParams(window.location.search).get("tenant");
-  var remembered = null;
-  try { remembered = localStorage.getItem("holos-tenant"); } catch (e) { /* storage off */ }
-  var initial = fromQuery || remembered;
-  if (initial) { tenantInput.value = initial; load(initial); }
+  // Session first, then ?tenant=, then the last one used. See holosResolveWorkspace in session.js:
+  // a signed-in workspace fixes this bar, a platform account keeps it a picker.
+  window.holosResolveWorkspace({ input: tenantInput, load: load });
 })();

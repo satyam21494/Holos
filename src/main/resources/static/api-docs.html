@@ -11,6 +11,7 @@
   <link rel="stylesheet" href="/assets/api-docs.css?v=20260809g">
   <script defer src="https://unpkg.com/lucide@0.468.0/dist/umd/lucide.min.js"></script>
   <script defer src="/assets/site.js?v=20260809g"></script>
+  <script defer src="/assets/session.js?v=20260809g"></script>
 </head>
 <body class="api-reference-page">
 <a class="skip-link" href="#api-content">Skip to API reference</a>
@@ -26,7 +27,8 @@
     <a href="/admin/dashboard"><i data-lucide="layout-dashboard"></i> Operations</a>
     <a href="/"><i data-lucide="arrow-up-right"></i> Platform</a>
   </nav>
-  <button class="theme-toggle" type="button" data-theme-toggle aria-label="Switch to light mode">
+  <div class="session-slot" data-session-slot></div>
+      <button class="theme-toggle" type="button" data-theme-toggle aria-label="Switch to light mode">
     <i data-lucide="sun" class="theme-toggle-icon--sun" aria-hidden="true"></i>
     <i data-lucide="moon" class="theme-toggle-icon--moon" aria-hidden="true"></i>
   </button>

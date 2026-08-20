@@ -19,6 +19,17 @@ import org.springframework.web.bind.annotation.GetMapping;
 @Controller
 public class ConsoleController {
 
+    /**
+     * Forwarded, not redirected, unlike every other route here: the sign-in page needs to keep the
+     * {@code ?error} / {@code ?signedout} query Spring Security puts on the URL, and a redirect to
+     * {@code /signin.html} would drop it — leaving a failed sign-in looking identical to a fresh
+     * one.
+     */
+    @GetMapping("/signin")
+    public String signIn() {
+        return "forward:/signin.html";
+    }
+
     @GetMapping("/signup")
     public String signup() {
         return "redirect:/signup.html";

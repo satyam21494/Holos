@@ -27,7 +27,18 @@ import org.springframework.security.oauth2.jwt.NimbusJwtDecoder;
 import org.springframework.security.oauth2.server.resource.authentication.JwtAuthenticationConverter;
 import org.springframework.security.provisioning.InMemoryUserDetailsManager;
 import org.springframework.security.saml2.provider.service.authentication.OpenSaml4AuthenticationProvider;
+import com.holos.security.login.WorkspaceApiKeyAuthenticationProvider;
+import org.springframework.security.authentication.AuthenticationManager;
+import org.springframework.security.authentication.dao.DaoAuthenticationProvider;
+import org.springframework.security.crypto.factory.PasswordEncoderFactories;
+import org.springframework.security.web.AuthenticationEntryPoint;
 import org.springframework.security.web.SecurityFilterChain;
+import org.springframework.security.web.authentication.DelegatingAuthenticationEntryPoint;
+import org.springframework.security.web.authentication.LoginUrlAuthenticationEntryPoint;
+import org.springframework.security.web.authentication.www.BasicAuthenticationEntryPoint;
+import org.springframework.security.web.util.matcher.MediaTypeRequestMatcher;
+import org.springframework.http.MediaType;
+import java.util.LinkedHashMap;
 import org.springframework.security.web.authentication.UsernamePasswordAuthenticationFilter;
 import org.springframework.security.web.util.matcher.AntPathRequestMatcher;
 import org.springframework.web.cors.CorsConfiguration;
@@ -39,19 +50,96 @@ import org.springframework.web.cors.UrlBasedCorsConfigurationSource;
 @EnableMethodSecurity
 public class SecurityConfig {
 
+    /**
+     * Not {@code /login}: Spring Security owns that namespace for the SSO callbacks
+     * ({@code /login/oauth2/code/**}, {@code /login/saml2/sso/**}), and {@link #ssoFilterChain}
+     * already claims {@code /login/**} wholesale. A separate path avoids the collision instead of
+     * negotiating with it.
+     */
+    private static final String SIGN_IN_PATH = "/signin";
+
     private final AgentProperties properties;
     private final ApiKeyLookup apiKeyLookup;
+    private final WorkspaceApiKeyAuthenticationProvider workspaceApiKeyAuthenticationProvider;
 
-    public SecurityConfig(AgentProperties properties, ApiKeyLookup apiKeyLookup) {
+    public SecurityConfig(
+            AgentProperties properties,
+            ApiKeyLookup apiKeyLookup,
+            WorkspaceApiKeyAuthenticationProvider workspaceApiKeyAuthenticationProvider
+    ) {
         this.properties = properties;
         this.apiKeyLookup = apiKeyLookup;
+        this.workspaceApiKeyAuthenticationProvider = workspaceApiKeyAuthenticationProvider;
+    }
+
+    /**
+     * Why the main chain stopped being {@link SessionCreationPolicy#STATELESS}.
+     *
+     * <p>The console pages and the API they call live on this one chain. A sign-in page that
+     * created a session the API half of the chain then ignored would be worse than no sign-in page
+     * at all: the customer would fill in a form to reach {@code /console}, and then the browser's
+     * native Basic dialog would still pop up on the first {@code fetch}. So the session has to be
+     * readable here, or the page cannot work.
+     *
+     * <p>{@code IF_REQUIRED} does not make anything stateful that was not already: an API key, a
+     * bearer token, or a Basic header still authenticates on its own and never causes a session to
+     * be created. Only an interactive sign-in does.
+     *
+     * <p>The tradeoff this does introduce is CSRF exposure — cookie-borne credentials are sent by
+     * the browser automatically, which header-borne ones are not — and CSRF is disabled on this
+     * chain (it always has been, for the webhook and API-key senders that cannot carry a token).
+     * That is mitigated by the session cookie being {@code SameSite=Lax}, set in
+     * {@code application.yml}, which stops other origins from riding it on state-changing requests.
+     * Turning CSRF on properly is a larger change than a sign-in page should carry, and is called
+     * out rather than assumed away.
+     */
+    /**
+     * Built explicitly rather than left to auto-configuration, because the moment a second
+     * {@link org.springframework.security.authentication.AuthenticationProvider} is registered on
+     * the chain, Spring stops contributing the {@code DaoAuthenticationProvider} it would
+     * otherwise derive from the {@link UserDetailsService} bean -- silently taking username and
+     * password authentication away from every built-in account, Basic included. Naming both
+     * providers here keeps that explicit.
+     *
+     * <p>Order matters: the built-in accounts are tried first, then the workspace API key. Neither
+     * can shadow the other -- a username is not a workspace id -- but a workspace sign-in should
+     * not pay a password hash comparison it can never satisfy.
+     */
+    private AuthenticationManager authenticationManager() {
+        DaoAuthenticationProvider builtInAccounts = new DaoAuthenticationProvider();
+        builtInAccounts.setUserDetailsService(userDetailsService());
+        builtInAccounts.setPasswordEncoder(PasswordEncoderFactories.createDelegatingPasswordEncoder());
+        return new ProviderManager(builtInAccounts, workspaceApiKeyAuthenticationProvider);
+    }
+
+    private AuthenticationEntryPoint browserAwareAuthenticationEntryPoint() {
+        LinkedHashMap<org.springframework.security.web.util.matcher.RequestMatcher, AuthenticationEntryPoint> entryPoints =
+                new LinkedHashMap<>();
+        // ignoredMediaTypes(ALL) is the load-bearing line. Without it any client sending
+        // `Accept: */*` -- curl, MockMvc, most API clients -- matches TEXT_HTML and gets a 302 to
+        // the sign-in page instead of the 401 it expects. Only a request that explicitly asks for
+        // HTML (i.e. a browser navigating) should be redirected.
+        MediaTypeRequestMatcher browser = new MediaTypeRequestMatcher(MediaType.TEXT_HTML);
+        browser.setUseEquals(true);
+        browser.setIgnoredMediaTypes(java.util.Set.of(MediaType.ALL));
+        entryPoints.put(browser, new LoginUrlAuthenticationEntryPoint(SIGN_IN_PATH));
+
+        BasicAuthenticationEntryPoint basic = new BasicAuthenticationEntryPoint();
+        basic.setRealmName("Realm");
+        basic.afterPropertiesSet();
+
+        DelegatingAuthenticationEntryPoint delegating = new DelegatingAuthenticationEntryPoint(entryPoints);
+        delegating.setDefaultEntryPoint(basic);
+        return delegating;
     }
 
     /**
      * The SSO login flow (redirect to a tenant's IdP, get redirected back) is inherently a
-     * browser, session-based interaction -- unlike the rest of this API, which is deliberately
-     * {@link SessionCreationPolicy#STATELESS}. Rather than weaken the main chain's session policy,
-     * this is a genuinely separate {@link SecurityFilterChain}, matched only to the SSO-specific
+     * browser, session-based interaction. It stays a genuinely separate
+     * {@link SecurityFilterChain} because it owns a distinct set of paths and its own IdP-backed
+     * providers, not because of session policy -- the main chain is now {@code IF_REQUIRED} too,
+     * for the interactive sign-in at {@code /signin} (see
+     * {@link #browserAwareAuthenticationEntryPoint()}). Matched only to the SSO-specific
      * paths, ordered before the main chain so those paths never fall through to it. Off by default
      * ({@code agent.security.sso.enabled=false}) like every other real provider integration in this
      * codebase -- when disabled, this bean does not exist at all, and {@code /oauth2/**}/
@@ -140,8 +228,31 @@ public class SecurityConfig {
         http
                 .csrf(AbstractHttpConfigurer::disable)
                 .cors(Customizer.withDefaults())
-                .sessionManagement(session -> session.sessionCreationPolicy(SessionCreationPolicy.STATELESS))
+                .sessionManagement(session -> session.sessionCreationPolicy(SessionCreationPolicy.IF_REQUIRED))
                 .httpBasic(Customizer.withDefaults())
+                // A browser gets the sign-in page; anything else keeps the 401 + WWW-Authenticate
+                // it has always got, so curl, the API clients, and the webhook senders are unaffected.
+                .authenticationManager(authenticationManager())
+                .exceptionHandling(exceptions -> exceptions
+                        .authenticationEntryPoint(browserAwareAuthenticationEntryPoint()))
+                .formLogin(form -> form
+                        .loginPage(SIGN_IN_PATH)
+                        .loginProcessingUrl(SIGN_IN_PATH)
+                        .usernameParameter("account")
+                        .passwordParameter("secret")
+                        .defaultSuccessUrl("/console", true)
+                        .failureUrl(SIGN_IN_PATH + "?error")
+                        .permitAll())
+                .logout(logout -> logout
+                        // Pinned to POST explicitly. CSRF is disabled on this chain, and with no
+                        // CSRF token to require, Spring's LogoutFilter matches *any* method on the
+                        // logout URL -- so a plain <a href="/signout"> would end the session, and
+                        // so would anything that follows links on the user's behalf.
+                        .logoutRequestMatcher(new AntPathRequestMatcher("/signout", "POST"))
+                        .logoutSuccessUrl(SIGN_IN_PATH + "?signedout")
+                        .invalidateHttpSession(true)
+                        .deleteCookies("JSESSIONID")
+                        .permitAll())
                 .addFilterBefore(
                         new ServiceApiKeyAuthenticationFilter(security, apiKeyLookup),
                         UsernamePasswordAuthenticationFilter.class
@@ -190,6 +301,7 @@ public class SecurityConfig {
                         // /api/v1/signup itself is -- there is no principal to authenticate as
                         // before the tenant exists.
                         .requestMatchers("/signup", "/signup.html").permitAll()
+                        .requestMatchers(SIGN_IN_PATH, "/signin.html", "/api/session").permitAll()
                         // Platform-operator surfaces: genuinely internal, unchanged.
                         .requestMatchers(
                                 "/admin/dashboard", "/dashboard.html",

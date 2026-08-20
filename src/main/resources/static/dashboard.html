@@ -12,6 +12,7 @@
   <link rel="stylesheet" href="/assets/dashboard.css?v=20260809j">
   <script defer src="https://unpkg.com/lucide@0.468.0/dist/umd/lucide.min.js"></script>
   <script defer src="/assets/site.js?v=20260809j"></script>
+  <script defer src="/assets/session.js?v=20260809j"></script>
   <script defer src="/assets/product-motion.js?v=20260809j"></script>
   <script defer src="/assets/dashboard.js?v=20260809j"></script>
 </head>
@@ -33,12 +34,12 @@
       <a href="/api-docs.html"><i data-lucide="braces"></i><span>API</span></a>
     </nav>
     <div class="product-header-meta">
+      <div class="session-slot" data-session-slot></div>
       <button class="theme-toggle" type="button" data-theme-toggle aria-label="Switch to light mode">
         <i data-lucide="sun" class="theme-toggle-icon--sun" aria-hidden="true"></i>
         <i data-lucide="moon" class="theme-toggle-icon--moon" aria-hidden="true"></i>
       </button>
       <span class="product-live"><i class="product-status-dot"></i> Runtime online</span>
-      <span class="product-user"><i><i data-lucide="user-round"></i></i><span>Holos operator<small>Live review</small></span></span>
     </div>
   </div>
 </header>
