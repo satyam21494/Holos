@@ -1,0 +1,77 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <script>try{if(localStorage.getItem("holos-theme")==="light"){document.documentElement.setAttribute("data-theme","light")}}catch(e){}</script>
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="description" content="Register for India SMS under the DLT regime, step by step.">
+  <meta name="theme-color" content="#050608">
+  <title>SMS registration — Holos</title>
+  <link rel="stylesheet" href="/assets/foundation.css?v=20260820d">
+  <link rel="stylesheet" href="/assets/product-shell.css?v=20260820d">
+  <link rel="stylesheet" href="/assets/console.css?v=20260820d">
+  <script defer src="/assets/site.js?v=20260820d"></script>
+  <script defer src="/assets/dlt.js?v=20260820d"></script>
+</head>
+<body class="product-page">
+<a class="skip-link" href="#dlt-main">Skip to SMS registration</a>
+
+<header class="product-header">
+  <div class="product-header-inner">
+    <a class="product-brand" href="/" aria-label="Holos home">
+      <span class="brand-symbol" aria-hidden="true"><i></i><i></i><i></i></span>
+      <span>Holos</span>
+      <small>SMS registration</small>
+    </a>
+    <nav class="product-nav" aria-label="Product navigation">
+      <a href="/console"><span>Setup</span></a>
+      <a href="/knowledge"><span>Knowledge</span></a>
+      <a href="/operations"><span>Operations</span></a>
+      <a href="/sms-registration" aria-current="page"><span>SMS</span></a>
+      <a href="/graph-editor.html"><span>Agent builder</span></a>
+    </nav>
+    <div class="product-header-meta">
+      <button class="theme-toggle" type="button" data-theme-toggle aria-label="Switch to light mode">
+        <span aria-hidden="true">◐</span>
+      </button>
+    </div>
+  </div>
+</header>
+
+<main class="console-main" id="dlt-main">
+
+  <div class="console-intro">
+    <span class="product-kicker">India · DLT</span>
+    <h1>Register before you can send SMS.</h1>
+    <p>
+      Indian regulation requires every commercial SMS sender to register on a DLT platform — the
+      company, the sender id, and the exact message text, each approved separately. Holos cannot do
+      that for you: the approvals happen on your DLT platform's own dashboard. What it does is track
+      exactly where you are, and hold the ids they issue so your messages actually send.
+    </p>
+  </div>
+
+  <div class="tenant-bar">
+    <label for="tenant-id">Workspace</label>
+    <input id="tenant-id" placeholder="acme-bank" autocomplete="off" spellcheck="false">
+    <button class="btn" type="button" id="load-workspace">Load</button>
+  </div>
+
+  <!-- Progress across a pipeline that is strictly forward and mostly external. Showing all seven
+       steps at once is the point: a compliance officer needs to see how much is left and which of
+       it is waiting on someone else. -->
+  <section class="dlt-progress" aria-labelledby="dlt-progress-title">
+    <div class="dlt-progress-head">
+      <span class="panel-title" id="dlt-progress-title">Registration progress</span>
+      <span class="dlt-state" id="dlt-state">Load a workspace</span>
+    </div>
+    <ol class="dlt-track" id="dlt-track"></ol>
+    <p class="dlt-guidance" id="dlt-guidance"></p>
+  </section>
+
+  <div id="dlt-panel"></div>
+  <div class="note" id="dlt-note" hidden></div>
+</main>
+
+</body>
+</html>

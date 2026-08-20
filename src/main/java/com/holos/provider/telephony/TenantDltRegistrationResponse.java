@@ -33,27 +33,50 @@ public record TenantDltRegistrationResponse(
         );
     }
 
+    /**
+     * Names the concrete real-world action to take next. Deliberately describes the action rather
+     * than the HTTP call that records it: for every step but the last, the work genuinely happens
+     * on the DLT platform's own dashboard, and Holos only stores what that platform issues. The
+     * earlier wording ("call POST .../entity/confirm") was written when curl was the only client;
+     * it reads as nonsense next to a button, and an API caller finds the endpoint in the OpenAPI
+     * spec anyway.
+     */
     private static String guidanceFor(TenantDltRegistration registration) {
+        String platform = platformName(registration.getDltPlatform());
         return switch (registration.getStatus()) {
-            case NOT_STARTED -> "Start registration to begin.";
-            case ENTITY_SUBMITTED -> "Register '" + registration.getCompanyName() + "' as a Principal Entity on "
-                    + registration.getDltPlatform() + " using the GST/PAN/signatory details you provided. Once "
-                    + "approved, call POST .../entity/confirm with the Principal Entity id it issues you.";
-            case ENTITY_APPROVED -> "Principal Entity " + registration.getPrincipalEntityId() + " is approved. "
-                    + "Register your desired sender id under it via POST .../sender-id.";
-            case SENDER_ID_SUBMITTED -> "Register sender id '" + registration.getDesiredSenderId() + "' on "
-                    + registration.getDltPlatform() + " under Principal Entity " + registration.getPrincipalEntityId()
-                    + ". Once approved, call POST .../sender-id/confirm with the approved sender id.";
-            case SENDER_ID_APPROVED -> "Sender id " + registration.getApprovedSenderId() + " is approved. "
-                    + "Submit the exact SMS template text you'll send via POST .../template.";
-            case TEMPLATE_SUBMITTED -> "Register this exact template text under sender id "
-                    + registration.getApprovedSenderId() + " on " + registration.getDltPlatform()
-                    + ". Once approved, call POST .../template/confirm with the DLT template id it issues you.";
-            case TEMPLATE_APPROVED -> "Everything is DLT-approved. Call POST .../activate to start sending -- "
-                    + "omit Exotel account details to use the platform's shared Exotel account (still billed to "
-                    + "you per message), or supply your own to use your own Exotel account instead.";
-            case ACTIVE -> "Active. SMS now sends under your own registered sender id "
+            case NOT_STARTED -> "Start the registration with your company's GST, PAN and authorised signatory.";
+            case ENTITY_SUBMITTED -> "On " + platform + ", register '" + registration.getCompanyName()
+                    + "' as a Principal Entity using the GST, PAN and signatory details you entered. "
+                    + "When it is approved, record the Principal Entity id they issue.";
+            case ENTITY_APPROVED -> "Principal Entity " + registration.getPrincipalEntityId()
+                    + " is approved. Choose the six-character sender id you want to send from.";
+            case SENDER_ID_SUBMITTED -> "On " + platform + ", register sender id '"
+                    + registration.getDesiredSenderId() + "' under Principal Entity "
+                    + registration.getPrincipalEntityId() + ". When it is approved, record the approved sender id.";
+            case SENDER_ID_APPROVED -> "Sender id " + registration.getApprovedSenderId()
+                    + " is approved. Enter the exact SMS text you intend to send.";
+            case TEMPLATE_SUBMITTED -> "On " + platform + ", register this exact template text under sender id "
+                    + registration.getApprovedSenderId()
+                    + ". When it is approved, record the DLT template id they issue.";
+            case TEMPLATE_APPROVED -> "Everything is DLT-approved. Activate to start sending — use the "
+                    + "platform's shared Exotel account (still billed to you per message), or connect your own.";
+            case ACTIVE -> "Active. SMS sends under your own registered sender id "
                     + registration.getApprovedSenderId() + ".";
+        };
+    }
+
+    /** The platforms' own names, rather than the enum constant — a compliance officer recognises
+     * "Jio TrueConnect", not "JIO_TRUECONNECT". */
+    private static String platformName(DltPlatform platform) {
+        if (platform == null) {
+            return "your DLT platform";
+        }
+        return switch (platform) {
+            case JIO_TRUECONNECT -> "Jio TrueConnect";
+            case AIRTEL_SMARTPING -> "Airtel SmartPing";
+            case VODAFONE_IDEA_DLT -> "Vodafone Idea DLT";
+            case TANLA_VILPOWER -> "Tanla Vilpower";
+            case OTHER -> "your DLT platform";
         };
     }
 }

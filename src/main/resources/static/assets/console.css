@@ -906,3 +906,191 @@
 @media (prefers-reduced-motion: reduce) {
   .skeleton { animation: none; }
 }
+
+/* ---------- DLT / SMS registration ---------- */
+
+.dlt-progress {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  padding: 18px;
+  border: 1px solid var(--product-line, rgba(255, 255, 255, 0.12));
+  border-radius: var(--product-radius, 8px);
+  background: var(--product-panel, #0e1217);
+}
+
+.dlt-progress-head { display: flex; align-items: baseline; gap: 12px; }
+
+.dlt-state {
+  margin-left: auto;
+  font-size: 0.8rem;
+  font-weight: 700;
+  font-family: "SFMono-Regular", Consolas, "Liberation Mono", monospace;
+}
+.dlt-state.is-active { color: var(--product-green, #60e6ad); }
+.dlt-state.is-progress { color: var(--product-amber, #ffb340); }
+.dlt-state.is-idle { color: var(--product-muted, #8c99a2); }
+
+/* Seven steps shown at once, deliberately: a compliance officer needs to see how much is left and
+   which of it is waiting on someone else, not just the step in front of them. */
+.dlt-track {
+  display: grid;
+  grid-template-columns: repeat(7, 1fr);
+  gap: 0;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.dlt-step {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 6px;
+  padding-top: 16px;
+  text-align: center;
+}
+/* The connecting rail, drawn behind the dots. */
+.dlt-step::before {
+  content: "";
+  position: absolute;
+  top: 21px;
+  left: 0;
+  right: 50%;
+  height: 2px;
+  background: var(--product-line, rgba(255, 255, 255, 0.12));
+}
+.dlt-step::after {
+  content: "";
+  position: absolute;
+  top: 21px;
+  left: 50%;
+  right: 0;
+  height: 2px;
+  background: var(--product-line, rgba(255, 255, 255, 0.12));
+}
+.dlt-step:first-child::before,
+.dlt-step:last-child::after { display: none; }
+.dlt-step.is-done::before,
+.dlt-step.is-done::after,
+.dlt-step.is-current::before { background: var(--product-green, #60e6ad); }
+
+.dlt-dot {
+  position: relative;
+  z-index: 1;
+  width: 11px;
+  height: 11px;
+  border-radius: 50%;
+  background: var(--product-panel, #0e1217);
+  border: 2px solid var(--product-line-strong, rgba(255, 255, 255, 0.22));
+}
+.dlt-step.is-done .dlt-dot {
+  background: var(--product-green, #60e6ad);
+  border-color: var(--product-green, #60e6ad);
+}
+.dlt-step.is-current .dlt-dot {
+  border-color: var(--product-amber, #ffb340);
+  background: var(--product-amber, #ffb340);
+  box-shadow: 0 0 0 4px color-mix(in srgb, var(--product-amber, #ffb340) 22%, transparent);
+}
+
+.dlt-step-label { font-size: 0.72rem; color: var(--product-muted, #8c99a2); }
+.dlt-step.is-current .dlt-step-label { color: var(--product-text, #f4f7f6); font-weight: 700; }
+.dlt-step.is-todo .dlt-step-label { color: var(--product-dim, #5f6a72); }
+
+.dlt-ext {
+  font-size: 0.6rem;
+  text-transform: uppercase;
+  letter-spacing: 0.07em;
+  color: var(--product-dim, #5f6a72);
+  border: 1px solid var(--product-line, rgba(255, 255, 255, 0.12));
+  border-radius: 999px;
+  padding: 1px 6px;
+}
+
+.dlt-guidance {
+  margin: 0;
+  padding-top: 12px;
+  border-top: 1px solid var(--product-line-soft, rgba(255, 255, 255, 0.07));
+  font-size: 0.88rem;
+  line-height: 1.55;
+  color: var(--product-text, #f4f7f6);
+}
+
+.dlt-card {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  padding: 20px;
+  border: 1px solid var(--product-line, rgba(255, 255, 255, 0.12));
+  border-radius: var(--product-radius, 8px);
+  background: var(--product-panel, #0e1217);
+}
+.dlt-card.is-active { border-color: color-mix(in srgb, var(--product-green, #60e6ad) 45%, transparent); }
+
+.dlt-card h2 { margin: 0; font-size: 1.05rem; letter-spacing: -0.012em; }
+
+.dlt-lede {
+  margin: 0;
+  font-size: 0.88rem;
+  line-height: 1.6;
+  color: var(--product-muted, #8c99a2);
+  max-width: 72ch;
+}
+
+/* The half of a step that Holos cannot do. Visually separated so nobody mistakes this page for the
+   thing that grants approval. */
+.dlt-external {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: 12px 14px;
+  border-radius: 8px;
+  border: 1px dashed var(--product-line-strong, rgba(255, 255, 255, 0.2));
+  background: var(--product-panel-raised, #131920);
+}
+.dlt-external-tag {
+  font-size: 0.64rem;
+  text-transform: uppercase;
+  letter-spacing: 0.09em;
+  font-weight: 700;
+  color: var(--product-amber, #ffb340);
+}
+.dlt-external p {
+  margin: 0;
+  font-size: 0.86rem;
+  line-height: 1.55;
+  color: var(--product-muted, #8c99a2);
+}
+
+.dlt-card form { display: flex; flex-direction: column; gap: 12px; }
+.dlt-card textarea {
+  padding: 9px 11px;
+  border-radius: 6px;
+  border: 1px solid var(--product-line-strong, rgba(255, 255, 255, 0.18));
+  background: var(--product-input-bg, #101216);
+  color: var(--product-text, #f2f2f2);
+  font: inherit;
+  font-size: 0.88rem;
+  resize: vertical;
+  width: 100%;
+}
+.dlt-card textarea:focus-visible { outline: 3px solid var(--product-cyan, #55ddff); outline-offset: 1px; }
+.dlt-card .btn { align-self: flex-start; }
+
+.dlt-summary { display: grid; grid-template-columns: repeat(auto-fit, minmax(180px, 1fr)); gap: 12px; margin: 0; }
+.dlt-summary dt {
+  font-size: 0.66rem;
+  text-transform: uppercase;
+  letter-spacing: 0.08em;
+  color: var(--product-muted, #8c99a2);
+  font-weight: 700;
+  margin-bottom: 3px;
+}
+.dlt-summary dd { margin: 0; font-size: 0.85rem; color: var(--product-text, #f4f7f6); word-break: break-all; }
+
+@media (max-width: 760px) {
+  .dlt-track { grid-template-columns: repeat(4, 1fr); row-gap: 14px; }
+  .dlt-step::before, .dlt-step::after { display: none; }
+}

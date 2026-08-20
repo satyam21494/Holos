@@ -1,6 +1,6 @@
 # Holos — Frontend Gap Analysis
 
-**Audited:** 2026-08-20 · **Last updated:** 2026-08-20 (P0, P1, most of P2, and most of P3)
+**Audited:** 2026-08-20 · **Last updated:** 2026-08-20 (P0, P1, most of P2, most of P3 — incl. India DLT)
 **Scope:** every HTML page, JS/TS bundle, and frontend build path in this repository, cross-referenced
 against all 144 backend HTTP endpoints.
 **Method:** static analysis of `src/main/resources/static/`, `web/`, `console/`, and every
@@ -19,8 +19,8 @@ against all 144 backend HTTP endpoints.
 
 **What changed.** A customer can now sign up in a browser, land in a console, connect a carrier,
 bind an agent to a number, and see whether calls are actually answering. The graph editor is
-reachable by the roles it was built for. Coverage went from **4% of tenant-scoped endpoints with a UI** to **45%**, and from
-**0 customer-reachable product pages** to **5**.
+reachable by the roles it was built for. Coverage went from **4% of tenant-scoped endpoints with a UI** to **52%**, and from
+**0 customer-reachable product pages** to **6**.
 
 **Five bugs were found and fixed while building it** — four of them only discoverable by running
 the thing:
@@ -40,6 +40,19 @@ the thing:
 routes on it, and the editor lets you author it: a Validation step now fans out to "on success" and
 "on rejection" targets. Node positions persist. `CustomToolController` exists. A trigger bar shows
 which number and carrier feed the flow.
+
+**India SMS DLT registration now has a UI** (`/sms-registration`) — the largest single uncovered
+surface at 8 endpoints, and a compliance blocker rather than a convenience gap: without DLT
+approval a tenant cannot legally send commercial SMS in India at all. The page follows the shape of
+the regulation rather than hiding it: a seven-step rail marks which three steps happen on the
+tenant's own DLT platform, and each of those is split into "do this on Jio TrueConnect / Airtel
+SmartPing" and "record the id they issue". Holos never pretends to grant an approval it cannot.
+
+**A seventh fix, in server copy rather than code:** `nextStepGuidance` — which this page renders
+verbatim — was written when curl was the only client and literally said *"call POST
+.../entity/confirm"*. That reads as nonsense next to a button, so it now names the real-world
+action and the platform by the name a compliance officer recognises ("Jio TrueConnect", not
+`JIO_TRUECONNECT`). A test pins that it never leaks "POST" again.
 
 **P3 update — the operating surface has a UI.** `/operations` covers the four things a live tenant
 actually does after going live: **calls** (paged, filterable, with transcripts), **quality** (portfolio
@@ -89,7 +102,7 @@ specific and bounded rather than total.
 
 ## 2. What frontend exists today
 
-### 2.1 Pages — 19 total (was 15)
+### 2.1 Pages — 20 total (was 15)
 
 | Page | Auth gate (`SecurityConfig.java`) | Category |
 |---|---|---|
@@ -104,10 +117,11 @@ specific and bounded rather than total.
 | `console.html` | `TENANT_ADMIN`·`AGENT_DESIGNER`·`PLATFORM_ADMIN`·ops | ✅ **New — customer** |
 | `knowledge.html` | `TENANT_ADMIN`·`AGENT_DESIGNER`·`PLATFORM_ADMIN`·ops | ✅ **New — customer** |
 | `operations.html` | `TENANT_ADMIN`·`AGENT_DESIGNER`·`PLATFORM_ADMIN`·ops | ✅ **New — customer** |
+| `sms-registration.html` | `TENANT_ADMIN`·`AGENT_DESIGNER`·`PLATFORM_ADMIN`·ops | ✅ **New — customer** |
 | `graph-editor.html` | ~~ops-only~~ → also `TENANT_ADMIN`·`AGENT_DESIGNER` | ✅ **Now customer-reachable** |
 
 **Was:** 11 of 15 marketing, 2 internal ops, **0 customer product surfaces.**
-**Now:** 19 pages — 11 marketing, 1 internal ops, **5 customer product surfaces.**
+**Now:** 20 pages — 11 marketing, 1 internal ops, **6 customer product surfaces.**
 
 > ### ✅ Fixed — the telecom landing page was dark to the public
 >
@@ -203,11 +217,12 @@ Every API endpoint referenced by *any* frontend file in the repository:
 ```
 
 **Was:** 6 of 144 — four of ~97 tenant-scoped (~4%), none customer-reachable.
-**Now:** **45 of 101 tenant-scoped endpoints have a UI (45%)**, up from 4%. Onboarding, knowledge,
-and the whole operating surface — calls, quality, campaigns, billing — are customer-reachable.
+**Now:** **53 of 101 tenant-scoped endpoints have a UI (52%)**, up from 4%. Onboarding, knowledge,
+the operating surface — calls, quality, campaigns, billing — and India DLT registration are all
+customer-reachable.
 
-Still without a UI, largest first: DLT registration (8), post-call analysis (5), CRM (4), and 3
-each for webhooks, roles, SSO, API keys, custom tools, and the 8 industry request APIs.
+Still without a UI, largest first: post-call analysis (5), CRM (4), and 3 each for webhooks, roles,
+SSO, API keys, custom tools, and the 8 industry request APIs.
 
 ### Backend capability → frontend coverage
 
@@ -216,7 +231,7 @@ each for webhooks, roles, SSO, API keys, custom tools, and the 8 industry reques
 | Self-serve signup | `SignupController` + `SignupService` | 1 | ✅ **`signup.html`** |
 | API key issuance | `ApiKeyController` | 3 | ❌ none |
 | Telephony credentials (Twilio/Exotel/Plivo/Kaleyra) | `TenantTelephonyCredentialController` | 6 | ✅ **console — carrier form** |
-| India DLT registration | `TenantDltRegistrationController` | 8 | ❌ none |
+| India DLT registration | `TenantDltRegistrationController` | 8 | ✅ **`/sms-registration`** |
 | Number provisioning + agent binding | `NumberProvisioningController` | 3 | ✅ **console** (still feature-flagged off) |
 | **Agent authoring** | `AgentController` | 7 | ✅ **graph editor, now tenant-reachable** |
 | Knowledge bases | `KnowledgeBaseController` | 7 | ✅ **`/knowledge`** |
@@ -432,8 +447,9 @@ node.
     text sources, because there is nothing to re-fetch pasted text from.
 16. ✅ **Call history with transcripts** — paged and status-filterable, with a per-call transcript
     panel that colour-codes customer and agent turns.
-17. ⚠️ **Operations console covers quality, campaigns and billing.** Still without a UI: CRM,
-    webhooks, DLT registration, roles, API keys, post-call analysis, and the 8 industry request APIs.
+17. ⚠️ **Operations console covers quality, campaigns and billing; `/sms-registration` covers
+    India DLT.** Still without a UI: CRM, webhooks, roles, API keys, post-call analysis, custom
+    tools, and the 8 industry request APIs.
 18. ⚠️ **Frontend tests exist now** — nine, in `console/src/graphMapping.test.ts`, covering the
     graph ↔ canvas mapping: stored vs fallback positions, partial positions, condition round-trips,
     and legacy edges. `npm run build` will not produce a bundle if they fail. Still no component or
