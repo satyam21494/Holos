@@ -24,10 +24,14 @@ import {
   listAgents,
   listVersions,
   promoteVersion,
+  updateDraftVersion,
   type AgentDefinitionDto,
   type AgentVersionDto,
   type AgentVersionStatus,
+  type DataRetentionPolicy,
   type EdgeCondition,
+  type PiiHandling,
+  type WhoSpeaksFirst,
   type WorkflowPhase,
 } from "./api";
 import { PhaseNode, type PhaseNodeData } from "./PhaseNode";
@@ -36,12 +40,13 @@ import { EdgeInspector } from "./EdgeInspector";
 import { TriggerBar } from "./TriggerBar";
 import { PHASE_META } from "./phaseMeta";
 import { EXAMPLE_GRAPH } from "./exampleGraph";
-import { AgentSidebar } from "./AgentSidebar";
+import { AgentSidebar, type DynamicVariableRow } from "./AgentSidebar";
 import { NodeInspector } from "./NodeInspector";
 import { TestPanel } from "./TestPanel";
 import { StatusToast, type Status } from "./StatusToast";
 import { OnboardingOverlay } from "./OnboardingOverlay";
 import { ShortcutsModal } from "./ShortcutsModal";
+import type { AutosaveStatus } from "./costEstimate";
 
 const ONBOARDING_KEY = "holos-graph-editor-onboarded";
 const NODE_TYPES = { phaseNode: PhaseNode };
@@ -86,6 +91,25 @@ function GraphEditorAppInner() {
   const [languageCode, setLanguageCode] = useState("");
   const [llmModel, setLlmModel] = useState("");
 
+  // Behavior/compliance config — same "blank/unset = workspace default" convention as the voice
+  // fields above. Unlike voice, these autosave onto the loaded DRAFT rather than requiring an
+  // explicit "save as new draft" click; see the autosave effect below.
+  const [welcomeMessage, setWelcomeMessage] = useState("");
+  const [whoSpeaksFirst, setWhoSpeaksFirst] = useState<WhoSpeaksFirst | "">("");
+  const [pauseBeforeSpeakingMs, setPauseBeforeSpeakingMs] = useState("");
+  const [interruptionSensitivity, setInterruptionSensitivity] = useState("");
+  const [reminderIntervalSeconds, setReminderIntervalSeconds] = useState("");
+  const [reminderCount, setReminderCount] = useState("");
+  const [voicemailDetectionEnabled, setVoicemailDetectionEnabled] = useState(false);
+  const [ivrHangupEnabled, setIvrHangupEnabled] = useState(false);
+  const [dataRetentionPolicy, setDataRetentionPolicy] = useState<DataRetentionPolicy | "">("");
+  const [piiHandling, setPiiHandling] = useState<PiiHandling | "">("");
+  const [dynamicVariables, setDynamicVariables] = useState<DynamicVariableRow[]>([]);
+  const [autosaveStatus, setAutosaveStatus] = useState<AutosaveStatus>("idle");
+  // Autosave is disarmed until a version has actually been loaded — otherwise the initial (empty)
+  // state of every field above would itself register as a "change" the instant a version loads.
+  const autosaveArmed = useRef(false);
+
   const [promoteTarget, setPromoteTarget] = useState<AgentVersionStatus>("STAGING");
   const [promotedBy, setPromotedBy] = useState("");
 
@@ -115,6 +139,43 @@ function GraphEditorAppInner() {
     () => nodes.map((node) => ({ ...node, data: { ...node.data, isOpen: node.id === inspectorNodeId } })),
     [nodes, inspectorNodeId],
   );
+
+  const behaviorConfigDto = useCallback(
+    () => ({
+      welcomeMessage: welcomeMessage.trim() || null,
+      whoSpeaksFirst: whoSpeaksFirst || null,
+      pauseBeforeSpeakingMs: pauseBeforeSpeakingMs.trim() === "" ? null : Number(pauseBeforeSpeakingMs),
+      interruptionSensitivity: interruptionSensitivity.trim() === "" ? null : Number(interruptionSensitivity),
+      reminderIntervalSeconds: reminderIntervalSeconds.trim() === "" ? null : Number(reminderIntervalSeconds),
+      reminderCount: reminderCount.trim() === "" ? null : Number(reminderCount),
+      voicemailDetectionEnabled,
+      ivrHangupEnabled,
+      dataRetentionPolicy: dataRetentionPolicy || null,
+      piiHandling: piiHandling || null,
+    }),
+    [
+      welcomeMessage,
+      whoSpeaksFirst,
+      pauseBeforeSpeakingMs,
+      interruptionSensitivity,
+      reminderIntervalSeconds,
+      reminderCount,
+      voicemailDetectionEnabled,
+      ivrHangupEnabled,
+      dataRetentionPolicy,
+      piiHandling,
+    ],
+  );
+
+  const dynamicVariablesRecord = useCallback((): Record<string, string> => {
+    const record: Record<string, string> = {};
+    for (const row of dynamicVariables) {
+      if (row.key.trim()) {
+        record[row.key.trim()] = row.value;
+      }
+    }
+    return record;
+  }, [dynamicVariables]);
 
   const dismissOnboarding = useCallback(() => {
     setShowOnboarding(false);
@@ -291,12 +352,38 @@ function GraphEditorAppInner() {
         return;
       }
       const laid = layoutGraph(version.graph);
+      autosaveArmed.current = false;
       setNodes(laid.nodes);
       setEdges(laid.edges);
       setInspectorNodeId(null);
       setVoiceId(version.voiceId ?? "");
       setLanguageCode(version.languageCode ?? "");
       setLlmModel(version.llmModel ?? "");
+      setWelcomeMessage(version.welcomeMessage ?? "");
+      setWhoSpeaksFirst(version.whoSpeaksFirst ?? "");
+      setPauseBeforeSpeakingMs(version.pauseBeforeSpeakingMs != null ? String(version.pauseBeforeSpeakingMs) : "");
+      setInterruptionSensitivity(
+        version.interruptionSensitivity != null ? String(version.interruptionSensitivity) : "",
+      );
+      setReminderIntervalSeconds(
+        version.reminderIntervalSeconds != null ? String(version.reminderIntervalSeconds) : "",
+      );
+      setReminderCount(version.reminderCount != null ? String(version.reminderCount) : "");
+      setVoicemailDetectionEnabled(version.voicemailDetectionEnabled ?? false);
+      setIvrHangupEnabled(version.ivrHangupEnabled ?? false);
+      setDataRetentionPolicy(version.dataRetentionPolicy ?? "");
+      setPiiHandling(version.piiHandling ?? "");
+      setDynamicVariables(
+        version.dynamicVariables
+          ? Object.entries(version.dynamicVariables).map(([key, value]) => ({ key, value }))
+          : [],
+      );
+      setAutosaveStatus("idle");
+      // Deferred to the next tick so the state updates above land before autosave re-arms —
+      // otherwise the effect below could fire on this very load as if it were a user edit.
+      window.setTimeout(() => {
+        autosaveArmed.current = true;
+      }, 0);
       setStatus({
         kind: "success",
         message: `Loaded version ${version.versionNumber} (${version.status}) — layout is not stored server-side, so nodes are laid out fresh.`,
@@ -314,13 +401,20 @@ function GraphEditorAppInner() {
     const graph = toGraphDto(nodes, edges);
     setStatus({ kind: "busy", message: "Saving new draft version…" });
     try {
-      const created = await createConversationFlowVersion(tenantId.trim(), agentId, graph, {
-        voiceId: voiceId.trim(),
-        languageCode: languageCode.trim(),
-        llmModel: llmModel.trim(),
-      });
+      const created = await createConversationFlowVersion(
+        tenantId.trim(),
+        agentId,
+        graph,
+        { voiceId: voiceId.trim(), languageCode: languageCode.trim(), llmModel: llmModel.trim() },
+        behaviorConfigDto(),
+        dynamicVariablesRecord(),
+      );
+      autosaveArmed.current = false;
       setVersions((current) => [created, ...current]);
       setVersionId(created.versionId);
+      window.setTimeout(() => {
+        autosaveArmed.current = true;
+      }, 0);
       setStatus({
         kind: "success",
         message: `Saved as version ${created.versionNumber} (${created.status}) — versionId ${created.versionId}.`,
@@ -333,7 +427,26 @@ function GraphEditorAppInner() {
       // the same way.
       setStatus({ kind: "error", message: error instanceof ApiError ? error.message : String(error) });
     }
-  }, [tenantId, agentId, nodes, edges, voiceId, languageCode, llmModel]);
+  }, [
+    tenantId,
+    agentId,
+    nodes,
+    edges,
+    voiceId,
+    languageCode,
+    llmModel,
+    welcomeMessage,
+    whoSpeaksFirst,
+    pauseBeforeSpeakingMs,
+    interruptionSensitivity,
+    reminderIntervalSeconds,
+    reminderCount,
+    voicemailDetectionEnabled,
+    ivrHangupEnabled,
+    dataRetentionPolicy,
+    piiHandling,
+    dynamicVariables,
+  ]);
 
   /**
    * Acts on the selected version directly, not on whatever happens to be on the canvas —
@@ -363,6 +476,64 @@ function GraphEditorAppInner() {
       setStatus({ kind: "error", message: error instanceof ApiError ? error.message : String(error) });
     }
   }, [tenantId, agentId, versionId, promoteTarget, promotedBy]);
+
+  /**
+   * Autosave: behavior/compliance/dynamic-variable edits (and graph/voice edits alongside them)
+   * write onto the loaded DRAFT in place via PUT, debounced so every keystroke doesn't fire a
+   * request. Deliberately does nothing for a version that isn't DRAFT — promoting freezes it, and
+   * AgentVersionService.updateDraft would 400 anyway; the sidebar's own hint explains this. Also
+   * skips a SINGLE_PROMPT version, since this canvas-driven editor has no prompt-text field to
+   * autosave alongside it.
+   */
+  useEffect(() => {
+    if (!autosaveArmed.current || !tenantId.trim() || !agentId || !versionId) {
+      return;
+    }
+    if (!selectedVersion || selectedVersion.status !== "DRAFT" || selectedVersion.agentType !== "CONVERSATION_FLOW") {
+      return;
+    }
+    setAutosaveStatus("pending");
+    const handle = window.setTimeout(async () => {
+      setAutosaveStatus("saving");
+      try {
+        const graph = toGraphDto(nodes, edges);
+        const updated = await updateDraftVersion(
+          tenantId.trim(),
+          agentId,
+          versionId,
+          null,
+          graph,
+          { voiceId: voiceId.trim(), languageCode: languageCode.trim(), llmModel: llmModel.trim() },
+          behaviorConfigDto(),
+          dynamicVariablesRecord(),
+        );
+        setVersions((current) => current.map((v) => (v.versionId === updated.versionId ? updated : v)));
+        setAutosaveStatus("saved");
+      } catch (error) {
+        setAutosaveStatus("error");
+        setStatus({ kind: "error", message: error instanceof ApiError ? error.message : String(error) });
+      }
+    }, 1200);
+    return () => window.clearTimeout(handle);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [
+    nodes,
+    edges,
+    voiceId,
+    languageCode,
+    llmModel,
+    welcomeMessage,
+    whoSpeaksFirst,
+    pauseBeforeSpeakingMs,
+    interruptionSensitivity,
+    reminderIntervalSeconds,
+    reminderCount,
+    voicemailDetectionEnabled,
+    ivrHangupEnabled,
+    dataRetentionPolicy,
+    piiHandling,
+    dynamicVariables,
+  ]);
 
   useEffect(() => {
     function onKeyDown(event: KeyboardEvent) {
@@ -426,6 +597,29 @@ function GraphEditorAppInner() {
           promotedBy={promotedBy}
           onPromotedByChange={setPromotedBy}
           onPromote={handlePromote}
+          welcomeMessage={welcomeMessage}
+          onWelcomeMessageChange={setWelcomeMessage}
+          whoSpeaksFirst={whoSpeaksFirst}
+          onWhoSpeaksFirstChange={setWhoSpeaksFirst}
+          pauseBeforeSpeakingMs={pauseBeforeSpeakingMs}
+          onPauseBeforeSpeakingMsChange={setPauseBeforeSpeakingMs}
+          interruptionSensitivity={interruptionSensitivity}
+          onInterruptionSensitivityChange={setInterruptionSensitivity}
+          reminderIntervalSeconds={reminderIntervalSeconds}
+          onReminderIntervalSecondsChange={setReminderIntervalSeconds}
+          reminderCount={reminderCount}
+          onReminderCountChange={setReminderCount}
+          voicemailDetectionEnabled={voicemailDetectionEnabled}
+          onVoicemailDetectionEnabledChange={setVoicemailDetectionEnabled}
+          ivrHangupEnabled={ivrHangupEnabled}
+          onIvrHangupEnabledChange={setIvrHangupEnabled}
+          dataRetentionPolicy={dataRetentionPolicy}
+          onDataRetentionPolicyChange={setDataRetentionPolicy}
+          piiHandling={piiHandling}
+          onPiiHandlingChange={setPiiHandling}
+          dynamicVariables={dynamicVariables}
+          onDynamicVariablesChange={setDynamicVariables}
+          autosaveStatus={autosaveStatus}
         />
 
         <div className="graph-editor-main">

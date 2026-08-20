@@ -256,6 +256,32 @@ class BankingVoiceAgentServiceTest {
     }
 
     @Test
+    void tenantsProductionPromptInterpolatesDynamicVariablesBeforeReachingTheRealtimeClient() {
+        AgentDefinition definition = new AgentDefinition("acme-tenant", "Utilities Agent", "utilities");
+        AgentVersion production = mock(AgentVersion.class);
+        when(production.getAgentType()).thenReturn(AgentType.SINGLE_PROMPT);
+        when(production.getPromptText()).thenReturn("You are {{business_name}}'s agent, calling from {{city}}.");
+        when(production.getDefaultDynamicVariablesJson())
+                .thenReturn("{\"business_name\":\"Acme Bank\",\"city\":\"Mumbai\"}");
+
+        AgentDefinitionRepository agentDefinitionRepository = mock(AgentDefinitionRepository.class);
+        when(agentDefinitionRepository.findByAgentIdAndTenantId("agt_utilities", "acme-tenant"))
+                .thenReturn(java.util.Optional.of(definition));
+        AgentVersionRepository agentVersionRepository = mock(AgentVersionRepository.class);
+        when(agentVersionRepository.findByAgentDefinitionAndStatus(definition, AgentVersionStatus.PRODUCTION))
+                .thenReturn(java.util.List.of(production));
+
+        CapturingRealtimeSessionClient realtimeSessionClient = new CapturingRealtimeSessionClient();
+        BankingVoiceAgentService service = service(
+                mock(WorkflowToolRouter.class), realtimeSessionClient, agentDefinitionRepository, agentVersionRepository);
+
+        service.startSession("call-1", "+15551234567", "", "VOICE", "acme-tenant", "agt_utilities");
+
+        assertThat(realtimeSessionClient.lastInstructions)
+                .isEqualTo("You are Acme Bank's agent, calling from Mumbai.");
+    }
+
+    @Test
     void anUnboundNumberFallsBackToThePlatformDefaultPrompt() {
         CapturingRealtimeSessionClient realtimeSessionClient = new CapturingRealtimeSessionClient();
         BankingVoiceAgentService service = service(mock(WorkflowToolRouter.class), realtimeSessionClient);

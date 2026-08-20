@@ -1,9 +1,11 @@
 package com.holos.agent;
 
 import com.fasterxml.jackson.core.JsonProcessingException;
+import com.fasterxml.jackson.core.type.TypeReference;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import jakarta.persistence.EntityNotFoundException;
 import java.util.List;
+import java.util.Map;
 import org.springframework.stereotype.Service;
 
 /**
@@ -77,6 +79,17 @@ public class AgentVersionService {
     public AgentVersion createConversationFlowVersion(
             AgentDefinition agentDefinition, FlowGraph graph, AgentVoiceConfig voiceConfig
     ) {
+        return createConversationFlowVersion(agentDefinition, graph, voiceConfig, AgentBehaviorConfig.UNSET, null);
+    }
+
+    /** Full-fidelity creation, all four authored-content facets a version can carry at once. */
+    public AgentVersion createConversationFlowVersion(
+            AgentDefinition agentDefinition,
+            FlowGraph graph,
+            AgentVoiceConfig voiceConfig,
+            AgentBehaviorConfig behaviorConfig,
+            Map<String, String> dynamicVariables
+    ) {
         flowGraphValidator.validate(graph);
         AgentVersion version = new AgentVersion(
                 agentDefinition,
@@ -86,7 +99,9 @@ public class AgentVersionService {
                 writeJson(graph),
                 "[]",
                 "[]",
-                voiceConfig
+                voiceConfig,
+                behaviorConfig,
+                writeJsonOrNull(dynamicVariables)
         );
         return agentVersionRepository.save(version);
     }
@@ -97,6 +112,18 @@ public class AgentVersionService {
 
     public AgentVersion createSinglePromptVersion(
             AgentDefinition agentDefinition, String promptText, AgentVoiceConfig voiceConfig
+    ) {
+        return createSinglePromptVersion(
+                agentDefinition, promptText, voiceConfig, AgentBehaviorConfig.UNSET, null);
+    }
+
+    /** Full-fidelity creation, all four authored-content facets a version can carry at once. */
+    public AgentVersion createSinglePromptVersion(
+            AgentDefinition agentDefinition,
+            String promptText,
+            AgentVoiceConfig voiceConfig,
+            AgentBehaviorConfig behaviorConfig,
+            Map<String, String> dynamicVariables
     ) {
         if (promptText == null || promptText.isBlank()) {
             throw new FlowGraphValidationException("A single-prompt agent requires non-blank prompt text.");
@@ -109,9 +136,70 @@ public class AgentVersionService {
                 null,
                 "[]",
                 "[]",
-                voiceConfig
+                voiceConfig,
+                behaviorConfig,
+                writeJsonOrNull(dynamicVariables)
         );
         return agentVersionRepository.save(version);
+    }
+
+    /**
+     * Overwrites a DRAFT's own content in place instead of minting a new version — what makes
+     * autosave possible without flooding the version list with a new row on every debounced save.
+     * {@code status != DRAFT} is refused outright: a builder who wants to change a promoted
+     * version's behavior has to author a new draft from it, the same as they always have, because
+     * {@link AgentVersionStatus#STAGING}/{@link AgentVersionStatus#PRODUCTION}/{@link
+     * AgentVersionStatus#ARCHIVED} being exactly what they were when promoted is the entire audit
+     * guarantee this class's own header javadoc has always promised.
+     *
+     * <p>{@code promptText}/{@code graph} must match the version's own {@code agentType} — the type
+     * itself is not editable, matching {@link AgentVersion#applyDraftUpdate}'s own contract.
+     */
+    public AgentVersion updateDraft(
+            AgentVersion version,
+            String promptText,
+            FlowGraph graph,
+            AgentVoiceConfig voiceConfig,
+            AgentBehaviorConfig behaviorConfig,
+            Map<String, String> dynamicVariables
+    ) {
+        if (version.getStatus() != AgentVersionStatus.DRAFT) {
+            throw new IllegalArgumentException(
+                    "Only a DRAFT version can be updated in place; " + version.getVersionId()
+                            + " is " + version.getStatus() + ". Create a new draft instead.");
+        }
+
+        String graphJson;
+        if (version.getAgentType() == AgentType.CONVERSATION_FLOW) {
+            if (graph == null) {
+                throw new IllegalArgumentException("graph is required for a CONVERSATION_FLOW version.");
+            }
+            flowGraphValidator.validate(graph);
+            graphJson = writeJson(graph);
+        } else {
+            if (promptText == null || promptText.isBlank()) {
+                throw new FlowGraphValidationException("A single-prompt agent requires non-blank prompt text.");
+            }
+            graphJson = null;
+        }
+
+        version.applyDraftUpdate(
+                version.getAgentType() == AgentType.CONVERSATION_FLOW ? null : promptText,
+                graphJson,
+                voiceConfig,
+                behaviorConfig,
+                writeJsonOrNull(dynamicVariables)
+        );
+        return agentVersionRepository.save(version);
+    }
+
+    /** Never null — an unset field on the version means {@link Map#of()}, not a client-visible
+     * distinction between "no variables" and "variables never configured." */
+    public Map<String, String> readDynamicVariables(AgentVersion version) {
+        if (version.getDefaultDynamicVariablesJson() == null) {
+            return Map.of();
+        }
+        return readJson(version.getDefaultDynamicVariablesJson(), new TypeReference<Map<String, String>>() { });
     }
 
     public FlowGraph readGraph(AgentVersion version) {
@@ -176,7 +264,23 @@ public class AgentVersionService {
         }
     }
 
+    /** {@code null}/empty stays {@code null} rather than becoming the literal string {@code "{}"} —
+     * lets {@link AgentVersion#getDefaultDynamicVariablesJson} distinguish "never configured" from
+     * "explicitly configured to be empty," which {@link #readDynamicVariables} then normalizes back
+     * to {@link Map#of()} either way for its own caller. */
+    private String writeJsonOrNull(Map<String, String> value) {
+        return value == null || value.isEmpty() ? null : writeJson(value);
+    }
+
     private <T> T readJson(String json, Class<T> type) {
+        try {
+            return objectMapper.readValue(json, type);
+        } catch (JsonProcessingException exception) {
+            throw new IllegalStateException("Unable to deserialize agent version payload.", exception);
+        }
+    }
+
+    private <T> T readJson(String json, TypeReference<T> type) {
         try {
             return objectMapper.readValue(json, type);
         } catch (JsonProcessingException exception) {

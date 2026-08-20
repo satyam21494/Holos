@@ -8,6 +8,7 @@ import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
+import org.springframework.web.bind.annotation.PutMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.ResponseStatus;
@@ -16,10 +17,11 @@ import org.springframework.web.bind.annotation.RestController;
 /**
  * Stage 5's builder API: the read/write path for {@link AgentDefinition}/{@link AgentVersion} the
  * graph editor scaffold (Stage 5's first slice) was built ahead of and explicitly labeled as not
- * yet wired to. "Write" here always means "author a new version" — {@link AgentVersion} is
- * immutable once created (see its own javadoc: type, prompt, graph, and tool bindings have no
- * setters), so there is no in-place edit endpoint to build, only create-and-promote, the same
- * versioning shape the entity already enforces.
+ * yet wired to. "Write" almost always means "author a new version" — a version is immutable once
+ * promoted past {@code DRAFT} (see {@link AgentVersion}'s own javadoc) — with exactly one
+ * deliberate exception: {@link #updateDraft} overwrites a {@code DRAFT}'s own content in place,
+ * which is what makes autosave possible without minting a new version number on every debounced
+ * save. Nothing past {@code DRAFT} is ever editable through this controller.
  *
  * <p>Every route carries {@code {tenantId}}; entitlement is enforced centrally by
  * {@code TenantContextInterceptor} before any method here runs, the same convention every other
@@ -64,7 +66,7 @@ public class AgentController {
     public List<AgentVersionResponse> versions(@PathVariable String tenantId, @PathVariable String agentId) {
         AgentDefinition agent = agentVersionService.requireAgent(tenantId, agentId);
         return agentVersionService.listVersions(agent).stream()
-                .map(version -> AgentVersionResponse.from(version, graphOrNull(version)))
+                .map(version -> AgentVersionResponse.from(version, graphOrNull(version), agentVersionService.readDynamicVariables(version)))
                 .toList();
     }
 
@@ -74,7 +76,7 @@ public class AgentController {
     ) {
         AgentDefinition agent = agentVersionService.requireAgent(tenantId, agentId);
         AgentVersion version = agentVersionService.requireVersion(agent, versionId);
-        return AgentVersionResponse.from(version, graphOrNull(version));
+        return AgentVersionResponse.from(version, graphOrNull(version), agentVersionService.readDynamicVariables(version));
     }
 
     /**
@@ -92,21 +94,46 @@ public class AgentController {
     ) {
         AgentDefinition agent = agentVersionService.requireAgent(tenantId, agentId);
         AgentVoiceConfig voiceConfig = request.voiceConfig();
+        AgentBehaviorConfig behaviorConfig = request.behaviorConfig();
         AgentVersion version = switch (request.agentType()) {
             case CONVERSATION_FLOW -> {
                 if (request.graph() == null) {
                     throw new IllegalArgumentException("graph is required for a CONVERSATION_FLOW version.");
                 }
-                yield agentVersionService.createConversationFlowVersion(agent, request.graph(), voiceConfig);
+                yield agentVersionService.createConversationFlowVersion(
+                        agent, request.graph(), voiceConfig, behaviorConfig, request.dynamicVariables());
             }
             case SINGLE_PROMPT -> {
                 if (request.promptText() == null || request.promptText().isBlank()) {
                     throw new IllegalArgumentException("promptText is required for a SINGLE_PROMPT version.");
                 }
-                yield agentVersionService.createSinglePromptVersion(agent, request.promptText(), voiceConfig);
+                yield agentVersionService.createSinglePromptVersion(
+                        agent, request.promptText(), voiceConfig, behaviorConfig, request.dynamicVariables());
             }
         };
-        return AgentVersionResponse.from(version, graphOrNull(version));
+        return AgentVersionResponse.from(version, graphOrNull(version), agentVersionService.readDynamicVariables(version));
+    }
+
+    /**
+     * The one genuine in-place edit in this controller — overwrites a DRAFT's content rather than
+     * minting a new version, which is what makes autosave possible without flooding the version
+     * list. Refused for anything past DRAFT by {@link AgentVersionService#updateDraft} itself
+     * (409-shaped {@code IllegalArgumentException} — see {@code ApiExceptionHandler}), not
+     * re-checked here.
+     */
+    @PutMapping("/{agentId}/versions/{versionId}")
+    public AgentVersionResponse updateDraft(
+            @PathVariable String tenantId,
+            @PathVariable String agentId,
+            @PathVariable String versionId,
+            @Valid @RequestBody AgentVersionUpdateRequest request
+    ) {
+        AgentDefinition agent = agentVersionService.requireAgent(tenantId, agentId);
+        AgentVersion version = agentVersionService.requireVersion(agent, versionId);
+        AgentVersion updated = agentVersionService.updateDraft(
+                version, request.promptText(), request.graph(), request.voiceConfig(),
+                request.behaviorConfig(), request.dynamicVariables());
+        return AgentVersionResponse.from(updated, graphOrNull(updated), agentVersionService.readDynamicVariables(updated));
     }
 
     /**
@@ -128,7 +155,7 @@ public class AgentController {
         AgentDefinition agent = agentVersionService.requireAgent(tenantId, agentId);
         AgentVersion version = agentVersionService.requireVersion(agent, versionId);
         AgentVersion promoted = agentVersionService.promote(version, request.target(), request.promotedBy());
-        return AgentVersionResponse.from(promoted, graphOrNull(promoted));
+        return AgentVersionResponse.from(promoted, graphOrNull(promoted), agentVersionService.readDynamicVariables(promoted));
     }
 
     private FlowGraph graphOrNull(AgentVersion version) {

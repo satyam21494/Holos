@@ -129,7 +129,8 @@ class TenantRoleEnforcementTest {
                         .contentType(MediaType.APPLICATION_JSON)
                         .content(objectMapper.writeValueAsString(
                                 new AgentVersionCreateRequest(
-                                        AgentType.SINGLE_PROMPT, "You are a helpful agent.", null, null, null, null))))
+                                        AgentType.SINGLE_PROMPT, "You are a helpful agent.", null, null, null, null,
+                                        null, null, null, null, null, null, null, null, null, null, null))))
                 .andExpect(status().isCreated())
                 .andReturn().getResponse().getContentAsString();
         String versionId = objectMapper.readTree(versionBody).path("versionId").asText();
