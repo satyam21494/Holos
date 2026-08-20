@@ -64,7 +64,7 @@ public class ConversationFlowRunner {
     public FlowExecutionResult handleUtterance(
             CallSession session, String agentVersionId, String rawUtterance, String redactedText
     ) {
-        AgentVersion version = resolveConversationFlowVersion(agentVersionId);
+        AgentVersion version = resolveConversationFlowVersion(agentVersionId, session.getTenantId());
         FlowGraph graph = agentVersionService.readGraph(version);
 
         applyIncomingReply(session, graph, redactedText, rawUtterance);
@@ -128,8 +128,17 @@ public class ConversationFlowRunner {
                 .flatMap(node -> workflowRegistry.find(node.workflowKey()));
     }
 
-    private AgentVersion resolveConversationFlowVersion(String agentVersionId) {
+    /**
+     * {@code agentVersionRepository.findByVersionId} is a plain global lookup with no tenant
+     * predicate of its own — fine when the only caller was test code, not fine once a real session
+     * can name an arbitrary {@code agentVersionId} (see {@code FlowTestSessionService}, the first
+     * caller that lets a tenant-scoped actor choose this value at all). Checked here, once, rather
+     * than pushed onto every caller: a version belonging to another tenant is reported identically
+     * to one that doesn't exist, so this never confirms or denies another tenant's version ids.
+     */
+    private AgentVersion resolveConversationFlowVersion(String agentVersionId, String tenantId) {
         AgentVersion version = agentVersionRepository.findByVersionId(agentVersionId)
+                .filter(candidate -> candidate.getAgentDefinition().getTenantId().equals(tenantId))
                 .orElseThrow(() -> new IllegalArgumentException("Unknown agent version: " + agentVersionId));
         if (version.getAgentType() != AgentType.CONVERSATION_FLOW) {
             throw new IllegalArgumentException(
