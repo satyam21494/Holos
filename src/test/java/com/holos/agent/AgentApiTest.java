@@ -10,6 +10,7 @@ import static org.springframework.test.web.servlet.request.MockMvcRequestBuilder
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
+import com.fasterxml.jackson.databind.ObjectMapper;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.autoconfigure.web.servlet.AutoConfigureMockMvc;
@@ -29,6 +30,9 @@ class AgentApiTest {
 
     @Autowired
     private MockMvc mockMvc;
+
+    @Autowired
+    private ObjectMapper objectMapper;
 
     @Test
     void createsAndListsAgentsScopedByTenant() throws Exception {
@@ -82,6 +86,73 @@ class AgentApiTest {
                 .andExpect(jsonPath("$.graph", nullValue()))
                 .andExpect(jsonPath("$.status", is("DRAFT")))
                 .andExpect(jsonPath("$.versionNumber", is(1)));
+    }
+
+    @Test
+    void aVersionCreatedWithNoVoiceConfigLeavesItUnset() throws Exception {
+        String agentId = createAgent("agent-api-voice-unset");
+
+        mockMvc.perform(post("/api/v1/tenants/agent-api-voice-unset/agents/" + agentId + "/versions")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("""
+                                {"agentType": "SINGLE_PROMPT", "promptText": "You are a helpful assistant."}
+                                """))
+                .andExpect(status().isCreated())
+                .andExpect(jsonPath("$.voiceId", nullValue()))
+                .andExpect(jsonPath("$.languageCode", nullValue()))
+                .andExpect(jsonPath("$.llmModel", nullValue()));
+    }
+
+    @Test
+    void aVoiceLanguageAndModelRoundTripThroughCreateAndGet() throws Exception {
+        String agentId = createAgent("agent-api-voice-set");
+
+        MvcResult created = mockMvc.perform(post("/api/v1/tenants/agent-api-voice-set/agents/" + agentId + "/versions")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("""
+                                {
+                                  "agentType": "SINGLE_PROMPT",
+                                  "promptText": "You are a helpful assistant.",
+                                  "voiceId": "cimo",
+                                  "languageCode": "en-US",
+                                  "llmModel": "gpt-4.1"
+                                }
+                                """))
+                .andExpect(status().isCreated())
+                .andExpect(jsonPath("$.voiceId", is("cimo")))
+                .andExpect(jsonPath("$.languageCode", is("en-US")))
+                .andExpect(jsonPath("$.llmModel", is("gpt-4.1")))
+                .andReturn();
+
+        String versionId = objectMapper.readTree(created.getResponse().getContentAsString())
+                .get("versionId").asText();
+
+        mockMvc.perform(get("/api/v1/tenants/agent-api-voice-set/agents/" + agentId + "/versions/" + versionId))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.voiceId", is("cimo")))
+                .andExpect(jsonPath("$.languageCode", is("en-US")))
+                .andExpect(jsonPath("$.llmModel", is("gpt-4.1")));
+    }
+
+    @Test
+    void aMalformedLanguageCodeIsRejectedBeforeAnythingIsWritten() throws Exception {
+        String agentId = createAgent("agent-api-bad-language");
+
+        mockMvc.perform(post("/api/v1/tenants/agent-api-bad-language/agents/" + agentId + "/versions")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("""
+                                {
+                                  "agentType": "SINGLE_PROMPT",
+                                  "promptText": "You are a helpful assistant.",
+                                  "languageCode": "not-a-real-code"
+                                }
+                                """))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.detail", containsString("languageCode")));
+
+        mockMvc.perform(get("/api/v1/tenants/agent-api-bad-language/agents/" + agentId + "/versions"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$", hasSize(0)));
     }
 
     @Test

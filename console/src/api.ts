@@ -58,9 +58,22 @@ export interface AgentVersionDto {
   agentType: "SINGLE_PROMPT" | "CONVERSATION_FLOW";
   promptText: string | null;
   graph: FlowGraphDto | null;
+  /** Null on every one of these three means "use the platform default for this tenant's market" —
+   * see com.holos.agent.AgentVoiceConfig. Not yet wired into the live call: the runtime still
+   * always uses the tenant-market-wide voice/model. Authoring and persisting the choice comes
+   * first; the provider wiring is a separate, tracked follow-up. */
+  voiceId: string | null;
+  languageCode: string | null;
+  llmModel: string | null;
   createdAt: string;
   promotedAt: string | null;
   promotedBy: string | null;
+}
+
+export interface AgentVoiceConfigDto {
+  voiceId?: string | null;
+  languageCode?: string | null;
+  llmModel?: string | null;
 }
 
 export class ApiError extends Error {
@@ -115,10 +128,17 @@ export function createConversationFlowVersion(
   tenantId: string,
   agentId: string,
   graph: FlowGraphDto,
+  voiceConfig?: AgentVoiceConfigDto,
 ): Promise<AgentVersionDto> {
   return request(`/api/v1/tenants/${encodeURIComponent(tenantId)}/agents/${encodeURIComponent(agentId)}/versions`, {
     method: "POST",
-    body: JSON.stringify({ agentType: "CONVERSATION_FLOW", graph }),
+    body: JSON.stringify({
+      agentType: "CONVERSATION_FLOW",
+      graph,
+      voiceId: voiceConfig?.voiceId || null,
+      languageCode: voiceConfig?.languageCode || null,
+      llmModel: voiceConfig?.llmModel || null,
+    }),
   });
 }
 

@@ -78,6 +78,13 @@ function GraphEditorAppInner() {
   const [newAgentName, setNewAgentName] = useState("");
   const [newAgentIndustry, setNewAgentIndustry] = useState("");
 
+  // Authored on the version, not edited in place — a new draft is what changing any of these
+  // means, the same as changing the graph itself. Blank = platform default for the tenant's
+  // market; see AgentVoiceConfig.UNSET.
+  const [voiceId, setVoiceId] = useState("");
+  const [languageCode, setLanguageCode] = useState("");
+  const [llmModel, setLlmModel] = useState("");
+
   const [promoteTarget, setPromoteTarget] = useState<AgentVersionStatus>("STAGING");
   const [promotedBy, setPromotedBy] = useState("");
 
@@ -285,6 +292,9 @@ function GraphEditorAppInner() {
       setNodes(laid.nodes);
       setEdges(laid.edges);
       setInspectorNodeId(null);
+      setVoiceId(version.voiceId ?? "");
+      setLanguageCode(version.languageCode ?? "");
+      setLlmModel(version.llmModel ?? "");
       setStatus({
         kind: "success",
         message: `Loaded version ${version.versionNumber} (${version.status}) — layout is not stored server-side, so nodes are laid out fresh.`,
@@ -302,7 +312,11 @@ function GraphEditorAppInner() {
     const graph = toGraphDto(nodes, edges);
     setStatus({ kind: "busy", message: "Saving new draft version…" });
     try {
-      const created = await createConversationFlowVersion(tenantId.trim(), agentId, graph);
+      const created = await createConversationFlowVersion(tenantId.trim(), agentId, graph, {
+        voiceId: voiceId.trim(),
+        languageCode: languageCode.trim(),
+        llmModel: llmModel.trim(),
+      });
       setVersions((current) => [created, ...current]);
       setVersionId(created.versionId);
       setStatus({
@@ -313,10 +327,11 @@ function GraphEditorAppInner() {
       // FlowGraphValidator's own rejection message (e.g. a backward phase edge, or an unknown
       // workflowKey) comes back through ApiError exactly as ApiExceptionHandler reported it —
       // shown here directly rather than translated, so the real validator message is what a
-      // builder acts on.
+      // builder acts on. AgentVoiceConfig's own shape errors (a malformed language code) come back
+      // the same way.
       setStatus({ kind: "error", message: error instanceof ApiError ? error.message : String(error) });
     }
-  }, [tenantId, agentId, nodes, edges]);
+  }, [tenantId, agentId, nodes, edges, voiceId, languageCode, llmModel]);
 
   /**
    * Acts on the selected version directly, not on whatever happens to be on the canvas —
@@ -398,6 +413,12 @@ function GraphEditorAppInner() {
           onLoadVersion={handleLoadVersion}
           onSaveAsNewVersion={handleSaveAsNewVersion}
           selectedVersionStatus={selectedVersion?.status}
+          voiceId={voiceId}
+          onVoiceIdChange={setVoiceId}
+          languageCode={languageCode}
+          onLanguageCodeChange={setLanguageCode}
+          llmModel={llmModel}
+          onLlmModelChange={setLlmModel}
           promoteTarget={promoteTarget}
           onPromoteTargetChange={setPromoteTarget}
           promotedBy={promotedBy}
