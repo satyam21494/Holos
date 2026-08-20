@@ -1,0 +1,384 @@
+# Holos — Frontend Gap Analysis
+
+**Audited:** 2026-08-20 · **Last updated:** 2026-08-20 (P0 + P1 landed)
+**Scope:** every HTML page, JS/TS bundle, and frontend build path in this repository, cross-referenced
+against all 144 backend HTTP endpoints.
+**Method:** static analysis of `src/main/resources/static/`, `web/`, `console/`, and every
+`@RestController`/`@Controller` in `src/main/java/com/holos/`. Every claim below cites a file.
+
+---
+
+## 0. Status
+
+| Tier | Scope | Status |
+|---|---|---|
+| **P0** | Unlock the editor, fix the telecom 401, wire the frontend build | ✅ **Done** |
+| **P1** | Signup page, tenant console, carrier form, number binding, live status | ✅ **Done** |
+| **P2** | Edge conditions / branching, custom-tool nodes, layout persistence | ❌ Not started |
+| **P3** | Knowledge base UI, call history, campaigns, frontend tests | ❌ Not started |
+
+**What changed.** A customer can now sign up in a browser, land in a console, connect a carrier,
+bind an agent to a number, and see whether calls are actually answering. The graph editor is
+reachable by the roles it was built for. Coverage went from **6 endpoints with a frontend** to
+**11**, and from **0 customer-reachable product pages** to **3**.
+
+**Five bugs were found and fixed while building it** — four of them only discoverable by running
+the thing:
+
+1. **`telecom.html` returned 401 to the public.** Live-confirmed, now fixed and regression-tested.
+2. **`TenantPhoneNumberResponse` omitted the number's own id**, while `PUT /phone-numbers/{numberId}/agent`
+   is addressed by it — so binding an agent to a number was *unreachable from any client*. Fixed.
+3. **Saving a carrier returned an opaque `500`** when `PROVIDER_CREDENTIAL_ENCRYPTION_KEY` was unset.
+   The guard itself is correct — it refuses to store a real Twilio token in plaintext — but the
+   caller learned nothing. Now a `503` naming the missing variable.
+4. **`GraphEditorController`'s javadoc claimed the editor was "wired to nothing persistent."**
+   Two slices stale. Corrected.
+5. **`.field { display: flex }` beat the `hidden` attribute**, so Exotel-only fields showed under
+   Twilio and the signup submit row never hid. Caught in the browser, fixed with one global rule.
+
+**What is still honestly missing** is in §7 under P2/P3, and one thing worth naming here: the
+console resolves its workspace from `?tenant=` and `localStorage`, **not** from a session, because
+this app still has no tenant browser session (§4). That is real, and the console says so rather
+than implying otherwise.
+
+---
+
+## 1. Verdict
+
+> **As audited (2026-08-20, before the fix):** *The backend is a product. The frontend is a brochure.*
+> ~97 tenant-scoped endpoints across 24 controllers; four had a frontend caller, all four behind a
+> staff-only login. No customer-facing frontend existed at all — not an incomplete one, a
+> nonexistent one. The one genuinely good piece of product UI, the graph editor, was real, wired to
+> the real API, and locked in the staff-only wing of the building.
+
+**After P0 + P1:** the onboarding path a customer actually walks — sign up → connect a carrier →
+put an agent on a number → confirm it answers — exists end to end in a browser. The graph editor
+admits the roles it was built for.
+
+What has *not* changed is the long tail: knowledge bases, campaigns, CRM, QA, billing, and call
+history remain API-only (§3), and the flow canvas still cannot branch (§6.2). The gap is now
+specific and bounded rather than total.
+
+---
+
+## 2. What frontend exists today
+
+### 2.1 Pages — 17 total (was 15)
+
+| Page | Auth gate (`SecurityConfig.java`) | Category |
+|---|---|---|
+| `index.html` | `permitAll` (L163–183) | Marketing |
+| `industry-solution.html` | `permitAll` | Marketing |
+| `financial-services.html`, `healthcare.html`, `hotels.html`, `insurance.html`, `retail.html`, `utilities.html`, `restaurants.html`, `consumer-services.html` | `permitAll` | Marketing (8 industry pages) |
+| `telecom.html` | ~~not in the permit list~~ → `permitAll` | Marketing — ✅ **fixed** |
+| `voice-demo.html` | `permitAll` | Public demo |
+| `api-docs.html` | not explicitly matched → `authenticated()` | Ambiguous |
+| `dashboard.html` | `hasAnyRole("ADMIN","OPERATOR","AUDITOR")` | Internal ops |
+| `signup.html` | `permitAll` | ✅ **New — customer** |
+| `console.html` | `TENANT_ADMIN`·`AGENT_DESIGNER`·`PLATFORM_ADMIN`·ops | ✅ **New — customer** |
+| `graph-editor.html` | ~~ops-only~~ → also `TENANT_ADMIN`·`AGENT_DESIGNER` | ✅ **Now customer-reachable** |
+
+**Was:** 11 of 15 marketing, 2 internal ops, **0 customer product surfaces.**
+**Now:** 17 pages — 11 marketing, 1 internal ops, **3 customer product surfaces.**
+
+> ### ✅ Fixed — the telecom landing page was dark to the public
+>
+> `telecom.html` was the only industry page missing from the `permitAll` list its 8 siblings are
+> in, and **both** its routes 401'd. `/industries/**` *is* permitted, but
+> `IndustrySolutionPageController:36` serves telecom via `forward:/telecom.html`, and the denied
+> forward target propagated the 401 — so the permitted route didn't rescue it. A complete industry
+> landing page, plus its 4,245-line 3D scene, was unreachable by any prospect.
+>
+> ```
+> before:  /industries/telecom -> 401     after:  /industries/telecom -> 200
+>          /telecom.html       -> 401             /telecom.html       -> 200
+> ```
+>
+> One missing string in `SecurityConfig`. Regression-tested by
+> `SecurityConfigTest.allowsPublicTelecomIndustryPageLikeItsSiblings`, which asserts telecom and a
+> sibling behave identically so the next page added can't silently repeat it.
+
+### 2.2 JavaScript — where the effort actually went
+
+| Source | Lines | Purpose |
+|---|---|---|
+| `web/*.mjs` (12 files → esbuild) | 4,328 | Three.js/Framer 3D marketing scenes |
+| `console/src/*.ts(x)` (Vite → React) | 1,127 | **The entire product console** |
+| `assets/home.js` | 735 | Marketing homepage |
+| `assets/voice-demo.js` | 413 | Public demo call widget |
+| `assets/dashboard.js` | 333 | Internal ops dashboard |
+| `assets/site.js`, `industry-solution.js`, `consumer-services.js` | 338 | Shared nav/marketing |
+
+Four 3D scene bundles alone (`telecom-network`, `healthcare-helix`, `finance-vault`,
+`architecture-scene`) compile to 16,706 of the 18,695 lines shipped in `static/assets/` — **89% of
+delivered JS is marketing animation.** The product console is 1,127 lines of TypeScript.
+
+### 2.3 The two real product UIs
+
+**`dashboard.js` (333 lines, vanilla JS, internal-only)** — read-only monitoring: call list, intent
+donut, blocked cards, audit log, plus a demo-call trigger. It falls back to `demoSummary()` when the
+API fails, but **labels it honestly** — "Illustrative demo data / backend connection pending", plus
+`body.is-demo-data` and `data-dashboard-mode="illustrative"` hooks (L96–105). That is the right
+pattern and worth copying, not fixing.
+
+**`console/` (React 18 + XyFlow + Framer Motion, Vite → `graph-editor.js`)** — the conversation-flow
+graph editor. This is the only real authoring UI in the codebase and it is genuinely wired:
+`console/src/api.ts` is a typed client over `AgentController` implementing `listAgents`,
+`createAgent`, `listVersions`, `getVersion`, `createConversationFlowVersion`, `promoteVersion`.
+As of this session it also has phase-icon nodes, a node inspector, keyboard shortcuts, onboarding,
+and toasts. It was the single most customer-valuable asset in the frontend that no customer could
+open — ✅ **now reachable by `TENANT_ADMIN`/`AGENT_DESIGNER`.**
+
+### 2.4 Frontend build & quality
+
+- **Two independent pipelines**: esbuild (`npm run build:web`) for marketing scenes, Vite
+  (`npm run build:console`) for the React console. `npm run build:site` runs both.
+- ✅ **Now wired into Maven.** `exec-maven-plugin` runs `npm run build:site` at `prepare-package`,
+  chosen so `mvn -o test` (which never reaches that phase) is untouched while no packaged jar can
+  be built from a stale bundle. Skip with `-Dfrontend.skip=true`. Previously `pom.xml` invoked no
+  frontend build at all, so `mvn package` shipped whatever `static/assets/*.js` happened to be
+  committed last.
+- **`spring-boot:run` does not hot-reload static assets.** Confirmed empirically, twice: after a
+  console rebuild the stale bundle keeps serving until restart. Worth knowing before debugging a
+  change that "didn't apply."
+- **Still zero *unit* frontend tests** — no Playwright/Cypress/jsdom. Partly mitigated: the new
+  pages are covered at the HTTP level by `ConsoleApiTest`, which asserts each page ships its script
+  and its real controls, and that `console.js` calls only endpoints that exist. That catches a
+  rename on either side; it does not catch a rendering regression.
+- **No design system.** `foundation.css` + `product-shell.css` define real tokens
+  (`--product-*`), but there is no component library — every page re-implements its own controls.
+
+---
+
+## 3. The coverage gap, quantified
+
+Every API endpoint referenced by *any* frontend file in the repository:
+
+```
+   /api/v1/admin/dashboard                                dashboard.js   internal ops
+   /api/v1/voice/twilio/demo-call                         voice-demo.js  public demo
+   /api/v1/tenants/{id}/agents                            console/api.ts + console.js
+   /api/v1/tenants/{id}/agents/{id}/versions              console/api.ts + console.js
+   /api/v1/tenants/{id}/agents/{id}/versions/{id}         console/api.ts
+   /api/v1/tenants/{id}/agents/{id}/versions/{id}/promote console/api.ts
+++ /api/v1/signup                                         signup.js
+++ /api/v1/tenants/{id}/telephony-credentials             console.js
+++ /api/v1/tenants/{id}/telephony-credentials/{provider}  console.js
+++ /api/v1/tenants/{id}/phone-numbers                     console.js
+++ /api/v1/tenants/{id}/phone-numbers/{id}/agent          console.js
+```
+
+**Was:** 6 of 144 — four of ~97 tenant-scoped (~4%), none customer-reachable.
+**Now:** 11 of 144 — nine tenant-scoped (~9%), and the whole onboarding path is customer-reachable.
+
+### Backend capability → frontend coverage
+
+| Capability | Backend | Endpoints | Frontend |
+|---|---|---|---|
+| Self-serve signup | `SignupController` + `SignupService` | 1 | ✅ **`signup.html`** |
+| API key issuance | `ApiKeyController` | 3 | ❌ none |
+| Telephony credentials (Twilio/Exotel/Plivo/Kaleyra) | `TenantTelephonyCredentialController` | 6 | ✅ **console — carrier form** |
+| India DLT registration | `TenantDltRegistrationController` | 8 | ❌ none |
+| Number provisioning + agent binding | `NumberProvisioningController` | 3 | ✅ **console** (still feature-flagged off) |
+| **Agent authoring** | `AgentController` | 7 | ✅ **graph editor, now tenant-reachable** |
+| Knowledge bases | `KnowledgeBaseController` | 7 | ❌ none |
+| Custom webhook tools | `CustomToolDefinitionService` | **0** | ❌ **no controller either** |
+| Campaigns (outbound) | `CampaignController` | 6 | ❌ none |
+| CRM sync (Zoho/LeadSquared/HubSpot/Salesforce) | `CrmController` | 4 | ❌ none |
+| Webhooks | `WebhookController` | 3 | ❌ none |
+| AI QA rubrics + results | `QaController` | 6 | ❌ none |
+| Post-call analysis | `PostCallAnalysisController` | 5 | ❌ none |
+| Billing / Razorpay | `BillingController` | 4 | ❌ none |
+| Call history | `CallHistoryController` | 4 | ❌ none |
+| Live call monitoring | `LiveCallController` | 1 | ❌ none |
+| Tenant user roles | `TenantUserRoleController` | 3 | ❌ none |
+| SSO setup | `SsoController` | 3 | ❌ none |
+| Industry request APIs (8 verticals) | `*WorkflowController` | 24 | ❌ none |
+
+Backend package sizes for context — `provider` (83 files), `industry` (76), `knowledgebase` (31),
+`postcall` (29), `qa` (27), `auth` (27), `security` (25), `agent` (23). Deep, real backend. No UI.
+
+---
+
+## 4. Tenant login — the one P1 item deliberately left open
+
+This was the root blocker. Point 4 below is now fixed; points 1–3 are partly fixed, and the
+remainder is the most important thing still open.
+
+1. ✅ **A signup page now exists** (`signup.html`, `permitAll`). A login page still does not.
+2. ⚠️ **The only browser login is still SSO, still off by default.** `ssoFilterChain` is
+   `@ConditionalOnProperty(agent.security.sso.enabled=true)`. It supports real per-tenant OIDC and
+   SAML — it is genuinely built, just not switched on or given a destination.
+3. ⚠️ **With SSO on it still lands on JSON.** `defaultSuccessUrl("/sso/whoami")` returns
+   `{protocol, tenantId, subject, authorities}`. Its own javadoc admits why: *"there is no separate
+   tenant-admin frontend yet, so this is both the manual 'did my login work' check and the
+   live-verification target."* That frontend now exists — pointing `defaultSuccessUrl` at
+   `/console` is a small, obvious follow-up.
+4. ✅ **Fixed — a tenant can now open the editor.** `/graph-editor.html` and `/console.html` admit
+   `TENANT_ADMIN` and `AGENT_DESIGNER` alongside the operator roles. Previously the page rule listed
+   only `ADMIN`/`OPERATOR`/`AUDITOR`, sourced from four hardcoded demo accounts, even though
+   `TenantAdminAuthorization`'s javadoc said those tenant roles were the ones meant to "reach
+   agent-building routes" and they already held the underlying `/api/v1/tenants/**` API.
+
+> **The honest carve-out.** Because there is no tenant session, the console resolves its workspace
+> from `?tenant=` and `localStorage` rather than from the authenticated principal. The audit's P0
+> called for deriving it from the session; that half is **not** done, and the console does not
+> pretend otherwise — the workspace is an explicit, visible field, not an invisible assumption.
+> Closing it means either enabling SSO with `/console` as its landing page, or adding an API-key
+> or session login. Until then a tenant still authenticates with whatever mechanism the deployment
+> already uses.
+
+---
+
+## 5. The customer journey, step by step
+
+| # | Step | Frontend before | Frontend now |
+|---|---|---|---|
+| 1 | Sign up | ❌ no page | ✅ `signup.html` — validates on blur, reveals the API key once |
+| 2 | Log in | ❌ no page | ⚠️ **still open** — see §4 |
+| 3 | Connect Twilio/Exotel | ❌ no form | ✅ console — per-carrier fields, encrypted store |
+| 4 | Get a number, bind an agent | ❌ no UI | ✅ console — needed an API fix first (below) |
+| 5 | Build the agent | ⚠️ wrong auth gate | ✅ editor admits `TENANT_ADMIN`/`AGENT_DESIGNER` |
+| 6 | Go live / verify | ❌ nothing showed state | ✅ **call path** — the four hops, live |
+
+**Step 4 was impossible before, not merely unbuilt.** `PUT /phone-numbers/{numberId}/agent` is
+addressed by the number's numeric id, but `TenantPhoneNumberResponse` did not include it — so no
+client could learn the id it needed. Adding `id` to that record is what made the binding endpoint
+reachable at all.
+
+**Step 6 is the console's centrepiece.** `InboundCallRoutingService` resolves dialed number →
+tenant → agent on every call and silently falls back to the platform default if unbound: correct
+behaviour, zero visibility, and a misconfiguration was indistinguishable from success until someone
+listened to a call. The call path now renders those exact four hops with per-hop state, so the
+first unfinished one *is* the next instruction.
+
+---
+
+## 6. The node-based flow builder
+
+### 6.1 One correction first: provider is not a flow node
+
+The ask was nodes where a customer picks Twilio vs Exotel inside their flow. That doesn't match the
+architecture, and building it that way would encode a real mistake:
+
+- **Provider lives on the phone number** — `TenantPhoneNumber.provider`
+  (`telephony/TenantPhoneNumber.java:38`), set at provisioning time.
+- **Credentials live on the tenant** — `TenantTelephonyCredentialResolver.twilioFor(tenantId)` /
+  `.exotelFor(tenantId)`, falling back to platform-shared defaults.
+- **Both are resolved before the graph runs.** By the time a flow node executes, the call already
+  arrived over a specific carrier.
+
+So Twilio-vs-Exotel is a *channel setup* decision, not a *conversation* decision.
+
+**The right UX that honours this:** a non-draggable **trigger node** pinned at the top of the canvas
+— "📞 Call arrives on +91-XXXX · via Exotel" — that displays the binding and opens the number/provider
+settings when clicked. The customer gets the "I can see and choose my provider in my flow" experience,
+correctly modelled, and it doubles as the missing "am I live?" indicator from §5.
+
+### 6.2 What the graph model can express today
+
+`FlowGraphValidator` enforces, and `FlowGraphInterpreter` depends on:
+
+| Rule | Where | Consequence for a flow builder |
+|---|---|---|
+| **≤ 1 outgoing edge per node** | `FlowGraphValidator.java:92` | **No branching.** Cannot build "if yes → X, if no → Y". The validator says so outright: *"Branching is not yet supported — FlowGraphInterpreter does not evaluate conditions on a WorkflowResult."* |
+| Acyclic | `:152` | No loops; retries are a `NEEDS_INPUT` result, not an edge |
+| Exactly one root | `:114–118` | Single entry point |
+| Phase order forward-only | `:84` | `INTAKE → IDENTITY → … → HANDOFF`, never backward |
+| `workflowKey` must resolve in `LifecycleWorkflowRegistry` | `:64` | **Node types are Java beans fixed at build time — 11 of them.** A customer cannot create a node type without a deploy. |
+
+**Today's "graph" is a linear pipeline of pre-built workflows, not a flow builder.** It is a
+legitimate and well-guarded design — it inherits `WorkflowExecutor`'s phase-ordering safety — but it
+cannot express what a customer means by "my own flow."
+
+### 6.3 The custom-tool seam that already exists (and is stranded)
+
+`custom_tool_definition` (`V13__custom_tools.sql`) is a **tenant-declared webhook tool**: name,
+description, endpoint URL, request schema, auth level, PII class, idempotency, confirmation-required,
+timeout, retries. `CustomToolDefinitionService` + `WebhookToolInvoker` + `CustomToolExecutionService`
+all exist and work.
+
+Two things block it from being the answer to "customers build their own logic":
+
+1. **No controller.** Nothing in `src/main/java/**/*Controller.java` references
+   `CustomToolDefinition`. A tenant cannot register a tool over HTTP at all, let alone in a UI.
+2. **`FlowNode` cannot reference one.** `FlowNode(id, phase, workflowKey)` resolves only against
+   `LifecycleWorkflowRegistry` (built-in Java beans). A custom tool can be invoked by the
+   conversational path but **cannot be placed on the canvas**.
+
+This is the shortest credible path to a real flow builder: a customer's own HTTP endpoint becomes a
+node.
+
+### 6.4 What it would take
+
+**Server-side (required before the UI is worth building):**
+
+- **Branching** — add a condition to `FlowEdge` (e.g. `when: COMPLETED | REJECTED | NEEDS_INPUT | HANDED_OFF`),
+  have `FlowGraphInterpreter` select the matching outgoing edge, and relax the ≤1-edge rule to
+  "≤1 edge per (node, condition)". This is the single biggest unlock.
+- **Custom-tool nodes** — extend `FlowNode` with an optional `customToolId`, teach the validator to
+  accept either source, and add the missing `CustomToolController`.
+- **Layout persistence** — `FlowGraph` carries no coordinates, so every load re-lays nodes left-to-right
+  and a customer's arrangement is destroyed on reload. Fine for a demo; unacceptable for authoring.
+- Decide whether phase-order and acyclic stay hard constraints or become warnings.
+
+**Frontend:**
+
+- ✅ Editor re-gated to tenant roles. ⚠️ `tenantId` is still not session-derived — see §4.
+- Node palette grouped by industry, drag-to-canvas, from `LifecycleWorkflowRegistry` + the tenant's
+  own custom tools.
+- The trigger node from §6.1.
+- Test-run panel — `ScenarioRunner` already drives a graph end-to-end headlessly (wired this session);
+  exposing it as "try this flow" is mostly plumbing.
+
+---
+
+## 7. Sequence and status
+
+### ✅ P0 — unlock what already exists · **done**
+
+1. ✅ `TENANT_ADMIN`/`AGENT_DESIGNER` admitted to `/graph-editor.html` and `/console.html`.
+   *One config change turned a staff tool into a product.* Covered by
+   `SecurityConfigTest.tenantAdminCanOpenTheGraphEditor`.
+   ⚠️ **Partial:** `tenantId` is *not* session-derived — see §4 and the P1 note below.
+2. ✅ `/telecom.html` added to `permitAll`; regression-tested against a sibling page.
+3. ✅ `npm run build:site` bound to Maven `prepare-package`.
+
+### ✅ P1 — the missing account shell · **done, with one carve-out**
+
+4. ✅ Signup page → `/api/v1/signup`. Inline validation mirroring `SignupRequest`'s own constraints;
+   the API key is shown once, with a copy button and a "this is the only time" warning.
+5. ⚠️ **Tenant login — deliberately not faked.** SSO exists (per-tenant OIDC + SAML) but is off by
+   default and lands on a JSON whoami. The console therefore resolves its workspace from `?tenant=`
+   and `localStorage`, and **says so** rather than implying a session it does not have. Giving SSO a
+   real landing page, or adding API-key/session login, is the honest next step and it is still open.
+6. ✅ Console shell and nav (`console.html`): Setup · Agent builder · Voice lab · API.
+7. ✅ Telephony credentials form, with only the fields each carrier actually uses.
+   *(India DLT wizard — `TenantDltRegistrationController`'s 8 endpoints — still has no UI.)*
+8. ✅ Numbers screen with number↔agent binding. Provisioning stays feature-flagged off by default;
+   the console detects the resulting 404 and explains the flag instead of showing a generic error.
+9. ✅ "You're live" status — the call path.
+
+### ❌ P2 — make it a real flow builder · **not started**
+
+10. Edge conditions + interpreter branching — the single biggest unlock.
+11. `CustomToolController` + custom-tool nodes.
+12. Node-position persistence.
+13. Trigger node showing number/provider (§6.1).
+14. In-editor test run via `ScenarioRunner`.
+
+### ❌ P3 — surface the rest of the backend · **not started**
+
+15. Knowledge base UI — 7 endpoints, still zero UI.
+16. Call history, recordings, transcripts.
+17. Campaigns, CRM, webhooks, QA, billing.
+18. A real frontend test suite (unit/e2e); `ConsoleApiTest` covers wiring only.
+
+---
+
+## 8. One-line summary
+
+The account shell now exists: a customer can sign up, connect a carrier, put an agent on a number,
+and see whether calls answer — and the graph editor finally admits the roles it was built for. What
+remains is a real tenant login (§4), and a flow canvas that can branch (§6.2) before "customers
+build their own agent" is true in the way a customer would mean it.

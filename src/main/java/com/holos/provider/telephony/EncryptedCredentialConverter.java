@@ -75,17 +75,34 @@ public class EncryptedCredentialConverter implements AttributeConverter<String, 
         }
     }
 
+    /**
+     * Fails fast, before a write is attempted, when the encryption key is missing or malformed.
+     * Callers that persist a credential ({@code TenantTelephonyCredentialService}) invoke this
+     * first so the failure surfaces as its own exception type — inside the JPA converter it would
+     * be wrapped in Hibernate's {@code JpaSystemException} and reach the caller as an opaque 500.
+     */
+    public static void ensureConfigured() {
+        key();
+    }
+
     private static SecretKeySpec key() {
         String raw = rawKey();
         if (raw.isBlank()) {
-            throw new IllegalStateException(
+            throw new CredentialEncryptionUnavailableException(
                     "PROVIDER_CREDENTIAL_ENCRYPTION_KEY must be configured before any tenant provider "
                             + "credential can be saved or read -- refusing to fall back to plaintext for a "
                             + "real third-party API secret");
         }
-        byte[] decoded = Base64.getDecoder().decode(raw);
+        byte[] decoded;
+        try {
+            decoded = Base64.getDecoder().decode(raw);
+        } catch (IllegalArgumentException exception) {
+            throw new CredentialEncryptionUnavailableException(
+                    "PROVIDER_CREDENTIAL_ENCRYPTION_KEY must be valid base64");
+        }
         if (decoded.length != 16 && decoded.length != 24 && decoded.length != 32) {
-            throw new IllegalStateException("PROVIDER_CREDENTIAL_ENCRYPTION_KEY must decode to 16, 24, or 32 bytes");
+            throw new CredentialEncryptionUnavailableException(
+                    "PROVIDER_CREDENTIAL_ENCRYPTION_KEY must decode to 16, 24, or 32 bytes");
         }
         return new SecretKeySpec(decoded, "AES");
     }

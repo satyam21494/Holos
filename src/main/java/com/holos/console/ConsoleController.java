@@ -1,0 +1,31 @@
+package com.holos.console;
+
+import org.springframework.stereotype.Controller;
+import org.springframework.web.bind.annotation.GetMapping;
+
+/**
+ * Page routes for the tenant-facing console — the surface the 2026-08-20 frontend audit found
+ * missing entirely (see {@code docs/frontend-gap-analysis.md}).
+ *
+ * <p>Before this, every tenant-scoped capability in the platform — signup, telephony credentials,
+ * number/agent binding, knowledge bases — existed only as JSON endpoints with no page that called
+ * them, so a customer could not complete a single step of onboarding in a browser.
+ *
+ * <p>Same redirect-to-static-page shape {@code DashboardController} and {@code GraphEditorController}
+ * already use. {@code /signup} is deliberately unauthenticated for the same reason
+ * {@code /api/v1/signup} is: there is no principal to authenticate as before the tenant exists.
+ * {@code /console} requires a tenant role — see {@code SecurityConfig}.
+ */
+@Controller
+public class ConsoleController {
+
+    @GetMapping("/signup")
+    public String signup() {
+        return "redirect:/signup.html";
+    }
+
+    @GetMapping("/console")
+    public String console() {
+        return "redirect:/console.html";
+    }
+}

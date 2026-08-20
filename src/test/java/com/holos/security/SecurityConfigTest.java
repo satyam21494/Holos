@@ -10,6 +10,7 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.autoconfigure.web.servlet.AutoConfigureMockMvc;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.http.MediaType;
+import org.springframework.security.test.context.support.WithMockUser;
 import org.springframework.test.web.servlet.MockMvc;
 
 @SpringBootTest(properties = {
@@ -97,6 +98,66 @@ class SecurityConfigTest {
         mockMvc.perform(get("/admin/graph-editor")
                         .with(httpBasic("support", "support-pass")))
                 .andExpect(status().isForbidden());
+    }
+
+    /**
+     * The gap the 2026-08-20 frontend audit found: the graph editor was wired to
+     * {@code AgentController}'s tenant-scoped API, which {@code TENANT_ADMIN}/{@code AGENT_DESIGNER}
+     * have always been able to call, but the *page* admitted only the four built-in operator
+     * accounts — so the customer it was built for could never open it.
+     */
+    @Test
+    @WithMockUser(roles = "TENANT_ADMIN")
+    void tenantAdminCanOpenTheGraphEditor() throws Exception {
+        mockMvc.perform(get("/admin/graph-editor"))
+                .andExpect(status().is3xxRedirection());
+        mockMvc.perform(get("/graph-editor.html"))
+                .andExpect(status().isOk());
+    }
+
+    @Test
+    @WithMockUser(roles = "AGENT_DESIGNER")
+    void agentDesignerCanOpenTheGraphEditorAndConsole() throws Exception {
+        mockMvc.perform(get("/graph-editor.html"))
+                .andExpect(status().isOk());
+        mockMvc.perform(get("/console.html"))
+                .andExpect(status().isOk());
+    }
+
+    /** The console is a tenant product surface, not an operator one — but it must still refuse
+     * an authenticated principal holding no tenant role at all. */
+    @Test
+    void protectsTheConsole() throws Exception {
+        mockMvc.perform(get("/console"))
+                .andExpect(status().isUnauthorized());
+
+        mockMvc.perform(get("/console")
+                        .with(httpBasic("support", "support-pass")))
+                .andExpect(status().isForbidden());
+    }
+
+    /** Signup must stay reachable with no principal — there is none until the tenant exists. */
+    @Test
+    void allowsPublicSignupPage() throws Exception {
+        mockMvc.perform(get("/signup"))
+                .andExpect(status().is3xxRedirection());
+        mockMvc.perform(get("/signup.html"))
+                .andExpect(status().isOk());
+    }
+
+    /**
+     * Regression for a live-confirmed bug: {@code telecom.html} was the one industry landing page
+     * missing from the public permit list, so both it and {@code /industries/telecom} (which is
+     * served by forwarding to it) returned 401 to every prospect while its eight siblings loaded.
+     */
+    @Test
+    void allowsPublicTelecomIndustryPageLikeItsSiblings() throws Exception {
+        mockMvc.perform(get("/telecom.html"))
+                .andExpect(status().isOk());
+        mockMvc.perform(get("/industries/telecom"))
+                .andExpect(status().isOk());
+        mockMvc.perform(get("/hotels.html"))
+                .andExpect(status().isOk());
     }
 
     @Test

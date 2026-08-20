@@ -1,0 +1,200 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <script>try{if(localStorage.getItem("holos-theme")==="light"){document.documentElement.setAttribute("data-theme","light")}}catch(e){}</script>
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="description" content="Connect a carrier, put an agent on a number, and see whether calls are answering.">
+  <meta name="theme-color" content="#050608">
+  <title>Holos Console</title>
+  <link rel="stylesheet" href="/assets/foundation.css?v=20260820a">
+  <link rel="stylesheet" href="/assets/product-shell.css?v=20260820a">
+  <link rel="stylesheet" href="/assets/console.css?v=20260820a">
+  <script defer src="/assets/site.js?v=20260820a"></script>
+  <script defer src="/assets/console.js?v=20260820a"></script>
+</head>
+<body class="product-page">
+<a class="skip-link" href="#console-main">Skip to the console</a>
+
+<header class="product-header">
+  <div class="product-header-inner">
+    <a class="product-brand" href="/" aria-label="Holos home">
+      <span class="brand-symbol" aria-hidden="true"><i></i><i></i><i></i></span>
+      <span>Holos</span>
+      <small>Console</small>
+    </a>
+    <nav class="product-nav" aria-label="Product navigation">
+      <a href="/console" aria-current="page"><span>Setup</span></a>
+      <a href="/graph-editor.html"><span>Agent builder</span></a>
+      <a href="/voice/demo"><span>Voice lab</span></a>
+      <a href="/api-docs.html"><span>API</span></a>
+    </nav>
+    <div class="product-header-meta">
+      <button class="theme-toggle" type="button" data-theme-toggle aria-label="Switch to light mode">
+        <span aria-hidden="true">◐</span>
+      </button>
+    </div>
+  </div>
+</header>
+
+<main class="console-main" id="console-main">
+
+  <div class="console-intro">
+    <span class="product-kicker">Setup</span>
+    <h1>Get a number answering.</h1>
+    <p>
+      A call reaches your agent by travelling through four things in order: the number someone dials,
+      the carrier that delivers it, the agent bound to that number, and the version of that agent you
+      promoted to production. Below is the state of each one.
+    </p>
+  </div>
+
+  <div class="tenant-bar">
+    <label for="tenant-id">Workspace</label>
+    <input id="tenant-id" placeholder="acme-bank" autocomplete="off" spellcheck="false">
+    <button class="btn" type="button" id="load-workspace">Load</button>
+    <a class="btn" href="/signup">Create a workspace</a>
+  </div>
+
+  <!-- The signature element: a call literally traverses these four hops before a caller hears
+       anything, so showing them as a path makes "am I live?" answerable at a glance and makes the
+       next unfinished step self-evident. -->
+  <section class="call-path" aria-labelledby="call-path-title">
+    <div class="call-path-head">
+      <span class="call-path-title" id="call-path-title">Call path</span>
+      <span class="call-path-verdict is-blocked" id="call-path-verdict">Load a workspace to check</span>
+    </div>
+    <div class="call-path-track" id="call-path-track">
+      <div class="hop" data-hop="number">
+        <span class="hop-label">Number</span>
+        <span class="hop-value" data-hop-value>—</span>
+        <span class="hop-note" data-hop-note>The number a customer dials</span>
+      </div>
+      <div class="hop" data-hop="carrier">
+        <span class="hop-label">Carrier</span>
+        <span class="hop-value" data-hop-value>—</span>
+        <span class="hop-note" data-hop-note>Who delivers the call to Holos</span>
+      </div>
+      <div class="hop" data-hop="agent">
+        <span class="hop-label">Agent</span>
+        <span class="hop-value" data-hop-value>—</span>
+        <span class="hop-note" data-hop-note>Bound to that number</span>
+      </div>
+      <div class="hop" data-hop="version">
+        <span class="hop-label">Version</span>
+        <span class="hop-value" data-hop-value>—</span>
+        <span class="hop-note" data-hop-note>Promoted to production</span>
+      </div>
+    </div>
+  </section>
+
+  <div class="steps">
+
+    <details class="step" id="step-carrier">
+      <summary>
+        <span class="step-state" aria-hidden="true">
+          <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"><path d="M3 8.5l3.5 3.5L13 5"/></svg>
+        </span>
+        <span class="step-title">Connect your carrier</span>
+        <span class="step-status" data-status>—</span>
+        <svg class="step-chevron" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 3l5 5-5 5"/></svg>
+      </summary>
+      <div class="step-body">
+        <p>
+          Holos places and receives calls with your own carrier account, so usage bills to you and
+          your caller ID is yours. Until you connect one, calls fall back to the platform's shared
+          test account.
+        </p>
+        <form id="carrier-form" novalidate>
+          <div class="field-grid">
+            <div class="field" data-field="provider">
+              <label for="provider">Carrier</label>
+              <select id="provider" name="provider">
+                <option value="TWILIO">Twilio — global</option>
+                <option value="EXOTEL">Exotel — India</option>
+                <option value="PLIVO">Plivo</option>
+                <option value="KALEYRA">Kaleyra</option>
+              </select>
+              <span class="hint">Pick the account you already hold numbers on.</span>
+            </div>
+            <div class="field" data-field="accountSid">
+              <label for="accountSid">Account SID</label>
+              <input id="accountSid" name="accountSid" autocomplete="off" spellcheck="false" required>
+              <span class="error" role="alert"></span>
+            </div>
+            <div class="field" data-field="authToken">
+              <label for="authToken">Auth token</label>
+              <input id="authToken" name="authToken" type="password" autocomplete="off" required>
+              <span class="hint">Stored encrypted. Never shown again after saving.</span>
+              <span class="error" role="alert"></span>
+            </div>
+            <div class="field" data-field="fromNumber" data-only="TWILIO">
+              <label for="fromNumber">From number</label>
+              <input id="fromNumber" name="fromNumber" placeholder="+15551234567" autocomplete="off">
+              <span class="hint">Twilio only.</span>
+            </div>
+            <div class="field" data-field="apiKey" data-only="EXOTEL">
+              <label for="apiKey">API key</label>
+              <input id="apiKey" name="apiKey" autocomplete="off">
+              <span class="hint">Exotel only — distinct from the auth token.</span>
+            </div>
+            <div class="field" data-field="subdomain" data-only="EXOTEL">
+              <label for="subdomain">Subdomain</label>
+              <input id="subdomain" name="subdomain" placeholder="api.exotel.com" autocomplete="off">
+              <span class="hint">Exotel only.</span>
+            </div>
+          </div>
+          <div class="btn-row">
+            <button class="btn btn-primary" type="submit">Save carrier</button>
+          </div>
+          <div class="note" data-note hidden></div>
+        </form>
+      </div>
+    </details>
+
+    <details class="step" id="step-numbers">
+      <summary>
+        <span class="step-state" aria-hidden="true">
+          <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"><path d="M3 8.5l3.5 3.5L13 5"/></svg>
+        </span>
+        <span class="step-title">Put an agent on a number</span>
+        <span class="step-status" data-status>—</span>
+        <svg class="step-chevron" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 3l5 5-5 5"/></svg>
+      </summary>
+      <div class="step-body">
+        <p>
+          Every number routes to one agent. A number with no agent still answers, but with the
+          platform's default script rather than yours.
+        </p>
+        <div class="rows" id="number-rows"></div>
+        <div class="note" data-note hidden></div>
+      </div>
+    </details>
+
+    <details class="step" id="step-agent">
+      <summary>
+        <span class="step-state" aria-hidden="true">
+          <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"><path d="M3 8.5l3.5 3.5L13 5"/></svg>
+        </span>
+        <span class="step-title">Build and promote an agent</span>
+        <span class="step-status" data-status>—</span>
+        <svg class="step-chevron" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 3l5 5-5 5"/></svg>
+      </summary>
+      <div class="step-body">
+        <p>
+          Agents are versioned. Editing never changes a live version — you author a new one and
+          promote it, so you can always see what answered a given call.
+        </p>
+        <div class="rows" id="agent-rows"></div>
+        <div class="btn-row">
+          <a class="btn btn-primary" id="open-builder" href="/graph-editor.html">Open the agent builder</a>
+        </div>
+        <div class="note" data-note hidden></div>
+      </div>
+    </details>
+
+  </div>
+</main>
+
+</body>
+</html>

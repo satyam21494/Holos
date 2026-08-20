@@ -1,0 +1,105 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <script>try{if(localStorage.getItem("holos-theme")==="light"){document.documentElement.setAttribute("data-theme","light")}}catch(e){}</script>
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="description" content="Create a Holos workspace and get an API key.">
+  <meta name="theme-color" content="#050608">
+  <title>Create your Holos workspace</title>
+  <link rel="stylesheet" href="/assets/foundation.css?v=20260820a">
+  <link rel="stylesheet" href="/assets/product-shell.css?v=20260820a">
+  <link rel="stylesheet" href="/assets/console.css?v=20260820a">
+  <script defer src="/assets/site.js?v=20260820a"></script>
+  <script defer src="/assets/signup.js?v=20260820a"></script>
+</head>
+<body class="product-page">
+<a class="skip-link" href="#signup-form">Skip to the signup form</a>
+
+<header class="product-header">
+  <div class="product-header-inner">
+    <a class="product-brand" href="/" aria-label="Holos home">
+      <span class="brand-symbol" aria-hidden="true"><i></i><i></i><i></i></span>
+      <span>Holos</span>
+      <small>Sign up</small>
+    </a>
+    <div class="product-header-meta">
+      <button class="theme-toggle" type="button" data-theme-toggle aria-label="Switch to light mode">
+        <span aria-hidden="true">◐</span>
+      </button>
+    </div>
+  </div>
+</header>
+
+<main class="signup-main">
+  <span class="product-kicker">Get started</span>
+  <h1>Create your workspace.</h1>
+  <p class="lede">
+    A workspace holds your agents, phone numbers, and knowledge bases. Creating one issues your
+    first API key and opens the console, where you connect a carrier and put an agent on a number.
+  </p>
+
+  <div class="signup-card">
+    <form id="signup-form" novalidate>
+      <div class="field-grid">
+        <div class="field" data-field="tenantId">
+          <label for="tenantId">Workspace ID</label>
+          <input id="tenantId" name="tenantId" autocomplete="organization"
+                 placeholder="acme-bank" required>
+          <span class="hint">Lowercase letters, numbers, and hyphens. This appears in every API path.</span>
+          <span class="error" role="alert"></span>
+        </div>
+
+        <div class="field" data-field="displayName">
+          <label for="displayName">Company name</label>
+          <input id="displayName" name="displayName" autocomplete="organization"
+                 placeholder="Acme Bank" required>
+          <span class="error" role="alert"></span>
+        </div>
+
+        <div class="field" data-field="industry">
+          <label for="industry">Industry</label>
+          <select id="industry" name="industry" required>
+            <option value="FINANCIAL_SERVICES">Financial services</option>
+            <option value="UTILITIES">Utilities</option>
+            <option value="TELECOM">Telecom</option>
+            <option value="HEALTHCARE">Healthcare</option>
+            <option value="INSURANCE">Insurance</option>
+            <option value="RETAIL">Retail</option>
+            <option value="HOTELS">Hotels</option>
+            <option value="RESTAURANTS">Restaurants</option>
+            <option value="CONSUMER_SERVICES">Consumer services</option>
+          </select>
+          <span class="hint">Sets which workflow library your agents can draw on.</span>
+          <span class="error" role="alert"></span>
+        </div>
+
+        <div class="field" data-field="ownerEmail">
+          <label for="ownerEmail">Owner email</label>
+          <input id="ownerEmail" name="ownerEmail" type="email" autocomplete="email"
+                 placeholder="ops@acme.example" required>
+          <span class="error" role="alert"></span>
+        </div>
+      </div>
+
+      <div class="btn-row">
+        <button class="btn btn-primary" type="submit" id="signup-submit">Create workspace</button>
+      </div>
+
+      <div class="note" id="signup-note" hidden></div>
+    </form>
+
+    <div class="key-reveal" id="key-reveal" hidden>
+      <h2>Your API key</h2>
+      <p>This is the only time it is shown. Store it now — you cannot retrieve it again.</p>
+      <code id="api-key"></code>
+      <div class="btn-row">
+        <button class="btn" type="button" id="copy-key">Copy key</button>
+        <a class="btn btn-primary" id="open-console" href="/console">Open the console</a>
+      </div>
+    </div>
+  </div>
+</main>
+
+</body>
+</html>

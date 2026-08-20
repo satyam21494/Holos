@@ -48,6 +48,10 @@ public class TenantTelephonyCredentialService {
             String smsDltEntityId,
             String smsDltTemplateId
     ) {
+        // Checked before building the entity so a missing PROVIDER_CREDENTIAL_ENCRYPTION_KEY is
+        // reported as itself. Left to the JPA converter it becomes a JpaSystemException and reaches
+        // the caller as a bare 500 with no hint that one environment variable is the whole problem.
+        EncryptedCredentialConverter.ensureConfigured();
         return replace(tenantId, provider, new TenantTelephonyCredential(
                 tenantId, provider, accountSid, authToken, apiKey, fromNumber,
                 resolveSubdomain(provider, subdomain), smsSenderId, smsDltEntityId, smsDltTemplateId,

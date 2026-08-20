@@ -19,6 +19,9 @@
 
     <properties>
         <java.version>21</java.version>
+        <!-- Set true to skip the prepare-package frontend build (no npm on the machine, or a cold
+             node_modules with no registry access). See the exec-maven-plugin block below. -->
+        <frontend.skip>false</frontend.skip>
         <springdoc.version>2.6.0</springdoc.version>
         <grpc.version>1.68.1</grpc.version>
         <protobuf.version>3.25.5</protobuf.version>
@@ -262,6 +265,41 @@
                             <goal>compile</goal>
                             <goal>compile-custom</goal>
                         </goals>
+                    </execution>
+                </executions>
+            </plugin>
+            <!-- Builds the frontend (esbuild marketing scenes + the Vite/React console) into
+                 src/main/resources/static/assets before the jar is assembled.
+
+                 Bound to prepare-package deliberately, not to an earlier phase: `mvn test` never
+                 reaches prepare-package, so the fast offline test loop this repo relies on
+                 (`mvn -o test`) is completely unaffected — but no packaged artifact can be produced
+                 from a stale bundle, which is the drift the 2026-08-20 frontend audit found
+                 (docs/frontend-gap-analysis.md §2.4: `mvn package` previously shipped whatever
+                 assets happened to be committed last).
+
+                 Skip with -Dfrontend.skip=true when node/npm is unavailable or the machine is
+                 genuinely offline (npm install needs the registry on a cold node_modules). -->
+            <plugin>
+                <groupId>org.codehaus.mojo</groupId>
+                <artifactId>exec-maven-plugin</artifactId>
+                <version>3.5.0</version>
+                <executions>
+                    <execution>
+                        <id>build-frontend</id>
+                        <phase>prepare-package</phase>
+                        <goals>
+                            <goal>exec</goal>
+                        </goals>
+                        <configuration>
+                            <executable>npm</executable>
+                            <arguments>
+                                <argument>run</argument>
+                                <argument>build:site</argument>
+                            </arguments>
+                            <workingDirectory>${project.basedir}</workingDirectory>
+                            <skip>${frontend.skip}</skip>
+                        </configuration>
                     </execution>
                 </executions>
             </plugin>

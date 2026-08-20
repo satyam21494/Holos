@@ -5,6 +5,7 @@ import com.holos.agent.FlowGraphValidationException;
 import com.holos.bankapi.BankApiException;
 import com.holos.auth.CustomerAuthenticationException;
 import com.holos.knowledgebase.UrlFetchException;
+import com.holos.provider.telephony.CredentialEncryptionUnavailableException;
 import com.holos.tenant.context.TenantAccessDeniedException;
 import jakarta.persistence.EntityNotFoundException;
 import jakarta.validation.ConstraintViolationException;
@@ -133,6 +134,18 @@ public class ApiExceptionHandler {
     @ExceptionHandler(AgentVersionPromotionException.class)
     ProblemDetail handleAgentVersionPromotion(AgentVersionPromotionException exception) {
         ProblemDetail problem = ProblemDetail.forStatusAndDetail(HttpStatus.CONFLICT, exception.getMessage());
+        decorate(problem);
+        return problem;
+    }
+
+    /** 503, not 500: the request was well formed and the caller did nothing wrong — the deployment
+     * is missing {@code PROVIDER_CREDENTIAL_ENCRYPTION_KEY}, and saying so is what lets an operator
+     * fix it in one step instead of reading a stack trace. */
+    @ExceptionHandler(CredentialEncryptionUnavailableException.class)
+    ProblemDetail handleCredentialEncryptionUnavailable(CredentialEncryptionUnavailableException exception) {
+        ProblemDetail problem =
+                ProblemDetail.forStatusAndDetail(HttpStatus.SERVICE_UNAVAILABLE, exception.getMessage());
+        problem.setTitle("Credential encryption is not configured");
         decorate(problem);
         return problem;
     }
