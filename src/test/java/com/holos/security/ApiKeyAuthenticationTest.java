@@ -47,7 +47,7 @@ class ApiKeyAuthenticationTest {
     @Test
     void aSelfServeSignupKeyAuthenticatesItsOwnTenantsRoutes() throws Exception {
         String tenant = "apikey-auth-own-tenant";
-        SignupRequest signupRequest = new SignupRequest(tenant, "Api Key Co", IndustryType.FINANCIAL_SERVICES, "owner@apikeyco.example");
+        SignupRequest signupRequest = new SignupRequest(tenant, "Api Key Co", IndustryType.FINANCIAL_SERVICES, "owner@apikeyco.example", null, null);
 
         String body = mockMvc.perform(post("/api/v1/signup")
                         .contentType(MediaType.APPLICATION_JSON)
@@ -69,12 +69,12 @@ class ApiKeyAuthenticationTest {
         mockMvc.perform(post("/api/v1/signup")
                 .contentType(MediaType.APPLICATION_JSON)
                 .content(objectMapper.writeValueAsString(
-                        new SignupRequest(tenantB, "Tenant B", IndustryType.RETAIL, "owner@tenantb.example"))))
+                        new SignupRequest(tenantB, "Tenant B", IndustryType.RETAIL, "owner@tenantb.example", null, null))))
                 .andExpect(status().isCreated());
         String body = mockMvc.perform(post("/api/v1/signup")
                         .contentType(MediaType.APPLICATION_JSON)
                         .content(objectMapper.writeValueAsString(
-                                new SignupRequest(tenantA, "Tenant A", IndustryType.RETAIL, "owner@tenanta.example"))))
+                                new SignupRequest(tenantA, "Tenant A", IndustryType.RETAIL, "owner@tenanta.example", null, null))))
                 .andExpect(status().isCreated())
                 .andReturn().getResponse().getContentAsString();
         String tenantAKey = objectMapper.readTree(body).path("apiKey").asText();
@@ -91,7 +91,7 @@ class ApiKeyAuthenticationTest {
                         .with(httpBasic("admin", "admin-pass"))
                         .contentType(MediaType.APPLICATION_JSON)
                         .content(objectMapper.writeValueAsString(
-                                new SignupRequest(tenant, "Revoke Co", IndustryType.RETAIL, "owner@revoke.example"))))
+                                new SignupRequest(tenant, "Revoke Co", IndustryType.RETAIL, "owner@revoke.example", null, null))))
                 .andExpect(status().isCreated());
 
         String issueBody = mockMvc.perform(post("/api/v1/tenants/" + tenant + "/api-keys")

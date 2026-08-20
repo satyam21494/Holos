@@ -11,6 +11,8 @@ public record TenantResponse(
         String timezone,
         String defaultLanguage,
         String ownerEmail,
+        TenantPersona persona,
+        ExpectedCallVolume expectedMonthlyCallVolume,
         Instant createdAt
 ) {
 
@@ -23,6 +25,8 @@ public record TenantResponse(
                 tenant.getTimezone(),
                 tenant.getDefaultLanguage(),
                 tenant.getOwnerEmail(),
+                tenant.getPersona(),
+                tenant.getExpectedMonthlyCallVolume(),
                 tenant.getCreatedAt()
         );
     }

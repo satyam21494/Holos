@@ -28,7 +28,7 @@ class SignupApiTest {
     @Test
     void signupCreatesATenantAFirstApiKeyAndAFreeBillingAccountInOneCall() throws Exception {
         String tenant = "signup-api-happy-path";
-        SignupRequest request = new SignupRequest(tenant, "Signup Test Co", IndustryType.HEALTHCARE, "owner@signuptest.example");
+        SignupRequest request = new SignupRequest(tenant, "Signup Test Co", IndustryType.HEALTHCARE, "owner@signuptest.example", null, null);
 
         mockMvc.perform(post("/api/v1/signup")
                         .contentType(MediaType.APPLICATION_JSON)
@@ -45,6 +45,35 @@ class SignupApiTest {
     }
 
     @Test
+    void signupAcceptsTheOptionalSegmentationQuestionsAndPersistsThem() throws Exception {
+        String tenant = "signup-api-segmentation";
+        SignupRequest request = new SignupRequest(
+                tenant, "Segmented Co", IndustryType.RETAIL, "owner@segmented.example",
+                com.holos.tenant.TenantPersona.AGENCY, com.holos.tenant.ExpectedCallVolume.FROM_5000_TO_20000);
+
+        mockMvc.perform(post("/api/v1/signup")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(objectMapper.writeValueAsString(request)))
+                .andExpect(status().isCreated())
+                .andExpect(jsonPath("$.tenant.persona", Matchers.is("AGENCY")))
+                .andExpect(jsonPath("$.tenant.expectedMonthlyCallVolume", Matchers.is("FROM_5000_TO_20000")));
+    }
+
+    @Test
+    void signupWithoutTheSegmentationQuestionsLeavesThemNull() throws Exception {
+        String tenant = "signup-api-no-segmentation";
+        SignupRequest request = new SignupRequest(
+                tenant, "Unsegmented Co", IndustryType.RETAIL, "owner@unsegmented.example", null, null);
+
+        mockMvc.perform(post("/api/v1/signup")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(objectMapper.writeValueAsString(request)))
+                .andExpect(status().isCreated())
+                .andExpect(jsonPath("$.tenant.persona", Matchers.nullValue()))
+                .andExpect(jsonPath("$.tenant.expectedMonthlyCallVolume", Matchers.nullValue()));
+    }
+
+    @Test
     void signupGrantsTheOwnerTenantAdminSoTheyAreNotLockedOutOfTheirOwnTenant() throws Exception {
         // Regression guard for the chicken-and-egg bootstrap gap: TenantUserRoleController is
         // TENANT_ADMIN-gated by design, and the only other bootstrap path
@@ -52,7 +81,7 @@ class SignupApiTest {
         // a tenant that never configures SSO had no way for its owner to ever hold any role.
         String tenant = "signup-api-owner-admin";
         String ownerEmail = "owner@signup-owner-admin.example";
-        SignupRequest request = new SignupRequest(tenant, "Owner Admin Co", IndustryType.RETAIL, ownerEmail);
+        SignupRequest request = new SignupRequest(tenant, "Owner Admin Co", IndustryType.RETAIL, ownerEmail, null, null);
 
         mockMvc.perform(post("/api/v1/signup")
                         .contentType(MediaType.APPLICATION_JSON)
@@ -68,7 +97,7 @@ class SignupApiTest {
     @Test
     void signingUpTheSameTenantIdTwiceFails() throws Exception {
         String tenant = "signup-api-duplicate";
-        SignupRequest request = new SignupRequest(tenant, "Dup Co", IndustryType.RETAIL, "owner@dup.example");
+        SignupRequest request = new SignupRequest(tenant, "Dup Co", IndustryType.RETAIL, "owner@dup.example", null, null);
 
         mockMvc.perform(post("/api/v1/signup")
                         .contentType(MediaType.APPLICATION_JSON)
@@ -83,7 +112,7 @@ class SignupApiTest {
 
     @Test
     void anInvalidTenantIdIsRejectedBeforeAnythingIsCreated() throws Exception {
-        SignupRequest request = new SignupRequest("Not Valid!", "Bad Co", IndustryType.RETAIL, "owner@bad.example");
+        SignupRequest request = new SignupRequest("Not Valid!", "Bad Co", IndustryType.RETAIL, "owner@bad.example", null, null);
 
         mockMvc.perform(post("/api/v1/signup")
                         .contentType(MediaType.APPLICATION_JSON)

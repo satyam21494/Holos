@@ -44,6 +44,16 @@ public class TenantRecord {
     @Column(length = 254)
     private String ownerEmail;
 
+    /** What signup's optional segmentation question answered — see {@link TenantPersona}'s own
+     * javadoc for why this is advisory, never a gate. */
+    @Enumerated(EnumType.STRING)
+    @Column(length = 20)
+    private TenantPersona persona;
+
+    @Enumerated(EnumType.STRING)
+    @Column(name = "expected_monthly_call_minutes", length = 40)
+    private ExpectedCallVolume expectedMonthlyCallVolume;
+
     @Column(nullable = false)
     private Instant createdAt;
 
@@ -61,6 +71,19 @@ public class TenantRecord {
             String defaultLanguage,
             String ownerEmail
     ) {
+        this(tenantId, displayName, industry, timezone, defaultLanguage, ownerEmail, null, null);
+    }
+
+    public TenantRecord(
+            String tenantId,
+            String displayName,
+            IndustryType industry,
+            String timezone,
+            String defaultLanguage,
+            String ownerEmail,
+            TenantPersona persona,
+            ExpectedCallVolume expectedMonthlyCallVolume
+    ) {
         this.tenantId = tenantId;
         this.displayName = displayName;
         this.industry = industry;
@@ -68,6 +91,8 @@ public class TenantRecord {
         this.timezone = timezone;
         this.defaultLanguage = defaultLanguage;
         this.ownerEmail = ownerEmail;
+        this.persona = persona;
+        this.expectedMonthlyCallVolume = expectedMonthlyCallVolume;
     }
 
     @PrePersist
@@ -89,6 +114,8 @@ public class TenantRecord {
     public String getTimezone() { return timezone; }
     public String getDefaultLanguage() { return defaultLanguage; }
     public String getOwnerEmail() { return ownerEmail; }
+    public TenantPersona getPersona() { return persona; }
+    public ExpectedCallVolume getExpectedMonthlyCallVolume() { return expectedMonthlyCallVolume; }
     public Instant getCreatedAt() { return createdAt; }
     public Instant getUpdatedAt() { return updatedAt; }
 }

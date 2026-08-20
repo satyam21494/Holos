@@ -33,7 +33,7 @@ class BillingApiTest {
         mockMvc.perform(post("/api/v1/platform/tenants")
                         .contentType(MediaType.APPLICATION_JSON)
                         .content(objectMapper.writeValueAsString(new TenantOnboardingRequest(
-                                tenantId, "Billing Test Co", IndustryType.RETAIL, null, null, "owner@billingtest.example"))))
+                                tenantId, "Billing Test Co", IndustryType.RETAIL, null, null, "owner@billingtest.example", null, null))))
                 .andExpect(status().isCreated());
     }
 

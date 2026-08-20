@@ -19,6 +19,7 @@ import java.util.Map;
 import java.util.Optional;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.stereotype.Component;
 
@@ -50,6 +51,17 @@ public class OpenAiPostCallExtractionPort implements PostCallExtractionPort {
     private final ObjectMapper objectMapper;
     private final HttpClient httpClient;
 
+    /**
+     * {@code @Autowired} is load-bearing here, not decorative — see
+     * {@code OpenAiAgentDraftPort}'s identical constructor for the full explanation: with two
+     * constructors and neither annotated, Spring's implicit-constructor-injection falls back to a
+     * no-arg constructor that does not exist, and this bean fails to start the moment {@code
+     * agent.post-call.extraction.provider=openai} is actually set — a real, confirmed failure found
+     * only by booting the app for real with the property set, never caught by
+     * {@code OpenAiPostCallExtractionPortTest} because that test constructs the object directly
+     * with {@code new}, bypassing Spring's constructor resolution entirely.
+     */
+    @Autowired
     public OpenAiPostCallExtractionPort(PostCallExtractionProperties properties, ObjectMapper objectMapper) {
         this(properties, objectMapper, HttpClient.newBuilder().connectTimeout(Duration.ofSeconds(5)).build());
     }

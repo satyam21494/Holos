@@ -203,6 +203,15 @@ agent:
       candidate-provider: ${SHADOW_RUN_CANDIDATE_PROVIDER:media-runtime}
       fallback-provider: ${SHADOW_RUN_FALLBACK_PROVIDER:mock}
       tenant-allowlist: ${SHADOW_RUN_TENANT_ALLOWLIST:}
+  conductor:
+    draft:
+      provider: ${CONDUCTOR_DRAFT_PROVIDER:disabled}
+      timeout: ${CONDUCTOR_DRAFT_TIMEOUT:20s}
+      max-website-characters: ${CONDUCTOR_DRAFT_MAX_WEBSITE_CHARACTERS:6000}
+      openai:
+        api-key: ${CONDUCTOR_DRAFT_OPENAI_API_KEY:${OPENAI_API_KEY:}}
+        model: ${CONDUCTOR_DRAFT_OPENAI_MODEL:gpt-4o-mini}
+        url: ${CONDUCTOR_DRAFT_OPENAI_URL:https://api.openai.com/v1/chat/completions}
   post-call:
     extraction:
       provider: ${POST_CALL_EXTRACTION_PROVIDER:disabled}

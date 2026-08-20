@@ -151,6 +151,17 @@ public class AgentVersionService {
         return agentVersionRepository.save(version);
     }
 
+    /** Idempotent by nature ({@link AgentDefinition#markTested} only ever sets the flag true), but
+     * still guarded here rather than writing unconditionally — a builder opening the test panel
+     * again on an agent already marked tested is the common case after the first time, and there is
+     * no reason to issue a write for it. */
+    public void markTested(AgentDefinition agentDefinition) {
+        if (!agentDefinition.isHasBeenTested()) {
+            agentDefinition.markTested();
+            agentDefinitionRepository.save(agentDefinition);
+        }
+    }
+
     private int nextVersionNumber(AgentDefinition agentDefinition) {
         return agentVersionRepository.findTopByAgentDefinitionOrderByVersionNumberDesc(agentDefinition)
                 .map(latest -> latest.getVersionNumber() + 1)

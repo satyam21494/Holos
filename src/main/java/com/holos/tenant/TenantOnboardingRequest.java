@@ -27,6 +27,10 @@ public record TenantOnboardingRequest(
 
         @Email
         @Size(max = 254)
-        String ownerEmail
+        String ownerEmail,
+
+        TenantPersona persona,
+
+        ExpectedCallVolume expectedMonthlyCallVolume
 ) {
 }

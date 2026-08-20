@@ -38,6 +38,14 @@ public class AgentDefinition {
     @Column(name = "created_at", nullable = false, updatable = false)
     private Instant createdAt;
 
+    /** Set once, the first time {@code FlowTestSessionService.start} runs a test session for this
+     * agent — never cleared. Existing purely so {@code OnboardingService} can say "tested" from
+     * fact rather than inference; test sessions themselves are deliberately unpersisted (see
+     * {@code FlowTestSessionService}'s own javadoc), so this one boolean is the only trace one
+     * leaves behind. */
+    @Column(name = "has_been_tested", nullable = false)
+    private boolean hasBeenTested;
+
     protected AgentDefinition() {
     }
 
@@ -75,5 +83,13 @@ public class AgentDefinition {
 
     public Instant getCreatedAt() {
         return createdAt;
+    }
+
+    public boolean isHasBeenTested() {
+        return hasBeenTested;
+    }
+
+    public void markTested() {
+        this.hasBeenTested = true;
     }
 }

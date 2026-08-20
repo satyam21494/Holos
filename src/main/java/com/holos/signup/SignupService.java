@@ -55,7 +55,8 @@ public class SignupService {
     @Transactional
     public SignupResponse signup(SignupRequest request) {
         TenantResponse tenant = tenantOnboardingService.onboard(new TenantOnboardingRequest(
-                request.tenantId(), request.displayName(), request.industry(), null, null, request.ownerEmail()));
+                request.tenantId(), request.displayName(), request.industry(), null, null, request.ownerEmail(),
+                request.persona(), request.expectedMonthlyCallVolume()));
 
         IssuedApiKey issuedApiKey = apiKeyService.issue(tenant.tenantId(), "Signup key");
 

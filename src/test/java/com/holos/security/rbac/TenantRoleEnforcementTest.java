@@ -66,7 +66,7 @@ class TenantRoleEnforcementTest {
                         .with(httpBasic("admin", "admin-pass"))
                         .contentType(MediaType.APPLICATION_JSON)
                         .content(objectMapper.writeValueAsString(new TenantOnboardingRequest(
-                                tenant, "RBAC Enforcement Co", IndustryType.RETAIL, null, null, "owner@rbac.example"))))
+                                tenant, "RBAC Enforcement Co", IndustryType.RETAIL, null, null, "owner@rbac.example", null, null))))
                 .andExpect(status().isCreated());
     }
 
