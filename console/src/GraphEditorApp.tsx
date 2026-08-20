@@ -38,6 +38,7 @@ import { PHASE_META } from "./phaseMeta";
 import { EXAMPLE_GRAPH } from "./exampleGraph";
 import { AgentSidebar } from "./AgentSidebar";
 import { NodeInspector } from "./NodeInspector";
+import { TestPanel } from "./TestPanel";
 import { StatusToast, type Status } from "./StatusToast";
 import { OnboardingOverlay } from "./OnboardingOverlay";
 import { ShortcutsModal } from "./ShortcutsModal";
@@ -90,6 +91,7 @@ function GraphEditorAppInner() {
 
   const [sidebarCollapsed, setSidebarCollapsed] = useState(false);
   const [showShortcuts, setShowShortcuts] = useState(false);
+  const [showTestPanel, setShowTestPanel] = useState(false);
   const [showOnboarding, setShowOnboarding] = useState(
     () => typeof window !== "undefined" && window.localStorage.getItem(ONBOARDING_KEY) !== "1",
   );
@@ -441,6 +443,15 @@ function GraphEditorAppInner() {
               Load example
             </button>
             <div className="graph-editor-toolbar-spacer" />
+            <button
+              type="button"
+              className="graph-editor-toolbar-primary"
+              onClick={() => setShowTestPanel(true)}
+              disabled={!agentId || !versionId}
+              title={!agentId || !versionId ? "Save a version first" : "Test this saved version"}
+            >
+              Test agent
+            </button>
             <button type="button" onClick={() => setShowShortcuts(true)} aria-label="Keyboard shortcuts" className="graph-editor-toolbar-ghost">
               ?
             </button>
@@ -509,6 +520,18 @@ function GraphEditorAppInner() {
               onChange={updateInspectorNodeData}
               onDelete={deleteInspectorNode}
               onClose={closeInspector}
+            />
+          )}
+        </AnimatePresence>
+
+        <AnimatePresence>
+          {showTestPanel && agentId && versionId && selectedVersion && (
+            <TestPanel
+              tenantId={tenantId.trim()}
+              agentId={agentId}
+              versionId={versionId}
+              agentType={selectedVersion.agentType}
+              onClose={() => setShowTestPanel(false)}
             />
           )}
         </AnimatePresence>

@@ -182,3 +182,45 @@ export interface TenantPhoneNumberDto {
 export function listPhoneNumbers(tenantId: string): Promise<TenantPhoneNumberDto[]> {
   return request(`/api/v1/tenants/${encodeURIComponent(tenantId)}/phone-numbers`);
 }
+
+// --- In-editor test call: com.holos.agent.FlowTestSessionController ---
+// CONVERSATION_FLOW only — a SINGLE_PROMPT version has no execution path outside the live
+// realtime-voice pipeline today (see FlowTestSessionService's own javadoc). Not tied to a real
+// call: no phone number, no carrier, and nothing here reaches the tenant's Call History.
+
+export interface FlowTestTurnResultDto {
+  message: string;
+  status: string;
+  flowComplete: boolean;
+}
+
+export function startFlowTestSession(
+  tenantId: string,
+  agentId: string,
+  versionId: string,
+): Promise<{ testSessionId: string }> {
+  return request(
+    `/api/v1/tenants/${encodeURIComponent(tenantId)}/agents/${encodeURIComponent(agentId)}/versions/${encodeURIComponent(versionId)}/test-sessions`,
+    { method: "POST" },
+  );
+}
+
+export function sendFlowTestTurn(
+  tenantId: string,
+  testSessionId: string,
+  text: string,
+): Promise<FlowTestTurnResultDto> {
+  return request(
+    `/api/v1/tenants/${encodeURIComponent(tenantId)}/test-sessions/${encodeURIComponent(testSessionId)}/turns`,
+    { method: "POST", body: JSON.stringify({ text }) },
+  );
+}
+
+/** Fire-and-forget from the caller's perspective — ending an unknown or already-ended session is a
+ * 204 no-op server-side, so a component unmounting mid-request has nothing to catch here. */
+export function endFlowTestSession(tenantId: string, testSessionId: string): Promise<void> {
+  return request(
+    `/api/v1/tenants/${encodeURIComponent(tenantId)}/test-sessions/${encodeURIComponent(testSessionId)}`,
+    { method: "DELETE" },
+  );
+}
