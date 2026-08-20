@@ -649,18 +649,30 @@ full account of what has landed.
       `ScenarioRunner`, which is separate integration work, not a property of the interpreter class
       existing in isolation
 
-### Stage 3 — Knowledge base + tools (6–8 wk) — every originally-scoped item done; one real gap found along the way, named below
+### Stage 3 — Knowledge base + tools (6–8 wk) — every originally-scoped item done, including the REST surface gap found along the way
 Ingest pipeline, retrieval, and the remaining tool types. See production-readiness-delta.md,
 Slice 27, for the full account of what has landed.
 
-**Gap found while closing this stage, not originally listed here: no `KnowledgeBaseController`
-exists.** Every capability below (create a knowledge base, ingest text/URL, search, enable
-scheduled re-sync) has only ever been exercised through direct service calls in tests — there is no
-REST API surface for a tenant to actually use any of this. Real, not a rounding error: a tenant
-cannot self-serve a knowledge base at all today. Named here rather than silently left for someone to
-discover later; not built in this slice, since it would mean designing a whole new public API
-surface (routes, request/response DTOs, auth gating) on top of an already large slice, not a small
-addition to what this bullet list scoped.
+**Gap found while closing this stage, closed 2026-08-20: `KnowledgeBaseController`.** Every
+capability below (create a knowledge base, ingest text/URL, search, enable scheduled re-sync) had
+only ever been exercised through direct service calls in tests — there was no REST API surface for a
+tenant to actually use any of this. `KnowledgeBaseController` (`/api/v1/tenants/{tenantId}/
+knowledge-bases`) now exposes all of it, following `AgentController`'s exact conventions: tenant
+entitlement enforced centrally by `TenantContextInterceptor`, `@Valid @RequestBody` records, `201`
+on genuine creation. Ingest (`POST .../ingest/text`, `POST .../ingest/url`) deliberately returns
+`200`, not `201` — `syncChunks` (what both funnel through) diffs against what's already stored, so
+calling it again is a re-sync, not a second creation of the same resource. Closing this surfaced two
+real, adjacent bugs in the service layer it wraps, both fixed rather than worked around in the
+controller: `KnowledgeBaseService.requireOwnedByTenant`'s "unknown or not yours" lookup threw
+`IllegalArgumentException` (→ 400) instead of the `EntityNotFoundException` (→ 404)
+`AgentVersionService.requireAgent` already established for the identical shape of lookup — now
+consistent; and `enableScheduledSync`'s "ingest at least once first" precondition threw a bare
+`IllegalStateException`, which `ApiExceptionHandler` deliberately reserves for genuine internal
+failures and would have surfaced to a caller as an opaque 500 for a client-fixable problem — now
+`IllegalArgumentException` (→ 400), consistent with the sibling precondition check one line above
+it. Added to `OpenApiConfig.publicApi()`'s SDK-generating group; the checked-in `sdks/openapi.json`
+and generated `node`/`python` clients are not yet regenerated for it (see `sdks/README.md`).
+Full HTTP-level coverage in `KnowledgeBaseApiTest`, mirroring `AgentApiTest`'s shape.
 
 - [x] `knowledge_base` / `knowledge_base_chunk` tables (`V12__knowledge_base.sql`) — with the same
       deliberate deviation as `V11`'s `agent_version`, and for the identical reason: no native
@@ -729,11 +741,9 @@ addition to what this bullet list scoped.
       content had come from. `KnowledgeBaseService.enableScheduledSync` validates the cron
       expression eagerly (a typo fails the call immediately, not silently never-firing later) and
       refuses a `TEXT`-sourced knowledge base outright — text was supplied directly, not fetched
-      from anywhere, so there is nothing to periodically re-fetch it from. **Not built**: a REST
-      endpoint to call `enableScheduledSync` — no `KnowledgeBaseController` exists at all yet
-      (knowledge bases have so far only ever been exercised through direct service calls in tests),
-      so adding one endpoint for this alone would mean inventing a public API surface out of scope
-      for this slice; the service method is ready for a controller to call once one exists.
+      from anywhere, so there is nothing to periodically re-fetch it from. Now reachable via
+      `POST .../knowledge-bases/{knowledgeBaseId}/sync-schedule` (2026-08-20; see the
+      `KnowledgeBaseController` entry above) — no longer a service method with no caller.
 - [x] Retrieval wired into the LLM-fallback path (2026-08-20) — the "LLM-fallback path" turned out
       not to exist yet at all: tracing `OrchestrationPipeline`/`BankingVoiceAgentService` found no
       free-text LLM generation port anywhere in this codebase before this slice — `IntentInferenceGateway`
@@ -2778,15 +2788,16 @@ Everything below is a real, checked gap — not a guess — cross-referenced aga
   §12's Stage 2 fourth-slice entry for the full account) — A/B routing between two `PRODUCTION`
   versions and evaluation-harness coverage of the graph-interpreter path are both built and tested now.
 - **Stage 3**: every originally-scoped item is done (2026-08-20) — real OpenAI embeddings behind
-  `EmbeddingPort`, diffing + scheduled re-sync, and a real KB-grounded LLM-fallback answer path for
-  `GENERAL_SUPPORT` (see §12's Stage 3 entry for the full account, including why Sarvam/BGE-M3 were
-  not the embedding provider after all, and the "LLM-fallback path" turning out not to exist at all
-  before this). One real gap found along the way: no `KnowledgeBaseController` exists, so none of
-  this has a REST API surface a tenant could actually reach yet.
-- **Stage 4**: done in full except one dimension of AI QA sampling that stays honestly named as
-  currently impossible rather than deferred — "by agent" sampling needs `CallSession`/`call_sessions`
-  to record which `AgentVersion` ran a call, which nothing does today; not a gap in the QA feature
-  itself, a gap in a different, not-yet-built piece of session tracking.
+  `EmbeddingPort`, diffing + scheduled re-sync, a real KB-grounded LLM-fallback answer path for
+  `GENERAL_SUPPORT`, and (2026-08-20) `KnowledgeBaseController`, the REST API surface a tenant needs
+  to actually reach any of this (see §12's Stage 3 entry for the full account, including why
+  Sarvam/BGE-M3 were not the embedding provider after all, and the "LLM-fallback path" turning out
+  not to exist at all before this).
+- **Stage 4**: done in full except one dimension of AI QA sampling. The blocker named here as of
+  2026-08-19 — `CallSession`/`call_sessions` recording nothing about which `AgentVersion` ran a
+  call — was itself closed on 2026-08-20 by Stage 2's A/B-routing slice (`agent_version_id` is now
+  persisted). What remains is that `QaRunner` still has no sampling dimension that reads it — the
+  data exists now, but nothing samples by it yet.
 - **Stage 6**: SIP trunking via LiveKit — the Java↔media-runtime audio bridge is now built and
   live-verified end to end (2026-08-20; see §12's Stage 6 entry for the full account), and real
   market-routed STT/TTS providers (Sarvam for India, Deepgram/ElevenLabs for Global) are wired in

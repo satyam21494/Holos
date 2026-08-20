@@ -3,6 +3,7 @@ package com.holos.knowledgebase;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
+import jakarta.persistence.EntityNotFoundException;
 import java.util.List;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -83,7 +84,7 @@ class KnowledgeBaseServiceTest {
         KnowledgeBase kb = service.createKnowledgeBase(TENANT_A, "Billing FAQ", KnowledgeBaseSourceType.TEXT);
 
         assertThatThrownBy(() -> service.addChunk(TENANT_B, kb.getKnowledgeBaseId(), "text", null))
-                .isInstanceOf(IllegalArgumentException.class)
+                .isInstanceOf(EntityNotFoundException.class)
                 .hasMessageContaining("Unknown knowledge base");
     }
 
@@ -93,7 +94,7 @@ class KnowledgeBaseServiceTest {
         service.addChunk(TENANT_A, kb.getKnowledgeBaseId(), "some content", null);
 
         assertThatThrownBy(() -> service.search(TENANT_B, kb.getKnowledgeBaseId(), "some content", 5))
-                .isInstanceOf(IllegalArgumentException.class)
+                .isInstanceOf(EntityNotFoundException.class)
                 .hasMessageContaining("Unknown knowledge base");
     }
 
@@ -164,7 +165,7 @@ class KnowledgeBaseServiceTest {
         KnowledgeBase kb = service.createKnowledgeBase(TENANT_A, "FAQ", KnowledgeBaseSourceType.URL);
 
         assertThatThrownBy(() -> service.enableScheduledSync(TENANT_A, kb.getKnowledgeBaseId(), "0 0 * * * *"))
-                .isInstanceOf(IllegalStateException.class)
+                .isInstanceOf(IllegalArgumentException.class)
                 .hasMessageContaining("ingest it at least once first");
     }
 
@@ -189,11 +190,11 @@ class KnowledgeBaseServiceTest {
         KnowledgeBase kb = service.createKnowledgeBase(TENANT_A, "Billing FAQ", KnowledgeBaseSourceType.TEXT);
 
         assertThatThrownBy(() -> service.search(TENANT_B, kb.getKnowledgeBaseId(), "q", 5))
-                .isInstanceOf(IllegalArgumentException.class)
+                .isInstanceOf(EntityNotFoundException.class)
                 .hasMessage("Unknown knowledge base: " + kb.getKnowledgeBaseId());
 
         assertThatThrownBy(() -> service.search(TENANT_B, "kb_does-not-exist", "q", 5))
-                .isInstanceOf(IllegalArgumentException.class)
+                .isInstanceOf(EntityNotFoundException.class)
                 .hasMessage("Unknown knowledge base: kb_does-not-exist");
     }
 }

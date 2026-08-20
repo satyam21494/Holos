@@ -5,6 +5,7 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 
+import jakarta.persistence.EntityNotFoundException;
 import java.util.List;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -82,7 +83,7 @@ class KnowledgeBaseIngestServiceTest {
         KnowledgeBase kb = knowledgeBaseService.createKnowledgeBase(TENANT, "Billing FAQ", KnowledgeBaseSourceType.TEXT);
 
         assertThatThrownBy(() -> ingestService.ingestText("metro-power", kb.getKnowledgeBaseId(), "text", null))
-                .isInstanceOf(IllegalArgumentException.class)
+                .isInstanceOf(EntityNotFoundException.class)
                 .hasMessageContaining("Unknown knowledge base");
     }
 
