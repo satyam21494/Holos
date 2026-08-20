@@ -28,4 +28,29 @@ public class ConsoleController {
     public String console() {
         return "redirect:/console.html";
     }
+
+    @GetMapping("/knowledge")
+    public String knowledge() {
+        return "redirect:/knowledge.html";
+    }
+
+    @GetMapping("/sms-registration")
+    public String smsRegistration() {
+        return "redirect:/sms-registration.html";
+    }
+
+    @GetMapping("/settings")
+    public String settings() {
+        return "redirect:/settings.html";
+    }
+
+    @GetMapping("/integrations")
+    public String integrations() {
+        return "redirect:/integrations.html";
+    }
+
+    @GetMapping("/operations")
+    public String operations() {
+        return "redirect:/operations.html";
+    }
 }

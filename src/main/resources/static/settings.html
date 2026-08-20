@@ -1,0 +1,177 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <script>try{if(localStorage.getItem("holos-theme")==="light"){document.documentElement.setAttribute("data-theme","light")}}catch(e){}</script>
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="description" content="Keys, people, sign-in and event notifications for your workspace.">
+  <meta name="theme-color" content="#050608">
+  <title>Settings — Holos</title>
+  <link rel="stylesheet" href="/assets/foundation.css?v=20260820e">
+  <link rel="stylesheet" href="/assets/product-shell.css?v=20260820e">
+  <link rel="stylesheet" href="/assets/console.css?v=20260820e">
+  <script defer src="/assets/site.js?v=20260820e"></script>
+  <script defer src="/assets/settings.js?v=20260820e"></script>
+</head>
+<body class="product-page">
+<a class="skip-link" href="#settings-main">Skip to settings</a>
+
+<header class="product-header">
+  <div class="product-header-inner">
+    <a class="product-brand" href="/" aria-label="Holos home">
+      <span class="brand-symbol" aria-hidden="true"><i></i><i></i><i></i></span>
+      <span>Holos</span>
+      <small>Settings</small>
+    </a>
+    <nav class="product-nav" aria-label="Product navigation">
+      <a href="/console"><span>Setup</span></a>
+      <a href="/knowledge"><span>Knowledge</span></a>
+      <a href="/operations"><span>Operations</span></a>
+      <a href="/sms-registration"><span>SMS</span></a>
+      <a href="/integrations"><span>Integrations</span></a>
+      <a href="/settings" aria-current="page"><span>Settings</span></a>
+    </nav>
+    <div class="product-header-meta">
+      <button class="theme-toggle" type="button" data-theme-toggle aria-label="Switch to light mode">
+        <span aria-hidden="true">◐</span>
+      </button>
+    </div>
+  </div>
+</header>
+
+<main class="console-main" id="settings-main">
+  <div class="console-intro">
+    <span class="product-kicker">Settings</span>
+    <h1>Who can reach this workspace.</h1>
+    <p>
+      Keys for your own systems, people who can sign in, and where Holos should tell you when
+      something happens.
+    </p>
+  </div>
+
+  <div class="tenant-bar">
+    <label for="tenant-id">Workspace</label>
+    <input id="tenant-id" placeholder="acme-bank" autocomplete="off" spellcheck="false">
+    <button class="btn" type="button" id="load-workspace">Load</button>
+  </div>
+
+  <section class="dlt-card">
+    <h2>API keys</h2>
+    <p class="dlt-lede">Used by your own systems to call the Holos API. A key is shown once when
+      issued and never again — revoking one takes effect immediately.</p>
+    <form id="key-form" novalidate>
+      <div class="field-grid">
+        <div class="field">
+          <label for="keyLabel">Label</label>
+          <input id="keyLabel" placeholder="Billing sync job">
+          <span class="hint">So you can tell which system to update when you revoke it.</span>
+        </div>
+      </div>
+      <button class="btn btn-primary" type="submit">Issue a key</button>
+      <div class="note" data-note hidden></div>
+    </form>
+    <div class="key-reveal" id="key-reveal" hidden>
+      <h2>Your new key</h2>
+      <p>Copy it now. This is the only time it is shown.</p>
+      <code id="new-key"></code>
+      <button class="btn" type="button" id="copy-key">Copy key</button>
+    </div>
+    <div class="tablewrap"><table>
+      <thead><tr><th>Label</th><th>Prefix</th><th>Created</th><th>Last used</th><th></th></tr></thead>
+      <tbody id="keys-body"></tbody>
+    </table></div>
+  </section>
+
+  <section class="dlt-card">
+    <h2>People</h2>
+    <p class="dlt-lede">Who can sign in to this workspace, and what they may do.
+      <strong>Tenant admin</strong> can change settings and promote agents to production;
+      <strong>agent designer</strong> can build and stage agents but not administer the workspace.</p>
+    <form id="role-form" novalidate>
+      <div class="field-grid">
+        <div class="field">
+          <label for="subject">Person</label>
+          <input id="subject" placeholder="ops@acme.example">
+          <span class="hint">The identifier your identity provider sends — usually an email.</span>
+          <span class="error" role="alert"></span>
+        </div>
+        <div class="field">
+          <label for="role">Role</label>
+          <select id="role">
+            <option value="TENANT_ADMIN">Tenant admin</option>
+            <option value="AGENT_DESIGNER">Agent designer</option>
+          </select>
+        </div>
+      </div>
+      <button class="btn btn-primary" type="submit">Grant access</button>
+      <div class="note" data-note hidden></div>
+    </form>
+    <div class="tablewrap"><table>
+      <thead><tr><th>Person</th><th>Role</th><th>Since</th><th></th></tr></thead>
+      <tbody id="roles-body"></tbody>
+    </table></div>
+  </section>
+
+  <section class="dlt-card">
+    <h2>Single sign-on</h2>
+    <p class="dlt-lede">Let people sign in with your own identity provider instead of a Holos
+      account. Roles still come from the grants above.</p>
+    <div id="sso-state"></div>
+    <form id="sso-form" novalidate>
+      <div class="field">
+        <label for="protocol">Protocol</label>
+        <select id="protocol">
+          <option value="OIDC">OpenID Connect</option>
+          <option value="SAML">SAML 2.0</option>
+        </select>
+      </div>
+      <div class="field-grid" data-sso="OIDC">
+        <div class="field">
+          <label for="oidcIssuerUri">Issuer URL</label>
+          <input id="oidcIssuerUri" placeholder="https://login.example.com">
+          <span class="error" role="alert"></span>
+        </div>
+        <div class="field"><label for="oidcClientId">Client ID</label><input id="oidcClientId"></div>
+        <div class="field"><label for="oidcClientSecret">Client secret</label><input id="oidcClientSecret" type="password"></div>
+      </div>
+      <div class="field-grid" data-sso="SAML" hidden>
+        <div class="field"><label for="samlAssertingPartyEntityId">Entity ID</label><input id="samlAssertingPartyEntityId"></div>
+        <div class="field"><label for="samlAssertingPartySsoUrl">Sign-on URL</label><input id="samlAssertingPartySsoUrl"></div>
+        <div class="field"><label for="samlAssertingPartyCertificatePem">Certificate (PEM)</label><input id="samlAssertingPartyCertificatePem"></div>
+      </div>
+      <div class="btn-row">
+        <button class="btn btn-primary" type="submit">Save sign-on</button>
+        <button class="btn" type="button" id="sso-disconnect">Disconnect</button>
+      </div>
+      <div class="note" data-note hidden></div>
+    </form>
+  </section>
+
+  <section class="dlt-card">
+    <h2>Event notifications</h2>
+    <p class="dlt-lede">Holos posts to your URL when something happens — a call completes, an
+      analysis finishes. Each delivery is signed so you can verify it came from us.</p>
+    <form id="webhook-form" novalidate>
+      <div class="field-grid">
+        <div class="field">
+          <label for="targetUrl">Your URL</label>
+          <input id="targetUrl" placeholder="https://api.acme.example/holos-events">
+          <span class="error" role="alert"></span>
+        </div>
+        <div class="field">
+          <label for="eventTypes">Events</label>
+          <input id="eventTypes" placeholder="CallCompleted,PostCallAnalysisCompleted">
+          <span class="hint">Comma-separated. Leave blank for all events.</span>
+        </div>
+      </div>
+      <button class="btn btn-primary" type="submit">Add notification</button>
+      <div class="note" data-note hidden></div>
+    </form>
+    <div class="tablewrap"><table>
+      <thead><tr><th>URL</th><th>Events</th><th>Added</th><th></th></tr></thead>
+      <tbody id="webhooks-body"></tbody>
+    </table></div>
+  </section>
+</main>
+</body>
+</html>

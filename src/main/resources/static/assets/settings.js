@@ -1,0 +1,324 @@
+/* Workspace settings — API keys, people, single sign-on, event notifications.
+ *
+ *   POST/GET /api-keys        DELETE /api-keys/{id}
+ *   PUT/GET/DELETE /roles/{subject}, GET /roles
+ *   PUT/GET/DELETE /sso/connection
+ *   POST/GET /webhooks        DELETE /webhooks/{id}
+ *
+ * Twelve endpoints that had no UI. Workspace resolution matches the other console pages.
+ */
+(function () {
+  "use strict";
+
+  var tenantInput = document.querySelector("#tenant-id");
+  if (!tenantInput) return;
+  var tenantId = "";
+
+  function api(path, options) {
+    return fetch("/api/v1/tenants/" + encodeURIComponent(tenantId) + path,
+      Object.assign({ headers: { Accept: "application/json" } }, options || {}))
+      .then(function (r) {
+        if (r.status === 204) return null;
+        return r.json().catch(function () { return null; }).then(function (b) {
+          if (!r.ok) {
+            var e = new Error((b && (b.detail || b.message)) || ("Request failed (" + r.status + ")"));
+            e.status = r.status;
+            throw e;
+          }
+          return b;
+        });
+      });
+  }
+  function send(path, method, body) {
+    return api(path, {
+      method: method,
+      headers: { "Content-Type": "application/json", Accept: "application/json" },
+      body: body === undefined ? undefined : JSON.stringify(body)
+    });
+  }
+  function esc(v) {
+    return String(v == null ? "" : v).replace(/[&<>"']/g, function (c) {
+      return { "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c];
+    });
+  }
+  function note(form, kind, message) {
+    var el = form.querySelector("[data-note]");
+    if (!el) return;
+    if (!message) { el.hidden = true; return; }
+    el.hidden = false;
+    el.className = "note is-" + kind;
+    el.textContent = message;
+  }
+  function fieldError(id, message) {
+    var el = document.querySelector("#" + id);
+    if (!el) return true;
+    var wrap = el.closest(".field");
+    if (wrap) {
+      wrap.classList.toggle("has-error", Boolean(message));
+      var slot = wrap.querySelector(".error");
+      if (slot) slot.textContent = message || "";
+    }
+    return !message;
+  }
+  function when(iso) {
+    return iso ? new Date(iso).toLocaleDateString(undefined, { year: "numeric", month: "short", day: "numeric" }) : "—";
+  }
+  function empty(body, cols, message) {
+    document.querySelector(body).innerHTML =
+      '<tr><td colspan="' + cols + '"><div class="empty"><p>' + esc(message) + "</p></div></td></tr>";
+  }
+
+  /* ---------- api keys ---------- */
+
+  var keyForm = document.querySelector("#key-form");
+
+  function loadKeys() {
+    return api("/api-keys")
+      .then(function (keys) {
+        if (!keys || !keys.length) { empty("#keys-body", 5, "No keys issued yet."); return; }
+        document.querySelector("#keys-body").innerHTML = keys.map(function (k) {
+          var revoked = Boolean(k.revokedAt);
+          return "<tr>" +
+            "<td>" + esc(k.label || "—") + "</td>" +
+            '<td class="mono">' + esc(k.keyPrefix) + "…</td>" +
+            "<td>" + when(k.createdAt) + "</td>" +
+            "<td>" + (k.lastUsedAt ? when(k.lastUsedAt) : '<span class="muted">never</span>') + "</td>" +
+            "<td>" + (revoked
+              ? '<span class="chip is-neutral">revoked</span>'
+              : '<button type="button" class="btn btn-sm" data-revoke-key="' + k.id + '">Revoke</button>') +
+            "</td></tr>";
+        }).join("");
+      })
+      .catch(function (e) { empty("#keys-body", 5, e.message); });
+  }
+
+  keyForm.addEventListener("submit", function (event) {
+    event.preventDefault();
+    var button = keyForm.querySelector("button[type=submit]");
+    button.disabled = true;
+    note(keyForm, "busy", "Issuing…");
+    send("/api-keys", "POST", { label: document.querySelector("#keyLabel").value.trim() || null })
+      .then(function (issued) {
+        note(keyForm, "ok", "Key issued. Copy it now — it is not shown again.");
+        document.querySelector("#new-key").textContent = issued.apiKey;
+        document.querySelector("#key-reveal").hidden = false;
+        document.querySelector("#keyLabel").value = "";
+        return loadKeys();
+      })
+      .catch(function (e) { note(keyForm, "err", e.message); })
+      .then(function () { button.disabled = false; });
+  });
+
+  document.querySelector("#keys-body").addEventListener("click", function (event) {
+    var b = event.target.closest("[data-revoke-key]");
+    if (!b) return;
+    b.disabled = true;
+    send("/api-keys/" + b.getAttribute("data-revoke-key"), "DELETE")
+      .then(loadKeys)
+      .catch(function (e) { note(keyForm, "err", e.message); b.disabled = false; });
+  });
+
+  document.querySelector("#copy-key").addEventListener("click", function () {
+    var btn = this, text = document.querySelector("#new-key").textContent || "";
+    if (navigator.clipboard && navigator.clipboard.writeText) {
+      navigator.clipboard.writeText(text).then(function () {
+        btn.textContent = "Copied";
+        window.setTimeout(function () { btn.textContent = "Copy key"; }, 1600);
+      }, function () { btn.textContent = "Press Ctrl+C"; });
+    } else { btn.textContent = "Press Ctrl+C"; }
+  });
+
+  /* ---------- people ---------- */
+
+  var roleForm = document.querySelector("#role-form");
+
+  function loadRoles() {
+    return api("/roles")
+      .then(function (rows) {
+        if (!rows || !rows.length) { empty("#roles-body", 4, "Nobody granted access yet."); return; }
+        document.querySelector("#roles-body").innerHTML = rows.map(function (r) {
+          return "<tr><td>" + esc(r.subject) + "</td>" +
+            '<td><span class="chip is-neutral">' + esc(r.role) + "</span></td>" +
+            "<td>" + when(r.createdAt) + "</td>" +
+            '<td><button type="button" class="btn btn-sm" data-revoke-role="' + esc(r.subject) + '">Remove</button></td></tr>';
+        }).join("");
+      })
+      .catch(function (e) { empty("#roles-body", 4, e.message); });
+  }
+
+  roleForm.addEventListener("submit", function (event) {
+    event.preventDefault();
+    var subject = document.querySelector("#subject").value.trim();
+    if (!fieldError("subject", subject ? null : "Enter who to grant access to.")) {
+      note(roleForm, "err", "Enter who to grant access to.");
+      return;
+    }
+    var button = roleForm.querySelector("button[type=submit]");
+    button.disabled = true;
+    note(roleForm, "busy", "Granting…");
+    send("/roles/" + encodeURIComponent(subject), "PUT", { role: document.querySelector("#role").value })
+      .then(function () {
+        note(roleForm, "ok", subject + " can now sign in.");
+        document.querySelector("#subject").value = "";
+        return loadRoles();
+      })
+      .catch(function (e) { note(roleForm, "err", e.message); })
+      .then(function () { button.disabled = false; });
+  });
+
+  document.querySelector("#roles-body").addEventListener("click", function (event) {
+    var b = event.target.closest("[data-revoke-role]");
+    if (!b) return;
+    b.disabled = true;
+    send("/roles/" + encodeURIComponent(b.getAttribute("data-revoke-role")), "DELETE")
+      .then(loadRoles)
+      .catch(function (e) { note(roleForm, "err", e.message); b.disabled = false; });
+  });
+
+  /* ---------- sso ---------- */
+
+  var ssoForm = document.querySelector("#sso-form");
+  var protocol = document.querySelector("#protocol");
+
+  function syncProtocolFields() {
+    ssoForm.querySelectorAll("[data-sso]").forEach(function (g) {
+      g.hidden = g.getAttribute("data-sso") !== protocol.value;
+    });
+  }
+  protocol.addEventListener("change", syncProtocolFields);
+  syncProtocolFields();
+
+  function loadSso() {
+    return api("/sso/connection")
+      .then(function (c) {
+        document.querySelector("#sso-state").innerHTML = c && c.enabled
+          ? '<div class="note is-ok">Connected via ' + esc(c.protocol) + ". People can sign in with your identity provider.</div>"
+          : '<div class="note is-busy">Not connected. People sign in with Holos accounts.</div>';
+        if (c) {
+          protocol.value = c.protocol;
+          syncProtocolFields();
+          if (c.oidcIssuerUri) document.querySelector("#oidcIssuerUri").value = c.oidcIssuerUri;
+          if (c.oidcClientId) document.querySelector("#oidcClientId").value = c.oidcClientId;
+          if (c.samlAssertingPartyEntityId) document.querySelector("#samlAssertingPartyEntityId").value = c.samlAssertingPartyEntityId;
+          if (c.samlAssertingPartySsoUrl) document.querySelector("#samlAssertingPartySsoUrl").value = c.samlAssertingPartySsoUrl;
+        }
+      })
+      // No connection yet is the normal state, not an error.
+      .catch(function () {
+        document.querySelector("#sso-state").innerHTML =
+          '<div class="note is-busy">Not connected. People sign in with Holos accounts.</div>';
+      });
+  }
+
+  ssoForm.addEventListener("submit", function (event) {
+    event.preventDefault();
+    function v(id) { var el = document.querySelector("#" + id); return el ? el.value.trim() : ""; }
+    var oidc = protocol.value === "OIDC";
+    if (oidc && !fieldError("oidcIssuerUri", v("oidcIssuerUri") ? null : "Enter your issuer URL.")) {
+      note(ssoForm, "err", "Enter your issuer URL.");
+      return;
+    }
+    var button = ssoForm.querySelector("button[type=submit]");
+    button.disabled = true;
+    note(ssoForm, "busy", "Saving…");
+    send("/sso/connection", "PUT", {
+      protocol: protocol.value,
+      oidcIssuerUri: oidc ? v("oidcIssuerUri") : null,
+      oidcClientId: oidc ? v("oidcClientId") : null,
+      oidcClientSecret: oidc ? v("oidcClientSecret") || null : null,
+      samlAssertingPartyEntityId: oidc ? null : v("samlAssertingPartyEntityId"),
+      samlAssertingPartySsoUrl: oidc ? null : v("samlAssertingPartySsoUrl"),
+      samlAssertingPartyCertificatePem: oidc ? null : v("samlAssertingPartyCertificatePem") || null
+    })
+      .then(function () { note(ssoForm, "ok", "Sign-on saved."); return loadSso(); })
+      .catch(function (e) { note(ssoForm, "err", e.message); })
+      .then(function () { button.disabled = false; });
+  });
+
+  document.querySelector("#sso-disconnect").addEventListener("click", function () {
+    note(ssoForm, "busy", "Disconnecting…");
+    send("/sso/connection", "DELETE")
+      .then(function () { note(ssoForm, "ok", "Disconnected."); return loadSso(); })
+      .catch(function (e) { note(ssoForm, "err", e.message); });
+  });
+
+  /* ---------- webhooks ---------- */
+
+  var webhookForm = document.querySelector("#webhook-form");
+
+  function loadWebhooks() {
+    return api("/webhooks")
+      .then(function (subs) {
+        if (!subs || !subs.length) { empty("#webhooks-body", 4, "No notifications configured."); return; }
+        document.querySelector("#webhooks-body").innerHTML = subs.map(function (s) {
+          return "<tr>" +
+            '<td class="mono">' + esc(s.targetUrl) + "</td>" +
+            "<td>" + ((s.eventTypes && s.eventTypes.length)
+              ? s.eventTypes.map(function (t) { return '<span class="chip is-neutral">' + esc(t) + "</span>"; }).join(" ")
+              : '<span class="muted">all events</span>') + "</td>" +
+            // The signing secret is deliberately null here — it is returned once, at creation,
+            // and never again. A "secret" column would therefore always read "—", implying the
+            // value was missing rather than withheld on purpose.
+            "<td>" + when(s.createdAt) + "</td>" +
+            '<td><button type="button" class="btn btn-sm" data-delete-webhook="' + s.id + '">Remove</button></td></tr>';
+        }).join("");
+      })
+      .catch(function (e) { empty("#webhooks-body", 4, e.message); });
+  }
+
+  webhookForm.addEventListener("submit", function (event) {
+    event.preventDefault();
+    var url = document.querySelector("#targetUrl").value.trim();
+    if (!fieldError("targetUrl", url ? null : "Enter the URL to notify.")) {
+      note(webhookForm, "err", "Enter the URL to notify.");
+      return;
+    }
+    var button = webhookForm.querySelector("button[type=submit]");
+    button.disabled = true;
+    note(webhookForm, "busy", "Adding…");
+    send("/webhooks", "POST", {
+      targetUrl: url,
+      eventTypes: document.querySelector("#eventTypes").value.trim()
+    })
+      .then(function (created) {
+        // This is the only time the secret is returned, so say so rather than pointing at a
+        // table that will never show it.
+        note(webhookForm, "ok", created && created.secret
+          ? "Added. Signing secret " + created.secret + " — copy it now, it is not shown again."
+          : "Added.");
+        document.querySelector("#targetUrl").value = "";
+        return loadWebhooks();
+      })
+      .catch(function (e) { note(webhookForm, "err", e.message); })
+      .then(function () { button.disabled = false; });
+  });
+
+  document.querySelector("#webhooks-body").addEventListener("click", function (event) {
+    var b = event.target.closest("[data-delete-webhook]");
+    if (!b) return;
+    b.disabled = true;
+    send("/webhooks/" + b.getAttribute("data-delete-webhook"), "DELETE")
+      .then(loadWebhooks)
+      .catch(function (e) { note(webhookForm, "err", e.message); b.disabled = false; });
+  });
+
+  /* ---------- load ---------- */
+
+  function load(id) {
+    tenantId = (id || "").trim();
+    if (!tenantId) return;
+    try { localStorage.setItem("holos-tenant", tenantId); } catch (e) { /* storage off */ }
+    loadKeys(); loadRoles(); loadSso(); loadWebhooks();
+  }
+
+  document.querySelector("#load-workspace").addEventListener("click", function () { load(tenantInput.value); });
+  tenantInput.addEventListener("keydown", function (e) {
+    if (e.key === "Enter") { e.preventDefault(); load(tenantInput.value); }
+  });
+
+  var fromQuery = new URLSearchParams(window.location.search).get("tenant");
+  var remembered = null;
+  try { remembered = localStorage.getItem("holos-tenant"); } catch (e) { /* storage off */ }
+  var initial = fromQuery || remembered;
+  if (initial) { tenantInput.value = initial; load(initial); }
+})();
