@@ -91,18 +91,19 @@ public class AgentController {
             @PathVariable String tenantId, @PathVariable String agentId, @Valid @RequestBody AgentVersionCreateRequest request
     ) {
         AgentDefinition agent = agentVersionService.requireAgent(tenantId, agentId);
+        AgentVoiceConfig voiceConfig = request.voiceConfig();
         AgentVersion version = switch (request.agentType()) {
             case CONVERSATION_FLOW -> {
                 if (request.graph() == null) {
                     throw new IllegalArgumentException("graph is required for a CONVERSATION_FLOW version.");
                 }
-                yield agentVersionService.createConversationFlowVersion(agent, request.graph());
+                yield agentVersionService.createConversationFlowVersion(agent, request.graph(), voiceConfig);
             }
             case SINGLE_PROMPT -> {
                 if (request.promptText() == null || request.promptText().isBlank()) {
                     throw new IllegalArgumentException("promptText is required for a SINGLE_PROMPT version.");
                 }
-                yield agentVersionService.createSinglePromptVersion(agent, request.promptText());
+                yield agentVersionService.createSinglePromptVersion(agent, request.promptText(), voiceConfig);
             }
         };
         return AgentVersionResponse.from(version, graphOrNull(version));

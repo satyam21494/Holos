@@ -67,6 +67,16 @@ public class AgentVersionService {
 
     /** Validates {@code graph} before writing anything — a malformed graph never reaches the database. */
     public AgentVersion createConversationFlowVersion(AgentDefinition agentDefinition, FlowGraph graph) {
+        return createConversationFlowVersion(agentDefinition, graph, AgentVoiceConfig.UNSET);
+    }
+
+    /** As above, additionally authoring the voice/language/model this version speaks with — see
+     * {@link AgentVoiceConfig}. {@code voiceConfig} has already validated its own shape by the time
+     * it reaches here (a record's compact constructor runs at construction, not at this call), so
+     * there is nothing left to check before writing. */
+    public AgentVersion createConversationFlowVersion(
+            AgentDefinition agentDefinition, FlowGraph graph, AgentVoiceConfig voiceConfig
+    ) {
         flowGraphValidator.validate(graph);
         AgentVersion version = new AgentVersion(
                 agentDefinition,
@@ -75,12 +85,19 @@ public class AgentVersionService {
                 null,
                 writeJson(graph),
                 "[]",
-                "[]"
+                "[]",
+                voiceConfig
         );
         return agentVersionRepository.save(version);
     }
 
     public AgentVersion createSinglePromptVersion(AgentDefinition agentDefinition, String promptText) {
+        return createSinglePromptVersion(agentDefinition, promptText, AgentVoiceConfig.UNSET);
+    }
+
+    public AgentVersion createSinglePromptVersion(
+            AgentDefinition agentDefinition, String promptText, AgentVoiceConfig voiceConfig
+    ) {
         if (promptText == null || promptText.isBlank()) {
             throw new FlowGraphValidationException("A single-prompt agent requires non-blank prompt text.");
         }
@@ -91,7 +108,8 @@ public class AgentVersionService {
                 promptText,
                 null,
                 "[]",
-                "[]"
+                "[]",
+                voiceConfig
         );
         return agentVersionRepository.save(version);
     }

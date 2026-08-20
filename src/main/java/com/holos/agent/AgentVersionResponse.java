@@ -10,12 +10,17 @@ public record AgentVersionResponse(
         AgentType agentType,
         String promptText,
         FlowGraph graph,
+        String voiceId,
+        String languageCode,
+        String llmModel,
         Instant createdAt,
         Instant promotedAt,
         String promotedBy
 ) {
 
-    /** {@code graph} is {@code null} for a {@link AgentType#SINGLE_PROMPT} version, never an empty one. */
+    /** {@code graph} is {@code null} for a {@link AgentType#SINGLE_PROMPT} version, never an empty
+     * one. {@code voiceId}/{@code languageCode}/{@code llmModel} are {@code null} when the version
+     * was authored without them — see {@link AgentVoiceConfig#UNSET}. */
     public static AgentVersionResponse from(AgentVersion version, FlowGraph graph) {
         return new AgentVersionResponse(
                 version.getVersionId(),
@@ -25,6 +30,9 @@ public record AgentVersionResponse(
                 version.getAgentType(),
                 version.getPromptText(),
                 graph,
+                version.getVoiceId(),
+                version.getLanguageCode(),
+                version.getLlmModel(),
                 version.getCreatedAt(),
                 version.getPromotedAt(),
                 version.getPromotedBy()

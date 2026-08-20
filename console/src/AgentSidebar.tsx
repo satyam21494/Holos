@@ -29,6 +29,13 @@ export interface AgentSidebarProps {
   onSaveAsNewVersion: () => void;
   selectedVersionStatus: AgentVersionStatus | undefined;
 
+  voiceId: string;
+  onVoiceIdChange: (value: string) => void;
+  languageCode: string;
+  onLanguageCodeChange: (value: string) => void;
+  llmModel: string;
+  onLlmModelChange: (value: string) => void;
+
   promoteTarget: AgentVersionStatus;
   onPromoteTargetChange: (value: AgentVersionStatus) => void;
   promotedBy: string;
@@ -116,6 +123,39 @@ export function AgentSidebar(props: AgentSidebarProps) {
         <div className="sidebar-field-row">
           <button type="button" onClick={props.onLoadVersion} disabled={!props.versionId}>Load into canvas</button>
         </div>
+
+        <details className="sidebar-details" open>
+          <summary>Voice &amp; language</summary>
+          <p className="sidebar-hint">
+            Blank uses this workspace's default for each field. Set on save — changing any of these
+            creates a new draft, the same as changing the graph.
+          </p>
+          <label className="sidebar-field">
+            Voice
+            <input
+              value={props.voiceId}
+              onChange={(e) => props.onVoiceIdChange(e.target.value)}
+              placeholder="workspace default"
+            />
+          </label>
+          <label className="sidebar-field">
+            Language
+            <input
+              value={props.languageCode}
+              onChange={(e) => props.onLanguageCodeChange(e.target.value)}
+              placeholder="en-US"
+            />
+          </label>
+          <label className="sidebar-field">
+            Model
+            <input
+              value={props.llmModel}
+              onChange={(e) => props.onLlmModelChange(e.target.value)}
+              placeholder="workspace default"
+            />
+          </label>
+        </details>
+
         <div className="sidebar-field-row">
           <button type="button" className="sidebar-primary" onClick={props.onSaveAsNewVersion} disabled={!props.agentId}>
             Save canvas as new draft

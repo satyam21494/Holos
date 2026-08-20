@@ -182,6 +182,43 @@ class AgentVersionServiceTest {
         assertThat(cleared.getTrafficPercentage()).isNull();
     }
 
+    @Test
+    void aVersionCreatedWithoutVoiceConfigIsUnset() {
+        AgentDefinition agent = agentVersionService.createAgent(TENANT, "Utilities agent", "utilities");
+        AgentVersion version = agentVersionService.createConversationFlowVersion(agent, simpleValidGraph());
+
+        assertThat(version.getVoiceId()).isNull();
+        assertThat(version.getLanguageCode()).isNull();
+        assertThat(version.getLlmModel()).isNull();
+        assertThat(version.getVoiceConfig()).isEqualTo(AgentVoiceConfig.UNSET);
+    }
+
+    @Test
+    void aVoiceConfigPersistsThroughAConversationFlowVersionAndSurvivesAReload() {
+        AgentDefinition agent = agentVersionService.createAgent(TENANT, "Utilities agent", "utilities");
+        AgentVoiceConfig config = new AgentVoiceConfig("cimo", "en-US", "gpt-4.1");
+
+        AgentVersion version = agentVersionService.createConversationFlowVersion(agent, simpleValidGraph(), config);
+
+        assertThat(version.getVoiceId()).isEqualTo("cimo");
+        assertThat(version.getLanguageCode()).isEqualTo("en-US");
+        assertThat(version.getLlmModel()).isEqualTo("gpt-4.1");
+
+        AgentVersion reloaded = agentVersionRepository.findByVersionId(version.getVersionId()).orElseThrow();
+        assertThat(reloaded.getVoiceConfig()).isEqualTo(config);
+    }
+
+    @Test
+    void aVoiceConfigPersistsThroughASinglePromptVersion() {
+        AgentDefinition agent = agentVersionService.createAgent(TENANT, "Utilities agent", "utilities");
+        AgentVoiceConfig config = new AgentVoiceConfig("meera", "hi-IN", "gpt-4.1-mini");
+
+        AgentVersion version = agentVersionService.createSinglePromptVersion(
+                agent, "You are a helpful assistant.", config);
+
+        assertThat(version.getVoiceConfig()).isEqualTo(config);
+    }
+
     private FlowGraph simpleValidGraph() {
         return new FlowGraph(
                 List.of(

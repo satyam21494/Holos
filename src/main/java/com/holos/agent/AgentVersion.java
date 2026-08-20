@@ -63,6 +63,16 @@ public class AgentVersion {
     @Column(name = "knowledge_base_refs_json", nullable = false, updatable = false, length = 4000)
     private String knowledgeBaseRefsJson;
 
+    /** See {@link AgentVoiceConfig} — null means "use the platform default for this tenant's market." */
+    @Column(name = "voice_id", updatable = false, length = 120)
+    private String voiceId;
+
+    @Column(name = "language_code", updatable = false, length = 20)
+    private String languageCode;
+
+    @Column(name = "llm_model", updatable = false, length = 80)
+    private String llmModel;
+
     @Column(name = "created_at", nullable = false, updatable = false)
     private Instant createdAt;
 
@@ -94,6 +104,20 @@ public class AgentVersion {
             String toolBindingsJson,
             String knowledgeBaseRefsJson
     ) {
+        this(agentDefinition, versionNumber, agentType, promptText, graphJson, toolBindingsJson,
+                knowledgeBaseRefsJson, AgentVoiceConfig.UNSET);
+    }
+
+    AgentVersion(
+            AgentDefinition agentDefinition,
+            int versionNumber,
+            AgentType agentType,
+            String promptText,
+            String graphJson,
+            String toolBindingsJson,
+            String knowledgeBaseRefsJson,
+            AgentVoiceConfig voiceConfig
+    ) {
         this.versionId = "ver_" + UUID.randomUUID();
         this.agentDefinition = Objects.requireNonNull(agentDefinition, "agentDefinition");
         this.versionNumber = versionNumber;
@@ -103,6 +127,10 @@ public class AgentVersion {
         this.graphJson = graphJson;
         this.toolBindingsJson = Objects.requireNonNull(toolBindingsJson, "toolBindingsJson");
         this.knowledgeBaseRefsJson = Objects.requireNonNull(knowledgeBaseRefsJson, "knowledgeBaseRefsJson");
+        AgentVoiceConfig config = voiceConfig == null ? AgentVoiceConfig.UNSET : voiceConfig;
+        this.voiceId = config.voiceId();
+        this.languageCode = config.languageCode();
+        this.llmModel = config.llmModel();
     }
 
     @PrePersist
@@ -162,6 +190,23 @@ public class AgentVersion {
 
     public String getKnowledgeBaseRefsJson() {
         return knowledgeBaseRefsJson;
+    }
+
+    public String getVoiceId() {
+        return voiceId;
+    }
+
+    public String getLanguageCode() {
+        return languageCode;
+    }
+
+    public String getLlmModel() {
+        return llmModel;
+    }
+
+    /** Convenience accessor for {@code AgentVersionService} and the response DTO — never null. */
+    public AgentVoiceConfig getVoiceConfig() {
+        return new AgentVoiceConfig(voiceId, languageCode, llmModel);
     }
 
     public Instant getCreatedAt() {
