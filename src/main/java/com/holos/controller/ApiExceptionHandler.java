@@ -4,6 +4,7 @@ import com.holos.agent.AgentVersionPromotionException;
 import com.holos.agent.FlowGraphValidationException;
 import com.holos.bankapi.BankApiException;
 import com.holos.auth.CustomerAuthenticationException;
+import com.holos.knowledgebase.UrlFetchException;
 import com.holos.tenant.context.TenantAccessDeniedException;
 import jakarta.persistence.EntityNotFoundException;
 import jakarta.validation.ConstraintViolationException;
@@ -103,6 +104,19 @@ public class ApiExceptionHandler {
     ProblemDetail handleFlowGraphValidation(FlowGraphValidationException exception) {
         ProblemDetail problem = ProblemDetail.forStatusAndDetail(HttpStatus.BAD_REQUEST, exception.getMessage());
         problem.setTitle("Invalid conversation flow graph");
+        decorate(problem);
+        return problem;
+    }
+
+    /** Malformed, SSRF-blocked, and genuine upstream-fetch failures are lumped into one exception
+     * type at the source ({@code SafeUrlFetcher}) with no failure-kind field to switch on — unlike
+     * {@link BankApiException}. All of them are actionable the same way from a caller's side ("try a
+     * different URL"), so all map to 400 rather than guessing at a finer split the exception doesn't
+     * carry. */
+    @ExceptionHandler(UrlFetchException.class)
+    ProblemDetail handleUrlFetch(UrlFetchException exception) {
+        ProblemDetail problem = ProblemDetail.forStatusAndDetail(HttpStatus.BAD_REQUEST, exception.getMessage());
+        problem.setTitle("Could not fetch URL");
         decorate(problem);
         return problem;
     }

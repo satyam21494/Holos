@@ -2,6 +2,7 @@ package com.holos.knowledgebase;
 
 import com.fasterxml.jackson.core.JsonProcessingException;
 import com.fasterxml.jackson.databind.ObjectMapper;
+import jakarta.persistence.EntityNotFoundException;
 import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.LinkedHashMap;
@@ -46,6 +47,17 @@ public class KnowledgeBaseService {
 
     public KnowledgeBase createKnowledgeBase(String tenantId, String name, KnowledgeBaseSourceType sourceType) {
         return knowledgeBaseRepository.save(new KnowledgeBase(tenantId, name, sourceType));
+    }
+
+    public List<KnowledgeBase> listKnowledgeBases(String tenantId) {
+        return knowledgeBaseRepository.findByTenantId(tenantId);
+    }
+
+    /** Public entry point for a tenant-scoped lookup by id — the same "unknown or not yours" 404
+     * every method below already gets via {@link #requireOwnedByTenant}, exposed for callers (the
+     * REST controller) that need just the knowledge base itself, not one of the operations on it. */
+    public KnowledgeBase getKnowledgeBase(String tenantId, String knowledgeBaseId) {
+        return requireOwnedByTenant(tenantId, knowledgeBaseId);
     }
 
     /** Embeds and stores one chunk. Called by {@code KnowledgeBaseIngestService} once per chunk it produces. */
@@ -124,7 +136,12 @@ public class KnowledgeBaseService {
                     "Scheduled re-sync only applies to URL knowledge bases, not " + knowledgeBase.getSourceType());
         }
         if (knowledgeBase.getSourceRef() == null) {
-            throw new IllegalStateException(
+            // IllegalArgumentException, not IllegalStateException: this is caller-fixable ("ingest
+            // first, then enable the schedule"), the same kind of bad-input problem the sourceType
+            // check just above already reports this way — not the internal-failure case
+            // ApiExceptionHandler's own javadoc reserves a bare IllegalStateException for, which
+            // would otherwise surface to a REST caller as an opaque 500 instead of an actionable 400.
+            throw new IllegalArgumentException(
                     "Knowledge base " + knowledgeBaseId + " has no recorded source URL yet — ingest it at least once first.");
         }
         try {
@@ -153,11 +170,15 @@ public class KnowledgeBaseService {
      * {@code TenantAccessResolver} already applies to every other tenant-owned resource. Filtering
      * by tenant before the {@code orElseThrow} (rather than checking tenant match afterward and
      * throwing a different message) is what makes that true, not just documented.
+     *
+     * <p>{@link EntityNotFoundException}, not {@code IllegalArgumentException} — the same "unknown
+     * or not yours" 404 {@code AgentVersionService.requireAgent} already throws for the identical
+     * shape of lookup, and what {@code ApiExceptionHandler} maps to 404 rather than 400.
      */
     private KnowledgeBase requireOwnedByTenant(String tenantId, String knowledgeBaseId) {
         return knowledgeBaseRepository.findByKnowledgeBaseId(knowledgeBaseId)
                 .filter(knowledgeBase -> knowledgeBase.getTenantId().equals(tenantId))
-                .orElseThrow(() -> new IllegalArgumentException("Unknown knowledge base: " + knowledgeBaseId));
+                .orElseThrow(() -> new EntityNotFoundException("Unknown knowledge base: " + knowledgeBaseId));
     }
 
     private double similarity(double[] queryEmbedding, KnowledgeBaseChunk chunk) {
