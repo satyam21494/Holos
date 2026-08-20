@@ -205,6 +205,7 @@ public class SecurityConfig {
                         .requestMatchers(
                                 "/console", "/console.html",
                                 "/knowledge", "/knowledge.html",
+                                "/operations", "/operations.html",
                                 "/admin/graph-editor", "/graph-editor.html"
                         )
                         .hasAnyRole("PLATFORM_ADMIN", "TENANT_ADMIN", "AGENT_DESIGNER",

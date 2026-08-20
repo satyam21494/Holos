@@ -17,6 +17,10 @@ public class CampaignService {
     }
 
     @Transactional
+    public java.util.List<Campaign> listForTenant(String tenantId) {
+        return campaignRepository.findByTenantIdOrderByIdDesc(tenantId);
+    }
+
     public Campaign create(String tenantId, String name, List<String> phoneNumbers, int maxConcurrentCalls) {
         Campaign campaign = campaignRepository.save(new Campaign(tenantId, name, maxConcurrentCalls));
         for (String phoneNumber : phoneNumbers) {

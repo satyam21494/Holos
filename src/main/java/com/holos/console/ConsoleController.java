@@ -33,4 +33,9 @@ public class ConsoleController {
     public String knowledge() {
         return "redirect:/knowledge.html";
     }
+
+    @GetMapping("/operations")
+    public String operations() {
+        return "redirect:/operations.html";
+    }
 }

@@ -38,6 +38,14 @@ public class CampaignController {
         return CampaignResponse.from(campaign);
     }
 
+    /** Closes the "a tenant cannot find their own campaigns" gap: this controller previously
+     * offered only get-by-id, so a client had no way to discover the ids every other endpoint
+     * here is addressed by. */
+    @GetMapping
+    public List<CampaignResponse> list(@PathVariable String tenantId) {
+        return campaignService.listForTenant(tenantId).stream().map(CampaignResponse::from).toList();
+    }
+
     @GetMapping("/{campaignId}")
     public CampaignResponse get(@PathVariable String tenantId, @PathVariable Long campaignId) {
         return CampaignResponse.from(require(tenantId, campaignId));

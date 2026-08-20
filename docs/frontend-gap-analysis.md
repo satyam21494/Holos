@@ -1,6 +1,6 @@
 # Holos — Frontend Gap Analysis
 
-**Audited:** 2026-08-20 · **Last updated:** 2026-08-20 (P0, P1, most of P2, and P3 started)
+**Audited:** 2026-08-20 · **Last updated:** 2026-08-20 (P0, P1, most of P2, and most of P3)
 **Scope:** every HTML page, JS/TS bundle, and frontend build path in this repository, cross-referenced
 against all 144 backend HTTP endpoints.
 **Method:** static analysis of `src/main/resources/static/`, `web/`, `console/`, and every
@@ -15,12 +15,12 @@ against all 144 backend HTTP endpoints.
 | **P0** | Unlock the editor, fix the telecom 401, wire the frontend build | ✅ **Done** |
 | **P1** | Signup page, tenant console, carrier form, number binding, live status | ✅ **Done** |
 | **P2** | Edge conditions / branching, layout persistence, custom-tool API, trigger node | ⚠️ **Mostly done** — 2 items open |
-| **P3** | Knowledge base UI, call history, campaigns, frontend tests | ⚠️ **Started** — KB UI + first frontend tests done |
+| **P3** | Knowledge base UI, operations console, frontend tests | ⚠️ **Mostly done** — the operating surface now has a UI |
 
 **What changed.** A customer can now sign up in a browser, land in a console, connect a carrier,
 bind an agent to a number, and see whether calls are actually answering. The graph editor is
-reachable by the roles it was built for. Coverage went from **6 endpoints with a frontend** to
-**16**, and from **0 customer-reachable product pages** to **4**.
+reachable by the roles it was built for. Coverage went from **4% of tenant-scoped endpoints with a UI** to **45%**, and from
+**0 customer-reachable product pages** to **5**.
 
 **Five bugs were found and fixed while building it** — four of them only discoverable by running
 the thing:
@@ -40,6 +40,19 @@ the thing:
 routes on it, and the editor lets you author it: a Validation step now fans out to "on success" and
 "on rejection" targets. Node positions persist. `CustomToolController` exists. A trigger bar shows
 which number and carrier feed the flow.
+
+**P3 update — the operating surface has a UI.** `/operations` covers the four things a live tenant
+actually does after going live: **calls** (paged, filterable, with transcripts), **quality** (portfolio
+score and everything below threshold), **campaigns** (list, start, pause, conversion), and **billing**
+(plan, account state, invoices). Its centrepiece is an **attention strip** — escalated calls, flagged
+scores, unpaid invoices — because an operations console is for exception handling, and a flat table
+of every call buries the handful that matter. Verified live: one escalated call among three surfaced
+correctly and jumped to the filtered view.
+
+**A sixth bug, found building it:** `CampaignController` offered only get-by-id and
+`CampaignRepository` had no `findByTenantId` at all — so a tenant could create campaigns and then
+never discover the ids every other campaign endpoint is addressed by. **Listing was impossible from
+any client**, not merely un-built in the UI. Added and regression-tested, including tenant scoping.
 
 **P3 update — knowledge has a UI, and the frontend has tests.** `/knowledge` is a real page over
 `KnowledgeBaseController`'s seven endpoints: create a base, paste text or fetch a page, schedule a
@@ -76,7 +89,7 @@ specific and bounded rather than total.
 
 ## 2. What frontend exists today
 
-### 2.1 Pages — 18 total (was 15)
+### 2.1 Pages — 19 total (was 15)
 
 | Page | Auth gate (`SecurityConfig.java`) | Category |
 |---|---|---|
@@ -90,10 +103,11 @@ specific and bounded rather than total.
 | `signup.html` | `permitAll` | ✅ **New — customer** |
 | `console.html` | `TENANT_ADMIN`·`AGENT_DESIGNER`·`PLATFORM_ADMIN`·ops | ✅ **New — customer** |
 | `knowledge.html` | `TENANT_ADMIN`·`AGENT_DESIGNER`·`PLATFORM_ADMIN`·ops | ✅ **New — customer** |
+| `operations.html` | `TENANT_ADMIN`·`AGENT_DESIGNER`·`PLATFORM_ADMIN`·ops | ✅ **New — customer** |
 | `graph-editor.html` | ~~ops-only~~ → also `TENANT_ADMIN`·`AGENT_DESIGNER` | ✅ **Now customer-reachable** |
 
 **Was:** 11 of 15 marketing, 2 internal ops, **0 customer product surfaces.**
-**Now:** 18 pages — 11 marketing, 1 internal ops, **4 customer product surfaces.**
+**Now:** 19 pages — 11 marketing, 1 internal ops, **5 customer product surfaces.**
 
 > ### ✅ Fixed — the telecom landing page was dark to the public
 >
@@ -189,8 +203,11 @@ Every API endpoint referenced by *any* frontend file in the repository:
 ```
 
 **Was:** 6 of 144 — four of ~97 tenant-scoped (~4%), none customer-reachable.
-**Now:** 16 of 144 — fourteen tenant-scoped (~14%), and onboarding plus knowledge are
-customer-reachable.
+**Now:** **45 of 101 tenant-scoped endpoints have a UI (45%)**, up from 4%. Onboarding, knowledge,
+and the whole operating surface — calls, quality, campaigns, billing — are customer-reachable.
+
+Still without a UI, largest first: DLT registration (8), post-call analysis (5), CRM (4), and 3
+each for webhooks, roles, SSO, API keys, custom tools, and the 8 industry request APIs.
 
 ### Backend capability → frontend coverage
 
@@ -204,13 +221,13 @@ customer-reachable.
 | **Agent authoring** | `AgentController` | 7 | ✅ **graph editor, now tenant-reachable** |
 | Knowledge bases | `KnowledgeBaseController` | 7 | ✅ **`/knowledge`** |
 | Custom webhook tools | `CustomToolDefinitionService` | 3 | ✅ **`CustomToolController`** (not yet placeable as a node) |
-| Campaigns (outbound) | `CampaignController` | 6 | ❌ none |
+| Campaigns (outbound) | `CampaignController` | 7 | ✅ **`/operations`** (list endpoint added) |
 | CRM sync (Zoho/LeadSquared/HubSpot/Salesforce) | `CrmController` | 4 | ❌ none |
 | Webhooks | `WebhookController` | 3 | ❌ none |
-| AI QA rubrics + results | `QaController` | 6 | ❌ none |
+| AI QA rubrics + results | `QaController` | 6 | ✅ **`/operations`** |
 | Post-call analysis | `PostCallAnalysisController` | 5 | ❌ none |
-| Billing / Razorpay | `BillingController` | 4 | ❌ none |
-| Call history | `CallHistoryController` | 4 | ❌ none |
+| Billing / Razorpay | `BillingController` | 4 | ✅ **`/operations`** |
+| Call history | `CallHistoryController` | 4 | ✅ **`/operations`** |
 | Live call monitoring | `LiveCallController` | 1 | ❌ none |
 | Tenant user roles | `TenantUserRoleController` | 3 | ❌ none |
 | SSO setup | `SsoController` | 3 | ❌ none |
@@ -413,8 +430,10 @@ node.
     retrieval is invisible until a caller hits it, and a top hit scoring 9% means the agent will
     technically find something and still answer badly. The scheduled-re-fetch section is hidden for
     text sources, because there is nothing to re-fetch pasted text from.
-16. ❌ Call history, recordings, transcripts — not started.
-17. ❌ Campaigns, CRM, webhooks, QA, billing — not started.
+16. ✅ **Call history with transcripts** — paged and status-filterable, with a per-call transcript
+    panel that colour-codes customer and agent turns.
+17. ⚠️ **Operations console covers quality, campaigns and billing.** Still without a UI: CRM,
+    webhooks, DLT registration, roles, API keys, post-call analysis, and the 8 industry request APIs.
 18. ⚠️ **Frontend tests exist now** — nine, in `console/src/graphMapping.test.ts`, covering the
     graph ↔ canvas mapping: stored vs fallback positions, partial positions, condition round-trips,
     and legacy edges. `npm run build` will not produce a bundle if they fail. Still no component or
