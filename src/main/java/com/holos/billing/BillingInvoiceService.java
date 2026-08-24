@@ -70,4 +70,25 @@ public class BillingInvoiceService {
     public List<BillingInvoice> list(String tenantId) {
         return invoiceRepository.findByTenantIdOrderByCreatedAtDesc(tenantId);
     }
+
+    @Transactional
+    public BillingInvoice retry(String tenantId, Long invoiceId) {
+        BillingInvoice invoice = invoiceRepository.findByIdAndTenantId(invoiceId, tenantId)
+                .orElseThrow(() -> new EntityNotFoundException("Invoice not found: " + invoiceId));
+        TenantBillingAccount account = accountRepository.findByTenantId(tenantId)
+                .orElseThrow(() -> new EntityNotFoundException("No billing account for tenant: " + tenantId));
+        List<UsageComponentTotal> usage = usageLedgerQueryService.breakdownForPeriod(
+                tenantId, invoice.getPeriodStart(), invoice.getPeriodEnd());
+        String usageNotes = usage.isEmpty() ? "No metered usage recorded for this period." : usage.stream()
+                .map(total -> "%s: %s %s".formatted(total.component(), total.quantity().toPlainString(), total.unit()))
+                .collect(Collectors.joining("; "));
+        try {
+            RazorpayInvoiceResult result = gateway.createInvoice(account.getRazorpayCustomerId(), "Retry invoice",
+                    invoice.getAmountPaise(), invoice.getCurrency(), usageNotes);
+            invoice.markIssued(result.razorpayInvoiceId(), result.shortUrl());
+        } catch (RazorpayApiException exception) {
+            invoice.markFailed();
+        }
+        return invoice;
+    }
 }

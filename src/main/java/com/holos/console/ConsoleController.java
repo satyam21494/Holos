@@ -69,4 +69,14 @@ public class ConsoleController {
     public String liveCalls() {
         return "redirect:/live-calls.html";
     }
+
+    @GetMapping("/inbox")
+    public String inbox() {
+        return "redirect:/inbox.html";
+    }
+
+    @GetMapping("/billing")
+    public String billing() {
+        return "redirect:/billing.html";
+    }
 }

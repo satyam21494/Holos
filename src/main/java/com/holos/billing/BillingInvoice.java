@@ -117,6 +117,16 @@ public class BillingInvoice {
         return status;
     }
 
+    public void markIssued(String razorpayInvoiceId, String razorpayShortUrl) {
+        this.razorpayInvoiceId = razorpayInvoiceId;
+        this.razorpayShortUrl = razorpayShortUrl;
+        this.status = BillingInvoiceStatus.ISSUED;
+    }
+
+    public void markFailed() {
+        this.status = BillingInvoiceStatus.FAILED;
+    }
+
     public Instant getCreatedAt() {
         return createdAt;
     }

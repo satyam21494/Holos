@@ -7,7 +7,7 @@ import org.springframework.stereotype.Component;
 public class TranscriptRedactor {
 
     private static final Pattern LONG_NUMBER = Pattern.compile("\\b\\d{6,}\\b");
-    private static final Pattern CARD_NUMBER = Pattern.compile("\\b(?:\\d[ -]?){13,19}\\b");
+    private static final Pattern CARD_NUMBER = Pattern.compile("\\b\\d(?:[ -]?\\d){12,18}\\b");
     private static final Pattern EMAIL = Pattern.compile("\\b[\\w.%+-]+@[\\w.-]+\\.[A-Za-z]{2,}\\b");
     private static final Pattern OTP = Pattern.compile("(?i)\\b(otp|one time password|passcode)\\s*(is|:)?\\s*\\d{4,8}\\b");
     private static final Pattern PIN_OR_CVV = Pattern.compile("(?i)\\b(pin|cvv)\\s*(is|:)?\\s*\\d{3,6}\\b");

@@ -218,6 +218,34 @@ public class CallSessionRecord {
         return sessionId;
     }
 
+    public String getTenantId() {
+        return tenantId;
+    }
+
+    public String getCallerPhoneNumber() {
+        return callerPhoneNumber;
+    }
+
+    public String getCustomerId() {
+        return customerId;
+    }
+
+    public CallIntent getCurrentIntent() {
+        return currentIntent;
+    }
+
+    public Instant getStartedAt() {
+        return startedAt;
+    }
+
+    public Instant getEndedAt() {
+        return endedAt;
+    }
+
+    public Instant getUpdatedAt() {
+        return updatedAt;
+    }
+
     /** Not yet surfaced on {@link com.holos.domain.CallSessionSnapshot}/the dashboard -- this is
      * the persistence half of the Stage 4 "by agent" QA-sampling gap, not the reporting half;
      * extending the snapshot/dashboard layer to display it is separate, later work. */

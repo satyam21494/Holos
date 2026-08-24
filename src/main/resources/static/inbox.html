@@ -1,0 +1,42 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <script>try{if(localStorage.getItem("holos-theme")==="light"){document.documentElement.setAttribute("data-theme","light")}}catch(e){}</script>
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Inbox — Holos</title>
+  <link rel="stylesheet" href="/assets/foundation.css?v=20260825a">
+  <link rel="stylesheet" href="/assets/product-shell.css?v=20260825a">
+  <link rel="stylesheet" href="/assets/inbox.css?v=20260825a">
+  <script defer src="/assets/lucide-0.468.0.min.js"></script>
+  <script defer src="/assets/session.js?v=20260825a"></script>
+  <script defer src="/assets/inbox.js?v=20260825a"></script>
+</head>
+<body class="product-page inbox-page">
+  <a class="skip-link" href="#inbox-main">Skip to inbox</a>
+  <header class="product-header"><div class="product-header-inner">
+    <a class="product-brand" href="/operations" aria-label="Holos home"><span class="brand-symbol" aria-hidden="true"><i></i><i></i><i></i></span><span>Holos</span><small>Unified inbox</small></a>
+    <nav class="product-nav" aria-label="Product navigation">
+      <a href="/admin/dashboard"><i data-lucide="layout-dashboard"></i><span>Dashboard</span></a>
+      <a href="/console"><i data-lucide="phone-outgoing"></i><span>Setup</span></a>
+      <a href="/operations"><i data-lucide="activity"></i><span>Operations</span></a>
+      <a class="is-current" href="/inbox" aria-current="page"><i data-lucide="inbox"></i><span>Inbox</span></a>
+      <a href="/billing"><i data-lucide="credit-card"></i><span>Billing</span></a>
+    </nav>
+    <div class="product-header-meta"><div class="session-slot" data-session-slot></div><button class="theme-toggle" type="button" data-theme-toggle aria-label="Switch theme"><span aria-hidden="true">◐</span></button></div>
+  </div></header>
+  <main class="inbox-main" id="inbox-main">
+    <header class="inbox-heading">
+      <div><p class="product-kicker">CONVERSATIONS / ALL CHANNELS</p><h1>One customer history.</h1><p>Voice, chat, SMS, WhatsApp, and campaign touchpoints in one operator view. Messages are redacted before they are stored.</p></div>
+      <div class="inbox-workspace"><label for="tenant-id">Workspace</label><input id="tenant-id" placeholder="workspace-id" autocomplete="off"><button id="load" class="product-button product-button--signal" type="button">Refresh</button></div>
+    </header>
+    <section class="inbox-toolbar" aria-label="Conversation filters"><div class="channel-tabs" role="tablist"><button class="is-active" data-channel="" type="button">All</button><button data-channel="VOICE" type="button">Voice</button><button data-channel="CHAT" type="button">Chat</button><button data-channel="SMS" type="button">SMS</button><button data-channel="WHATSAPP" type="button">WhatsApp</button><button data-channel="CAMPAIGN" type="button">Campaigns</button></div><label class="inbox-search"><i data-lucide="search"></i><input id="search" placeholder="Search customer, intent, session" autocomplete="off"></label><button id="new-session" class="product-button" type="button"><i data-lucide="plus"></i> New session</button></section>
+    <section class="inbox-grid">
+      <aside class="inbox-list-panel"><header><div><span class="panel-kicker">UNIFIED HISTORY</span><h2 id="session-count">0 sessions</h2></div><span id="list-state" class="inbox-state"><i></i> Ready</span></header><div id="session-list" class="session-list"><div class="inbox-empty">No conversations loaded.</div></div></aside>
+      <section class="conversation-panel" id="conversation-panel"><div class="inbox-empty"><i data-lucide="messages-square"></i><h2>Select a session</h2><p>Choose a conversation to inspect its redacted transcript and reply.</p></div></section>
+      <aside class="session-inspector" id="session-inspector"><div class="inbox-empty"><i data-lucide="panel-right"></i><h2>Session context</h2><p>Intent, channel, status, and campaign context appear here.</p></div></aside>
+    </section>
+  </main>
+  <dialog id="new-session-dialog" class="session-dialog"><form method="dialog" id="new-session-form"><header><div><p class="product-kicker">START A CHANNEL</p><h2>New conversation</h2></div><button class="icon-button" value="cancel" aria-label="Close"><i data-lucide="x"></i></button></header><label>Channel<select id="new-channel"><option value="CHAT">Chat</option><option value="WHATSAPP">WhatsApp</option><option value="SMS">SMS</option></select></label><label>Customer ID<input id="new-customer" placeholder="customer-1042"></label><label>Phone number<input id="new-phone" placeholder="+91 98•• ••4412"></label><label>Opening intent<input id="new-intent" placeholder="balance inquiry"></label><div class="dialog-actions"><button class="product-button" value="cancel">Cancel</button><button class="product-button product-button--signal" id="create-session" value="default">Create session</button></div><p id="dialog-note" class="form-note" role="status"></p></form></dialog>
+</body>
+</html>
