@@ -68,8 +68,18 @@
   }
   function empty(body, cols, message, hint) {
     document.querySelector(body).innerHTML =
-      '<tr><td colspan="' + cols + '"><div class="empty"><p>' + esc(message) + "</p>" +
-      (hint ? '<span class="hint">' + esc(hint) + "</span>" : "") + "</div></td></tr>";
+      '<div class="setup-evidence-empty"><p>' + esc(message) + "</p>" +
+      (hint ? "<small>" + esc(hint) + "</small>" : "") + "</div>";
+  }
+
+  function evidence(primary, supporting, boundary, state, action) {
+    return '<article class="setup-evidence-row">' +
+      '<div class="setup-evidence-cell"><strong>' + esc(primary) + "</strong>" +
+        (supporting ? "<small>" + esc(supporting) + "</small>" : "") + "</div>" +
+      '<div class="setup-evidence-cell setup-evidence-cell--mono"><span>' + esc(boundary || "—") + "</span></div>" +
+      '<div class="setup-evidence-cell setup-evidence-cell--status">' + state + "</div>" +
+      '<div class="setup-evidence-cell setup-evidence-cell--status">' + (action || "") + "</div>" +
+      "</article>";
   }
 
   /* ---------- crm ---------- */
@@ -140,16 +150,15 @@
           return;
         }
         document.querySelector("#tools-body").innerHTML = tools.map(function (t) {
-          return "<tr>" +
-            "<td>" + esc(t.toolName) + '<br><span class="muted">' + esc(t.description) + "</span></td>" +
-            '<td class="mono">' + esc(t.endpointUrl) + "</td>" +
-            '<td><span class="chip is-neutral">' + esc(t.authLevel) + "</span></td>" +
-            "<td>" + (t.enabled
-              ? '<span class="chip is-ok">enabled</span>'
-              : '<span class="chip is-neutral">disabled</span>') + "</td>" +
-            "<td>" + (t.enabled
-              ? '<button type="button" class="btn btn-sm" data-disable-tool="' + esc(t.toolName) + '">Disable</button>'
-              : "") + "</td></tr>";
+          var protection = '<span class="chip is-neutral">' + esc(t.authLevel) + "</span> " +
+            '<span class="chip is-neutral">' + esc(t.piiClass || "PII unknown") + "</span>";
+          var status = t.enabled
+            ? '<span class="chip is-ok">enabled</span>'
+            : '<span class="chip is-neutral">disabled</span>';
+          var action = t.enabled
+            ? '<button type="button" class="btn btn-sm" data-disable-tool="' + esc(t.toolName) + '">Disable</button>'
+            : "";
+          return evidence(t.toolName, t.description, t.endpointUrl, protection + " " + status, action);
         }).join("");
       })
       .catch(function (e) { empty("#tools-body", 5, e.message); });
@@ -213,14 +222,13 @@
           "A schema names the fields to pull out of a finished call.");
       } else {
         document.querySelector("#schemas-body").innerHTML = schemas.map(function (s) {
-          return "<tr><td>" + esc(s.name) + '<br><span class="muted">' + esc(s.description || "") + "</span></td>" +
-            "<td>" + ((s.fields || []).map(function (f) {
+          var fields = ((s.fields || []).map(function (f) {
               return '<span class="chip is-neutral">' + esc(f.name || f) + "</span>";
-            }).join(" ") || "—") + "</td>" +
-            '<td class="mono">' + esc(s.webhookUrl || "—") + "</td>" +
-            "<td>" + (s.enabled
-              ? '<span class="chip is-ok">enabled</span>'
-              : '<span class="chip is-neutral">disabled</span>') + "</td></tr>";
+            }).join(" ") || "<span class=\"muted\">no fields</span>");
+          var state = (s.enabled
+            ? '<span class="chip is-ok">enabled</span>'
+            : '<span class="chip is-neutral">disabled</span>') + " " + fields;
+          return evidence(s.name, s.description || "No description", s.webhookUrl || "No delivery target", state, "");
         }).join("");
       }
 
@@ -233,9 +241,7 @@
           var pairs = Object.keys(fields).map(function (k) {
             return '<span class="chip is-neutral">' + esc(k) + ": " + esc(fields[k]) + "</span>";
           }).join(" ");
-          return "<tr><td>" + when(x.evaluatedAt) + "</td>" +
-            '<td class="mono">' + esc(x.sessionId) + "</td>" +
-            "<td>" + (pairs || "—") + "</td></tr>";
+          return evidence("Extraction completed", when(x.evaluatedAt), x.sessionId, pairs || '<span class="chip is-neutral">no fields</span>', "");
         }).join("");
       }
     });

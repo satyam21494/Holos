@@ -96,7 +96,10 @@
 
     document.querySelector("#dlt-track").innerHTML = STEPS.map(function (s, i) {
       var cls = active || i < current ? "is-done" : (i === current ? "is-current" : "is-todo");
-      return '<li class="dlt-step ' + cls + '">' +
+      var stage = active || i < current ? "approved" : (i === current
+        ? (s.external ? "waiting on DLT platform" : "waiting on you")
+        : "not started");
+      return '<li class="dlt-step ' + cls + '" data-stage="' + esc(stage) + '">' +
         '<span class="dlt-dot" aria-hidden="true"></span>' +
         '<span class="dlt-step-label">' + esc(s.short) + "</span>" +
         (s.external ? '<span class="dlt-ext" title="Happens on your DLT platform">external</span>' : "") +

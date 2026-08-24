@@ -1,0 +1,694 @@
+/*
+ * Holos Workspace
+ *
+ * Signed-in surfaces share this quiet, evidence-first layer. The token stack is
+ * primitive -> semantic -> component: page rules consume semantic/component
+ * tokens only, while the raw palette stays at the top of this file.
+ */
+
+.workspace-page {
+  /* Primitives */
+  --holos-ink-950: #0c1012;
+  --holos-ink-900: #111619;
+  --holos-ink-850: #151b1f;
+  --holos-ink-800: #1b2328;
+  --holos-fog-050: #f4f6f5;
+  --holos-fog-200: #c9d1d2;
+  --holos-fog-500: #8d9a9f;
+  --holos-fog-700: #617077;
+  --holos-fog-800: #455157;
+  --holos-sage-500: #b6c56e;
+  --holos-cyan-500: #69c4d3;
+  --holos-green-500: #65c89e;
+  --holos-amber-500: #d7a554;
+  --holos-coral-500: #d77886;
+
+  /* Semantic */
+  --workspace-canvas: var(--holos-ink-950);
+  --workspace-surface: var(--holos-ink-900);
+  --workspace-surface-raised: var(--holos-ink-850);
+  --workspace-surface-hover: var(--holos-ink-800);
+  --workspace-text: var(--holos-fog-050);
+  --workspace-text-muted: var(--holos-fog-500);
+  --workspace-text-dim: var(--holos-fog-700);
+  --workspace-border: #263238;
+  --workspace-border-strong: #3a464c;
+  --workspace-focus: var(--holos-cyan-500);
+  --workspace-attention: var(--holos-sage-500);
+  --workspace-live: var(--holos-green-500);
+  --workspace-warning: var(--holos-amber-500);
+  --workspace-danger: var(--holos-coral-500);
+
+  /* Component aliases consumed by established Holos product pages. */
+  --product-black: var(--workspace-canvas);
+  --product-black-soft: var(--workspace-canvas);
+  --product-panel: var(--workspace-surface);
+  --product-panel-raised: var(--workspace-surface-raised);
+  --product-text: var(--workspace-text);
+  --product-muted: var(--workspace-text-muted);
+  --product-dim: var(--workspace-text-dim);
+  --product-line: var(--workspace-border);
+  --product-line-strong: var(--workspace-border-strong);
+  --product-border-strong-tint: var(--workspace-border-strong);
+  --product-hover-tint: var(--workspace-surface-hover);
+  --product-input-bg: var(--workspace-canvas);
+  --product-input-bg-focus: var(--workspace-surface);
+  --product-placeholder: var(--workspace-text-dim);
+  --product-signal: var(--workspace-attention);
+  --product-cyan: var(--workspace-focus);
+  --product-green: var(--workspace-live);
+  --product-amber: var(--workspace-warning);
+  --product-coral: var(--workspace-danger);
+  --product-danger: var(--workspace-danger);
+  --product-shadow: none;
+  --product-header-bg: var(--workspace-surface);
+  --product-radius: 8px;
+  --product-on-surface: 244, 246, 245;
+  --product-panel-rgb: 17, 22, 25;
+
+  background: var(--workspace-canvas);
+  color: var(--workspace-text);
+  color-scheme: dark;
+}
+
+[data-theme="light"] .workspace-page {
+  --workspace-canvas: #f5f6f3;
+  --workspace-surface: #ffffff;
+  --workspace-surface-raised: #fbfcfa;
+  --workspace-surface-hover: #eef1ec;
+  --workspace-text: #172025;
+  --workspace-text-muted: #5d6a70;
+  --workspace-text-dim: #7c898e;
+  --workspace-border: #d8dfdd;
+  --workspace-border-strong: #b8c3c0;
+  --product-on-surface: 23, 32, 37;
+  --product-panel-rgb: 255, 255, 255;
+  color-scheme: light;
+}
+
+.workspace-page,
+.workspace-page::before,
+.workspace-page::after {
+  background-image: none;
+}
+
+.workspace-page::before {
+  display: none;
+}
+
+.workspace-page::after {
+  height: 2px;
+  background: var(--workspace-attention);
+}
+
+.workspace-page ::selection {
+  background: var(--workspace-attention);
+  color: var(--holos-ink-950);
+}
+
+.workspace-page :focus-visible {
+  outline-color: var(--workspace-focus);
+}
+
+/* Shared product navigation */
+.workspace-page .product-header {
+  padding: 12px 16px 0;
+  background: var(--workspace-canvas);
+}
+
+.workspace-page .product-header-inner {
+  width: min(1560px, 100%);
+  min-height: 64px;
+  margin: 0 auto;
+  grid-template-columns: max-content minmax(0, 1fr) max-content;
+  gap: 12px;
+  border-color: var(--workspace-border);
+  border-radius: 8px;
+  padding: 0 16px;
+  background: var(--workspace-surface);
+  box-shadow: none;
+  backdrop-filter: none;
+}
+
+.workspace-page .product-brand {
+  gap: 9px;
+  font-size: 16px;
+  font-weight: 720;
+}
+
+.workspace-page .product-brand small {
+  color: var(--workspace-text-dim);
+  font-size: 9px;
+  letter-spacing: .06em;
+}
+
+.workspace-page .brand-symbol {
+  width: 30px;
+  height: 30px;
+  border-color: var(--workspace-border-strong);
+  color: var(--workspace-attention);
+}
+
+.workspace-page .product-nav {
+  gap: 2px;
+  min-width: 0;
+}
+
+.workspace-page .product-nav a {
+  min-height: 40px;
+  gap: 7px;
+  border: 0;
+  border-bottom: 2px solid transparent;
+  border-radius: 0;
+  padding: 0 9px;
+  color: var(--workspace-text-muted);
+  font-size: 11px;
+  font-weight: 650;
+  white-space: nowrap;
+}
+
+.workspace-page .product-nav a:hover {
+  background: transparent;
+  color: var(--workspace-text);
+}
+
+.workspace-page .product-nav a[aria-current="page"] {
+  border-bottom-color: var(--workspace-attention);
+  background: transparent;
+  box-shadow: none;
+  color: var(--workspace-text);
+}
+
+.workspace-page .product-nav svg {
+  width: 15px;
+  height: 15px;
+  stroke-width: 2.15;
+}
+
+.workspace-page .product-header-meta {
+  gap: 10px;
+  flex: 0 0 auto;
+  white-space: nowrap;
+}
+
+.workspace-page .product-live,
+.workspace-page .product-status {
+  color: var(--workspace-text-dim);
+}
+
+.workspace-page .product-status-dot,
+.workspace-page .status-dot {
+  background: var(--workspace-live);
+  box-shadow: none;
+}
+
+.workspace-page .product-user > i {
+  border-color: var(--workspace-border-strong);
+  color: var(--workspace-text-muted);
+}
+
+.workspace-page .theme-toggle {
+  border-color: var(--workspace-border);
+  background: transparent;
+  box-shadow: none;
+}
+
+/* Shared controls */
+.workspace-page .product-panel {
+  border-color: var(--workspace-border);
+  background: var(--workspace-surface);
+  box-shadow: none;
+  backdrop-filter: none;
+}
+
+.workspace-page .product-panel::after {
+  display: none;
+}
+
+.workspace-page .product-kicker,
+.workspace-page .setup-context .product-kicker,
+.workspace-page .setup-surface-label,
+.workspace-page .setup-panel-kicker {
+  color: var(--workspace-focus);
+}
+
+.workspace-page .product-button,
+.workspace-page .product-icon-button,
+.workspace-page .btn,
+.workspace-page .btn-sm {
+  border-color: var(--workspace-border-strong);
+  border-radius: 6px;
+  background: transparent;
+  box-shadow: none;
+  color: var(--workspace-text);
+  transition: border-color 160ms ease, background-color 160ms ease, color 160ms ease, transform 160ms ease;
+}
+
+.workspace-page .product-button:hover:not(:disabled),
+.workspace-page .product-icon-button:hover:not(:disabled),
+.workspace-page .btn:hover:not(:disabled),
+.workspace-page .btn-sm:hover:not(:disabled) {
+  border-color: var(--workspace-text-muted);
+  background: var(--workspace-surface-hover);
+  box-shadow: none;
+  transform: none;
+}
+
+.workspace-page .product-button:active:not(:disabled),
+.workspace-page .product-icon-button:active:not(:disabled),
+.workspace-page .btn:active:not(:disabled) {
+  transform: scale(.98);
+}
+
+.workspace-page .product-button--signal,
+.workspace-page .btn-primary {
+  border-color: var(--workspace-attention);
+  background: var(--workspace-attention);
+  color: var(--holos-ink-950);
+  box-shadow: none;
+}
+
+.workspace-page .product-button--signal:hover:not(:disabled),
+.workspace-page .btn-primary:hover:not(:disabled) {
+  border-color: var(--workspace-attention);
+  background: var(--workspace-attention);
+  color: var(--holos-ink-950);
+  box-shadow: none;
+  transform: none;
+}
+
+.workspace-page input,
+.workspace-page textarea,
+.workspace-page select,
+.workspace-page .product-input {
+  border-color: var(--workspace-border);
+  border-radius: 6px;
+  background: var(--workspace-canvas);
+  box-shadow: none;
+}
+
+.workspace-page input:hover,
+.workspace-page textarea:hover,
+.workspace-page select:hover {
+  border-color: var(--workspace-border-strong);
+}
+
+.workspace-page input:focus,
+.workspace-page textarea:focus,
+.workspace-page select:focus {
+  border-color: var(--workspace-focus);
+  background: var(--workspace-surface);
+  box-shadow: 0 0 0 2px color-mix(in srgb, var(--workspace-focus) 18%, transparent);
+}
+
+.workspace-page .product-segmented,
+.workspace-page .setup-state-switch {
+  border-color: var(--workspace-border);
+  border-radius: 6px;
+  background: var(--workspace-canvas);
+}
+
+.workspace-page .product-segmented button,
+.workspace-page .setup-state-switch button {
+  border-radius: 4px;
+}
+
+.workspace-page .product-segmented button:hover,
+.workspace-page .product-segmented button.is-active,
+.workspace-page .product-segmented button[aria-selected="true"],
+.workspace-page .setup-state-switch button[aria-selected="true"] {
+  background: var(--workspace-surface-raised);
+  box-shadow: none;
+}
+
+/* Setup pages read as documentation with tools, not a stack of nested cards. */
+.workspace-page.setup-page .console-main.setup-main {
+  width: min(1440px, calc(100% - 40px));
+  min-height: 0;
+  margin: 28px auto 56px;
+  border: 0;
+  border-radius: 0;
+  background: transparent;
+  box-shadow: none;
+  overflow: visible;
+}
+
+.workspace-page.setup-page .setup-context {
+  gap: 40px;
+  padding: 0 0 28px;
+  border-bottom-color: var(--workspace-border);
+  background: transparent;
+}
+
+.workspace-page.setup-page .setup-context .console-intro h1 {
+  font-size: clamp(28px, 3vw, 40px);
+  font-weight: 640;
+  line-height: 1.1;
+}
+
+.workspace-page.setup-page .setup-context-tools,
+.workspace-page.setup-page .tenant-bar.setup-context-bar {
+  background: transparent;
+}
+
+.workspace-page.setup-page .tenant-bar.setup-context-bar {
+  border-color: var(--workspace-border);
+}
+
+.workspace-page.setup-page .setup-flow {
+  gap: 14px;
+  padding: 26px 0 0;
+}
+
+.workspace-page.setup-page .call-path,
+.workspace-page.setup-page .onboarding-checklist,
+.workspace-page.setup-page .conductor-card,
+.workspace-page.setup-page .dlt-card,
+.workspace-page.setup-page .kb-list,
+.workspace-page.setup-page .kb-list-panel,
+.workspace-page.setup-page .kb-detail,
+.workspace-page.setup-page .settings-card,
+.workspace-page.setup-page .integration-card {
+  border-color: var(--workspace-border);
+  background: var(--workspace-surface);
+  box-shadow: none;
+}
+
+.workspace-page.setup-page .conductor-card,
+.workspace-page.setup-page .kb-query-box,
+.workspace-page.setup-page .kb-ask {
+  background: var(--workspace-surface-raised);
+}
+
+.workspace-page.setup-page details.step,
+.workspace-page.setup-page details.sidebar-details,
+.workspace-page.setup-page .setup-evidence-row,
+.workspace-page.setup-page .dlt-progress,
+.workspace-page.setup-page .dlt-step,
+.workspace-page.setup-page .setup-speculative-card,
+.workspace-page.setup-page .setup-delta {
+  border-color: var(--workspace-border);
+  background: var(--workspace-surface);
+  box-shadow: none;
+}
+
+.workspace-page.setup-page details.step[open],
+.workspace-page.setup-page details.sidebar-details[open] {
+  border-color: var(--workspace-border-strong);
+}
+
+.workspace-page.setup-page .setup-evidence-row:hover,
+.workspace-page.setup-page details.step > summary:hover {
+  background: var(--workspace-surface-hover);
+}
+
+/* Operations uses panels for data, while the surrounding shell stays unframed. */
+.workspace-page.dashboard-page .ops-layout,
+.workspace-page.operate-page .operate-workspace,
+.workspace-page.graph-editor-page .graph-editor-page-main,
+.workspace-page.voice-page .voice-app {
+  width: min(1560px, calc(100% - 40px));
+  margin-top: 28px;
+}
+
+.workspace-page.dashboard-page .ops-sidebar,
+.workspace-page.operate-page .operate-rail,
+.workspace-page.graph-editor-page .graph-editor-sidebar,
+.workspace-page.voice-page .voice-session-rail,
+.workspace-page.voice-page .voice-settings {
+  background: var(--workspace-surface);
+  box-shadow: none;
+}
+
+.workspace-page.dashboard-page .ops-overview,
+.workspace-page.dashboard-page .metric-cell,
+.workspace-page.dashboard-page .ops-panel,
+.workspace-page.operate-page .operate-surface,
+.workspace-page.graph-editor-page .graph-editor-workspace,
+.workspace-page.graph-editor-page .graph-editor-sidebar,
+.workspace-page.voice-page .voice-workspace,
+.workspace-page.voice-page .voice-session-rail,
+.workspace-page.voice-page .voice-settings {
+  border-color: var(--workspace-border);
+  box-shadow: none;
+}
+
+.workspace-page.dashboard-page .ops-overview::before,
+.workspace-page.dashboard-page .ops-overview::after {
+  display: none;
+}
+
+.workspace-page.voice-page .session-signal-rings,
+.workspace-page.voice-page .agent-presence > i {
+  opacity: .22;
+}
+
+.workspace-page.voice-page .voice-wave span,
+.workspace-page.voice-page .voice-wave span:nth-child(4n + 1),
+.workspace-page.voice-page .voice-wave span:nth-child(4n + 2),
+.workspace-page.voice-page .voice-wave span:nth-child(4n + 3) {
+  background: color-mix(in srgb, var(--workspace-focus) 42%, transparent);
+}
+
+.workspace-page.voice-page .voice-wave.is-active span,
+.workspace-page.voice-page .voice-wave.is-active span:nth-child(3n),
+.workspace-page.voice-page .voice-wave.is-active span:nth-child(4n),
+.workspace-page.voice-page .voice-wave.is-active span:nth-child(5n) {
+  background: var(--workspace-focus);
+}
+
+.workspace-page.graph-editor-page .onboarding-overlay {
+  background: color-mix(in srgb, var(--workspace-canvas) 92%, transparent);
+  -webkit-backdrop-filter: none;
+  backdrop-filter: none;
+}
+
+.workspace-page.graph-editor-page .onboarding-card,
+.workspace-page.graph-editor-page .shortcuts-card {
+  border-radius: var(--workspace-radius);
+  box-shadow: none;
+}
+
+.workspace-page.dashboard-page .ops-nav a.active::before,
+.workspace-page.dashboard-page .ops-nav a:hover::before {
+  background: var(--workspace-attention);
+  box-shadow: none;
+}
+
+.workspace-page.dashboard-page .ops-nav a.active,
+.workspace-page.dashboard-page .ops-nav a:hover {
+  background: var(--workspace-surface-hover);
+}
+
+.workspace-page.dashboard-page .ops-table tbody tr:hover,
+.workspace-page.dashboard-page .ops-search:focus-within,
+.workspace-page.dashboard-page .ops-input-wrap:focus-within {
+  background: var(--workspace-surface-hover);
+  box-shadow: none;
+}
+
+.workspace-page.voice-page .voice-route li.is-active {
+  border-color: var(--workspace-border-strong);
+  background: var(--workspace-surface-hover);
+  color: var(--workspace-focus);
+}
+
+.workspace-page.voice-page .voice-route li.is-active::before {
+  background: var(--workspace-focus);
+  box-shadow: none;
+}
+
+.workspace-page.voice-page .session-signal > .brand-symbol {
+  border-color: var(--workspace-border-strong);
+  background: var(--workspace-surface);
+  box-shadow: none;
+}
+
+.workspace-page .ops-panel,
+.workspace-page .metric-grid,
+.workspace-page .setup-evidence-list,
+.workspace-page .endpoint-list {
+  content-visibility: auto;
+  contain-intrinsic-size: auto 320px;
+}
+
+/* API is a product surface too; it uses the exact same shell and neutral document panels. */
+.workspace-page.api-reference-page .api-header {
+  min-height: auto;
+  border: 0;
+  padding: 0;
+  background: transparent;
+  color: inherit;
+  backdrop-filter: none;
+}
+
+.workspace-page.api-reference-page .api-header .product-header-inner {
+  display: grid;
+}
+
+.workspace-page.api-reference-page .api-brand small {
+  border-left: 0;
+  padding-left: 0;
+  color: var(--workspace-text-dim);
+}
+
+.workspace-page.api-reference-page .api-layout {
+  width: min(1440px, calc(100% - 40px));
+  margin: 28px auto 56px;
+  gap: 28px;
+}
+
+.workspace-page.api-reference-page .api-sidebar,
+.workspace-page.api-reference-page .api-main,
+.workspace-page.api-reference-page .api-code-surface,
+.workspace-page.api-reference-page .endpoint-list article,
+.workspace-page.api-reference-page .api-base-url,
+.workspace-page.api-reference-page .event-stream {
+  border-color: var(--workspace-border);
+  background: var(--workspace-surface);
+  box-shadow: none;
+}
+
+.workspace-page.api-reference-page .api-sidebar {
+  top: 92px;
+  height: calc(100vh - 112px);
+}
+
+.workspace-page.api-reference-page .api-intro,
+.workspace-page.api-reference-page .api-section {
+  border-color: var(--workspace-border);
+}
+
+.workspace-page.api-reference-page .api-sidebar a.is-active,
+.workspace-page.api-reference-page .api-sidebar a:hover {
+  background: var(--workspace-surface-hover);
+  color: var(--workspace-text);
+}
+
+/* Mobile navigation is intentionally the same on every signed-in route. */
+.workspace-page .product-mobile-menu {
+  display: none;
+}
+
+@media (max-width: 1500px) {
+  .workspace-page .product-nav a {
+    width: 36px;
+    justify-content: center;
+    padding: 0;
+  }
+
+  .workspace-page .product-nav a span {
+    display: none;
+  }
+}
+
+@media (max-width: 760px) {
+  .workspace-page .product-header {
+    padding: 8px 8px 0;
+    overflow: visible;
+  }
+
+  .workspace-page .product-header-inner {
+    position: relative;
+    min-height: 56px;
+    grid-template-columns: 1fr auto;
+    padding: 0 12px;
+  }
+
+  .workspace-page .product-header-meta {
+    display: none;
+  }
+
+  .workspace-page .product-mobile-menu {
+    width: 38px;
+    min-height: 38px;
+    display: inline-grid;
+    place-items: center;
+    justify-self: end;
+    border: 1px solid var(--workspace-border-strong);
+    border-radius: 6px;
+    background: transparent;
+    color: var(--workspace-text);
+    cursor: pointer;
+  }
+
+  .workspace-page .product-mobile-menu:hover,
+  .workspace-page .product-mobile-menu[aria-expanded="true"] {
+    border-color: var(--workspace-attention);
+    color: var(--workspace-attention);
+  }
+
+  .workspace-page .product-nav {
+    position: absolute;
+    z-index: 140;
+    top: calc(100% + 8px);
+    right: 0;
+    left: 0;
+    display: none;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 0;
+    overflow: hidden;
+    border: 1px solid var(--workspace-border-strong);
+    border-radius: 8px;
+    background: var(--workspace-surface);
+    box-shadow: none;
+  }
+
+  .workspace-page .product-nav.is-mobile-open {
+    display: grid;
+  }
+
+  .workspace-page .product-nav a,
+  .workspace-page .product-nav a span {
+    display: inline-flex;
+  }
+
+  .workspace-page .product-nav a {
+    width: auto;
+    min-height: 48px;
+    justify-content: flex-start;
+    border-right: 1px solid var(--workspace-border);
+    border-bottom: 1px solid var(--workspace-border);
+    padding: 0 12px;
+  }
+
+  .workspace-page .product-nav a[aria-current="page"] {
+    border-bottom-color: var(--workspace-attention);
+  }
+
+  .workspace-page.setup-page .console-main.setup-main,
+  .workspace-page.dashboard-page .ops-layout,
+  .workspace-page.operate-page .operate-workspace,
+  .workspace-page.graph-editor-page .graph-editor-page-main,
+  .workspace-page.voice-page .voice-app,
+  .workspace-page.api-reference-page .api-layout {
+    width: calc(100% - 20px);
+    margin-top: 18px;
+  }
+
+  .workspace-page.setup-page .setup-context {
+    grid-template-columns: 1fr;
+    gap: 20px;
+    padding-bottom: 20px;
+  }
+
+  .workspace-page.api-reference-page .api-layout {
+    display: block;
+  }
+
+  .workspace-page.api-reference-page .api-sidebar {
+    position: static;
+    width: auto;
+    height: auto;
+    margin-bottom: 16px;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .workspace-page *,
+  .workspace-page *::before,
+  .workspace-page *::after {
+    animation-duration: .01ms !important;
+    transition-duration: .01ms !important;
+  }
+}

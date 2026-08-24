@@ -10,11 +10,18 @@
   <link rel="stylesheet" href="/assets/foundation.css?v=20260820e">
   <link rel="stylesheet" href="/assets/product-shell.css?v=20260820e">
   <link rel="stylesheet" href="/assets/console.css?v=20260820e">
+  <link rel="stylesheet" href="/assets/setup-shell.css?v=20260824c">
+  <link rel="stylesheet" href="/assets/workspace-shell.css?v=20260824a">
+  <link rel="stylesheet" href="/assets/workspace-demo.css?v=20260824a">
+  <script defer src="/assets/lucide-0.468.0.min.js"></script>
+  <script defer src="/assets/workspace-demo.js?v=20260824a"></script>
   <script defer src="/assets/site.js?v=20260820e"></script>
   <script defer src="/assets/session.js?v=20260820e"></script>
+  <script defer src="/assets/setup-shell.js?v=20260824d"></script>
+  <script defer src="/assets/workspace-shell.js?v=20260824a"></script>
   <script defer src="/assets/integrations.js?v=20260820e"></script>
 </head>
-<body class="product-page">
+<body class="product-page workspace-page setup-page">
 <a class="skip-link" href="#integrations-main">Skip to integrations</a>
 
 <header class="product-header">
@@ -25,11 +32,12 @@
       <small>Integrations</small>
     </a>
     <nav class="product-nav" aria-label="Product navigation">
+      <a href="/admin/dashboard"><i data-lucide="layout-dashboard"></i><span>Dashboard</span></a>
       <a href="/console"><i data-lucide="phone-outgoing"></i><span>Setup</span></a>
       <a href="/knowledge"><i data-lucide="book-open"></i><span>Knowledge</span></a>
       <a href="/operations"><i data-lucide="activity"></i><span>Operations</span></a>
       <a href="/sms-registration"><i data-lucide="message-square"></i><span>SMS</span></a>
-      <a href="/integrations" aria-current="page"><i data-lucide="plug"></i><span>Integrations</span></a>
+      <a href="/integrations"><i data-lucide="plug"></i><span>Integrations</span></a>
       <a href="/settings"><i data-lucide="settings"></i><span>Settings</span></a>
       <a href="/graph-editor.html"><i data-lucide="workflow"></i><span>Agent builder</span></a>
       <a href="/voice/demo"><i data-lucide="audio-lines"></i><span>Voice lab</span></a>
@@ -44,7 +52,8 @@
   </div>
 </header>
 
-<main class="console-main" id="integrations-main">
+<main class="console-main setup-main" id="integrations-main">
+  <section class="setup-context">
   <div class="console-intro">
     <span class="product-kicker">Integrations</span>
     <h1>Connect Holos to your systems.</h1>
@@ -54,11 +63,25 @@
     </p>
   </div>
 
-  <div class="tenant-bar">
+  <div class="setup-context-tools">
+  <div class="tenant-bar setup-context-bar">
     <label for="tenant-id">Workspace</label>
     <input id="tenant-id" placeholder="acme-bank" autocomplete="off" spellcheck="false">
     <button class="btn" type="button" id="load-workspace">Load</button>
   </div>
+  <div class="setup-state-wrap">
+    <span class="setup-state-label">Connection preview</span>
+    <div class="setup-state-switch" role="tablist" aria-label="Preview integrations surface states" data-setup-state-control data-setup-target="integrations-flow">
+      <button type="button" role="tab" aria-selected="true" data-setup-state="live">Live</button>
+      <button type="button" role="tab" aria-selected="false" data-setup-state="empty">No tools</button>
+      <button type="button" role="tab" aria-selected="false" data-setup-state="loading">Loading</button>
+      <button type="button" role="tab" aria-selected="false" data-setup-state="error">Error</button>
+    </div>
+  </div>
+  </div>
+  </section>
+
+  <div class="setup-flow" id="integrations-flow">
 
   <section class="dlt-card">
     <h2>CRM</h2>
@@ -154,10 +177,7 @@
       <button class="btn btn-primary" type="submit">Add tool</button>
       <div class="note" data-note hidden></div>
     </form>
-    <div class="tablewrap"><table>
-      <thead><tr><th>Tool</th><th>Endpoint</th><th>Caller</th><th>Status</th><th></th></tr></thead>
-      <tbody id="tools-body"></tbody>
-    </table></div>
+    <div class="setup-evidence-list" id="tools-body" aria-live="polite"></div>
   </section>
 
   <section class="dlt-card">
@@ -165,17 +185,18 @@
     <p class="dlt-lede">After a call ends, Holos can extract the fields you define — a disposition,
       a sentiment, an order number — and deliver them to your webhook.</p>
     <div class="panel-head"><span class="panel-title">Schemas</span></div>
-    <div class="tablewrap"><table>
-      <thead><tr><th>Schema</th><th>Fields</th><th>Delivers to</th><th>Status</th></tr></thead>
-      <tbody id="schemas-body"></tbody>
-    </table></div>
+    <div class="setup-evidence-list" id="schemas-body" aria-live="polite"></div>
     <div class="panel-head"><span class="panel-title">Recent extractions</span></div>
-    <div class="tablewrap"><table>
-      <thead><tr><th>When</th><th>Call</th><th>Extracted</th></tr></thead>
-      <tbody id="analysis-body"></tbody>
-    </table></div>
+    <div class="setup-evidence-list" id="analysis-body" aria-live="polite"></div>
+    <p class="hint">Post-call extraction schemas are intentionally read-only here. Use Operations to inspect the resulting sessions and QA evidence.</p>
+    <a class="btn" href="/operations">Open Operations</a>
     <div class="note" id="analysis-note" hidden></div>
   </section>
+  <details class="setup-delta">
+    <summary>Integrations surface design delta</summary>
+    <p>Tools, schemas, and extraction results now present the evidence an operator needs first: destination, authentication boundary, personal-data classification, and current state. Post-call schema authoring remains deliberately absent because there is no backend contract for it yet.</p>
+  </details>
+  </div>
 </main>
 </body>
 </html>

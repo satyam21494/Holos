@@ -9,20 +9,26 @@
   <title>Holos API Reference</title>
   <link rel="stylesheet" href="/assets/foundation.css?v=20260809g">
   <link rel="stylesheet" href="/assets/api-docs.css?v=20260809g">
-  <script defer src="https://unpkg.com/lucide@0.468.0/dist/umd/lucide.min.js"></script>
+  <link rel="stylesheet" href="/assets/product-shell.css?v=20260824a">
+  <link rel="stylesheet" href="/assets/workspace-shell.css?v=20260824a">
+  <link rel="stylesheet" href="/assets/workspace-demo.css?v=20260824a">
+  <script defer src="/assets/lucide-0.468.0.min.js"></script>
+  <script defer src="/assets/workspace-demo.js?v=20260824a"></script>
   <script defer src="/assets/site.js?v=20260809g"></script>
   <script defer src="/assets/session.js?v=20260809g"></script>
+  <script defer src="/assets/workspace-shell.js?v=20260824a"></script>
 </head>
-<body class="api-reference-page">
+<body class="product-page workspace-page api-reference-page">
 <a class="skip-link" href="#api-content">Skip to API reference</a>
 
-<header class="api-header">
-  <a class="api-brand" href="/" aria-label="Holos home">
+<header class="api-header product-header">
+  <div class="product-header-inner">
+  <a class="api-brand product-brand" href="/" aria-label="Holos home">
     <span class="brand-symbol" aria-hidden="true"><i></i><i></i><i></i></span>
     <span>Holos</span>
     <small>API</small>
   </a>
-  <nav aria-label="Product navigation">
+  <nav class="product-nav" aria-label="Product navigation">
     <a href="/admin/dashboard"><i data-lucide="layout-dashboard"></i> Dashboard</a>
     <a href="/console"><i data-lucide="phone-outgoing"></i> Setup</a>
     <a href="/knowledge"><i data-lucide="book-open"></i> Knowledge</a>
@@ -34,11 +40,14 @@
     <a href="/voice/demo"><i data-lucide="audio-lines"></i> Voice lab</a>
     <a href="/api-docs.html" aria-current="page"><i data-lucide="braces"></i> API</a>
   </nav>
-  <div class="session-slot" data-session-slot></div>
+  <div class="product-header-meta">
+    <div class="session-slot" data-session-slot></div>
       <button class="theme-toggle" type="button" data-theme-toggle aria-label="Switch to light mode">
     <i data-lucide="sun" class="theme-toggle-icon--sun" aria-hidden="true"></i>
     <i data-lucide="moon" class="theme-toggle-icon--moon" aria-hidden="true"></i>
   </button>
+  </div>
+  </div>
 </header>
 
 <div class="api-layout">

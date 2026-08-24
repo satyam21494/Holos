@@ -65,7 +65,16 @@
   }
   function empty(body, cols, message) {
     document.querySelector(body).innerHTML =
-      '<tr><td colspan="' + cols + '"><div class="empty"><p>' + esc(message) + "</p></div></td></tr>";
+      '<div class="setup-evidence-empty"><p>' + esc(message) + "</p></div>";
+  }
+  function evidence(primary, supporting, boundary, state, action) {
+    return '<article class="setup-evidence-row">' +
+      '<div class="setup-evidence-cell"><strong>' + esc(primary) + "</strong>" +
+        (supporting ? "<small>" + esc(supporting) + "</small>" : "") + "</div>" +
+      '<div class="setup-evidence-cell setup-evidence-cell--mono"><span>' + esc(boundary || "—") + "</span></div>" +
+      '<div class="setup-evidence-cell setup-evidence-cell--status">' + state + "</div>" +
+      '<div class="setup-evidence-cell setup-evidence-cell--status">' + (action || "") + "</div>" +
+      "</article>";
   }
 
   /* ---------- api keys ---------- */
@@ -78,15 +87,11 @@
         if (!keys || !keys.length) { empty("#keys-body", 5, "No keys issued yet."); return; }
         document.querySelector("#keys-body").innerHTML = keys.map(function (k) {
           var revoked = Boolean(k.revokedAt);
-          return "<tr>" +
-            "<td>" + esc(k.label || "—") + "</td>" +
-            '<td class="mono">' + esc(k.keyPrefix) + "…</td>" +
-            "<td>" + when(k.createdAt) + "</td>" +
-            "<td>" + (k.lastUsedAt ? when(k.lastUsedAt) : '<span class="muted">never</span>') + "</td>" +
-            "<td>" + (revoked
-              ? '<span class="chip is-neutral">revoked</span>'
-              : '<button type="button" class="btn btn-sm" data-revoke-key="' + k.id + '">Revoke</button>') +
-            "</td></tr>";
+          var status = revoked
+            ? '<span class="chip is-neutral">revoked</span>'
+            : '<span class="chip is-ok">active</span>';
+          var action = revoked ? "" : '<button type="button" class="btn btn-sm" data-revoke-key="' + k.id + '">Revoke</button>';
+          return evidence(k.label || "Unnamed key", "Created " + when(k.createdAt) + " · last used " + (k.lastUsedAt ? when(k.lastUsedAt) : "never"), k.keyPrefix + "...", status, action);
         }).join("");
       })
       .catch(function (e) { empty("#keys-body", 5, e.message); });
@@ -101,7 +106,10 @@
       .then(function (issued) {
         note(keyForm, "ok", "Key issued. Copy it now — it is not shown again.");
         document.querySelector("#new-key").textContent = issued.apiKey;
-        document.querySelector("#key-reveal").hidden = false;
+        var reveal = document.querySelector("#key-reveal");
+        reveal.hidden = false;
+        reveal.classList.remove("is-revealed");
+        window.requestAnimationFrame(function () { reveal.classList.add("is-revealed"); });
         document.querySelector("#keyLabel").value = "";
         return loadKeys();
       })
@@ -137,10 +145,9 @@
       .then(function (rows) {
         if (!rows || !rows.length) { empty("#roles-body", 4, "Nobody granted access yet."); return; }
         document.querySelector("#roles-body").innerHTML = rows.map(function (r) {
-          return "<tr><td>" + esc(r.subject) + "</td>" +
-            '<td><span class="chip is-neutral">' + esc(r.role) + "</span></td>" +
-            "<td>" + when(r.createdAt) + "</td>" +
-            '<td><button type="button" class="btn btn-sm" data-revoke-role="' + esc(r.subject) + '">Remove</button></td></tr>';
+          return evidence(r.subject, "Granted " + when(r.createdAt), r.role,
+            '<span class="chip is-ok">can sign in</span>',
+            '<button type="button" class="btn btn-sm" data-revoke-role="' + esc(r.subject) + '">Remove</button>');
         }).join("");
       })
       .catch(function (e) { empty("#roles-body", 4, e.message); });
@@ -251,16 +258,15 @@
       .then(function (subs) {
         if (!subs || !subs.length) { empty("#webhooks-body", 4, "No notifications configured."); return; }
         document.querySelector("#webhooks-body").innerHTML = subs.map(function (s) {
-          return "<tr>" +
-            '<td class="mono">' + esc(s.targetUrl) + "</td>" +
-            "<td>" + ((s.eventTypes && s.eventTypes.length)
+          var events = ((s.eventTypes && s.eventTypes.length)
               ? s.eventTypes.map(function (t) { return '<span class="chip is-neutral">' + esc(t) + "</span>"; }).join(" ")
-              : '<span class="muted">all events</span>') + "</td>" +
-            // The signing secret is deliberately null here — it is returned once, at creation,
-            // and never again. A "secret" column would therefore always read "—", implying the
-            // value was missing rather than withheld on purpose.
-            "<td>" + when(s.createdAt) + "</td>" +
-            '<td><button type="button" class="btn btn-sm" data-delete-webhook="' + s.id + '">Remove</button></td></tr>';
+              : '<span class="muted">all events</span>');
+          // The signing secret is deliberately null here — it is returned once, at creation,
+          // and never again. The evidence row names the delivery scope instead of implying a
+          // missing secret with a useless table column.
+          return evidence("Webhook delivery", "Added " + when(s.createdAt), s.targetUrl,
+            '<span class="chip is-ok">signed</span> ' + events,
+            '<button type="button" class="btn btn-sm" data-delete-webhook="' + s.id + '">Remove</button>');
         }).join("");
       })
       .catch(function (e) { empty("#webhooks-body", 4, e.message); });
