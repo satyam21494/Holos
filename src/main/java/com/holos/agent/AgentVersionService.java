@@ -3,9 +3,16 @@ package com.holos.agent;
 import com.fasterxml.jackson.core.JsonProcessingException;
 import com.fasterxml.jackson.core.type.TypeReference;
 import com.fasterxml.jackson.databind.ObjectMapper;
+import com.holos.industry.IndustryType;
+import com.holos.tools.RegisteredTool;
+import com.holos.tools.ToolRegistry;
+import com.holos.tools.custom.CustomToolDefinitionService;
 import jakarta.persistence.EntityNotFoundException;
+import java.util.ArrayList;
+import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import org.springframework.stereotype.Service;
 
 /**
@@ -21,17 +28,23 @@ public class AgentVersionService {
     private final AgentVersionRepository agentVersionRepository;
     private final FlowGraphValidator flowGraphValidator;
     private final ObjectMapper objectMapper;
+    private final ToolRegistry toolRegistry;
+    private final CustomToolDefinitionService customToolDefinitionService;
 
     public AgentVersionService(
             AgentDefinitionRepository agentDefinitionRepository,
             AgentVersionRepository agentVersionRepository,
             FlowGraphValidator flowGraphValidator,
-            ObjectMapper objectMapper
+            ObjectMapper objectMapper,
+            ToolRegistry toolRegistry,
+            CustomToolDefinitionService customToolDefinitionService
     ) {
         this.agentDefinitionRepository = agentDefinitionRepository;
         this.agentVersionRepository = agentVersionRepository;
         this.flowGraphValidator = flowGraphValidator;
         this.objectMapper = objectMapper;
+        this.toolRegistry = toolRegistry;
+        this.customToolDefinitionService = customToolDefinitionService;
     }
 
     public AgentDefinition createAgent(String tenantId, String name, String industry) {
@@ -90,14 +103,28 @@ public class AgentVersionService {
             AgentBehaviorConfig behaviorConfig,
             Map<String, String> dynamicVariables
     ) {
+        return createConversationFlowVersion(
+                agentDefinition, graph, voiceConfig, behaviorConfig, dynamicVariables, List.of());
+    }
+
+    /** Full-fidelity creation including the explicit tool allowlist used by this agent version. */
+    public AgentVersion createConversationFlowVersion(
+            AgentDefinition agentDefinition,
+            FlowGraph graph,
+            AgentVoiceConfig voiceConfig,
+            AgentBehaviorConfig behaviorConfig,
+            Map<String, String> dynamicVariables,
+            List<String> toolBindings
+    ) {
         flowGraphValidator.validate(graph);
+        List<String> normalizedToolBindings = validateToolBindings(agentDefinition, toolBindings);
         AgentVersion version = new AgentVersion(
                 agentDefinition,
                 nextVersionNumber(agentDefinition),
                 AgentType.CONVERSATION_FLOW,
                 null,
                 writeJson(graph),
-                "[]",
+                writeJson(normalizedToolBindings),
                 "[]",
                 voiceConfig,
                 behaviorConfig,
@@ -125,16 +152,30 @@ public class AgentVersionService {
             AgentBehaviorConfig behaviorConfig,
             Map<String, String> dynamicVariables
     ) {
+        return createSinglePromptVersion(
+                agentDefinition, promptText, voiceConfig, behaviorConfig, dynamicVariables, List.of());
+    }
+
+    /** Full-fidelity creation including the explicit tool allowlist used by this agent version. */
+    public AgentVersion createSinglePromptVersion(
+            AgentDefinition agentDefinition,
+            String promptText,
+            AgentVoiceConfig voiceConfig,
+            AgentBehaviorConfig behaviorConfig,
+            Map<String, String> dynamicVariables,
+            List<String> toolBindings
+    ) {
         if (promptText == null || promptText.isBlank()) {
             throw new FlowGraphValidationException("A single-prompt agent requires non-blank prompt text.");
         }
+        List<String> normalizedToolBindings = validateToolBindings(agentDefinition, toolBindings);
         AgentVersion version = new AgentVersion(
                 agentDefinition,
                 nextVersionNumber(agentDefinition),
                 AgentType.SINGLE_PROMPT,
                 promptText,
                 null,
-                "[]",
+                writeJson(normalizedToolBindings),
                 "[]",
                 voiceConfig,
                 behaviorConfig,
@@ -163,12 +204,26 @@ public class AgentVersionService {
             AgentBehaviorConfig behaviorConfig,
             Map<String, String> dynamicVariables
     ) {
+        return updateDraft(version, promptText, graph, voiceConfig, behaviorConfig, dynamicVariables, List.of());
+    }
+
+    /** Full-replace draft update used by the editor's debounced autosave. */
+    public AgentVersion updateDraft(
+            AgentVersion version,
+            String promptText,
+            FlowGraph graph,
+            AgentVoiceConfig voiceConfig,
+            AgentBehaviorConfig behaviorConfig,
+            Map<String, String> dynamicVariables,
+            List<String> toolBindings
+    ) {
         if (version.getStatus() != AgentVersionStatus.DRAFT) {
             throw new IllegalArgumentException(
                     "Only a DRAFT version can be updated in place; " + version.getVersionId()
                             + " is " + version.getStatus() + ". Create a new draft instead.");
         }
 
+        List<String> normalizedToolBindings = validateToolBindings(version.getAgentDefinition(), toolBindings);
         String graphJson;
         if (version.getAgentType() == AgentType.CONVERSATION_FLOW) {
             if (graph == null) {
@@ -188,7 +243,8 @@ public class AgentVersionService {
                 graphJson,
                 voiceConfig,
                 behaviorConfig,
-                writeJsonOrNull(dynamicVariables)
+                writeJsonOrNull(dynamicVariables),
+                writeJson(normalizedToolBindings)
         );
         return agentVersionRepository.save(version);
     }
@@ -200,6 +256,14 @@ public class AgentVersionService {
             return Map.of();
         }
         return readJson(version.getDefaultDynamicVariablesJson(), new TypeReference<Map<String, String>>() { });
+    }
+
+    /** Never null — the version row always contains a JSON array, even when no tools are selected. */
+    public List<String> readToolBindings(AgentVersion version) {
+        if (version.getToolBindingsJson() == null || version.getToolBindingsJson().isBlank()) {
+            return List.of();
+        }
+        return List.copyOf(readJson(version.getToolBindingsJson(), new TypeReference<List<String>>() { }));
     }
 
     public FlowGraph readGraph(AgentVersion version) {
@@ -216,8 +280,17 @@ public class AgentVersionService {
      * created, since nothing on {@link AgentVersion} exposes a setter for them.
      */
     public AgentVersion promote(AgentVersion version, AgentVersionStatus target, String promotedBy) {
+        if (target == AgentVersionStatus.PRODUCTION) {
+            validateProductionContent(version);
+        }
         version.promoteTo(target, promotedBy);
         return agentVersionRepository.save(version);
+    }
+
+    /** Explicit publish vocabulary for the builder; promotion remains available for staging and
+     * backwards-compatible API clients. */
+    public AgentVersion publish(AgentVersion version, String promotedBy) {
+        return promote(version, AgentVersionStatus.PRODUCTION, promotedBy);
     }
 
     /** Configures {@code version}'s share of A/B traffic — see {@link AgentVersionTrafficRouter}.
@@ -261,6 +334,48 @@ public class AgentVersionService {
             return objectMapper.writeValueAsString(value);
         } catch (JsonProcessingException exception) {
             throw new IllegalStateException("Unable to serialize agent version payload.", exception);
+        }
+    }
+
+    private List<String> validateToolBindings(AgentDefinition agentDefinition, List<String> requested) {
+        if (requested == null || requested.isEmpty()) {
+            return List.of();
+        }
+        IndustryType industry = IndustryType.from(agentDefinition.getIndustry());
+        Set<String> uniqueNames = new LinkedHashSet<>();
+        for (String name : requested) {
+            if (name == null || name.isBlank()) {
+                throw new IllegalArgumentException("Tool bindings cannot contain a blank tool name.");
+            }
+            uniqueNames.add(name.trim());
+        }
+
+        List<String> validNames = new ArrayList<>();
+        for (String name : uniqueNames) {
+            RegisteredTool tool = toolRegistry.find(name)
+                    .orElseGet(() -> customToolDefinitionService.findEnabled(agentDefinition.getTenantId(), name)
+                            .map(definition -> definition.toRegisteredTool())
+                            .orElse(null));
+            if (tool == null) {
+                throw new IllegalArgumentException("Tool is not available to this tenant: " + name);
+            }
+            if (!tool.availableTo(industry)) {
+                throw new IllegalArgumentException(
+                        "Tool " + name + " is not available for industry " + agentDefinition.getIndustry() + ".");
+            }
+            validNames.add(name);
+        }
+        return List.copyOf(validNames);
+    }
+
+    private void validateProductionContent(AgentVersion version) {
+        if (version.getAgentType() == AgentType.SINGLE_PROMPT
+                && (version.getPromptText() == null || version.getPromptText().isBlank())) {
+            throw new IllegalArgumentException("Cannot publish a single-prompt agent without prompt text.");
+        }
+        if (version.getAgentType() == AgentType.CONVERSATION_FLOW
+                && (version.getGraphJson() == null || version.getGraphJson().isBlank())) {
+            throw new IllegalArgumentException("Cannot publish a conversation flow without a graph.");
         }
     }
 

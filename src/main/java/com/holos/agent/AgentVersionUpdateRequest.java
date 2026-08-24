@@ -1,5 +1,6 @@
 package com.holos.agent;
 
+import java.util.List;
 import java.util.Map;
 
 /**
@@ -28,8 +29,34 @@ public record AgentVersionUpdateRequest(
         Boolean ivrHangupEnabled,
         DataRetentionPolicy dataRetentionPolicy,
         PiiHandling piiHandling,
-        Map<String, String> dynamicVariables
+        Map<String, String> dynamicVariables,
+        List<String> toolBindings
 ) {
+
+    /** Source compatibility for clients that do not send an explicit tool allowlist. */
+    public AgentVersionUpdateRequest(
+            String promptText,
+            FlowGraph graph,
+            String voiceId,
+            String languageCode,
+            String llmModel,
+            String welcomeMessage,
+            WhoSpeaksFirst whoSpeaksFirst,
+            Integer pauseBeforeSpeakingMs,
+            Integer interruptionSensitivity,
+            Integer reminderIntervalSeconds,
+            Integer reminderCount,
+            Boolean voicemailDetectionEnabled,
+            Boolean ivrHangupEnabled,
+            DataRetentionPolicy dataRetentionPolicy,
+            PiiHandling piiHandling,
+            Map<String, String> dynamicVariables
+    ) {
+        this(promptText, graph, voiceId, languageCode, llmModel, welcomeMessage, whoSpeaksFirst,
+                pauseBeforeSpeakingMs, interruptionSensitivity, reminderIntervalSeconds, reminderCount,
+                voicemailDetectionEnabled, ivrHangupEnabled, dataRetentionPolicy, piiHandling,
+                dynamicVariables, List.of());
+    }
 
     public AgentVoiceConfig voiceConfig() {
         return new AgentVoiceConfig(voiceId, languageCode, llmModel);

@@ -86,9 +86,26 @@ export interface AgentVersionDto {
   dataRetentionPolicy: DataRetentionPolicy | null;
   piiHandling: PiiHandling | null;
   dynamicVariables: Record<string, string> | null;
+  toolBindings: string[];
   createdAt: string;
   promotedAt: string | null;
   promotedBy: string | null;
+}
+
+export interface AgentToolDto {
+  name: string;
+  description: string;
+  source: "BUILT_IN" | "CUSTOM" | string;
+  workflowKey: string;
+  authLevel: string;
+  piiClass: string;
+  idempotency: string;
+  confirmationRequired: boolean;
+  timeoutMs: number;
+  maxAttempts: number;
+  auditEventType: string;
+  handoffOnFailure: boolean;
+  enabled: boolean;
 }
 
 export interface AgentVoiceConfigDto {
@@ -166,6 +183,7 @@ export function createConversationFlowVersion(
   voiceConfig?: AgentVoiceConfigDto,
   behaviorConfig?: AgentBehaviorConfigDto,
   dynamicVariables?: Record<string, string>,
+  toolBindings?: string[],
 ): Promise<AgentVersionDto> {
   return request(`/api/v1/tenants/${encodeURIComponent(tenantId)}/agents/${encodeURIComponent(agentId)}/versions`, {
     method: "POST",
@@ -177,8 +195,39 @@ export function createConversationFlowVersion(
       llmModel: voiceConfig?.llmModel || null,
       ...behaviorConfig,
       dynamicVariables: dynamicVariables ?? null,
+      toolBindings: toolBindings ?? [],
     }),
   });
+}
+
+export function createSinglePromptVersion(
+  tenantId: string,
+  agentId: string,
+  promptText: string,
+  voiceConfig?: AgentVoiceConfigDto,
+  behaviorConfig?: AgentBehaviorConfigDto,
+  dynamicVariables?: Record<string, string>,
+  toolBindings?: string[],
+): Promise<AgentVersionDto> {
+  return request(`/api/v1/tenants/${encodeURIComponent(tenantId)}/agents/${encodeURIComponent(agentId)}/versions`, {
+    method: "POST",
+    body: JSON.stringify({
+      agentType: "SINGLE_PROMPT",
+      promptText,
+      voiceId: voiceConfig?.voiceId || null,
+      languageCode: voiceConfig?.languageCode || null,
+      llmModel: voiceConfig?.llmModel || null,
+      ...behaviorConfig,
+      dynamicVariables: dynamicVariables ?? null,
+      toolBindings: toolBindings ?? [],
+    }),
+  });
+}
+
+export function listAgentTools(tenantId: string, agentId: string): Promise<AgentToolDto[]> {
+  return request(
+    `/api/v1/tenants/${encodeURIComponent(tenantId)}/agents/${encodeURIComponent(agentId)}/tools`,
+  );
 }
 
 /**
@@ -196,6 +245,7 @@ export function updateDraftVersion(
   voiceConfig?: AgentVoiceConfigDto,
   behaviorConfig?: AgentBehaviorConfigDto,
   dynamicVariables?: Record<string, string>,
+  toolBindings?: string[],
 ): Promise<AgentVersionDto> {
   return request(
     `/api/v1/tenants/${encodeURIComponent(tenantId)}/agents/${encodeURIComponent(agentId)}/versions/${encodeURIComponent(versionId)}`,
@@ -209,6 +259,7 @@ export function updateDraftVersion(
         llmModel: voiceConfig?.llmModel || null,
         ...behaviorConfig,
         dynamicVariables: dynamicVariables ?? null,
+        toolBindings: toolBindings ?? [],
       }),
     },
   );
@@ -229,6 +280,21 @@ export function promoteVersion(
     {
       method: "POST",
       body: JSON.stringify({ target, promotedBy }),
+    },
+  );
+}
+
+export function publishVersion(
+  tenantId: string,
+  agentId: string,
+  versionId: string,
+  publishedBy: string,
+): Promise<AgentVersionDto> {
+  return request(
+    `/api/v1/tenants/${encodeURIComponent(tenantId)}/agents/${encodeURIComponent(agentId)}/versions/${encodeURIComponent(versionId)}/publish`,
+    {
+      method: "POST",
+      body: JSON.stringify({ publishedBy }),
     },
   );
 }

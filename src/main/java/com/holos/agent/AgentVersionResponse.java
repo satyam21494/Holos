@@ -1,6 +1,7 @@
 package com.holos.agent;
 
 import java.time.Instant;
+import java.util.List;
 import java.util.Map;
 
 public record AgentVersionResponse(
@@ -25,6 +26,7 @@ public record AgentVersionResponse(
         DataRetentionPolicy dataRetentionPolicy,
         PiiHandling piiHandling,
         Map<String, String> dynamicVariables,
+        List<String> toolBindings,
         Instant createdAt,
         Instant promotedAt,
         String promotedBy
@@ -37,7 +39,12 @@ public record AgentVersionResponse(
      * deserializing either needs {@code AgentVersionService}'s {@code ObjectMapper}, which this
      * static factory has no access to — the same reason {@code graph} was already a parameter here
      * before this change. */
-    public static AgentVersionResponse from(AgentVersion version, FlowGraph graph, Map<String, String> dynamicVariables) {
+    public static AgentVersionResponse from(
+            AgentVersion version,
+            FlowGraph graph,
+            Map<String, String> dynamicVariables,
+            List<String> toolBindings
+    ) {
         return new AgentVersionResponse(
                 version.getVersionId(),
                 version.getAgentDefinition().getAgentId(),
@@ -60,6 +67,7 @@ public record AgentVersionResponse(
                 version.getDataRetentionPolicy(),
                 version.getPiiHandling(),
                 dynamicVariables,
+                toolBindings,
                 version.getCreatedAt(),
                 version.getPromotedAt(),
                 version.getPromotedBy()

@@ -238,13 +238,15 @@ public class AgentVersion {
             String graphJson,
             AgentVoiceConfig voiceConfig,
             AgentBehaviorConfig behaviorConfig,
-            String defaultDynamicVariablesJson
+            String defaultDynamicVariablesJson,
+            String toolBindingsJson
     ) {
         this.promptText = promptText;
         this.graphJson = graphJson;
         applyVoiceConfig(voiceConfig);
         applyBehaviorConfig(behaviorConfig);
         this.defaultDynamicVariablesJson = defaultDynamicVariablesJson;
+        this.toolBindingsJson = Objects.requireNonNull(toolBindingsJson, "toolBindingsJson");
     }
 
     public void promoteTo(AgentVersionStatus target, String promotedBy) {

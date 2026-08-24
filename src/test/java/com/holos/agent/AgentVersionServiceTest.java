@@ -95,6 +95,43 @@ class AgentVersionServiceTest {
     }
 
     @Test
+    void toolBindingsAreDeduplicatedPersistedAndIndustryScoped() {
+        AgentDefinition agent = agentVersionService.createAgent(TENANT, "Banking agent", "financial-services");
+
+        AgentVersion version = agentVersionService.createSinglePromptVersion(
+                agent,
+                "You are a secure banking assistant.",
+                AgentVoiceConfig.UNSET,
+                AgentBehaviorConfig.UNSET,
+                null,
+                List.of("balance_inquiry", "block_card", "balance_inquiry"));
+
+        assertThat(agentVersionService.readToolBindings(version))
+                .containsExactly("balance_inquiry", "block_card");
+        AgentVersion reloaded = agentVersionRepository.findByVersionId(version.getVersionId()).orElseThrow();
+        assertThat(agentVersionService.readToolBindings(reloaded))
+                .containsExactly("balance_inquiry", "block_card");
+
+        assertThatThrownBy(() -> agentVersionService.createSinglePromptVersion(
+                agent, "No card action here.", AgentVoiceConfig.UNSET, AgentBehaviorConfig.UNSET,
+                null, List.of("unknown_tool")))
+                .isInstanceOf(IllegalArgumentException.class)
+                .hasMessageContaining("not available to this tenant");
+    }
+
+    @Test
+    void publishingACompleteDraftMovesItDirectlyToProduction() {
+        AgentDefinition agent = agentVersionService.createAgent(TENANT, "Banking agent", "financial-services");
+        AgentVersion draft = agentVersionService.createSinglePromptVersion(agent, "You are a secure banking assistant.");
+
+        AgentVersion published = agentVersionService.publish(draft, "ops@holos");
+
+        assertThat(published.getStatus()).isEqualTo(AgentVersionStatus.PRODUCTION);
+        assertThat(published.getPromotedBy()).isEqualTo("ops@holos");
+        assertThat(published.getPromotedAt()).isNotNull();
+    }
+
+    @Test
     void readingTheGraphOfASinglePromptVersionFails() {
         AgentDefinition agent = agentVersionService.createAgent(TENANT, "Utilities agent", "utilities");
         AgentVersion version = agentVersionService.createSinglePromptVersion(agent, "You are a helpful assistant.");
