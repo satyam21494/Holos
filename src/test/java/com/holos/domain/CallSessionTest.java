@@ -54,4 +54,28 @@ class CallSessionTest {
         session.markRecordingProceeded();
         assertThat(session.isRecordingProceeded()).isTrue();
     }
+
+    @Test
+    void operatorControlsKeepLiveCallStateAndToolHistoryObservable() {
+        CallSession session = new CallSession("call-1", "+15551234567", "acme-bank");
+
+        session.setConfidence(1.4);
+        assertThat(session.getConfidence()).isEqualTo(1.0);
+
+        session.requestTakeover("ops-1");
+        assertThat(session.getOperatorState()).isEqualTo(com.holos.monitoring.OperatorState.TAKEOVER_REQUESTED);
+        assertThat(session.isTakeoverRequested()).isTrue();
+        assertThat(session.getOperatorUser()).isEqualTo("ops-1");
+
+        session.acceptTakeover("ops-1");
+        assertThat(session.getOperatorState()).isEqualTo(com.holos.monitoring.OperatorState.HUMAN);
+
+        session.recordToolResult("balance_inquiry", "balance-1");
+        assertThat(session.getToolCalls()).hasSize(1);
+        assertThat(session.getToolCalls().getFirst().toolName()).isEqualTo("balance_inquiry");
+
+        session.resumeAi("ops-1");
+        assertThat(session.getOperatorState()).isEqualTo(com.holos.monitoring.OperatorState.AI);
+        assertThat(session.isTakeoverRequested()).isFalse();
+    }
 }

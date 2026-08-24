@@ -11,6 +11,9 @@ import java.util.Locale;
 import java.util.Map;
 import java.util.Objects;
 import java.util.StringJoiner;
+import com.holos.monitoring.LiveToolCall;
+import com.holos.monitoring.OperatorState;
+import java.util.UUID;
 
 public class CallSession {
 
@@ -146,6 +149,12 @@ public class CallSession {
     private final Map<String, String> workflowSlots = new LinkedHashMap<>();
     private String lastToolName;
     private String lastToolReference;
+    private double confidence;
+    private OperatorState operatorState = OperatorState.AI;
+    private boolean takeoverRequested;
+    private String operatorUser;
+    private Instant operatorUpdatedAt;
+    private final List<LiveToolCall> toolCalls = new ArrayList<>();
 
     /**
      * Set by the {@code end_call} preset tool. The session itself has no access to the transport
@@ -242,6 +251,62 @@ public class CallSession {
             List<String> redactedTranscript,
             List<String> memoryFacts
     ) {
+        return restore(
+                sessionId,
+                callerPhoneNumber,
+                tenantId,
+                startedAt,
+                customerId,
+                authenticationSessionId,
+                authenticationStatus,
+                requiredAuthenticationMethod,
+                maskedOtpDestination,
+                verification,
+                currentIntent,
+                escalationRequired,
+                escalationReason,
+                verificationAttempts,
+                pendingWorkflowInput,
+                lastToolName,
+                lastToolReference,
+                redactedTranscript,
+                memoryFacts,
+                0,
+                OperatorState.AI,
+                false,
+                null,
+                null,
+                List.of()
+        );
+    }
+
+    public static CallSession restore(
+            String sessionId,
+            String callerPhoneNumber,
+            String tenantId,
+            Instant startedAt,
+            String customerId,
+            String authenticationSessionId,
+            AuthenticationStatus authenticationStatus,
+            AuthenticationMethod requiredAuthenticationMethod,
+            String maskedOtpDestination,
+            CustomerVerification verification,
+            CallIntent currentIntent,
+            boolean escalationRequired,
+            EscalationReason escalationReason,
+            int verificationAttempts,
+            String pendingWorkflowInput,
+            String lastToolName,
+            String lastToolReference,
+            List<String> redactedTranscript,
+            List<String> memoryFacts,
+            double confidence,
+            OperatorState operatorState,
+            boolean takeoverRequested,
+            String operatorUser,
+            Instant operatorUpdatedAt,
+            List<LiveToolCall> toolCalls
+    ) {
         CallSession session = new CallSession(sessionId, callerPhoneNumber, tenantId, startedAt);
         session.customerId = customerId == null || customerId.isBlank() ? session.customerId : customerId;
         session.authenticationSessionId = authenticationSessionId;
@@ -256,11 +321,19 @@ public class CallSession {
         session.pendingWorkflowInput = pendingWorkflowInput;
         session.lastToolName = lastToolName;
         session.lastToolReference = lastToolReference;
+        session.setConfidence(confidence);
+        session.operatorState = operatorState == null ? OperatorState.AI : operatorState;
+        session.takeoverRequested = takeoverRequested;
+        session.operatorUser = operatorUser;
+        session.operatorUpdatedAt = operatorUpdatedAt;
         if (redactedTranscript != null) {
             session.redactedTranscript.addAll(redactedTranscript);
         }
         if (memoryFacts != null) {
             session.memoryFacts.addAll(memoryFacts);
+        }
+        if (toolCalls != null) {
+            session.toolCalls.addAll(toolCalls);
         }
         return session;
     }
@@ -496,6 +569,67 @@ public class CallSession {
         this.currentIntent = currentIntent;
     }
 
+    public double getConfidence() {
+        return confidence;
+    }
+
+    public void setConfidence(double confidence) {
+        this.confidence = Math.max(0, Math.min(1, confidence));
+    }
+
+    public OperatorState getOperatorState() {
+        return operatorState;
+    }
+
+    public boolean isTakeoverRequested() {
+        return takeoverRequested;
+    }
+
+    public String getOperatorUser() {
+        return operatorUser;
+    }
+
+    public Instant getOperatorUpdatedAt() {
+        return operatorUpdatedAt;
+    }
+
+    public List<LiveToolCall> getToolCalls() {
+        return List.copyOf(toolCalls);
+    }
+
+    public void requestTakeover(String operator) {
+        operatorState = OperatorState.TAKEOVER_REQUESTED;
+        takeoverRequested = true;
+        operatorUser = operator;
+        operatorUpdatedAt = Instant.now();
+        remember("Operator takeover requested");
+    }
+
+    public void transferToHuman(String operator) {
+        operatorState = OperatorState.TRANSFER_REQUESTED;
+        takeoverRequested = true;
+        operatorUser = operator;
+        operatorUpdatedAt = Instant.now();
+        requireEscalation(EscalationReason.CUSTOMER_REQUESTED_AGENT);
+        remember("Operator transfer requested");
+    }
+
+    public void acceptTakeover(String operator) {
+        operatorState = OperatorState.HUMAN;
+        takeoverRequested = false;
+        operatorUser = operator;
+        operatorUpdatedAt = Instant.now();
+        remember("Human operator took over");
+    }
+
+    public void resumeAi(String operator) {
+        operatorState = OperatorState.AI;
+        takeoverRequested = false;
+        operatorUser = operator;
+        operatorUpdatedAt = Instant.now();
+        remember("AI resumed by operator");
+    }
+
     public SentimentSignal getSentiment() {
         return sentiment;
     }
@@ -575,6 +709,9 @@ public class CallSession {
     public void recordToolResult(String toolName, String toolReference) {
         this.lastToolName = toolName;
         this.lastToolReference = toolReference;
+        Instant now = Instant.now();
+        this.toolCalls.add(new LiveToolCall(
+                "tool_" + UUID.randomUUID(), toolName, toolReference, "COMPLETED", now, now));
         remember("Tool executed: " + toolName + " reference=" + toolReference);
     }
 

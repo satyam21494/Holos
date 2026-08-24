@@ -64,4 +64,9 @@ public class ConsoleController {
     public String operations() {
         return "redirect:/operations.html";
     }
+
+    @GetMapping("/live-calls")
+    public String liveCalls() {
+        return "redirect:/live-calls.html";
+    }
 }

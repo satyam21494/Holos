@@ -2,6 +2,7 @@ package com.holos.sessions;
 
 import java.util.List;
 import java.util.Optional;
+import java.time.Instant;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
 import org.springframework.data.jpa.repository.JpaRepository;
@@ -33,6 +34,9 @@ public interface CallSessionRepository extends JpaRepository<CallSessionRecord, 
 
     Page<CallSessionRecord> findByTenantIdAndStatusOrderByStartedAtDesc(
             String tenantId, CallSessionStatus status, Pageable pageable);
+
+    List<CallSessionRecord> findByTenantIdAndStartedAtBetweenOrderByStartedAtAsc(
+            String tenantId, Instant from, Instant to);
 
     long countByEscalationRequired(boolean escalationRequired);
 

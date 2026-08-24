@@ -311,6 +311,7 @@ public class BankingVoiceAgentService {
         // Captured unconditionally, before any branch below returns, so live call monitoring sees
         // every turn's read regardless of which path the turn actually takes.
         session.updateSentiment(decision.sentiment());
+        session.setConfidence(decision.confidence());
         if (callFlagPolicyService != null) {
             callFlagPolicyService.evaluate(session);
         }

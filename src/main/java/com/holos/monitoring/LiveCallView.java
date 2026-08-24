@@ -28,7 +28,12 @@ public record LiveCallView(
         CallFlagReason flagReason,
         CustomerVerification verification,
         List<String> transcript,
-        Instant startedAt
+        Instant startedAt,
+        double confidence,
+        OperatorState operatorState,
+        boolean takeoverRequested,
+        String operatorUser,
+        List<LiveToolCall> toolCalls
 ) {
 
     public static LiveCallView from(CallSession session) {
@@ -43,7 +48,12 @@ public record LiveCallView(
                 session.getFlagReason(),
                 session.getVerification(),
                 session.getRedactedTranscript(),
-                session.getStartedAt()
+                session.getStartedAt(),
+                session.getConfidence(),
+                session.getOperatorState(),
+                session.isTakeoverRequested(),
+                session.getOperatorUser(),
+                session.getToolCalls()
         );
     }
 }

@@ -73,6 +73,20 @@ public class CampaignController {
         return campaignService.summarize(campaignId);
     }
 
+    public record ContactTargetRequest(List<String> contactIds) {}
+
+    @PostMapping("/{campaignId}/contacts")
+    public java.util.Map<String, Integer> addContacts(@PathVariable String tenantId, @PathVariable Long campaignId, @RequestBody ContactTargetRequest request) {
+        require(tenantId, campaignId);
+        return java.util.Map.of("added", campaignService.addContacts(tenantId, campaignId, request.contactIds()));
+    }
+
+    @GetMapping("/{campaignId}/progress")
+    public CampaignService.CampaignProgress progress(@PathVariable String tenantId, @PathVariable Long campaignId) {
+        require(tenantId, campaignId);
+        return campaignService.progress(campaignId);
+    }
+
     private Campaign require(String tenantId, Long campaignId) {
         try {
             return campaignService.require(tenantId, campaignId);

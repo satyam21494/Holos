@@ -7,6 +7,8 @@ import com.holos.domain.CallSession;
 import com.holos.domain.CallSessionSnapshot;
 import com.holos.domain.CustomerVerification;
 import com.holos.domain.EscalationReason;
+import com.holos.monitoring.LiveToolCall;
+import com.holos.monitoring.OperatorState;
 import jakarta.persistence.Column;
 import jakarta.persistence.Entity;
 import jakarta.persistence.EnumType;
@@ -87,6 +89,19 @@ public class CallSessionRecord {
     @Column(name = "agent_version_id", length = 80)
     private String agentVersionId;
 
+    @Column(nullable = false)
+    private double confidence;
+
+    @Enumerated(EnumType.STRING)
+    @Column(name = "operator_state", nullable = false, length = 30)
+    private OperatorState operatorState;
+
+    @Column(length = 120)
+    private String operatorUser;
+
+    @Column
+    private Instant operatorUpdatedAt;
+
     @Column(length = 80)
     private String handoffTarget;
 
@@ -159,6 +174,10 @@ public class CallSessionRecord {
         this.pendingWorkflowInput = session.getPendingWorkflowInput();
         this.lastToolName = session.getLastToolName();
         this.lastToolReference = session.getLastToolReference();
+        this.confidence = session.getConfidence();
+        this.operatorState = session.getOperatorState();
+        this.operatorUser = session.getOperatorUser();
+        this.operatorUpdatedAt = session.getOperatorUpdatedAt();
         // Monotonic like consentPrompted above, for the same reason: a session rebuilt from
         // persistence doesn't carry agentVersionId (see CallSession's own javadoc), so a later
         // apply() call must not overwrite an already-recorded value with null.
@@ -261,6 +280,10 @@ public class CallSessionRecord {
     }
 
     public CallSession toCallSession(PersistedCallSessionState state) {
+        return toCallSession(state, java.util.List.of());
+    }
+
+    public CallSession toCallSession(PersistedCallSessionState state, java.util.List<LiveToolCall> toolCalls) {
         return CallSession.restore(
                 sessionId,
                 callerPhoneNumber,
@@ -280,7 +303,14 @@ public class CallSessionRecord {
                 lastToolName,
                 lastToolReference,
                 state == null ? java.util.List.of() : state.redactedTranscript(),
-                state == null ? java.util.List.of() : state.memoryFacts()
+                state == null ? java.util.List.of() : state.memoryFacts(),
+                confidence,
+                operatorState,
+                operatorState == OperatorState.TAKEOVER_REQUESTED
+                        || operatorState == OperatorState.TRANSFER_REQUESTED,
+                operatorUser,
+                operatorUpdatedAt,
+                toolCalls
         );
     }
 }

@@ -1,9 +1,12 @@
 package com.holos.monitoring;
 
 import com.holos.domain.CallSession;
+import com.holos.sessions.CallSessionPersistence;
 import com.holos.service.BankingVoiceAgentService;
 import jakarta.persistence.EntityNotFoundException;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Service;
+import java.util.List;
 
 /**
  * Tenant-scoped reads over in-progress calls — the "live" half of live call monitoring.
@@ -15,9 +18,19 @@ import org.springframework.stereotype.Service;
 public class LiveCallMonitoringService {
 
     private final BankingVoiceAgentService bankingVoiceAgentService;
+    private final CallSessionPersistence callSessionPersistence;
 
     public LiveCallMonitoringService(BankingVoiceAgentService bankingVoiceAgentService) {
+        this(bankingVoiceAgentService, CallSessionPersistence.noop());
+    }
+
+    @Autowired
+    public LiveCallMonitoringService(
+            BankingVoiceAgentService bankingVoiceAgentService,
+            CallSessionPersistence callSessionPersistence
+    ) {
         this.bankingVoiceAgentService = bankingVoiceAgentService;
+        this.callSessionPersistence = callSessionPersistence;
     }
 
     /**
@@ -30,5 +43,48 @@ public class LiveCallMonitoringService {
                 .filter(candidate -> candidate.getTenantId().equals(tenantId))
                 .orElseThrow(() -> new EntityNotFoundException("Unknown call: " + sessionId));
         return LiveCallView.from(session);
+    }
+
+    public List<LiveCallView> liveCalls(String tenantId) {
+        return bankingVoiceAgentService.activeSessionSnapshots().stream()
+                .filter(snapshot -> tenantId.equals(snapshot.tenantId()))
+                .map(snapshot -> bankingVoiceAgentService.findSession(snapshot.sessionId()).orElse(null))
+                .filter(java.util.Objects::nonNull)
+                .map(LiveCallView::from)
+                .toList();
+    }
+
+    public LiveCallView takeover(String tenantId, String sessionId, String operator) {
+        CallSession session = session(tenantId, sessionId);
+        session.requestTakeover(operator);
+        callSessionPersistence.saveActive(session);
+        return LiveCallView.from(session);
+    }
+
+    public LiveCallView transfer(String tenantId, String sessionId, String operator) {
+        CallSession session = session(tenantId, sessionId);
+        session.transferToHuman(operator);
+        callSessionPersistence.saveActive(session);
+        return LiveCallView.from(session);
+    }
+
+    public LiveCallView accept(String tenantId, String sessionId, String operator) {
+        CallSession session = session(tenantId, sessionId);
+        session.acceptTakeover(operator);
+        callSessionPersistence.saveActive(session);
+        return LiveCallView.from(session);
+    }
+
+    public LiveCallView resume(String tenantId, String sessionId, String operator) {
+        CallSession session = session(tenantId, sessionId);
+        session.resumeAi(operator);
+        callSessionPersistence.saveActive(session);
+        return LiveCallView.from(session);
+    }
+
+    private CallSession session(String tenantId, String sessionId) {
+        return bankingVoiceAgentService.findSession(sessionId)
+                .filter(candidate -> candidate.getTenantId().equals(tenantId))
+                .orElseThrow(() -> new EntityNotFoundException("Unknown call: " + sessionId));
     }
 }

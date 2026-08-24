@@ -26,6 +26,7 @@ public class DurableCallSessionPersistence implements CallSessionPersistence {
 
     private final CallSessionRepository sessionRepository;
     private final CallTranscriptEntryRepository transcriptRepository;
+    private final CallToolCallRepository toolCallRepository;
     private final StringRedisTemplate redisTemplate;
     private final ObjectMapper objectMapper;
     private final boolean redisEnabled;
@@ -36,6 +37,7 @@ public class DurableCallSessionPersistence implements CallSessionPersistence {
     public DurableCallSessionPersistence(
             CallSessionRepository sessionRepository,
             CallTranscriptEntryRepository transcriptRepository,
+            CallToolCallRepository toolCallRepository,
             StringRedisTemplate redisTemplate,
             ObjectMapper objectMapper,
             @Value("${agent.sessions.redis-enabled:false}") boolean redisEnabled,
@@ -45,6 +47,7 @@ public class DurableCallSessionPersistence implements CallSessionPersistence {
     ) {
         this.sessionRepository = sessionRepository;
         this.transcriptRepository = transcriptRepository;
+        this.toolCallRepository = toolCallRepository;
         this.redisTemplate = redisTemplate;
         this.objectMapper = objectMapper;
         this.redisEnabled = redisEnabled;
@@ -58,6 +61,7 @@ public class DurableCallSessionPersistence implements CallSessionPersistence {
     public void saveActive(CallSession session) {
         upsert(session, CallSessionStatus.ACTIVE, null);
         saveMissingTranscriptEntries(session);
+        saveMissingToolCalls(session);
         writeRedis(session);
     }
 
@@ -66,6 +70,7 @@ public class DurableCallSessionPersistence implements CallSessionPersistence {
     public void complete(CallSession session, Instant endedAt) {
         upsert(session, CallSessionStatus.COMPLETED, endedAt);
         saveMissingTranscriptEntries(session);
+        saveMissingToolCalls(session);
         writeRedis(session);
     }
 
@@ -74,7 +79,12 @@ public class DurableCallSessionPersistence implements CallSessionPersistence {
     public Optional<CallSession> findActive(String sessionId) {
         return sessionRepository.findBySessionId(sessionId)
                 .filter(record -> record.getStatus() == CallSessionStatus.ACTIVE)
-                .map(record -> record.toCallSession(readState(sessionId).orElseGet(() -> stateFromDatabase(sessionId))));
+                .map(record -> record.toCallSession(
+                        readState(sessionId).orElseGet(() -> stateFromDatabase(sessionId)),
+                        toolCallRepository.findBySessionIdOrderByStartedAtAsc(sessionId).stream()
+                                .map(CallToolCallRecord::toLiveToolCall)
+                                .toList()
+                ));
     }
 
     @Override
@@ -122,6 +132,13 @@ public class DurableCallSessionPersistence implements CallSessionPersistence {
                     session.getStartedAt().plus(transcriptRetention)
             ));
         }
+    }
+
+    private void saveMissingToolCalls(CallSession session) {
+        session.getToolCalls().stream()
+                .filter(toolCall -> !toolCallRepository.existsByToolCallId(toolCall.toolCallId()))
+                .map(toolCall -> new CallToolCallRecord(session.getTenantId(), session.getSessionId(), toolCall))
+                .forEach(toolCallRepository::save);
     }
 
     private void writeRedis(CallSession session) {
