@@ -170,12 +170,15 @@ public class SecurityConfig {
                 .oauth2Login(oauth2 -> oauth2
                         .clientRegistrationRepository(oidcClientRegistrationRepository)
                         .userInfoEndpoint(userInfo -> userInfo.oidcUserService(tenantRoleOidcUserService))
-                        .defaultSuccessUrl("/sso/whoami", true)
+                        // SSO is a real customer login, not only a provider smoke test. The
+                        // session endpoint resolves the registration id to the tenant so the
+                        // console can load the correct workspace immediately after the callback.
+                        .defaultSuccessUrl("/console", true)
                 )
                 .saml2Login(saml2 -> saml2
                         .relyingPartyRegistrationRepository(samlRelyingPartyRegistrationRepository)
                         .authenticationManager(new ProviderManager(samlAuthenticationProvider))
-                        .defaultSuccessUrl("/sso/whoami", true)
+                        .defaultSuccessUrl("/console", true)
                 );
 
         return http.build();

@@ -185,6 +185,43 @@ class SsoLoginFlowTest {
                 .andExpect(status().isForbidden());
     }
 
+    @Test
+    void oidcSessionReportsItsTenantAndReturnsToTheConsole() throws Exception {
+        String tenant = "sso-session-oidc";
+        connectOidc(tenant, issuer);
+        ClientRegistration registration = ClientRegistrations.fromIssuerLocation(issuer)
+                .registrationId(tenant)
+                .clientId("client-x")
+                .clientSecret("secret-x")
+                .build();
+
+        var result = mockMvc.perform(get("/api/session")
+                        .with(oidcLogin().clientRegistration(registration)
+                                .authorities(new SimpleGrantedAuthority("ROLE_TENANT_ADMIN"))))
+                .andExpect(status().isOk())
+                .andReturn();
+
+        com.fasterxml.jackson.databind.JsonNode session =
+                objectMapper.readTree(result.getResponse().getContentAsString());
+        assertThat(session.path("authenticated").asBoolean()).isTrue();
+        assertThat(session.path("kind").asText()).isEqualTo("workspace");
+        assertThat(session.path("tenantId").asText()).isEqualTo(tenant);
+    }
+
+    @Test
+    void samlSessionReportsItsTenant() throws Exception {
+        String tenant = "sso-session-saml";
+        connectSaml(tenant, "https://idp.example.com/metadata", "https://idp.example.com/sso", TEST_CERTIFICATE_PEM);
+
+        var result = mockMvc.perform(get("/api/session")
+                        .with(authentication(saml2Authentication(tenant))))
+                .andExpect(status().isOk())
+                .andReturn();
+
+        assertThat(objectMapper.readTree(result.getResponse().getContentAsString()).path("tenantId").asText())
+                .isEqualTo(tenant);
+    }
+
     private Saml2Authentication saml2Authentication(String relyingPartyRegistrationId) {
         DefaultSaml2AuthenticatedPrincipal principal = new DefaultSaml2AuthenticatedPrincipal(
                 "user@example.com", Map.of());
