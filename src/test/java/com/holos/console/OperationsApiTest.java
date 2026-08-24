@@ -16,8 +16,7 @@ import org.springframework.http.MediaType;
 import org.springframework.test.web.servlet.MockMvc;
 
 /**
- * The operations console — calls, quality, campaigns and billing, four surfaces that together held
- * ~21 endpoints and no UI at all.
+ * The Operations workspace, where current tenant data is reviewed through seven focused surfaces.
  */
 @SpringBootTest
 @AutoConfigureMockMvc
@@ -27,7 +26,7 @@ class OperationsApiTest {
     private MockMvc mockMvc;
 
     @Test
-    void servesTheOperationsPageWithAllFourSurfaces() throws Exception {
+    void servesTheOperationsPageWithAllSevenSurfaces() throws Exception {
         mockMvc.perform(get("/operations"))
                 .andExpect(status().is3xxRedirection())
                 .andExpect(redirectedUrl("/operations.html"));
@@ -38,13 +37,14 @@ class OperationsApiTest {
 
         assertThat(page)
                 .contains("/assets/operations.js")
-                // An operations console is for exception handling; the attention strip is the
-                // reason this page is not just four tables.
-                .contains("Needs attention")
-                .contains("data-tab=\"calls\"")
-                .contains("data-tab=\"quality\"")
-                .contains("data-tab=\"campaigns\"")
-                .contains("data-tab=\"billing\"");
+                .contains("/assets/operate.css")
+                .contains("data-surface=\"analytics\"")
+                .contains("data-surface=\"alerting\"")
+                .contains("data-surface=\"simulation\"")
+                .contains("data-surface=\"qa\"")
+                .contains("data-surface=\"contacts\"")
+                .contains("data-surface=\"chat\"")
+                .contains("data-surface=\"folders\"");
     }
 
     @Test

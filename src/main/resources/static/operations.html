@@ -4,158 +4,122 @@
   <meta charset="utf-8">
   <script>try{if(localStorage.getItem("holos-theme")==="light"){document.documentElement.setAttribute("data-theme","light")}}catch(e){}</script>
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <meta name="description" content="What your agent did, what needs attention, and what it cost.">
+  <meta name="description" content="Observe, review, and improve every governed Holos conversation.">
   <meta name="theme-color" content="#050608">
   <title>Operations — Holos</title>
-  <link rel="stylesheet" href="/assets/foundation.css?v=20260820c">
-  <link rel="stylesheet" href="/assets/product-shell.css?v=20260820c">
-  <link rel="stylesheet" href="/assets/console.css?v=20260820c">
-  <script defer src="/assets/site.js?v=20260820c"></script>
-  <script defer src="/assets/session.js?v=20260820c"></script>
-  <script defer src="/assets/operations.js?v=20260820c"></script>
+  <link rel="stylesheet" href="/assets/foundation.css?v=20260824a">
+  <link rel="stylesheet" href="/assets/product-shell.css?v=20260824a">
+  <link rel="stylesheet" href="/assets/console.css?v=20260824a">
+  <link rel="stylesheet" href="/assets/operate.css?v=20260824a">
+  <script defer src="/assets/lucide-0.468.0.min.js"></script>
+  <script defer src="/assets/site.js?v=20260824a"></script>
+  <script defer src="/assets/session.js?v=20260824a"></script>
+  <script defer src="/assets/operations.js?v=20260824a"></script>
 </head>
-<body class="product-page">
-<a class="skip-link" href="#ops-main">Skip to operations</a>
+<body class="product-page operate-page">
+<a class="skip-link" href="#operate-main">Skip to operations</a>
 
 <header class="product-header">
   <div class="product-header-inner">
     <a class="product-brand" href="/" aria-label="Holos home">
       <span class="brand-symbol" aria-hidden="true"><i></i><i></i><i></i></span>
       <span>Holos</span>
-      <small>Operations</small>
+      <small>Operate</small>
     </a>
     <nav class="product-nav" aria-label="Product navigation">
       <a href="/console"><i data-lucide="phone-outgoing"></i><span>Setup</span></a>
       <a href="/knowledge"><i data-lucide="book-open"></i><span>Knowledge</span></a>
       <a href="/operations" aria-current="page"><i data-lucide="activity"></i><span>Operations</span></a>
-      <a href="/sms-registration"><i data-lucide="message-square"></i><span>SMS</span></a>
       <a href="/integrations"><i data-lucide="plug"></i><span>Integrations</span></a>
-      <a href="/settings"><i data-lucide="settings"></i><span>Settings</span></a>
       <a href="/graph-editor.html"><i data-lucide="workflow"></i><span>Agent builder</span></a>
-      <a href="/voice/demo"><i data-lucide="audio-lines"></i><span>Voice lab</span></a>
-      <a href="/api-docs.html"><i data-lucide="braces"></i><span>API</span></a>
+      <a href="/settings"><i data-lucide="settings"></i><span>Settings</span></a>
+      <a class="product-nav-extra" href="/sms-registration"><i data-lucide="message-square"></i><span>SMS</span></a>
+      <a class="product-nav-extra" href="/voice/demo"><i data-lucide="audio-lines"></i><span>Voice lab</span></a>
+      <a class="product-nav-extra" href="/api-docs.html"><i data-lucide="braces"></i><span>API</span></a>
     </nav>
     <div class="product-header-meta">
+      <span class="product-live"><i class="product-status-dot"></i> Workspace</span>
       <div class="session-slot" data-session-slot></div>
       <button class="theme-toggle" type="button" data-theme-toggle aria-label="Switch to light mode">
-        <span aria-hidden="true">◐</span>
+        <i data-lucide="sun" class="theme-toggle-icon--sun" aria-hidden="true"></i>
+        <i data-lucide="moon" class="theme-toggle-icon--moon" aria-hidden="true"></i>
       </button>
     </div>
   </div>
 </header>
 
-<main class="console-main" id="ops-main">
-
-  <div class="console-intro">
-    <span class="product-kicker">Operations</span>
-    <h1>What your agent did.</h1>
-    <p>
-      Most calls go fine. The ones worth your time are the handful that escalated, scored badly, or
-      cost more than expected — so those come first.
-    </p>
-  </div>
-
-  <div class="tenant-bar">
-    <label for="tenant-id">Workspace</label>
-    <input id="tenant-id" placeholder="acme-bank" autocomplete="off" spellcheck="false">
-    <button class="btn" type="button" id="load-workspace">Load</button>
-    <button class="btn" type="button" id="refresh">Refresh</button>
-  </div>
-
-  <!-- The page's centrepiece. An operations console is for exception handling: a flat table of
-       every call buries the three that matter. These counts are computed from the same data the
-       tabs below show, and each one jumps to the filtered view rather than being decoration. -->
-  <section class="attention" aria-labelledby="attention-title">
-    <span class="attention-title" id="attention-title">Needs attention</span>
-    <div class="attention-row" id="attention-row">
-      <p class="attention-idle">Load a workspace to check.</p>
+<main class="operate-workspace" id="operate-main">
+  <aside class="operate-rail" aria-label="Operations areas">
+    <div class="operate-rail-group">
+      <span class="operate-rail-label">Observe</span>
+      <button class="operate-rail-link is-active" type="button" data-surface="analytics" aria-current="page">
+        <i data-lucide="chart-no-axes-combined"></i><span>Analytics</span><b id="rail-call-count">0</b>
+      </button>
+      <button class="operate-rail-link" type="button" data-surface="alerting">
+        <i data-lucide="bell-ring"></i><span>Alerting</span><b class="is-alert" id="rail-alert-count">0</b>
+      </button>
     </div>
-  </section>
+    <div class="operate-rail-group">
+      <span class="operate-rail-label">Improve</span>
+      <button class="operate-rail-link" type="button" data-surface="simulation">
+        <i data-lucide="flask-conical"></i><span>Simulation</span><b id="rail-test-count">0</b>
+      </button>
+      <button class="operate-rail-link" type="button" data-surface="qa">
+        <i data-lucide="clipboard-check"></i><span>QA &amp; post-call</span><b class="is-warm" id="rail-qa-count">0</b>
+      </button>
+    </div>
+    <div class="operate-rail-group">
+      <span class="operate-rail-label">Organise</span>
+      <button class="operate-rail-link" type="button" data-surface="contacts">
+        <i data-lucide="contact-round"></i><span>Contacts</span><b id="rail-contact-count">0</b>
+      </button>
+      <button class="operate-rail-link" type="button" data-surface="chat">
+        <i data-lucide="messages-square"></i><span>Chat channel</span><b class="is-cyan" id="rail-chat-count">0</b>
+      </button>
+      <button class="operate-rail-link" type="button" data-surface="folders">
+        <i data-lucide="folder-tree"></i><span>Folders</span><b id="rail-folder-count">0</b>
+      </button>
+    </div>
+    <div class="operate-rail-foot">
+      <a href="/graph-editor.html"><i data-lucide="waypoints"></i><span>Agent builder</span></a>
+      <p>Data is scoped to the current signed-in workspace.</p>
+    </div>
+  </aside>
 
-  <div class="tabs" role="tablist" aria-label="Operations sections">
-    <button class="tab is-active" role="tab" aria-selected="true" data-tab="calls">Calls</button>
-    <button class="tab" role="tab" aria-selected="false" data-tab="quality">Quality</button>
-    <button class="tab" role="tab" aria-selected="false" data-tab="campaigns">Campaigns</button>
-    <button class="tab" role="tab" aria-selected="false" data-tab="billing">Billing</button>
-    <button class="tab" role="tab" aria-selected="false" data-tab="requests">Requests</button>
-  </div>
+  <section class="operate-content" aria-live="polite">
+    <header class="operate-surface-header">
+      <div>
+        <p class="operate-surface-id" id="operate-surface-id">Operations</p>
+        <h1 id="operate-title">Where the volume went, and what it cost.</h1>
+        <p id="operate-description">Tenant-level operational view across calls, quality, campaigns, and workflow requests.</p>
+      </div>
+      <div class="operate-state-wrap">
+        <span>Surface state</span>
+        <div class="operate-state-switch" role="tablist" aria-label="Preview surface state">
+          <button type="button" role="tab" aria-selected="true" data-state="populated">Live</button>
+          <button type="button" role="tab" aria-selected="false" data-state="empty">Empty</button>
+          <button type="button" role="tab" aria-selected="false" data-state="loading">Loading</button>
+          <button type="button" role="tab" aria-selected="false" data-state="error">Error</button>
+        </div>
+      </div>
+    </header>
 
-  <section class="tab-panel is-active" data-panel="calls" role="tabpanel" aria-label="Calls">
-    <div class="panel-head">
-      <label class="inline-field" for="call-status">
-        Status
-        <select id="call-status">
-          <option value="">All</option>
-          <option value="ACTIVE">Active</option>
-          <option value="COMPLETED">Completed</option>
-          <option value="ESCALATED">Escalated</option>
-        </select>
+    <div class="operate-context-bar">
+      <label class="operate-context-field" for="tenant-id">
+        <span>Workspace</span>
+        <input id="tenant-id" autocomplete="off" placeholder="workspace-id" spellcheck="false">
       </label>
-      <span class="panel-meta" id="calls-meta"></span>
+      <button class="product-button product-button--quiet" type="button" id="load-workspace">Load workspace</button>
+      <button class="product-icon-button" type="button" id="refresh" aria-label="Refresh operational data" title="Refresh operational data">
+        <i data-lucide="refresh-cw"></i>
+      </button>
+      <span class="operate-context-status" id="operate-context-status"><i></i> Awaiting workspace</span>
     </div>
-    <div class="tablewrap"><table id="calls-table">
-      <thead><tr>
-        <th>Started</th><th>Caller</th><th>Intent</th><th>Status</th>
-        <th class="num">Duration</th><th>Outcome</th><th></th>
-      </tr></thead>
-      <tbody id="calls-body"></tbody>
-    </table></div>
-    <div class="pager" id="calls-pager"></div>
-    <div class="note" id="calls-note" hidden></div>
-    <div class="transcript" id="transcript" hidden></div>
-  </section>
 
-  <section class="tab-panel" data-panel="quality" role="tabpanel" aria-label="Quality" hidden>
-    <div class="metric-row" id="qa-metrics"></div>
-    <div class="panel-head">
-      <span class="panel-title">Scored below threshold</span>
-      <label class="inline-field" for="qa-threshold">
-        Threshold
-        <input id="qa-threshold" type="number" min="0" max="100" step="5" value="70">
-      </label>
+    <div id="operate-surface" class="operate-surface" data-surface="analytics" data-state="populated">
+      <div class="operate-loading" aria-label="Loading operations data"><span></span><span></span><span></span></div>
     </div>
-    <div class="tablewrap"><table>
-      <thead><tr><th>Evaluated</th><th>Call</th><th class="num">Score</th><th>Weakest criterion</th></tr></thead>
-      <tbody id="qa-body"></tbody>
-    </table></div>
-    <div class="note" id="qa-note" hidden></div>
-  </section>
-
-  <section class="tab-panel" data-panel="campaigns" role="tabpanel" aria-label="Campaigns" hidden>
-    <div class="tablewrap"><table>
-      <thead><tr>
-        <th>Campaign</th><th>Status</th><th class="num">Targets</th>
-        <th class="num">Completed</th><th class="num">Converted</th><th></th>
-      </tr></thead>
-      <tbody id="campaign-body"></tbody>
-    </table></div>
-    <div class="note" id="campaign-note" hidden></div>
-  </section>
-
-  <section class="tab-panel" data-panel="requests" role="tabpanel" aria-label="Requests" hidden>
-    <div class="panel-head">
-      <span class="panel-title">Workflow requests</span>
-      <span class="panel-meta" id="requests-meta"></span>
-    </div>
-    <p class="dlt-lede">Things a caller asked your agent to do that became a tracked request — an
-      outage report, a claim, a booking. Raised by calls, and by your own systems through the API.</p>
-    <div class="tablewrap"><table>
-      <thead><tr><th>Raised</th><th>Workflow</th><th>Customer</th><th>Summary</th><th>Reference</th></tr></thead>
-      <tbody id="requests-body"></tbody>
-    </table></div>
-    <div class="note" id="requests-note" hidden></div>
-  </section>
-
-  <section class="tab-panel" data-panel="billing" role="tabpanel" aria-label="Billing" hidden>
-    <div class="metric-row" id="billing-metrics"></div>
-    <div class="panel-head"><span class="panel-title">Invoices</span></div>
-    <div class="tablewrap"><table>
-      <thead><tr><th>Period</th><th class="num">Amount</th><th>Status</th><th></th></tr></thead>
-      <tbody id="billing-body"></tbody>
-    </table></div>
-    <div class="note" id="billing-note" hidden></div>
   </section>
 </main>
-
 </body>
 </html>
