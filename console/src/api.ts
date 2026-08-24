@@ -411,3 +411,155 @@ export function endFlowTestSession(tenantId: string, testSessionId: string): Pro
     { method: "DELETE" },
   );
 }
+
+// --- Durable simulation and batch testing ---
+
+export interface SimulationPersonaDto {
+  personaId: string;
+  tenantId: string;
+  name: string;
+  description: string | null;
+  objective: string | null;
+  variables: Record<string, string>;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface SimulationTurnSpecDto {
+  input: string;
+  expectedStatus?: string | null;
+  mustContain?: string[];
+  mustNotContain?: string[];
+}
+
+export interface SimulationTestCaseDto {
+  testCaseId: string;
+  tenantId: string;
+  agentId: string;
+  name: string;
+  description: string | null;
+  personaId: string | null;
+  turns: SimulationTurnSpecDto[];
+  createdAt: string;
+  updatedAt: string;
+}
+
+export type SimulationRunStatus = "RUNNING" | "COMPLETED" | "FAILED";
+
+export interface SimulationRunDto {
+  runId: string;
+  tenantId: string;
+  agentId: string;
+  candidateVersionId: string;
+  baselineVersionId: string | null;
+  status: SimulationRunStatus;
+  totalCases: number;
+  passedCases: number;
+  failedCases: number;
+  failureMessage: string | null;
+  startedAt: string;
+  completedAt: string | null;
+}
+
+export interface SimulationTranscriptLineDto {
+  speaker: "customer" | "agent" | "system";
+  text: string;
+  status: string | null;
+  turn: number;
+  latencyMs: number;
+}
+
+export interface SimulationResultDto {
+  resultId: string;
+  runId: string;
+  testCaseId: string;
+  candidateVersionId: string;
+  baselineVersionId: string | null;
+  passed: boolean;
+  baselinePassed: boolean | null;
+  regression: boolean;
+  expectedStatus: string | null;
+  actualStatus: string | null;
+  failureReason: string | null;
+  transcript: SimulationTranscriptLineDto[];
+  baselineTranscript: SimulationTranscriptLineDto[];
+  durationMs: number;
+  createdAt: string;
+}
+
+export interface SimulationRegressionDto {
+  runId: string;
+  candidateVersionId: string;
+  baselineVersionId: string | null;
+  regressions: number;
+  results: Array<{
+    resultId: string;
+    testCaseId: string;
+    candidatePassed: boolean;
+    baselinePassed: boolean | null;
+    regression: boolean;
+    failureReason: string | null;
+  }>;
+}
+
+export function listSimulationPersonas(tenantId: string): Promise<SimulationPersonaDto[]> {
+  return request(`/api/v1/tenants/${encodeURIComponent(tenantId)}/simulation/personas`);
+}
+
+export function createSimulationPersona(
+  tenantId: string,
+  payload: { name: string; description?: string; objective?: string; variables?: Record<string, string> },
+): Promise<SimulationPersonaDto> {
+  return request(`/api/v1/tenants/${encodeURIComponent(tenantId)}/simulation/personas`, {
+    method: "POST",
+    body: JSON.stringify(payload),
+  });
+}
+
+export function listSimulationTestCases(tenantId: string, agentId: string): Promise<SimulationTestCaseDto[]> {
+  return request(
+    `/api/v1/tenants/${encodeURIComponent(tenantId)}/simulation/test-cases?agentId=${encodeURIComponent(agentId)}`,
+  );
+}
+
+export function createSimulationTestCase(
+  tenantId: string,
+  payload: {
+    agentId: string;
+    name: string;
+    description?: string;
+    personaId?: string | null;
+    turns: SimulationTurnSpecDto[];
+  },
+): Promise<SimulationTestCaseDto> {
+  return request(`/api/v1/tenants/${encodeURIComponent(tenantId)}/simulation/test-cases`, {
+    method: "POST",
+    body: JSON.stringify(payload),
+  });
+}
+
+export function runSimulationBatch(
+  tenantId: string,
+  payload: { agentId: string; candidateVersionId: string; baselineVersionId?: string | null; testCaseIds: string[] },
+): Promise<SimulationRunDto> {
+  return request(`/api/v1/tenants/${encodeURIComponent(tenantId)}/simulation/runs`, {
+    method: "POST",
+    body: JSON.stringify(payload),
+  });
+}
+
+export function listSimulationRuns(tenantId: string): Promise<SimulationRunDto[]> {
+  return request(`/api/v1/tenants/${encodeURIComponent(tenantId)}/simulation/runs`);
+}
+
+export function listSimulationResults(tenantId: string, runId: string): Promise<SimulationResultDto[]> {
+  return request(
+    `/api/v1/tenants/${encodeURIComponent(tenantId)}/simulation/runs/${encodeURIComponent(runId)}/results`,
+  );
+}
+
+export function getSimulationRegression(tenantId: string, runId: string): Promise<SimulationRegressionDto> {
+  return request(
+    `/api/v1/tenants/${encodeURIComponent(tenantId)}/simulation/runs/${encodeURIComponent(runId)}/regression`,
+  );
+}

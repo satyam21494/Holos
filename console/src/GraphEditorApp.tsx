@@ -51,6 +51,7 @@ import { EXAMPLE_GRAPH } from "./exampleGraph";
 import { AgentSidebar, type DynamicVariableRow } from "./AgentSidebar";
 import { NodeInspector } from "./NodeInspector";
 import { TestPanel } from "./TestPanel";
+import { SimulationPanel } from "./SimulationPanel";
 import { StatusToast, type Status } from "./StatusToast";
 import { OnboardingOverlay } from "./OnboardingOverlay";
 import { ShortcutsModal } from "./ShortcutsModal";
@@ -143,6 +144,7 @@ function GraphEditorAppInner() {
   const [sidebarCollapsed, setSidebarCollapsed] = useState(false);
   const [showShortcuts, setShowShortcuts] = useState(false);
   const [showTestPanel, setShowTestPanel] = useState(false);
+  const [showSimulationPanel, setShowSimulationPanel] = useState(false);
   const [showOnboarding, setShowOnboarding] = useState(
     () => typeof window !== "undefined" && window.localStorage.getItem(ONBOARDING_KEY) !== "1",
   );
@@ -810,6 +812,15 @@ function GraphEditorAppInner() {
             >
               Test agent
             </button>
+            <button
+              type="button"
+              className="graph-editor-toolbar-ghost"
+              onClick={() => setShowSimulationPanel(true)}
+              disabled={!agentId || !versionId || agentType !== "CONVERSATION_FLOW"}
+              title={!agentId || !versionId ? "Save a version first" : "Run persisted batch simulations"}
+            >
+              Simulation
+            </button>
             <button type="button" onClick={() => setShowShortcuts(true)} aria-label="Keyboard shortcuts" className="graph-editor-toolbar-ghost">
               ?
             </button>
@@ -907,6 +918,17 @@ function GraphEditorAppInner() {
               versionId={versionId}
               agentType={selectedVersion.agentType}
               onClose={() => setShowTestPanel(false)}
+            />
+          )}
+        </AnimatePresence>
+        <AnimatePresence>
+          {showSimulationPanel && agentId && versionId && selectedVersion && (
+            <SimulationPanel
+              tenantId={tenantId.trim()}
+              agentId={agentId}
+              versionId={versionId}
+              versions={versions}
+              onClose={() => setShowSimulationPanel(false)}
             />
           )}
         </AnimatePresence>
