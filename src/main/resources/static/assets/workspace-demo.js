@@ -1,0 +1,442 @@
+/*
+ * Holos local workspace preview
+ *
+ * This file is intentionally limited to localhost. It gives the signed-in UI a
+ * coherent, multi-industry workspace without changing a database, calling a
+ * carrier, or leaking into holos.co.in. Append ?demo=0 to any local route to
+ * use the real local backend instead.
+ */
+(function () {
+  "use strict";
+
+  var localHost = window.location.hostname === "localhost" || window.location.hostname === "127.0.0.1";
+  var params = new URLSearchParams(window.location.search);
+  if (!localHost) return;
+
+  if (params.get("demo") === "0") {
+    try {
+      var priorTenant = window.sessionStorage.getItem("holos-preview-prior-tenant");
+      if (priorTenant === "__empty__") window.localStorage.removeItem("holos-tenant");
+      else if (priorTenant) window.localStorage.setItem("holos-tenant", priorTenant);
+      window.sessionStorage.removeItem("holos-preview-prior-tenant");
+    } catch (ignore) {
+      // Storage is optional for preview mode.
+    }
+    return;
+  }
+
+  var tenantId = "sahyadri-group";
+  var nativeFetch = window.fetch.bind(window);
+  var now = new Date();
+  var iso = function (minutesAgo) { return new Date(now.getTime() - minutesAgo * 60000).toISOString(); };
+  var id = 9;
+
+  var agents = [
+    agent("card-safety", "Card safety", "FINANCIAL_SERVICES", "card_block", "#d77886"),
+    agent("loan-guide", "Loan guide", "FINANCIAL_SERVICES", "loan_missed_payment_inquiry", "#d7a554"),
+    agent("outage-desk", "Outage desk", "UTILITIES", "outage_report", "#69c4d3"),
+    agent("policy-renewal", "Policy renewal", "INSURANCE", "claim_status_inquiry", "#b6c56e"),
+    agent("guest-operations", "Guest operations", "HOTELS", "guest_service_request", "#9d8ade"),
+    agent("care-navigator", "Care navigator", "HEALTHCARE", "appointment_scheduling", "#65c89e"),
+    agent("retail-concierge", "Retail concierge", "RETAIL", "order_status", "#d7a554"),
+    agent("table-host", "Table host", "RESTAURANTS", "reservation_change", "#d77886"),
+    agent("network-care", "Network care", "TELECOM", "service_outage_inquiry", "#69c4d3"),
+    agent("customer-care", "Customer care", "CONSUMER_SERVICES", "service_request", "#b6c56e")
+  ];
+
+  var versions = {};
+  agents.forEach(function (item, index) {
+    versions[item.agentId] = [version(item, "production", index + 3), version(item, "draft", index + 4)];
+  });
+
+  var calls = [
+    call("sess-a34f", "+91 98** ***441", "card_block", "COMPLETED", 196, 3, false),
+    call("sess-b209", "+91 97** ***830", "loan_missed_payment_inquiry", "ESCALATED", 282, 8, true, "SPECIALIST_REVIEW"),
+    call("sess-c772", "+91 90** ***664", "meter_reading_submission", "COMPLETED", 104, 14, false),
+    call("sess-d888", "+91 89** ***207", "claim_status_inquiry", "COMPLETED", 168, 22, false),
+    call("sess-e533", "+91 99** ***518", "guest_service_request", "ACTIVE", 72, 1, false),
+    call("sess-f941", "+91 96** ***702", "appointment_scheduling", "VERIFYING", 92, 5, false),
+    call("sess-g221", "+91 94** ***193", "order_status", "COMPLETED", 134, 31, false),
+    call("sess-h663", "+91 98** ***364", "reservation_change", "COMPLETED", 117, 37, false)
+  ];
+
+  var data = {
+    keys: [
+      { id: "key-01", label: "Production events", keyPrefix: "hl_live_4w7d", createdAt: iso(60 * 24 * 28), lastUsedAt: iso(4), revokedAt: null },
+      { id: "key-02", label: "Warehouse reconciliation", keyPrefix: "hl_test_k2n8", createdAt: iso(60 * 24 * 12), lastUsedAt: iso(60 * 36), revokedAt: null },
+      { id: "key-03", label: "Legacy evaluation", keyPrefix: "hl_live_p4x1", createdAt: iso(60 * 24 * 90), lastUsedAt: iso(60 * 24 * 18), revokedAt: iso(60 * 24 * 3) }
+    ],
+    roles: [
+      { subject: "anjali.rao@sahyadri.example", role: "ADMIN", createdAt: iso(60 * 24 * 120) },
+      { subject: "mira.iyer@sahyadri.example", role: "OPERATOR", createdAt: iso(60 * 24 * 72) },
+      { subject: "qa@sahyadri.example", role: "ANALYST", createdAt: iso(60 * 24 * 19) }
+    ],
+    knowledgeBases: [
+      { knowledgeBaseId: "kb-policy", name: "Policy and consent handbook", sourceType: "TEXT", lastSyncedAt: iso(60 * 24 * 1) },
+      { knowledgeBaseId: "kb-product", name: "Product and service catalogue", sourceType: "URL", lastSyncedAt: iso(60 * 35) },
+      { knowledgeBaseId: "kb-ops", name: "Escalation playbooks", sourceType: "TEXT", lastSyncedAt: iso(60 * 20) }
+    ],
+    customTools: [
+      { toolName: "customer_profile", description: "Retrieve a verified customer summary", endpointUrl: "https://api.sahyadri.example/customer-profile", authLevel: "OAUTH2", piiClass: "RESTRICTED", enabled: true },
+      { toolName: "case_create", description: "Create a governed service case", endpointUrl: "https://api.sahyadri.example/cases", authLevel: "MTLS", piiClass: "CONFIDENTIAL", enabled: true },
+      { toolName: "appointment_slots", description: "Find the next available appointment", endpointUrl: "https://api.sahyadri.example/scheduling/slots", authLevel: "API_KEY", piiClass: "INTERNAL", enabled: true }
+    ],
+    schemas: [
+      { name: "Service outcome", description: "Disposition, category, and whether a human took over.", webhookUrl: "https://events.sahyadri.example/holos/outcome", enabled: true, fields: [{ name: "disposition" }, { name: "handoff_reason" }, { name: "sentiment" }] },
+      { name: "Follow-up commitment", description: "Record a promised follow-up and owner.", webhookUrl: "https://events.sahyadri.example/holos/follow-up", enabled: true, fields: [{ name: "follow_up_at" }, { name: "owner_queue" }] }
+    ],
+    extractions: [
+      { sessionId: "sess-b209", evaluatedAt: iso(8), fieldValues: { disposition: "specialist_handoff", handoff_reason: "payment hardship", sentiment: "concerned" } },
+      { sessionId: "sess-d888", evaluatedAt: iso(22), fieldValues: { disposition: "contained", claim_reference: "CLM-10294", sentiment: "neutral" } }
+    ]
+  };
+
+  try {
+    if (window.sessionStorage.getItem("holos-preview-prior-tenant") === null) {
+      var storedTenant = window.localStorage.getItem("holos-tenant");
+      window.sessionStorage.setItem("holos-preview-prior-tenant", storedTenant || "__empty__");
+    }
+    window.localStorage.setItem("holos-tenant", tenantId);
+  } catch (ignore) { }
+
+  window.fetch = function (input, init) {
+    var raw = typeof input === "string" ? input : input && input.url;
+    var url = raw ? new URL(raw, window.location.origin) : null;
+    if (!url || url.origin !== window.location.origin) return nativeFetch(input, init);
+
+    var method = String((init && init.method) || (input && input.method) || "GET").toUpperCase();
+    var body = readBody(init);
+    var path = url.pathname;
+
+    if (path === "/api/session") return json({ authenticated: true, kind: "workspace", tenantId: tenantId, account: "Sahyadri Group" });
+    if (path === "/api/v1/admin/dashboard") return json(dashboard());
+    if (path === "/api/v1/voice/twilio/demo-call") return json({ callSid: "preview-call-2048", status: "PREVIEW_ONLY" });
+    var tenantPrefix = "/api/v1/tenants/";
+    if (path.indexOf(tenantPrefix) !== 0) return nativeFetch(input, init);
+    var tenantPath = path.slice(tenantPrefix.length);
+    var separator = tenantPath.indexOf("/");
+    if (separator < 0) return nativeFetch(input, init);
+
+    // Agent Builder starts with its own placeholder tenant. In preview mode all
+    // tenant-scoped reads intentionally resolve to the same in-memory workspace.
+    return previewRequest(tenantPath.slice(separator), method, body, url);
+  };
+
+  function previewRequest(path, method, body, url) {
+    if (path === "/phone-numbers") return json(phoneNumbers());
+    if (path === "/telephony-credentials") return json([{ provider: "TWILIO", enabled: true, fromNumber: "+91 80 4567 9012" }]);
+    if (path === "/onboarding") return json({ completedCount: 4, applicableCount: 5, steps: [
+      { applicable: true, complete: true, label: "Connect a call provider", note: "Twilio sandbox connected" },
+      { applicable: true, complete: true, label: "Bind a phone number", note: "+91 80 4567 9012 is routed" },
+      { applicable: true, complete: true, label: "Publish an agent", note: "Card safety v3 is production" },
+      { applicable: true, complete: true, label: "Add knowledge", note: "Three sources are searchable" },
+      { applicable: true, complete: false, label: "Invite a reviewer", note: "Add a QA owner before going live" }
+    ] });
+
+    if (path === "/agents" && method === "GET") return json(agents);
+    if (path === "/agents" && method === "POST") return createAgent(body);
+    var agentMatch = path.match(/^\/agents\/([^/]+)(?:\/versions(?:\/([^/]+))?(?:\/(promote|test-sessions))?)?$/);
+    if (agentMatch) return agentRequest(decodeURIComponent(agentMatch[1]), agentMatch[2] && decodeURIComponent(agentMatch[2]), agentMatch[3], method, body);
+    if (/^\/test-sessions\/[^/]+\/turns$/.test(path) && method === "POST") {
+      return json({
+        status: "COMPLETED",
+        flowComplete: true,
+        message: "Preview response: identity confirmed, policy checked, and the selected workflow is ready for review."
+      });
+    }
+    if (/^\/test-sessions\/[^/]+$/.test(path) && method === "DELETE") return new Response(null, { status: 204 });
+
+    if (path === "/dlt-registration") return json({ status: "TEMPLATE_APPROVED", dltPlatform: "AIRTEL_SMARTPING", companyName: "Sahyadri Group Pvt Ltd", principalEntityId: "110200001234567890", desiredSenderId: "SAHYAD", approvedSenderId: "SAHYAD", dltTemplateId: "1107100000001234567", nextStepGuidance: "Everything is approved. Review your sender account, then activate SMS delivery." });
+
+    if (path === "/knowledge-bases") return method === "GET" ? json(data.knowledgeBases) : json({ knowledgeBaseId: "kb-local-" + (++id), name: body.name || "New knowledge base", sourceType: body.sourceType || "TEXT", lastSyncedAt: iso(0) });
+    var searchMatch = path.match(/^\/knowledge-bases\/([^/]+)\/search$/);
+    if (searchMatch) return json(searchResults(decodeURIComponent(searchMatch[1]), url.searchParams.get("query") || ""));
+    if (path.indexOf("/knowledge-bases/") === 0) return json({ ok: true });
+
+    if (path === "/crm/connection") return json({ enabled: true, provider: "SALESFORCE", apiDomain: "https://sahyadri.my.salesforce.com" });
+    if (path === "/custom-tools") return json(data.customTools);
+    if (path === "/post-call-analysis/schemas") return json(data.schemas);
+    if (path === "/post-call-analysis/results") return json(data.extractions);
+
+    if (path === "/api-keys") return method === "GET" ? json(data.keys) : json({ apiKey: "hl_preview_only_8u2k1m", id: "key-" + (++id) });
+    if (path === "/roles") return json(data.roles);
+    if (path === "/sso/connection") return json({ enabled: true, protocol: "OIDC", oidcIssuerUri: "https://login.sahyadri.example", oidcClientId: "holos-operations" });
+    if (path === "/webhooks") return json([
+      { id: "wh-01", targetUrl: "https://events.sahyadri.example/holos", eventTypes: ["CallCompleted", "HumanHandoff"], createdAt: iso(60 * 24 * 24) },
+      { id: "wh-02", targetUrl: "https://qa.sahyadri.example/score", eventTypes: ["PostCallAnalysisCompleted"], createdAt: iso(60 * 24 * 6) }
+    ]);
+
+    if (path.indexOf("/calls") === 0) return callRequest(path);
+    if (path === "/qa/portfolio") return json({ averageScore: 82.6, scoredResults: 124 });
+    if (path === "/qa/portfolio/flagged") return json([
+      { sessionId: "sess-b209", overallScore: 64, evaluatedAt: iso(8), criterionResults: { transcript_redaction: false } },
+      { sessionId: "sess-e533", overallScore: 67, evaluatedAt: iso(1), criterionResults: { handoff_context: false } }
+    ]);
+    if (path === "/campaigns") return json([{ name: "KYC re-verification", status: "LIVE" }, { name: "Meter-read follow-up", status: "PAUSED" }, { name: "Policy renewal", status: "LIVE" }]);
+    if (path === "/billing/invoices") return json([{ id: "INV-2841", status: "PAID", amountPaise: 230400 }, { id: "INV-2842", status: "OPEN", amountPaise: 48200 }]);
+    if (path === "/billing/account") return json({ plan: "Scale", currency: "INR" });
+    if (path === "/profile") return json({ industry: "FINANCIAL_SERVICES", displayName: "Sahyadri Group" });
+    if (path === "/financial-services/requests") return json([{ workflowKey: "card_block", externalReference: "CB-2048" }, { workflowKey: "loan_missed_payment_inquiry", externalReference: "LN-8821" }, { workflowKey: "claim_status_inquiry", externalReference: "CLM-10294" }]);
+
+    return json({ ok: true, preview: true });
+  }
+
+  function agentRequest(agentId, versionId, action, method, body) {
+    var list = versions[agentId] || [];
+    if (!versionId && method === "GET") return json(list.map(compactVersion));
+    if (!versionId && method === "POST") {
+      var created = version(findAgent(agentId), "draft", list.length + 1);
+      created.versionId = agentId + "-v" + (list.length + 1);
+      created.graph = body.graph || created.graph;
+      list.unshift(created); versions[agentId] = list;
+      return json(created);
+    }
+    var current = list.find(function (item) { return item.versionId === versionId; }) || list[0];
+    if (!current) return json({ detail: "Preview agent version not found." }, 404);
+    if (action === "promote" && method === "POST") { current.status = body.target || "STAGING"; current.promotedBy = body.promotedBy || "preview.operator"; return json(current); }
+    if (action === "test-sessions" && method === "POST") return json({ testSessionId: "preview-test-" + agentId });
+    if (method === "PUT") { current.graph = body.graph || current.graph; return json(current); }
+    return json(current);
+  }
+
+  function createAgent(body) {
+    var slug = String(body.name || "new-agent").trim().toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "") || "new-agent";
+    var item = agent(slug + "-" + (++id), body.name || "New agent", body.industry || "CONSUMER_SERVICES", "service_request", "#69c4d3");
+    agents.push(item); versions[item.agentId] = [version(item, "draft", 1)];
+    return json(item);
+  }
+
+  function callRequest(path) {
+    var transcriptMatch = path.match(/^\/calls\/([^/]+)\/transcript$/);
+    if (transcriptMatch) return json({ entries: transcript(decodeURIComponent(transcriptMatch[1])) });
+    return json({ content: calls, totalElements: calls.length, totalPages: 1, number: 0 });
+  }
+
+  function json(body, status) {
+    return Promise.resolve(new Response(body == null ? null : JSON.stringify(body), { status: status || 200, headers: { "Content-Type": "application/json" } }));
+  }
+
+  function readBody(init) {
+    if (!init || !init.body || typeof init.body !== "string") return {};
+    try { return JSON.parse(init.body); } catch (ignore) { return {}; }
+  }
+
+  function agent(agentId, name, industry, workflowKey, tone) {
+    return { agentId: agentId, name: name, industry: industry, workflowKey: workflowKey, tone: tone, createdAt: iso(60 * 24 * 40) };
+  }
+
+  function version(item, status, number) {
+    return {
+      versionId: item.agentId + "-v" + number,
+      versionNumber: "v" + number,
+      status: status === "production" ? "PRODUCTION" : "DRAFT",
+      agentType: "CONVERSATION_FLOW",
+      graph: {
+        nodes: [
+          { id: "intake", phase: "INTAKE", workflowKey: item.workflowKey },
+          { id: "verify", phase: "IDENTITY", workflowKey: "customer_authentication" },
+          { id: "action", phase: "ACTION", workflowKey: item.workflowKey },
+          { id: "handoff", phase: "HANDOFF", workflowKey: "human_handoff" }
+        ],
+        edges: [{ from: "intake", to: "verify" }, { from: "verify", to: "action" }, { from: "action", to: "handoff" }]
+      },
+      voiceId: "nova-operations", languageCode: "en-IN", llmModel: "gpt-4o-mini",
+      welcomeMessage: "Hello, you are speaking with the " + item.name + " team. How can I help?",
+      whoSpeaksFirst: "AGENT", pauseBeforeSpeakingMs: 350, interruptionSensitivity: 72,
+      reminderIntervalSeconds: 12, reminderCount: 2, voicemailDetectionEnabled: true,
+      ivrHangupEnabled: true, dataRetentionPolicy: "DAYS_90", piiHandling: "EVERYTHING_EXCEPT_PII",
+      dynamicVariables: { customer_tier: "verified", operating_region: "IN" }
+    };
+  }
+
+  function findAgent(agentId) { return agents.find(function (item) { return item.agentId === agentId; }) || agents[0]; }
+  function compactVersion(item) { return { versionId: item.versionId, versionNumber: item.versionNumber, status: item.status, agentType: item.agentType }; }
+  function call(sessionId, callerPhoneNumber, currentIntent, status, durationSeconds, minutesAgo, escalationRequired, escalationReason) {
+    return { sessionId: sessionId, callerPhoneNumber: callerPhoneNumber, currentIntent: currentIntent, status: status, durationSeconds: durationSeconds, startedAt: iso(minutesAgo), escalationRequired: escalationRequired, escalationReason: escalationReason || null };
+  }
+
+  function phoneNumbers() {
+    return [
+      { id: "num-01", phoneNumber: "+91 80 4567 9012", provider: "TWILIO", agentId: "card-safety" },
+      { id: "num-02", phoneNumber: "+91 80 4567 9013", provider: "TWILIO", agentId: "guest-operations" },
+      { id: "num-03", phoneNumber: "+91 80 4567 9014", provider: "TWILIO", agentId: "outage-desk" }
+    ];
+  }
+
+  function dashboard() {
+    return {
+      generatedAt: iso(0), activeCalls: 3, completedCalls: 125, totalCalls: 128, escalations: 7, blockedCardCases: 4, averageHandlingTimeSeconds: 192,
+      intents: { CARD_BLOCK: 34, LOAN_MISSED_PAYMENT_INQUIRY: 29, OUTAGE_REPORT: 23, CLAIM_STATUS_INQUIRY: 19, ORDER_STATUS: 15, APPOINTMENT_SCHEDULING: 8 },
+      calls: calls.map(function (item) { return { sessionId: item.sessionId, callerPhoneNumber: item.callerPhoneNumber, customerId: "cust-" + item.sessionId.slice(-4), intent: item.currentIntent, status: item.status, handlingTimeSeconds: item.durationSeconds, startedAt: item.startedAt, lastToolName: item.currentIntent === "card_block" ? "card_block" : "customer_profile", lastToolReference: "ref-" + item.sessionId.slice(-4), escalationRequired: item.escalationRequired, escalationReason: item.escalationReason }; }),
+      blockedCardCaseRows: [
+        { caseId: "CB-2048", callSessionId: "sess-a34f", customerId: "cust-a34f", status: "BLOCKED", maskedCardReference: "**** 4242", reason: "Card reported lost", createdAt: iso(3) },
+        { caseId: "CB-2031", callSessionId: "sess-j124", customerId: "cust-j124", status: "REPLACEMENT_REQUESTED", maskedCardReference: "**** 1108", reason: "Unrecognised transaction", createdAt: iso(54) }
+      ],
+      auditLogs: [
+        { eventId: "evt-9428", type: "CardBlocked", aggregateId: "sess-a34f", status: "PUBLISHED", occurredAt: iso(3), payloadJson: "{\"case\":\"CB-2048\",\"redacted\":true}" },
+        { eventId: "evt-9427", type: "CustomerAuthenticated", aggregateId: "sess-b209", status: "PUBLISHED", occurredAt: iso(8), payloadJson: "{\"channel\":\"VOICE\",\"method\":\"OTP\"}" },
+        { eventId: "evt-9426", type: "AgentTransferred", aggregateId: "sess-b209", status: "PUBLISHED", occurredAt: iso(8), payloadJson: "{\"queue\":\"loan-specialists\"}" },
+        { eventId: "evt-9425", type: "OutcomePresented", aggregateId: "sess-d888", status: "PUBLISHED", occurredAt: iso(22), payloadJson: "{\"intent\":\"claim_status_inquiry\"}" }
+      ]
+    };
+  }
+
+  function transcript(sessionId) {
+    var topic = sessionId === "sess-b209" ? "I need to review my EMI payment options." : "I need help with my current service request.";
+    return [
+      { speaker: "Customer", redactedText: topic },
+      { speaker: "Agent", redactedText: "I can help. Before I access account details, I will verify your identity through the secure code sent to your registered number." },
+      { speaker: "System", redactedText: "OTP verified. Policy boundary satisfied." },
+      { speaker: "Agent", redactedText: sessionId === "sess-b209" ? "I have prepared the payment-plan options and am bringing in a loan specialist with the completed context." : "Your request is resolved and the outcome has been recorded." }
+    ];
+  }
+
+  function searchResults(baseId, query) {
+    return [
+      { score: .94, chunk: { sourceRef: baseId === "kb-policy" ? "consent-playbook-7" : "operations-handbook", content: "Verify the caller before showing any account-specific information. If the request is outside the approved tool scope, explain the next step and offer a human handoff." } },
+      { score: .81, chunk: { sourceRef: "service-standards", content: "Every customer outcome is written to the audit trail with the workflow key, the responsible tool, and the reason a specialist was involved." } }
+    ];
+  }
+
+  function mountPreviewChrome() {
+    document.body.dataset.illustrativePreview = "true";
+    var meta = document.querySelector(".product-header-meta");
+    if (meta && !meta.querySelector(".workspace-preview-badge")) {
+      var badge = document.createElement("span");
+      badge.className = "workspace-preview-badge";
+      badge.innerHTML = "<i></i> Preview data <a href=\"" + cleanUrl() + "?demo=0\">Use live view</a>";
+      meta.insertBefore(badge, meta.firstChild);
+    }
+  }
+
+  function cleanUrl() {
+    var url = new URL(window.location.href);
+    url.search = "";
+    return url.pathname + url.hash;
+  }
+
+  function mountKnowledgePreview() {
+    if (window.location.pathname !== "/knowledge") return;
+    window.setTimeout(function () {
+      var row = document.querySelector("#kb-rows [data-kb]");
+      if (row) row.click();
+    }, 100);
+  }
+
+  function mountVoicePreview() {
+    if (window.location.pathname !== "/voice/demo" && window.location.pathname !== "/voice-demo.html") return;
+    window.setTimeout(function () {
+      try {
+        var transcriptEl = document.querySelector("#transcript");
+        var emptyEl = document.querySelector("#transcriptEmpty");
+        if (!transcriptEl || !emptyEl || transcriptEl.querySelector(".message")) return;
+        emptyEl.hidden = true;
+        [
+          ["System", "Illustrative session loaded. Secure verification and redaction are enabled."],
+          ["Customer", "I need to block my card and request a replacement."],
+          ["Agent", "I have verified your identity. I am blocking the card ending 4242 and opening a replacement request."],
+          ["System", "Tool completed: card_block. Audit event published."],
+          ["Agent", "The card is blocked. Your replacement request is recorded as CB-2048, and a specialist will only join if you need further help."]
+        ].forEach(function (message, index) { transcriptEl.appendChild(voiceMessage(message[0], message[1], index + 1)); });
+        document.body.dataset.voiceState = "connected";
+        var status = document.querySelector("#status"); if (status) status.textContent = "Illustrative active session";
+        var dot = document.querySelector("#voiceStatusDot"); if (dot) dot.style.background = "var(--product-green)";
+        document.querySelectorAll("[data-voice-stage], [data-mobile-voice-stage]").forEach(function (item) { item.classList.toggle("is-complete", true); item.classList.toggle("is-active", item.getAttribute("data-voice-stage") === "act" || item.getAttribute("data-mobile-voice-stage") === "act"); });
+      } finally {
+        // Product motion intentionally begins hidden. The preview mounts after
+        // it, but this prevents a failed browser animation from obscuring a
+        // usable local example.
+        document.querySelectorAll(".product-header-inner, [data-product-reveal]").forEach(function (element) {
+          element.style.opacity = "1";
+          element.style.transform = "none";
+          element.style.filter = "none";
+        });
+      }
+    }, 720);
+  }
+
+  function voiceMessage(speaker, text, number) {
+    var article = document.createElement("article"); article.className = "message " + speaker.toLowerCase() + " is-visible";
+    article.innerHTML = "<div class=\"message-meta\"><strong>" + speaker + "</strong><span>" + String(number).padStart(2, "0") + "</span></div><div class=\"message-body\"></div>";
+    article.querySelector(".message-body").textContent = text;
+    return article;
+  }
+
+  function mountAgentLibrary() {
+    if (window.location.pathname !== "/graph-editor.html") return;
+    var root = document.querySelector("#graph-editor-root");
+    if (!root || document.querySelector(".demo-agent-library")) return;
+    var section = document.createElement("section");
+    section.className = "demo-agent-library";
+    section.innerHTML = "<div class=\"demo-agent-library-copy\"><span class=\"product-kicker\">Local starter portfolio</span><h2>Ten ready-to-configure agents.</h2><p>Each example is isolated to this preview browser. Pick one to load its versioned conversation graph into Agent Builder.</p></div><div class=\"demo-agent-grid\"></div>";
+    var grid = section.querySelector(".demo-agent-grid");
+    agents.forEach(function (item) {
+      var button = document.createElement("button");
+      button.type = "button"; button.className = "demo-agent-card"; button.dataset.agentId = item.agentId; button.style.setProperty("--demo-agent-tone", item.tone);
+      button.innerHTML = "<strong>" + item.name + "</strong><span>" + item.industry.replace(/_/g, " ") + "</span>";
+      button.addEventListener("click", function () { selectDemoAgent(item.agentId, button); });
+      grid.appendChild(button);
+    });
+    root.parentNode.insertBefore(section, root);
+    // The graph editor intentionally opens with a first-run explainer. In the
+    // local preview, open its safe example graph so the populated builder is
+    // visible immediately rather than obscured by onboarding.
+    window.setTimeout(function () {
+      var exampleButton = Array.prototype.slice.call(document.querySelectorAll(".graph-editor button")).find(function (candidate) {
+        return candidate.textContent.trim() === "Load an example graph";
+      });
+      if (exampleButton) exampleButton.click();
+    }, 90);
+    window.setTimeout(function () { selectDemoAgent(agents[0].agentId, grid.querySelector("button")); }, 360);
+  }
+
+  function selectDemoAgent(agentId, button) {
+    document.querySelectorAll(".demo-agent-card").forEach(function (card) { card.classList.toggle("is-selected", card === button); });
+    var agentSelect = Array.prototype.slice.call(document.querySelectorAll(".graph-editor select")).find(function (select) { return Array.prototype.slice.call(select.options).some(function (option) { return option.value === agentId; }); });
+    if (!agentSelect) {
+      var sidebarExpand = document.querySelector(".graph-editor .sidebar-expand");
+      if (sidebarExpand && !sidebarExpand.dataset.demoExpanded) {
+        sidebarExpand.dataset.demoExpanded = "true";
+        sidebarExpand.click();
+        window.setTimeout(function () { selectDemoAgent(agentId, button); }, 180);
+        return;
+      }
+      var tenantInput = document.querySelector(".graph-editor .agent-sidebar input");
+      if (tenantInput && tenantInput.value !== tenantId) {
+        setNativeValue(tenantInput, tenantId);
+        window.setTimeout(function () { selectDemoAgent(agentId, button); }, 180);
+        return;
+      }
+      var listButton = Array.prototype.slice.call(document.querySelectorAll(".graph-editor button")).find(function (candidate) { return candidate.textContent.trim() === "List"; });
+      if (listButton && !listButton.dataset.demoListed) {
+        listButton.dataset.demoListed = "true";
+        listButton.click();
+      }
+      window.setTimeout(function () { selectDemoAgent(agentId, button); }, 180);
+      return;
+    }
+    setNativeValue(agentSelect, agentId);
+    window.setTimeout(function () {
+      var version = versions[agentId] && versions[agentId][0];
+      var versionSelect = Array.prototype.slice.call(document.querySelectorAll(".graph-editor select")).find(function (select) { return version && Array.prototype.slice.call(select.options).some(function (option) { return option.value === version.versionId; }); });
+      if (!versionSelect) return;
+      setNativeValue(versionSelect, version.versionId);
+      var load = Array.prototype.slice.call(document.querySelectorAll(".graph-editor button")).find(function (candidate) { return candidate.textContent.trim() === "Load into canvas" || candidate.textContent.trim() === "Load"; });
+      if (load) load.click();
+    }, 220);
+  }
+
+  function setNativeValue(control, value) {
+    var prototype = control instanceof HTMLSelectElement ? HTMLSelectElement.prototype : HTMLInputElement.prototype;
+    var descriptor = Object.getOwnPropertyDescriptor(prototype, "value");
+    if (descriptor && descriptor.set) descriptor.set.call(control, value);
+    else control.value = value;
+    control.dispatchEvent(new Event("input", { bubbles: true }));
+    control.dispatchEvent(new Event("change", { bubbles: true }));
+  }
+
+  document.addEventListener("DOMContentLoaded", function () {
+    mountPreviewChrome(); mountKnowledgePreview(); mountAgentLibrary();
+  });
+  window.addEventListener("load", mountVoicePreview);
+})();

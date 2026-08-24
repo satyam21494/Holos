@@ -10,11 +10,18 @@
   <link rel="stylesheet" href="/assets/foundation.css?v=20260820d">
   <link rel="stylesheet" href="/assets/product-shell.css?v=20260820d">
   <link rel="stylesheet" href="/assets/console.css?v=20260820d">
+  <link rel="stylesheet" href="/assets/setup-shell.css?v=20260824c">
+  <link rel="stylesheet" href="/assets/workspace-shell.css?v=20260824a">
+  <link rel="stylesheet" href="/assets/workspace-demo.css?v=20260824a">
+  <script defer src="/assets/lucide-0.468.0.min.js"></script>
+  <script defer src="/assets/workspace-demo.js?v=20260824a"></script>
   <script defer src="/assets/site.js?v=20260820d"></script>
   <script defer src="/assets/session.js?v=20260820d"></script>
+  <script defer src="/assets/setup-shell.js?v=20260824d"></script>
+  <script defer src="/assets/workspace-shell.js?v=20260824a"></script>
   <script defer src="/assets/dlt.js?v=20260820d"></script>
 </head>
-<body class="product-page">
+<body class="product-page workspace-page setup-page">
 <a class="skip-link" href="#dlt-main">Skip to SMS registration</a>
 
 <header class="product-header">
@@ -25,10 +32,11 @@
       <small>SMS registration</small>
     </a>
     <nav class="product-nav" aria-label="Product navigation">
+      <a href="/admin/dashboard"><i data-lucide="layout-dashboard"></i><span>Dashboard</span></a>
       <a href="/console"><i data-lucide="phone-outgoing"></i><span>Setup</span></a>
       <a href="/knowledge"><i data-lucide="book-open"></i><span>Knowledge</span></a>
       <a href="/operations"><i data-lucide="activity"></i><span>Operations</span></a>
-      <a href="/sms-registration" aria-current="page"><i data-lucide="message-square"></i><span>SMS</span></a>
+      <a href="/sms-registration"><i data-lucide="message-square"></i><span>SMS</span></a>
       <a href="/integrations"><i data-lucide="plug"></i><span>Integrations</span></a>
       <a href="/settings"><i data-lucide="settings"></i><span>Settings</span></a>
       <a href="/graph-editor.html"><i data-lucide="workflow"></i><span>Agent builder</span></a>
@@ -44,8 +52,9 @@
   </div>
 </header>
 
-<main class="console-main" id="dlt-main">
+<main class="console-main setup-main" id="dlt-main">
 
+  <section class="setup-context">
   <div class="console-intro">
     <span class="product-kicker">India · DLT</span>
     <h1>Register before you can send SMS.</h1>
@@ -57,11 +66,25 @@
     </p>
   </div>
 
-  <div class="tenant-bar">
+  <div class="setup-context-tools">
+  <div class="tenant-bar setup-context-bar">
     <label for="tenant-id">Workspace</label>
     <input id="tenant-id" placeholder="acme-bank" autocomplete="off" spellcheck="false">
     <button class="btn" type="button" id="load-workspace">Load</button>
   </div>
+  <div class="setup-state-wrap">
+    <span class="setup-state-label">Pipeline preview</span>
+    <div class="setup-state-switch" role="tablist" aria-label="Preview DLT pipeline states" data-setup-state-control data-setup-target="dlt-flow">
+      <button type="button" role="tab" aria-selected="true" data-setup-state="live">Live</button>
+      <button type="button" role="tab" aria-selected="false" data-setup-state="empty">Not started</button>
+      <button type="button" role="tab" aria-selected="false" data-setup-state="loading">Waiting</button>
+      <button type="button" role="tab" aria-selected="false" data-setup-state="error">Blocked</button>
+    </div>
+  </div>
+  </div>
+  </section>
+
+  <div class="setup-flow" id="dlt-flow">
 
   <!-- Progress across a pipeline that is strictly forward and mostly external. Showing all seven
        steps at once is the point: a compliance officer needs to see how much is left and which of
@@ -77,6 +100,11 @@
 
   <div id="dlt-panel"></div>
   <div class="note" id="dlt-note" hidden></div>
+  <details class="setup-delta">
+    <summary>DLT pipeline design delta</summary>
+    <p>Every pipeline step now makes ownership visible: either Holos is ready for a value, the workspace must act, or the DLT platform is reviewing an approval. The server remains the source of truth for the actual registration status.</p>
+  </details>
+  </div>
 </main>
 
 </body>

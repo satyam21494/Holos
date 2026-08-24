@@ -10,12 +10,18 @@
   <link rel="stylesheet" href="/assets/foundation.css?v=20260809j">
   <link rel="stylesheet" href="/assets/product-shell.css?v=20260809j">
   <link rel="stylesheet" href="/assets/voice.css?v=20260809j">
-  <script defer src="https://unpkg.com/lucide@0.468.0/dist/umd/lucide.min.js"></script>
+  <link rel="stylesheet" href="/assets/setup-shell.css?v=20260824c">
+  <link rel="stylesheet" href="/assets/workspace-shell.css?v=20260824a">
+  <link rel="stylesheet" href="/assets/workspace-demo.css?v=20260824a">
+  <script defer src="/assets/lucide-0.468.0.min.js"></script>
+  <script defer src="/assets/workspace-demo.js?v=20260824a"></script>
   <script defer src="/assets/site.js?v=20260809j"></script>
+  <script defer src="/assets/setup-shell.js?v=20260824d"></script>
   <script defer src="/assets/product-motion.js?v=20260809j"></script>
+  <script defer src="/assets/workspace-shell.js?v=20260824a"></script>
   <script defer src="/assets/voice-demo.js?v=20260809j"></script>
 </head>
-<body class="product-page voice-page" data-media-endpoint="/media-stream" data-voice-state="disconnected">
+<body class="product-page workspace-page voice-page setup-page setup-page--voice" data-media-endpoint="/media-stream" data-voice-state="disconnected">
 <a class="skip-link" href="#voice-workspace">Skip to voice lab</a>
 
 <header class="product-header">
@@ -34,7 +40,7 @@
       <a href="/integrations"><i data-lucide="plug"></i><span>Integrations</span></a>
       <a href="/settings"><i data-lucide="settings"></i><span>Settings</span></a>
       <a href="/graph-editor.html"><i data-lucide="workflow"></i><span>Agent builder</span></a>
-      <a href="/voice/demo" aria-current="page"><i data-lucide="audio-lines"></i><span>Voice lab</span></a>
+      <a href="/voice/demo"><i data-lucide="audio-lines"></i><span>Voice lab</span></a>
       <a href="/api-docs.html"><i data-lucide="braces"></i><span>API</span></a>
     </nav>
     <div class="product-header-meta">
@@ -204,6 +210,11 @@
     </div>
   </aside>
 </main>
+
+<details class="setup-delta voice-delta">
+  <summary>Voice lab reconciliation note</summary>
+  <p>The numbered session route and progressive reveal remain the correct voice-specific patterns. A future Operate pass can add evidence rows for completed voice sessions and the shared state control without replacing the live conversation surface.</p>
+</details>
 
 <footer class="product-footer">
   <a class="product-footer-brand" href="/" aria-label="Holos home">

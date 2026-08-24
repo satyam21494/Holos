@@ -10,11 +10,18 @@
   <link rel="stylesheet" href="/assets/foundation.css?v=20260820a">
   <link rel="stylesheet" href="/assets/product-shell.css?v=20260820a">
   <link rel="stylesheet" href="/assets/console.css?v=20260820a">
+  <link rel="stylesheet" href="/assets/setup-shell.css?v=20260824c">
+  <link rel="stylesheet" href="/assets/workspace-shell.css?v=20260824a">
+  <link rel="stylesheet" href="/assets/workspace-demo.css?v=20260824a">
+  <script defer src="/assets/lucide-0.468.0.min.js"></script>
+  <script defer src="/assets/workspace-demo.js?v=20260824a"></script>
   <script defer src="/assets/site.js?v=20260820a"></script>
   <script defer src="/assets/session.js?v=20260820a"></script>
+  <script defer src="/assets/setup-shell.js?v=20260824d"></script>
+  <script defer src="/assets/workspace-shell.js?v=20260824a"></script>
   <script defer src="/assets/console.js?v=20260820a"></script>
 </head>
-<body class="product-page">
+<body class="product-page workspace-page setup-page">
 <a class="skip-link" href="#console-main">Skip to the console</a>
 
 <header class="product-header">
@@ -25,7 +32,8 @@
       <small>Console</small>
     </a>
     <nav class="product-nav" aria-label="Product navigation">
-      <a href="/console" aria-current="page"><i data-lucide="phone-outgoing"></i><span>Setup</span></a>
+      <a href="/admin/dashboard"><i data-lucide="layout-dashboard"></i><span>Dashboard</span></a>
+      <a href="/console"><i data-lucide="phone-outgoing"></i><span>Setup</span></a>
       <a href="/knowledge"><i data-lucide="book-open"></i><span>Knowledge</span></a>
       <a href="/operations"><i data-lucide="activity"></i><span>Operations</span></a>
       <a href="/sms-registration"><i data-lucide="message-square"></i><span>SMS</span></a>
@@ -44,8 +52,9 @@
   </div>
 </header>
 
-<main class="console-main" id="console-main">
+<main class="console-main setup-main" id="console-main">
 
+  <section class="setup-context">
   <div class="console-intro">
     <span class="product-kicker">Setup</span>
     <h1>Get a number answering.</h1>
@@ -56,12 +65,26 @@
     </p>
   </div>
 
-  <div class="tenant-bar">
+  <div class="setup-context-tools">
+  <div class="tenant-bar setup-context-bar">
     <label for="tenant-id">Workspace</label>
     <input id="tenant-id" placeholder="acme-bank" autocomplete="off" spellcheck="false">
     <button class="btn" type="button" id="load-workspace">Load</button>
     <a class="btn" href="/signup">Create a workspace</a>
   </div>
+  <div class="setup-state-wrap">
+    <span class="setup-state-label">Surface preview</span>
+    <div class="setup-state-switch" role="tablist" aria-label="Preview setup surface states" data-setup-state-control data-setup-target="console-flow">
+      <button type="button" role="tab" aria-selected="true" data-setup-state="live">Live</button>
+      <button type="button" role="tab" aria-selected="false" data-setup-state="empty">Empty</button>
+      <button type="button" role="tab" aria-selected="false" data-setup-state="loading">Loading</button>
+      <button type="button" role="tab" aria-selected="false" data-setup-state="error">Error</button>
+    </div>
+  </div>
+  </div>
+  </section>
+
+  <div class="setup-flow" id="console-flow">
 
   <!-- Getting started: every step here is computed server-side from real state (see
        com.holos.onboarding.OnboardingService) — never a separate tracked checklist that could
@@ -141,7 +164,7 @@
 
   <div class="steps">
 
-    <details class="step" id="step-carrier">
+    <details class="step sidebar-details" id="step-carrier">
       <summary>
         <span class="step-state" aria-hidden="true">
           <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"><path d="M3 8.5l3.5 3.5L13 5"/></svg>
@@ -203,7 +226,7 @@
       </div>
     </details>
 
-    <details class="step" id="step-numbers">
+    <details class="step sidebar-details" id="step-numbers">
       <summary>
         <span class="step-state" aria-hidden="true">
           <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"><path d="M3 8.5l3.5 3.5L13 5"/></svg>
@@ -222,7 +245,7 @@
       </div>
     </details>
 
-    <details class="step" id="step-agent">
+    <details class="step sidebar-details" id="step-agent">
       <summary>
         <span class="step-state" aria-hidden="true">
           <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"><path d="M3 8.5l3.5 3.5L13 5"/></svg>
@@ -244,6 +267,12 @@
       </div>
     </details>
 
+  </div>
+
+  <details class="setup-delta">
+    <summary>Setup surface design delta</summary>
+    <p>Older tenant bars, flat cards, and standalone step rows now use the same workspace context, state control, evidence density, and progressive disclosure patterns as Holos Operate. The call path remains the setup-specific signature because it reflects the real inbound routing boundary.</p>
+  </details>
   </div>
 </main>
 
