@@ -20,12 +20,16 @@ import {
   ApiError,
   createAgent,
   createConversationFlowVersion,
+  createSinglePromptVersion,
   getVersion,
+  listAgentTools,
   listAgents,
   listVersions,
+  publishVersion,
   promoteVersion,
   updateDraftVersion,
   type AgentDefinitionDto,
+  type AgentToolDto,
   type AgentVersionDto,
   type AgentVersionStatus,
   type DataRetentionPolicy,
@@ -80,6 +84,10 @@ function GraphEditorAppInner() {
   const [agentId, setAgentId] = useState("");
   const [versions, setVersions] = useState<AgentVersionDto[]>([]);
   const [versionId, setVersionId] = useState("");
+  const [agentType, setAgentType] = useState<"SINGLE_PROMPT" | "CONVERSATION_FLOW">("CONVERSATION_FLOW");
+  const [promptText, setPromptText] = useState("");
+  const [availableTools, setAvailableTools] = useState<AgentToolDto[]>([]);
+  const [toolBindings, setToolBindings] = useState<string[]>([]);
 
   const [newAgentName, setNewAgentName] = useState("");
   const [newAgentIndustry, setNewAgentIndustry] = useState("");
@@ -292,6 +300,8 @@ function GraphEditorAppInner() {
       setAgentId("");
       setVersions([]);
       setVersionId("");
+      setAvailableTools([]);
+      setToolBindings([]);
       setStatus({ kind: "success", message: `Found ${result.length} agent(s) for ${tenantId.trim()}.` });
     } catch (error) {
       setStatus({ kind: "error", message: error instanceof ApiError ? error.message : String(error) });
@@ -321,14 +331,20 @@ function GraphEditorAppInner() {
       setAgentId(selected);
       setVersions([]);
       setVersionId("");
+      setAvailableTools([]);
+      setToolBindings([]);
       if (!selected) {
         return;
       }
-      setStatus({ kind: "busy", message: "Loading versions…" });
+      setStatus({ kind: "busy", message: "Loading versions and tools…" });
       try {
-        const result = await listVersions(tenantId.trim(), selected);
+        const [result, tools] = await Promise.all([
+          listVersions(tenantId.trim(), selected),
+          listAgentTools(tenantId.trim(), selected),
+        ]);
         setVersions(result);
-        setStatus({ kind: "success", message: `Found ${result.length} version(s).` });
+        setAvailableTools(tools);
+        setStatus({ kind: "success", message: `Found ${result.length} version(s) and ${tools.length} tool(s).` });
       } catch (error) {
         setStatus({ kind: "error", message: error instanceof ApiError ? error.message : String(error) });
       }
@@ -341,21 +357,22 @@ function GraphEditorAppInner() {
       setStatus({ kind: "error", message: "Select a version to load first." });
       return;
     }
-    setStatus({ kind: "busy", message: "Loading graph…" });
+    setStatus({ kind: "busy", message: "Loading version…" });
     try {
       const version = await getVersion(tenantId.trim(), agentId, versionId);
-      if (version.agentType !== "CONVERSATION_FLOW" || !version.graph) {
-        setStatus({
-          kind: "error",
-          message: `Version ${version.versionNumber} is ${version.agentType} — it has no graph to load.`,
-        });
-        return;
-      }
-      const laid = layoutGraph(version.graph);
       autosaveArmed.current = false;
-      setNodes(laid.nodes);
-      setEdges(laid.edges);
+      setAgentType(version.agentType);
+      setPromptText(version.promptText ?? "");
+      if (version.agentType === "CONVERSATION_FLOW" && version.graph) {
+        const laid = layoutGraph(version.graph);
+        setNodes(laid.nodes);
+        setEdges(laid.edges);
+      } else {
+        setNodes([]);
+        setEdges([]);
+      }
       setInspectorNodeId(null);
+      setInspectorEdgeId(null);
       setVoiceId(version.voiceId ?? "");
       setLanguageCode(version.languageCode ?? "");
       setLlmModel(version.llmModel ?? "");
@@ -378,6 +395,7 @@ function GraphEditorAppInner() {
           ? Object.entries(version.dynamicVariables).map(([key, value]) => ({ key, value }))
           : [],
       );
+      setToolBindings(version.toolBindings ?? []);
       setAutosaveStatus("idle");
       // Deferred to the next tick so the state updates above land before autosave re-arms —
       // otherwise the effect below could fire on this very load as if it were a user edit.
@@ -386,7 +404,7 @@ function GraphEditorAppInner() {
       }, 0);
       setStatus({
         kind: "success",
-        message: `Loaded version ${version.versionNumber} (${version.status}) — layout is not stored server-side, so nodes are laid out fresh.`,
+        message: `Loaded version ${version.versionNumber} (${version.status}) — ${version.agentType === "SINGLE_PROMPT" ? "prompt editor" : "canvas"} ready.`,
       });
     } catch (error) {
       setStatus({ kind: "error", message: error instanceof ApiError ? error.message : String(error) });
@@ -398,17 +416,30 @@ function GraphEditorAppInner() {
       setStatus({ kind: "error", message: "Select (or create) an agent before saving." });
       return;
     }
-    const graph = toGraphDto(nodes, edges);
+    const graph = agentType === "CONVERSATION_FLOW" ? toGraphDto(nodes, edges) : null;
     setStatus({ kind: "busy", message: "Saving new draft version…" });
     try {
-      const created = await createConversationFlowVersion(
-        tenantId.trim(),
-        agentId,
-        graph,
-        { voiceId: voiceId.trim(), languageCode: languageCode.trim(), llmModel: llmModel.trim() },
-        behaviorConfigDto(),
-        dynamicVariablesRecord(),
-      );
+      const voiceConfig = { voiceId: voiceId.trim(), languageCode: languageCode.trim(), llmModel: llmModel.trim() };
+      const behavior = behaviorConfigDto();
+      const created = agentType === "SINGLE_PROMPT"
+        ? await createSinglePromptVersion(
+            tenantId.trim(),
+            agentId,
+            promptText.trim(),
+            voiceConfig,
+            behavior,
+            dynamicVariablesRecord(),
+            toolBindings,
+          )
+        : await createConversationFlowVersion(
+            tenantId.trim(),
+            agentId,
+            graph!,
+            voiceConfig,
+            behavior,
+            dynamicVariablesRecord(),
+            toolBindings,
+          );
       autosaveArmed.current = false;
       setVersions((current) => [created, ...current]);
       setVersionId(created.versionId);
@@ -417,7 +448,7 @@ function GraphEditorAppInner() {
       }, 0);
       setStatus({
         kind: "success",
-        message: `Saved as version ${created.versionNumber} (${created.status}) — versionId ${created.versionId}.`,
+        message: `Saved ${created.agentType === "SINGLE_PROMPT" ? "prompt" : "flow"} as version ${created.versionNumber} (${created.status}) — versionId ${created.versionId}.`,
       });
     } catch (error) {
       // FlowGraphValidator's own rejection message (e.g. a backward phase edge, or an unknown
@@ -432,6 +463,8 @@ function GraphEditorAppInner() {
     agentId,
     nodes,
     edges,
+    agentType,
+    promptText,
     voiceId,
     languageCode,
     llmModel,
@@ -446,6 +479,7 @@ function GraphEditorAppInner() {
     dataRetentionPolicy,
     piiHandling,
     dynamicVariables,
+    toolBindings,
   ]);
 
   /**
@@ -477,35 +511,58 @@ function GraphEditorAppInner() {
     }
   }, [tenantId, agentId, versionId, promoteTarget, promotedBy]);
 
+  const handlePublish = useCallback(async () => {
+    if (!versionId) {
+      setStatus({ kind: "error", message: "Select a version to publish first." });
+      return;
+    }
+    if (selectedVersion?.status !== "DRAFT") {
+      setStatus({ kind: "error", message: "Only a DRAFT version can be published." });
+      return;
+    }
+    if (!promotedBy.trim()) {
+      setStatus({ kind: "error", message: "Promoted by is required to publish a version." });
+      return;
+    }
+    setStatus({ kind: "busy", message: "Publishing version…" });
+    try {
+      const published = await publishVersion(tenantId.trim(), agentId, versionId, promotedBy.trim());
+      setVersions((current) => current.map((v) => (v.versionId === published.versionId ? published : v)));
+      setStatus({ kind: "success", message: `Version ${published.versionNumber} is live in production.` });
+    } catch (error) {
+      setStatus({ kind: "error", message: error instanceof ApiError ? error.message : String(error) });
+    }
+  }, [tenantId, agentId, versionId, promotedBy, selectedVersion]);
+
   /**
    * Autosave: behavior/compliance/dynamic-variable edits (and graph/voice edits alongside them)
    * write onto the loaded DRAFT in place via PUT, debounced so every keystroke doesn't fire a
    * request. Deliberately does nothing for a version that isn't DRAFT — promoting freezes it, and
    * AgentVersionService.updateDraft would 400 anyway; the sidebar's own hint explains this. Also
-   * skips a SINGLE_PROMPT version, since this canvas-driven editor has no prompt-text field to
-   * autosave alongside it.
+   * handles both graph and single-prompt drafts; only the active content contract differs.
    */
   useEffect(() => {
     if (!autosaveArmed.current || !tenantId.trim() || !agentId || !versionId) {
       return;
     }
-    if (!selectedVersion || selectedVersion.status !== "DRAFT" || selectedVersion.agentType !== "CONVERSATION_FLOW") {
+    if (!selectedVersion || selectedVersion.status !== "DRAFT") {
       return;
     }
     setAutosaveStatus("pending");
     const handle = window.setTimeout(async () => {
       setAutosaveStatus("saving");
       try {
-        const graph = toGraphDto(nodes, edges);
+        const graph = agentType === "CONVERSATION_FLOW" ? toGraphDto(nodes, edges) : null;
         const updated = await updateDraftVersion(
           tenantId.trim(),
           agentId,
           versionId,
-          null,
+          agentType === "SINGLE_PROMPT" ? promptText.trim() : null,
           graph,
           { voiceId: voiceId.trim(), languageCode: languageCode.trim(), llmModel: llmModel.trim() },
           behaviorConfigDto(),
           dynamicVariablesRecord(),
+          toolBindings,
         );
         setVersions((current) => current.map((v) => (v.versionId === updated.versionId ? updated : v)));
         setAutosaveStatus("saved");
@@ -519,6 +576,8 @@ function GraphEditorAppInner() {
   }, [
     nodes,
     edges,
+    agentType,
+    promptText,
     voiceId,
     languageCode,
     llmModel,
@@ -533,6 +592,7 @@ function GraphEditorAppInner() {
     dataRetentionPolicy,
     piiHandling,
     dynamicVariables,
+    toolBindings,
   ]);
 
   useEffect(() => {
@@ -586,6 +646,10 @@ function GraphEditorAppInner() {
           onLoadVersion={handleLoadVersion}
           onSaveAsNewVersion={handleSaveAsNewVersion}
           selectedVersionStatus={selectedVersion?.status}
+          agentType={agentType}
+          onAgentTypeChange={setAgentType}
+          promptText={promptText}
+          onPromptTextChange={setPromptText}
           voiceId={voiceId}
           onVoiceIdChange={setVoiceId}
           languageCode={languageCode}
@@ -597,6 +661,7 @@ function GraphEditorAppInner() {
           promotedBy={promotedBy}
           onPromotedByChange={setPromotedBy}
           onPromote={handlePromote}
+          onPublish={handlePublish}
           welcomeMessage={welcomeMessage}
           onWelcomeMessageChange={setWelcomeMessage}
           whoSpeaksFirst={whoSpeaksFirst}
@@ -619,21 +684,24 @@ function GraphEditorAppInner() {
           onPiiHandlingChange={setPiiHandling}
           dynamicVariables={dynamicVariables}
           onDynamicVariablesChange={setDynamicVariables}
+          availableTools={availableTools}
+          toolBindings={toolBindings}
+          onToolBindingsChange={setToolBindings}
           autosaveStatus={autosaveStatus}
         />
 
         <div className="graph-editor-main">
           <div className="graph-editor-toolbar">
-            <button type="button" onClick={addNode}>
+            <button type="button" onClick={addNode} disabled={agentType !== "CONVERSATION_FLOW"}>
               <span className="kbd-inline">N</span> Add node
             </button>
             <button type="button" onClick={() => fitView({ duration: 300 })}>
               <span className="kbd-inline">F</span> Fit view
             </button>
-            <button type="button" onClick={tidyLayout} disabled={nodes.length === 0}>
+            <button type="button" onClick={tidyLayout} disabled={agentType !== "CONVERSATION_FLOW" || nodes.length === 0}>
               <span className="kbd-inline">T</span> Tidy layout
             </button>
-            <button type="button" onClick={loadExample} className="graph-editor-toolbar-ghost">
+            <button type="button" onClick={loadExample} className="graph-editor-toolbar-ghost" disabled={agentType !== "CONVERSATION_FLOW"}>
               Load example
             </button>
             <div className="graph-editor-toolbar-spacer" />
@@ -654,40 +722,57 @@ function GraphEditorAppInner() {
           <TriggerBar tenantId={tenantId.trim()} agentId={agentId} />
 
           <div className="graph-editor-canvas" ref={canvasRef}>
-            <ReactFlow
-              nodes={canvasNodes}
-              edges={edges}
-              nodeTypes={NODE_TYPES}
-              onNodesChange={onNodesChange}
-              onEdgesChange={onEdgesChange}
-              onConnect={onConnect}
-              onNodeClick={onNodeClick}
-              onEdgeClick={onEdgeClick}
-              onPaneClick={onPaneClick}
-              defaultEdgeOptions={{ style: { stroke: "var(--product-signal, #e6ff63)", strokeWidth: 1.6 } }}
-              connectionLineStyle={{ stroke: "var(--product-signal, #e6ff63)", strokeWidth: 1.6 }}
-              fitView
-            >
-              <Background gap={22} size={1} color="rgba(255,255,255,0.08)" />
-              <Controls showInteractive={false} />
-              <MiniMap
-                pannable
-                zoomable
-                nodeColor={(node) => PHASE_META[(node.data as unknown as PhaseNodeData).phase]?.color ?? "#888"}
-                maskColor="rgba(5,6,8,0.75)"
-              />
-            </ReactFlow>
-
-            {nodes.length === 0 && !showOnboarding && (
-              <div className="canvas-empty-state">
-                <p>No nodes yet.</p>
-                <div className="canvas-empty-state-actions">
-                  <button type="button" onClick={addNode}>Add a node</button>
-                  <button type="button" onClick={loadExample} className="graph-editor-toolbar-ghost">
-                    Load example
-                  </button>
+            {agentType === "SINGLE_PROMPT" ? (
+              <div className="prompt-editor-surface">
+                <span className="prompt-editor-kicker">SINGLE PROMPT AGENT</span>
+                <h2>Instructions preview</h2>
+                <p className="prompt-editor-description">
+                  This agent uses one governed instruction set. Tools, welcome behavior, and dynamic variables remain versioned alongside it.
+                </p>
+                <pre className="prompt-editor-preview">{promptText.trim() || "Start writing the agent's system instructions in the Prompt section."}</pre>
+                <div className="prompt-editor-footer">
+                  <span>{promptText.length.toLocaleString()} / 12,000 characters</span>
+                  <span>{toolBindings.length} tool{toolBindings.length === 1 ? "" : "s"} attached</span>
                 </div>
               </div>
+            ) : (
+              <>
+                <ReactFlow
+                  nodes={canvasNodes}
+                  edges={edges}
+                  nodeTypes={NODE_TYPES}
+                  onNodesChange={onNodesChange}
+                  onEdgesChange={onEdgesChange}
+                  onConnect={onConnect}
+                  onNodeClick={onNodeClick}
+                  onEdgeClick={onEdgeClick}
+                  onPaneClick={onPaneClick}
+                  defaultEdgeOptions={{ style: { stroke: "var(--product-signal, #e6ff63)", strokeWidth: 1.6 } }}
+                  connectionLineStyle={{ stroke: "var(--product-signal, #e6ff63)", strokeWidth: 1.6 }}
+                  fitView
+                >
+                  <Background gap={22} size={1} color="rgba(255,255,255,0.08)" />
+                  <Controls showInteractive={false} />
+                  <MiniMap
+                    pannable
+                    zoomable
+                    nodeColor={(node) => PHASE_META[(node.data as unknown as PhaseNodeData).phase]?.color ?? "#888"}
+                    maskColor="rgba(5,6,8,0.75)"
+                  />
+                </ReactFlow>
+
+                {nodes.length === 0 && !showOnboarding && (
+                  <div className="canvas-empty-state">
+                    <p>No nodes yet.</p>
+                    <div className="canvas-empty-state-actions">
+                      <button type="button" onClick={addNode}>Add a node</button>
+                      <button type="button" onClick={loadExample} className="graph-editor-toolbar-ghost">
+                        Load example
+                      </button>
+                    </div>
+                  </div>
+                )}
+              </>
             )}
           </div>
         </div>

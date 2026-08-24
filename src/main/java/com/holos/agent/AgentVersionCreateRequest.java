@@ -1,6 +1,7 @@
 package com.holos.agent;
 
 import jakarta.validation.constraints.NotNull;
+import java.util.List;
 import java.util.Map;
 
 /**
@@ -37,8 +38,35 @@ public record AgentVersionCreateRequest(
         Boolean ivrHangupEnabled,
         DataRetentionPolicy dataRetentionPolicy,
         PiiHandling piiHandling,
-        Map<String, String> dynamicVariables
+        Map<String, String> dynamicVariables,
+        List<String> toolBindings
 ) {
+
+    /** Source compatibility for API clients compiled before explicit tool allowlists existed. */
+    public AgentVersionCreateRequest(
+            AgentType agentType,
+            String promptText,
+            FlowGraph graph,
+            String voiceId,
+            String languageCode,
+            String llmModel,
+            String welcomeMessage,
+            WhoSpeaksFirst whoSpeaksFirst,
+            Integer pauseBeforeSpeakingMs,
+            Integer interruptionSensitivity,
+            Integer reminderIntervalSeconds,
+            Integer reminderCount,
+            Boolean voicemailDetectionEnabled,
+            Boolean ivrHangupEnabled,
+            DataRetentionPolicy dataRetentionPolicy,
+            PiiHandling piiHandling,
+            Map<String, String> dynamicVariables
+    ) {
+        this(agentType, promptText, graph, voiceId, languageCode, llmModel, welcomeMessage,
+                whoSpeaksFirst, pauseBeforeSpeakingMs, interruptionSensitivity,
+                reminderIntervalSeconds, reminderCount, voicemailDetectionEnabled, ivrHangupEnabled,
+                dataRetentionPolicy, piiHandling, dynamicVariables, List.of());
+    }
 
     public AgentVoiceConfig voiceConfig() {
         return new AgentVoiceConfig(voiceId, languageCode, llmModel);

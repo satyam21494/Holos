@@ -2,6 +2,7 @@ package com.holos.agent;
 
 import static org.hamcrest.Matchers.containsString;
 import static org.hamcrest.Matchers.hasSize;
+import static org.hamcrest.Matchers.hasItems;
 import static org.hamcrest.Matchers.is;
 import static org.hamcrest.Matchers.notNullValue;
 import static org.hamcrest.Matchers.nullValue;
@@ -87,6 +88,53 @@ class AgentApiTest {
                 .andExpect(jsonPath("$.graph", nullValue()))
                 .andExpect(jsonPath("$.status", is("DRAFT")))
                 .andExpect(jsonPath("$.versionNumber", is(1)));
+    }
+
+    @Test
+    void selectedToolsAreReturnedAndPersistedInTheVersionContract() throws Exception {
+        String tenant = "agent-api-tools";
+        String agentId = createAgent(tenant, "financial-services");
+
+        mockMvc.perform(get("/api/v1/tenants/" + tenant + "/agents/" + agentId + "/tools"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$[*].name", hasItems("balance_inquiry", "block_card", "warm_transfer")))
+                .andExpect(jsonPath("$[?(@.name == 'block_card')].confirmationRequired", hasItems(true)));
+
+        mockMvc.perform(post("/api/v1/tenants/" + tenant + "/agents/" + agentId + "/versions")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("""
+                                {
+                                  "agentType": "SINGLE_PROMPT",
+                                  "promptText": "You are a secure banking assistant.",
+                                  "toolBindings": ["balance_inquiry", "block_card", "balance_inquiry"]
+                                }
+                                """))
+                .andExpect(status().isCreated())
+                .andExpect(jsonPath("$.toolBindings", hasSize(2)))
+                .andExpect(jsonPath("$.toolBindings[0]", is("balance_inquiry")))
+                .andExpect(jsonPath("$.toolBindings[1]", is("block_card")));
+    }
+
+    @Test
+    void anUnavailableToolIsRejectedBeforeARevisionIsWritten() throws Exception {
+        String tenant = "agent-api-tools-invalid";
+        String agentId = createAgent(tenant, "utilities");
+
+        mockMvc.perform(post("/api/v1/tenants/" + tenant + "/agents/" + agentId + "/versions")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("""
+                                {
+                                  "agentType": "SINGLE_PROMPT",
+                                  "promptText": "You are a utilities assistant.",
+                                  "toolBindings": ["block_card"]
+                                }
+                                """))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.detail", containsString("not available for industry")));
+
+        mockMvc.perform(get("/api/v1/tenants/" + tenant + "/agents/" + agentId + "/versions"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$", hasSize(0)));
     }
 
     @Test
@@ -266,6 +314,22 @@ class AgentApiTest {
     }
 
     @Test
+    void publishEndpointPromotesACompleteDraftToProduction() throws Exception {
+        String tenant = "agent-api-publish";
+        String agentId = createAgent(tenant, "financial-services");
+        String versionId = createFlowVersion(tenant, agentId);
+
+        mockMvc.perform(post("/api/v1/tenants/" + tenant + "/agents/" + agentId + "/versions/" + versionId + "/publish")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("""
+                                {"publishedBy":"ops@holos"}
+                                """))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.status", is("PRODUCTION")))
+                .andExpect(jsonPath("$.promotedBy", is("ops@holos")));
+    }
+
+    @Test
     void promotingBackwardIsAConflict() throws Exception {
         String agentId = createAgent("agent-api-promote-backward");
         String versionId = createFlowVersion("agent-api-promote-backward", agentId);
@@ -413,11 +477,15 @@ class AgentApiTest {
     }
 
     private String createAgent(String tenantId) throws Exception {
+        return createAgent(tenantId, "utilities");
+    }
+
+    private String createAgent(String tenantId, String industry) throws Exception {
         MvcResult result = mockMvc.perform(post("/api/v1/tenants/" + tenantId + "/agents")
                         .contentType(MediaType.APPLICATION_JSON)
                         .content("""
-                                {"name": "Utilities agent", "industry": "utilities"}
-                                """))
+                                {"name":"Support agent","industry":"%s"}
+                                """.formatted(industry)))
                 .andExpect(status().isCreated())
                 .andReturn();
         return extract(result, "agentId");

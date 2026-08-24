@@ -1,6 +1,7 @@
 import { motion } from "framer-motion";
 import type {
   AgentDefinitionDto,
+  AgentToolDto,
   AgentVersionDto,
   AgentVersionStatus,
   DataRetentionPolicy,
@@ -48,6 +49,11 @@ export interface AgentSidebarProps {
   onSaveAsNewVersion: () => void;
   selectedVersionStatus: AgentVersionStatus | undefined;
 
+  agentType: "SINGLE_PROMPT" | "CONVERSATION_FLOW";
+  onAgentTypeChange: (value: "SINGLE_PROMPT" | "CONVERSATION_FLOW") => void;
+  promptText: string;
+  onPromptTextChange: (value: string) => void;
+
   voiceId: string;
   onVoiceIdChange: (value: string) => void;
   languageCode: string;
@@ -60,6 +66,7 @@ export interface AgentSidebarProps {
   promotedBy: string;
   onPromotedByChange: (value: string) => void;
   onPromote: () => void;
+  onPublish: () => void;
 
   welcomeMessage: string;
   onWelcomeMessageChange: (value: string) => void;
@@ -84,6 +91,10 @@ export interface AgentSidebarProps {
 
   dynamicVariables: DynamicVariableRow[];
   onDynamicVariablesChange: (rows: DynamicVariableRow[]) => void;
+
+  availableTools: AgentToolDto[];
+  toolBindings: string[];
+  onToolBindingsChange: (names: string[]) => void;
 
   autosaveStatus: AutosaveStatus;
 }
@@ -154,6 +165,14 @@ export function AgentSidebar(props: AgentSidebarProps) {
       <section className="sidebar-section">
         <h3>Version</h3>
         <label className="sidebar-field">
+          Authoring mode
+          <select value={props.agentType} onChange={(e) => props.onAgentTypeChange(e.target.value as "SINGLE_PROMPT" | "CONVERSATION_FLOW")} disabled={Boolean(props.versionId)}>
+            <option value="CONVERSATION_FLOW">Conversation flow</option>
+            <option value="SINGLE_PROMPT">Single prompt</option>
+          </select>
+          <span className="sidebar-hint">{props.versionId ? "Loaded versions keep their runtime contract." : "Choose the runtime contract for the next draft."}</span>
+        </label>
+        <label className="sidebar-field">
           Version
           <select value={props.versionId} onChange={(e) => props.onVersionIdChange(e.target.value)} disabled={!props.agentId}>
             <option value="">— select a version —</option>
@@ -166,8 +185,28 @@ export function AgentSidebar(props: AgentSidebarProps) {
           {props.selectedVersionStatus && <span className="sidebar-hint">currently {props.selectedVersionStatus}</span>}
         </label>
         <div className="sidebar-field-row">
-          <button type="button" onClick={props.onLoadVersion} disabled={!props.versionId}>Load into canvas</button>
+          <button type="button" onClick={props.onLoadVersion} disabled={!props.versionId}>Load version</button>
         </div>
+
+        <details className="sidebar-details" open>
+          <summary>Prompt</summary>
+          <label className="sidebar-field">
+            System instructions
+            <textarea
+              value={props.promptText}
+              onChange={(e) => props.onPromptTextChange(e.target.value)}
+              placeholder="You are a careful customer-care agent…"
+              rows={7}
+              maxLength={12000}
+              disabled={props.agentType !== "SINGLE_PROMPT"}
+            />
+          </label>
+          <p className="sidebar-hint">
+            {props.agentType === "SINGLE_PROMPT"
+              ? <>Use dynamic variables as <code>{"{{customer_name}}"}</code>. Prompt text is saved with the version.</>
+              : "Switch to Single prompt before creating a draft to author system instructions."}
+          </p>
+        </details>
 
         <details className="sidebar-details" open>
           <summary>Voice &amp; language</summary>
@@ -204,7 +243,7 @@ export function AgentSidebar(props: AgentSidebarProps) {
 
         <div className="sidebar-field-row">
           <button type="button" className="sidebar-primary" onClick={props.onSaveAsNewVersion} disabled={!props.agentId}>
-            Save canvas as new draft
+            Save {props.agentType === "SINGLE_PROMPT" ? "prompt" : "canvas"} as new draft
           </button>
         </div>
         <AutosaveIndicator status={props.autosaveStatus} />
@@ -354,6 +393,39 @@ export function AgentSidebar(props: AgentSidebarProps) {
       </section>
 
       <section className="sidebar-section">
+        <h3>Tools</h3>
+        <p className="sidebar-hint">Only tools enabled for this tenant and industry can be attached to a draft.</p>
+        {props.availableTools.length === 0 ? (
+          <p className="sidebar-hint">Select an agent to load its available tools.</p>
+        ) : (
+          <div className="tool-catalog">
+            {props.availableTools.map((tool) => {
+              const checked = props.toolBindings.includes(tool.name);
+              return (
+                <label className="tool-catalog-row" key={tool.name}>
+                  <input
+                    className="tool-catalog-checkbox"
+                    type="checkbox"
+                    checked={checked}
+                    onChange={(e) => props.onToolBindingsChange(
+                      e.target.checked
+                        ? [...props.toolBindings, tool.name]
+                        : props.toolBindings.filter((name) => name !== tool.name),
+                    )}
+                  />
+                  <span>
+                    <strong>{tool.name}</strong>
+                    <small>{tool.description}</small>
+                    <small className="tool-catalog-meta">{tool.source.toLowerCase()} · {tool.authLevel.toLowerCase()}</small>
+                  </span>
+                </label>
+              );
+            })}
+          </div>
+        )}
+      </section>
+
+      <section className="sidebar-section">
         <h3>Promote</h3>
         <label className="sidebar-field">
           Target status
@@ -377,6 +449,9 @@ export function AgentSidebar(props: AgentSidebarProps) {
           />
         </label>
         <button type="button" onClick={props.onPromote} disabled={!props.versionId}>Promote</button>
+        <button type="button" className="sidebar-primary" onClick={props.onPublish} disabled={!props.versionId || props.selectedVersionStatus !== "DRAFT"}>
+          Publish to production
+        </button>
       </section>
     </motion.aside>
   );

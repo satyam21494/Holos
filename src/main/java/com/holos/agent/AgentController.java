@@ -66,7 +66,7 @@ public class AgentController {
     public List<AgentVersionResponse> versions(@PathVariable String tenantId, @PathVariable String agentId) {
         AgentDefinition agent = agentVersionService.requireAgent(tenantId, agentId);
         return agentVersionService.listVersions(agent).stream()
-                .map(version -> AgentVersionResponse.from(version, graphOrNull(version), agentVersionService.readDynamicVariables(version)))
+                .map(version -> response(version))
                 .toList();
     }
 
@@ -76,7 +76,7 @@ public class AgentController {
     ) {
         AgentDefinition agent = agentVersionService.requireAgent(tenantId, agentId);
         AgentVersion version = agentVersionService.requireVersion(agent, versionId);
-        return AgentVersionResponse.from(version, graphOrNull(version), agentVersionService.readDynamicVariables(version));
+        return response(version);
     }
 
     /**
@@ -101,17 +101,17 @@ public class AgentController {
                     throw new IllegalArgumentException("graph is required for a CONVERSATION_FLOW version.");
                 }
                 yield agentVersionService.createConversationFlowVersion(
-                        agent, request.graph(), voiceConfig, behaviorConfig, request.dynamicVariables());
+                        agent, request.graph(), voiceConfig, behaviorConfig, request.dynamicVariables(), request.toolBindings());
             }
             case SINGLE_PROMPT -> {
                 if (request.promptText() == null || request.promptText().isBlank()) {
                     throw new IllegalArgumentException("promptText is required for a SINGLE_PROMPT version.");
                 }
                 yield agentVersionService.createSinglePromptVersion(
-                        agent, request.promptText(), voiceConfig, behaviorConfig, request.dynamicVariables());
+                        agent, request.promptText(), voiceConfig, behaviorConfig, request.dynamicVariables(), request.toolBindings());
             }
         };
-        return AgentVersionResponse.from(version, graphOrNull(version), agentVersionService.readDynamicVariables(version));
+        return response(version);
     }
 
     /**
@@ -132,8 +132,8 @@ public class AgentController {
         AgentVersion version = agentVersionService.requireVersion(agent, versionId);
         AgentVersion updated = agentVersionService.updateDraft(
                 version, request.promptText(), request.graph(), request.voiceConfig(),
-                request.behaviorConfig(), request.dynamicVariables());
-        return AgentVersionResponse.from(updated, graphOrNull(updated), agentVersionService.readDynamicVariables(updated));
+                request.behaviorConfig(), request.dynamicVariables(), request.toolBindings());
+        return response(updated);
     }
 
     /**
@@ -155,10 +155,34 @@ public class AgentController {
         AgentDefinition agent = agentVersionService.requireAgent(tenantId, agentId);
         AgentVersion version = agentVersionService.requireVersion(agent, versionId);
         AgentVersion promoted = agentVersionService.promote(version, request.target(), request.promotedBy());
-        return AgentVersionResponse.from(promoted, graphOrNull(promoted), agentVersionService.readDynamicVariables(promoted));
+        return response(promoted);
+    }
+
+    /** Publish is an explicit alias for the production promotion step so the UI and audit language
+     * match the operator's mental model. The same tenant-admin policy protects both routes. */
+    @PreAuthorize(TenantAdminAuthorization.EXPRESSION)
+    @PostMapping("/{agentId}/versions/{versionId}/publish")
+    public AgentVersionResponse publish(
+            @PathVariable String tenantId,
+            @PathVariable String agentId,
+            @PathVariable String versionId,
+            @Valid @RequestBody AgentVersionPublishRequest request
+    ) {
+        AgentDefinition agent = agentVersionService.requireAgent(tenantId, agentId);
+        AgentVersion version = agentVersionService.requireVersion(agent, versionId);
+        return response(agentVersionService.publish(version, request.publishedBy()));
     }
 
     private FlowGraph graphOrNull(AgentVersion version) {
         return version.getAgentType() == AgentType.CONVERSATION_FLOW ? agentVersionService.readGraph(version) : null;
+    }
+
+    private AgentVersionResponse response(AgentVersion version) {
+        return AgentVersionResponse.from(
+                version,
+                graphOrNull(version),
+                agentVersionService.readDynamicVariables(version),
+                agentVersionService.readToolBindings(version)
+        );
     }
 }
