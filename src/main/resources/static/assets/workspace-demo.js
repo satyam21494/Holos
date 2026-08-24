@@ -91,6 +91,18 @@
     ]
   };
 
+  // Keep the preview catalogue aligned with ToolCatalogResponse. The builder renders this
+  // response as an array, so returning the generic { ok: true } fallback here would make the
+  // React surface fail before it can paint.
+  var previewTools = [
+    tool("customer_authentication", "Verify the caller before protected account data is shared.", "FUNCTION", "BUILT_IN", "customer_authentication", "VERIFIED", "CONTACT", "READ_ONLY", false, 5000, 2, ["FINANCIAL_SERVICES", "INSURANCE", "UTILITIES"]),
+    tool("card_block", "Block a reported lost or stolen card after step-up confirmation.", "FUNCTION", "BUILT_IN", "card_block", "STEP_UP", "FINANCIAL", "IDEMPOTENT_KEYED", true, 7000, 3, ["FINANCIAL_SERVICES"]),
+    tool("balance_inquiry", "Read the verified customer balance from the banking adapter.", "FUNCTION", "BUILT_IN", "balance_inquiry", "VERIFIED", "FINANCIAL", "READ_ONLY", false, 5000, 2, ["FINANCIAL_SERVICES"]),
+    tool("loan_emi_inquiry", "Retrieve loan and EMI details for a verified customer.", "FUNCTION", "BUILT_IN", "loan_emi_inquiry", "VERIFIED", "FINANCIAL", "READ_ONLY", false, 6000, 2, ["FINANCIAL_SERVICES"]),
+    tool("human_handoff", "Transfer the conversation with transcript and workflow context attached.", "FUNCTION", "BUILT_IN", "human_handoff", "IDENTIFIED", "CONTACT", "IDEMPOTENT_KEYED", true, 8000, 2, ["FINANCIAL_SERVICES", "HEALTHCARE", "HOTELS", "INSURANCE", "RETAIL", "UTILITIES"]),
+    tool("customer_profile", "Retrieve a verified customer summary from the tenant CRM.", "CUSTOM", "WEBHOOK", null, "VERIFIED", "CONTACT", "READ_ONLY", false, 8000, 2, ["FINANCIAL_SERVICES", "CONSUMER_SERVICES"])
+  ];
+
   try {
     if (window.sessionStorage.getItem("holos-preview-prior-tenant") === null) {
       var storedTenant = window.localStorage.getItem("holos-tenant");
@@ -124,6 +136,7 @@
 
   function previewRequest(path, method, body, url) {
     if (path === "/phone-numbers") return json(phoneNumbers());
+    if (path === "/tools" && method === "GET") return json(previewTools);
     if (path === "/telephony-credentials") return json([{ provider: "TWILIO", enabled: true, fromNumber: "+91 80 4567 9012" }]);
     if (path === "/onboarding") return json({ completedCount: 4, applicableCount: 5, steps: [
       { applicable: true, complete: true, label: "Connect a call provider", note: "Twilio sandbox connected" },
@@ -135,6 +148,7 @@
 
     if (path === "/agents" && method === "GET") return json(agents);
     if (path === "/agents" && method === "POST") return createAgent(body);
+    if (/^\/agents\/[^/]+\/tools$/.test(path) && method === "GET") return json(previewAgentTools());
     var agentMatch = path.match(/^\/agents\/([^/]+)(?:\/versions(?:\/([^/]+))?(?:\/(promote|test-sessions))?)?$/);
     if (agentMatch) return agentRequest(decodeURIComponent(agentMatch[1]), agentMatch[2] && decodeURIComponent(agentMatch[2]), agentMatch[3], method, body);
     if (/^\/test-sessions\/[^/]+\/turns$/.test(path) && method === "POST") {
@@ -206,6 +220,26 @@
     return json(item);
   }
 
+  function previewAgentTools() {
+    return previewTools.filter(function (item) { return item.enabled; }).map(function (item) {
+      return {
+        name: item.toolName,
+        description: item.description,
+        source: item.source === "CUSTOM" ? "CUSTOM" : "BUILT_IN",
+        workflowKey: item.workflowKey,
+        authLevel: item.authLevel,
+        piiClass: item.piiClass,
+        idempotency: item.idempotency,
+        confirmationRequired: item.confirmationRequired,
+        timeoutMs: item.timeoutMs,
+        maxAttempts: item.maxAttempts,
+        auditEventType: item.toolName.toUpperCase() + "_EXECUTED",
+        handoffOnFailure: item.toolName === "human_handoff" || item.toolName === "card_block",
+        enabled: item.enabled
+      };
+    });
+  }
+
   function callRequest(path) {
     var transcriptMatch = path.match(/^\/calls\/([^/]+)\/transcript$/);
     if (transcriptMatch) return json({ entries: transcript(decodeURIComponent(transcriptMatch[1])) });
@@ -223,6 +257,25 @@
 
   function agent(agentId, name, industry, workflowKey, tone) {
     return { agentId: agentId, name: name, industry: industry, workflowKey: workflowKey, tone: tone, createdAt: iso(60 * 24 * 40) };
+  }
+
+  function tool(toolName, description, source, protocol, workflowKey, authLevel, piiClass, idempotency, confirmationRequired, timeoutMs, maxAttempts, industries) {
+    return {
+      toolName: toolName,
+      description: description,
+      source: source,
+      protocol: protocol,
+      workflowKey: workflowKey,
+      authLevel: authLevel,
+      piiClass: piiClass,
+      idempotency: idempotency,
+      confirmationRequired: confirmationRequired,
+      timeoutMs: timeoutMs,
+      maxAttempts: maxAttempts,
+      industries: industries,
+      customToolId: source === "CUSTOM" ? "preview-custom-tool-01" : null,
+      enabled: true
+    };
   }
 
   function version(item, status, number) {
