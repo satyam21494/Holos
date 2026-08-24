@@ -8,10 +8,9 @@ import java.util.Objects;
  * built-in {@code LifecycleWorkflow} it invokes — a data-defined graph does not get to invent new
  * behaviour, only sequence existing, already-governed workflows.
  *
- * <p>Deliberately no "custom node" kind here yet. The plan calls for tenant-defined tool/webhook
- * nodes later (Stage 3); adding that placeholder now, before there is a real authorization story for
- * arbitrary tenant-supplied logic, would be exactly the kind of half-built path this codebase avoids
- * elsewhere.
+ * <p>A node invokes either one registered lifecycle workflow or one governed tool. Tool nodes carry
+ * the same phase metadata as workflow nodes so the graph validator can keep ordering and root rules
+ * uniform while the runtime applies the tool authorization boundary before execution.
  *
  * <p>{@code x}/{@code y} are the node's position on the authoring canvas. They carry no meaning at
  * run time — {@link FlowGraphInterpreter} never reads them — and exist only so a builder's layout
@@ -22,30 +21,54 @@ import java.util.Objects;
  *
  * @param id           unique within the graph; referenced by {@link FlowEdge}
  * @param phase        which stage of the pipeline this node belongs to
- * @param workflowKey  the built-in {@code LifecycleWorkflow.workflowKey()} this node invokes
+ * @param workflowKey  the built-in workflow key this node invokes, or {@code null} for a tool node
+ * @param toolName     the registered/custom tool name this node invokes, or {@code null} for a workflow node
  * @param x            canvas x position, or {@code null} when the graph carries no layout
  * @param y            canvas y position, or {@code null} when the graph carries no layout
  */
-public record FlowNode(String id, WorkflowPhase phase, String workflowKey, Double x, Double y) {
+public record FlowNode(
+        String id,
+        WorkflowPhase phase,
+        String workflowKey,
+        String toolName,
+        Double x,
+        Double y
+) {
 
     public FlowNode {
         Objects.requireNonNull(id, "id");
         Objects.requireNonNull(phase, "phase");
-        Objects.requireNonNull(workflowKey, "workflowKey");
         if (id.isBlank()) {
             throw new IllegalArgumentException("FlowNode id must not be blank.");
         }
-        if (workflowKey.isBlank()) {
-            throw new IllegalArgumentException("FlowNode workflowKey must not be blank.");
+        if ((workflowKey == null || workflowKey.isBlank()) && (toolName == null || toolName.isBlank())) {
+            throw new IllegalArgumentException("FlowNode must define a workflowKey or toolName.");
         }
+        if (workflowKey != null && !workflowKey.isBlank() && toolName != null && !toolName.isBlank()) {
+            throw new IllegalArgumentException("FlowNode cannot define both workflowKey and toolName.");
+        }
+    }
+
+    /** A workflow node with a stored layout. */
+    public FlowNode(String id, WorkflowPhase phase, String workflowKey, Double x, Double y) {
+        this(id, phase, workflowKey, null, x, y);
+    }
+
+    /** A tool node with no stored layout. */
+    public FlowNode(String id, WorkflowPhase phase, String workflowKey, String toolName) {
+        this(id, phase, workflowKey, toolName, null, null);
     }
 
     /** A node with no stored layout — the shape every node had before positions existed. */
     public FlowNode(String id, WorkflowPhase phase, String workflowKey) {
-        this(id, phase, workflowKey, null, null);
+        this(id, phase, workflowKey, null, null, null);
     }
 
     public FlowNode at(double x, double y) {
-        return new FlowNode(id, phase, workflowKey, x, y);
+        return new FlowNode(id, phase, workflowKey, toolName, x, y);
+    }
+
+    public boolean isToolNode() {
+        return toolName != null && !toolName.isBlank();
     }
 }

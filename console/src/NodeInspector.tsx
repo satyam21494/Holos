@@ -56,15 +56,26 @@ export function NodeInspector({
         <span className="node-inspector-hint">{meta.hint}</span>
       </label>
 
-      <label className="node-inspector-field">
-        Workflow key
-        <input
-          value={data.workflowKey}
-          onChange={(event) => onChange({ ...data, workflowKey: event.target.value })}
-          placeholder="meter_reading_submission"
-        />
-        <span className="node-inspector-hint">Must match a workflow key the server already registers.</span>
-      </label>
+      {data.toolName ? (
+        <div className="node-inspector-field">
+          Tool node
+          <input value={data.toolName} readOnly />
+          <span className="node-inspector-hint">
+            {data.source === "CUSTOM" ? "Tenant custom webhook" : "Registered function"}. Authorization,
+            confirmation, timeout, retries, and audit policy are enforced by the server.
+          </span>
+        </div>
+      ) : (
+        <label className="node-inspector-field">
+          Workflow key
+          <input
+            value={data.workflowKey ?? ""}
+            onChange={(event) => onChange({ ...data, workflowKey: event.target.value, toolName: undefined })}
+            placeholder="meter_reading_submission"
+          />
+          <span className="node-inspector-hint">Must match a workflow key the server already registers.</span>
+        </label>
+      )}
 
       <button type="button" className="node-inspector-delete" onClick={onDelete}>
         Delete node

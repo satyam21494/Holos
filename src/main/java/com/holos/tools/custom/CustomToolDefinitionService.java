@@ -79,6 +79,12 @@ public class CustomToolDefinitionService {
             throw new IllegalArgumentException(
                     "Tool " + toolName + " is already declared for this tenant.");
         }
+        if (timeoutMs < 100 || timeoutMs > 60_000) {
+            throw new IllegalArgumentException("Tool timeout must be between 100ms and 60000ms.");
+        }
+        if (maxAttempts < 1 || maxAttempts > 5) {
+            throw new IllegalArgumentException("Tool maxAttempts must be between 1 and 5.");
+        }
         validateEndpoint(endpointUrl);
         validateJsonSyntax(requestSchemaJson);
 

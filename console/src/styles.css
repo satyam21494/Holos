@@ -1170,3 +1170,219 @@ kbd {
     max-height: none;
   }
 }
+
+.graph-editor-tools-panel {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+  padding: 18px;
+  border: 1px solid var(--product-line, rgba(255, 255, 255, 0.12));
+  border-radius: 8px;
+  background: linear-gradient(135deg, rgba(255, 255, 255, 0.035), rgba(255, 255, 255, 0.012));
+}
+
+.graph-editor-tools-heading {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 20px;
+}
+
+.graph-editor-tools-heading h2 {
+  margin: 4px 0 6px;
+  font-size: 1.05rem;
+}
+
+.graph-editor-tools-heading p,
+.graph-editor-tool-card p {
+  margin: 0;
+  color: var(--product-muted, #9a9a9a);
+  font-size: 0.82rem;
+}
+
+.graph-editor-eyebrow {
+  color: #55d7ef;
+  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+  font-size: 0.68rem;
+  letter-spacing: 0.08em;
+}
+
+.graph-editor-tools-heading button,
+.graph-editor-tool-card button {
+  padding: 7px 12px;
+  border-radius: 6px;
+  border: 1px solid var(--product-line-strong, rgba(255, 255, 255, 0.2));
+  background: var(--product-panel-raised, #16181d);
+  color: var(--product-text, #f2f2f2);
+  cursor: pointer;
+  font-size: 0.82rem;
+}
+
+.graph-editor-tools-heading button:hover,
+.graph-editor-tool-card button:hover {
+  border-color: rgba(85, 215, 239, 0.65);
+  background: rgba(85, 215, 239, 0.08);
+}
+
+.graph-editor-tool-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(230px, 1fr));
+  gap: 10px;
+}
+
+.graph-editor-tool-card {
+  display: flex;
+  flex-direction: column;
+  gap: 9px;
+  min-height: 190px;
+  padding: 13px;
+  border: 1px solid var(--product-line, rgba(255, 255, 255, 0.12));
+  border-radius: 7px;
+  background: rgba(10, 12, 16, 0.7);
+}
+
+.graph-editor-tool-card > button {
+  align-self: flex-start;
+  margin-top: auto;
+}
+
+.graph-editor-tool-card-topline,
+.graph-editor-tool-meta {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 7px;
+  color: var(--product-muted, #9a9a9a);
+  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+  font-size: 0.68rem;
+}
+
+.graph-editor-tool-source {
+  padding: 3px 6px;
+  border: 1px solid rgba(85, 215, 239, 0.4);
+  border-radius: 999px;
+  color: #55d7ef;
+}
+
+.graph-editor-tool-source--custom {
+  border-color: rgba(255, 181, 66, 0.45);
+  color: #ffb542;
+}
+
+.graph-editor-tool-meta span {
+  padding: 3px 5px;
+  border: 1px solid var(--product-line, rgba(255, 255, 255, 0.12));
+  border-radius: 4px;
+}
+
+.graph-editor-tool-empty {
+  padding: 18px;
+  border: 1px dashed var(--product-line-strong, rgba(255, 255, 255, 0.2));
+  border-radius: 7px;
+  color: var(--product-muted, #9a9a9a);
+  font-size: 0.85rem;
+}
+
+.graph-editor-custom-tool-form {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  padding-top: 16px;
+  border-top: 1px solid var(--product-line, rgba(255, 255, 255, 0.12));
+}
+
+.graph-editor-custom-tool-form h3 {
+  margin: 4px 0 5px;
+  font-size: 0.98rem;
+}
+
+.graph-editor-custom-tool-form p {
+  margin: 0;
+  color: var(--product-muted, #9a9a9a);
+  font-size: 0.8rem;
+}
+
+.graph-editor-custom-tool-fields {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(140px, 1fr));
+  gap: 10px;
+}
+
+.graph-editor-custom-tool-fields label {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  color: var(--product-muted, #9a9a9a);
+  font-size: 0.75rem;
+}
+
+.graph-editor-custom-tool-fields input,
+.graph-editor-custom-tool-fields select,
+.graph-editor-custom-tool-fields textarea {
+  width: 100%;
+  box-sizing: border-box;
+  padding: 7px 9px;
+  border: 1px solid var(--product-line-strong, rgba(255, 255, 255, 0.18));
+  border-radius: 6px;
+  background: var(--product-panel-raised, #101216);
+  color: var(--product-text, #f2f2f2);
+  font: inherit;
+  font-size: 0.8rem;
+}
+
+.graph-editor-custom-tool-fields textarea {
+  resize: vertical;
+  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+}
+
+.graph-editor-custom-tool-field-wide {
+  grid-column: span 2;
+}
+
+.graph-editor-checkbox-label {
+  flex-direction: row !important;
+  align-items: center;
+  align-self: end;
+  min-height: 32px;
+}
+
+.graph-editor-checkbox-label input {
+  width: auto;
+}
+
+.graph-editor-custom-tool-form > button {
+  align-self: flex-start;
+  padding: 8px 14px;
+  border: 1px solid rgba(85, 215, 239, 0.55);
+  border-radius: 6px;
+  background: rgba(85, 215, 239, 0.1);
+  color: var(--product-text, #f2f2f2);
+  cursor: pointer;
+  font-size: 0.82rem;
+}
+
+.graph-editor-custom-tool-form > button:hover {
+  background: rgba(85, 215, 239, 0.18);
+}
+
+@media (max-width: 720px) {
+  .graph-editor-tools-heading {
+    flex-direction: column;
+  }
+
+  .graph-editor-tools-heading button {
+    width: 100%;
+  }
+
+  .graph-editor-custom-tool-fields {
+    grid-template-columns: 1fr;
+  }
+
+  .graph-editor-custom-tool-field-wide {
+    grid-column: span 1;
+  }
+
+  .graph-editor-custom-tool-form > button {
+    width: 100%;
+  }
+}

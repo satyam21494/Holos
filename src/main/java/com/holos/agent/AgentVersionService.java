@@ -116,7 +116,7 @@ public class AgentVersionService {
             Map<String, String> dynamicVariables,
             List<String> toolBindings
     ) {
-        flowGraphValidator.validate(graph);
+        flowGraphValidator.validate(graph, agentDefinition.getTenantId());
         List<String> normalizedToolBindings = validateToolBindings(agentDefinition, toolBindings);
         AgentVersion version = new AgentVersion(
                 agentDefinition,
@@ -229,7 +229,7 @@ public class AgentVersionService {
             if (graph == null) {
                 throw new IllegalArgumentException("graph is required for a CONVERSATION_FLOW version.");
             }
-            flowGraphValidator.validate(graph);
+            flowGraphValidator.validate(graph, version.getAgentDefinition().getTenantId());
             graphJson = writeJson(graph);
         } else {
             if (promptText == null || promptText.isBlank()) {

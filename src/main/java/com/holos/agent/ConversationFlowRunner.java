@@ -1,11 +1,14 @@
 package com.holos.agent;
 
 import com.holos.domain.CallSession;
+import com.holos.industry.IndustryType;
 import com.holos.service.ConfirmationInterpreter;
 import com.holos.workflow.LifecycleWorkflow;
 import com.holos.workflow.LifecycleWorkflowRegistry;
 import com.holos.workflow.WorkflowContext;
 import org.springframework.stereotype.Service;
+import java.util.Set;
+import java.util.stream.Collectors;
 
 /**
  * Drives one real conversational turn of a {@code CONVERSATION_FLOW} agent through
@@ -34,6 +37,7 @@ public class ConversationFlowRunner {
     private final AgentVersionRepository agentVersionRepository;
     private final AgentVersionService agentVersionService;
     private final FlowGraphInterpreter interpreter;
+    private final FlowGraphToolNodeExecutor toolNodeExecutor;
     private final LifecycleWorkflowRegistry workflowRegistry;
     private final ConfirmationInterpreter confirmationInterpreter;
 
@@ -41,12 +45,14 @@ public class ConversationFlowRunner {
             AgentVersionRepository agentVersionRepository,
             AgentVersionService agentVersionService,
             FlowGraphInterpreter interpreter,
+            FlowGraphToolNodeExecutor toolNodeExecutor,
             LifecycleWorkflowRegistry workflowRegistry,
             ConfirmationInterpreter confirmationInterpreter
     ) {
         this.agentVersionRepository = agentVersionRepository;
         this.agentVersionService = agentVersionService;
         this.interpreter = interpreter;
+        this.toolNodeExecutor = toolNodeExecutor;
         this.workflowRegistry = workflowRegistry;
         this.confirmationInterpreter = confirmationInterpreter;
     }
@@ -70,7 +76,16 @@ public class ConversationFlowRunner {
         applyIncomingReply(session, graph, redactedText, rawUtterance);
 
         WorkflowContext context = contextFor(session);
-        FlowExecutionResult result = interpreter.run(graph, session.getPendingFlowNodeId(), context);
+        FlowNode currentNode = currentNode(graph, session.getPendingFlowNodeId());
+        FlowExecutionResult result = currentNode.isToolNode()
+                ? toolNodeExecutor.run(
+                        graph,
+                        session.getPendingFlowNodeId(),
+                        session,
+                        IndustryType.from(version.getAgentDefinition().getIndustry()),
+                        redactedText
+                )
+                : interpreter.run(graph, session.getPendingFlowNodeId(), context);
 
         applyOutcomeToSession(session, result);
         return result;
@@ -124,8 +139,26 @@ public class ConversationFlowRunner {
         }
         return graph.nodes().stream()
                 .filter(node -> node.id().equals(nodeId))
+                .filter(node -> !node.isToolNode())
                 .findFirst()
                 .flatMap(node -> workflowRegistry.find(node.workflowKey()));
+    }
+
+    private FlowNode currentNode(FlowGraph graph, String pendingNodeId) {
+        String nodeId = pendingNodeId;
+        if (nodeId == null || nodeId.isBlank()) {
+            Set<String> incoming = graph.edges().stream().map(FlowEdge::to).collect(Collectors.toSet());
+            nodeId = graph.nodes().stream()
+                    .map(FlowNode::id)
+                    .filter(id -> !incoming.contains(id))
+                    .findFirst()
+                    .orElseThrow(() -> new IllegalStateException("Graph has no root node."));
+        }
+        String resolvedNodeId = nodeId;
+        return graph.nodes().stream()
+                .filter(node -> node.id().equals(resolvedNodeId))
+                .findFirst()
+                .orElseThrow(() -> new IllegalStateException("Graph node not found: " + resolvedNodeId));
     }
 
     /**

@@ -16,7 +16,8 @@ export type WorkflowPhase =
 export interface FlowNodeDto {
   id: string;
   phase: WorkflowPhase;
-  workflowKey: string;
+  workflowKey: string | null;
+  toolName?: string | null;
   /** Canvas position, persisted server-side so a layout survives a save/load round trip. Null on
    * graphs authored before positions existed, or by API rather than by canvas. */
   x?: number | null;
@@ -38,6 +39,40 @@ export interface FlowEdgeDto {
 export interface FlowGraphDto {
   nodes: FlowNodeDto[];
   edges: FlowEdgeDto[];
+}
+
+export type ToolAuthLevel = "NONE" | "IDENTIFIED" | "VERIFIED" | "STEP_UP";
+export type ToolIdempotency = "READ_ONLY" | "IDEMPOTENT_KEYED" | "NON_IDEMPOTENT";
+
+export interface ToolCatalogDto {
+  toolName: string;
+  description: string;
+  source: "FUNCTION" | "CUSTOM";
+  protocol: "BUILT_IN" | "WEBHOOK";
+  workflowKey: string | null;
+  authLevel: ToolAuthLevel;
+  piiClass: string;
+  idempotency: ToolIdempotency;
+  confirmationRequired: boolean;
+  timeoutMs: number;
+  maxAttempts: number;
+  industries: string[];
+  customToolId: string | null;
+  enabled: boolean;
+}
+
+export interface CustomToolCreateRequest {
+  toolName: string;
+  description: string;
+  industries: string[];
+  endpointUrl: string;
+  requestSchemaJson: string;
+  authLevel: ToolAuthLevel;
+  piiClass: "NONE" | "CONTACT" | "FINANCIAL" | "HEALTH" | "BIOMETRIC";
+  idempotency: ToolIdempotency;
+  confirmationRequired: boolean;
+  timeoutMs: number;
+  maxAttempts: number;
 }
 
 export interface AgentDefinitionDto {
@@ -228,6 +263,20 @@ export function listAgentTools(tenantId: string, agentId: string): Promise<Agent
   return request(
     `/api/v1/tenants/${encodeURIComponent(tenantId)}/agents/${encodeURIComponent(agentId)}/tools`,
   );
+}
+
+export function listTools(tenantId: string): Promise<ToolCatalogDto[]> {
+  return request(`/api/v1/tenants/${encodeURIComponent(tenantId)}/tools`);
+}
+
+export function createCustomTool(
+  tenantId: string,
+  tool: CustomToolCreateRequest,
+): Promise<ToolCatalogDto> {
+  return request(`/api/v1/tenants/${encodeURIComponent(tenantId)}/tools/custom`, {
+    method: "POST",
+    body: JSON.stringify(tool),
+  });
 }
 
 /**

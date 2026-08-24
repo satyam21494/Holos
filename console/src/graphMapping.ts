@@ -36,7 +36,11 @@ export function layoutGraph(graph: FlowGraphDto): { nodes: Node[]; edges: Edge[]
       typeof node.x === "number" && typeof node.y === "number"
         ? { x: node.x, y: node.y }
         : { x: FALLBACK_X + FALLBACK_STEP * index, y: FALLBACK_Y },
-      { phase: node.phase, workflowKey: node.workflowKey },
+      {
+        phase: node.phase,
+        workflowKey: node.workflowKey ?? undefined,
+        toolName: node.toolName ?? undefined,
+      },
     ),
   );
   const edges: Edge[] = graph.edges.map((edge) => ({
@@ -57,9 +61,10 @@ export function toGraphDto(nodes: Node[], edges: Edge[]): FlowGraphDto {
     return {
       id: node.id,
       phase: data.phase,
-      workflowKey: data.workflowKey,
+      workflowKey: data.workflowKey ?? null,
       x: node.position.x,
       y: node.position.y,
+      ...(data.toolName ? { toolName: data.toolName } : {}),
     };
   });
   const graphEdges: FlowEdgeDto[] = edges.map((edge) => ({

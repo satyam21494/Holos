@@ -5,7 +5,10 @@ import type { WorkflowPhase } from "./api";
 
 export interface PhaseNodeData extends Record<string, unknown> {
   phase: WorkflowPhase;
-  workflowKey: string;
+  workflowKey?: string;
+  toolName?: string;
+  source?: "FUNCTION" | "CUSTOM";
+  description?: string;
   /** Whether this node's inspector panel is open — injected at render time by
    * `GraphEditorApp`, deliberately not driven by XyFlow's own `NodeProps.selected`. XyFlow
    * treats a click anywhere outside the pane (a toolbar button, for instance) as a deselect, so
@@ -26,7 +29,8 @@ export interface PhaseNodeData extends Record<string, unknown> {
 export function PhaseNode({ data }: NodeProps) {
   const nodeData = data as unknown as PhaseNodeData;
   const meta = PHASE_META[nodeData.phase];
-  const hasWorkflowKey = nodeData.workflowKey.trim().length > 0;
+  const label = nodeData.toolName ?? nodeData.workflowKey ?? "";
+  const hasLabel = label.trim().length > 0;
   const Icon = meta.icon;
 
   return (
@@ -41,9 +45,9 @@ export function PhaseNode({ data }: NodeProps) {
       </div>
       <div className="phase-node-body">
         <span className="phase-node-phase">{meta.label}</span>
-        <span className="phase-node-key">{hasWorkflowKey ? nodeData.workflowKey : "no workflowKey yet"}</span>
+        <span className="phase-node-key">{hasLabel ? label : "no workflow or tool yet"}</span>
       </div>
-      {!hasWorkflowKey && <span className="phase-node-warning" aria-label="Missing workflowKey" />}
+      {!hasLabel && <span className="phase-node-warning" aria-label="Missing workflow or tool" />}
       <Handle type="source" position={Position.Right} className="phase-node-handle" />
     </div>
   );

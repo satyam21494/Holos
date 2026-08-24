@@ -18,12 +18,14 @@ import {
 import { AnimatePresence } from "framer-motion";
 import {
   ApiError,
+  createCustomTool,
   createAgent,
   createConversationFlowVersion,
   createSinglePromptVersion,
   getVersion,
   listAgentTools,
   listAgents,
+  listTools,
   listVersions,
   publishVersion,
   promoteVersion,
@@ -32,9 +34,11 @@ import {
   type AgentToolDto,
   type AgentVersionDto,
   type AgentVersionStatus,
+  type CustomToolCreateRequest,
   type DataRetentionPolicy,
   type EdgeCondition,
   type PiiHandling,
+  type ToolCatalogDto,
   type WhoSpeaksFirst,
   type WorkflowPhase,
 } from "./api";
@@ -87,7 +91,22 @@ function GraphEditorAppInner() {
   const [agentType, setAgentType] = useState<"SINGLE_PROMPT" | "CONVERSATION_FLOW">("CONVERSATION_FLOW");
   const [promptText, setPromptText] = useState("");
   const [availableTools, setAvailableTools] = useState<AgentToolDto[]>([]);
+  const [tools, setTools] = useState<ToolCatalogDto[]>([]);
   const [toolBindings, setToolBindings] = useState<string[]>([]);
+
+  const [customToolForm, setCustomToolForm] = useState<CustomToolCreateRequest>({
+    toolName: "",
+    description: "",
+    industries: [],
+    endpointUrl: "https://api.example.com/holos/tool",
+    requestSchemaJson: '{"type":"object","properties":{}}',
+    authLevel: "VERIFIED",
+    piiClass: "NONE",
+    idempotency: "READ_ONLY",
+    confirmationRequired: false,
+    timeoutMs: 5000,
+    maxAttempts: 2,
+  });
 
   const [newAgentName, setNewAgentName] = useState("");
   const [newAgentIndustry, setNewAgentIndustry] = useState("");
@@ -281,6 +300,27 @@ function GraphEditorAppInner() {
     setInspectorNodeId(null);
   }, [inspectorNodeId]);
 
+  const addToolNode = useCallback((tool: ToolCatalogDto) => {
+    const baseId = `tool-${tool.toolName.replace(/[^a-zA-Z0-9-_]/g, "-")}`;
+    let id = baseId;
+    let suffix = 2;
+    while (nodes.some((node) => node.id === id)) {
+      id = `${baseId}-${suffix++}`;
+    }
+    const index = nodes.length;
+    setNodes((current) => [
+      ...current,
+      toFlowNode(id, { x: 40 + 260 * index, y: 80 }, {
+        phase: tool.confirmationRequired ? "CONFIRMATION" : "ACTION",
+        toolName: tool.toolName,
+        source: tool.source,
+        description: tool.description,
+      }),
+    ]);
+    setInspectorNodeId(id);
+    setStatus({ kind: "success", message: `${tool.toolName} added as a governed tool node.` });
+  }, [nodes]);
+
   const closeInspector = useCallback(() => setInspectorNodeId(null), []);
 
   const tidyLayout = useCallback(() => {
@@ -295,8 +335,12 @@ function GraphEditorAppInner() {
     }
     setStatus({ kind: "busy", message: "Loading agents…" });
     try {
-      const result = await listAgents(tenantId.trim());
+      const [result, availableTools] = await Promise.all([
+        listAgents(tenantId.trim()),
+        listTools(tenantId.trim()),
+      ]);
       setAgents(result);
+      setTools(availableTools);
       setAgentId("");
       setVersions([]);
       setVersionId("");
@@ -307,6 +351,49 @@ function GraphEditorAppInner() {
       setStatus({ kind: "error", message: error instanceof ApiError ? error.message : String(error) });
     }
   }, [tenantId]);
+
+  const handleRefreshTools = useCallback(async () => {
+    if (!tenantId.trim()) {
+      setStatus({ kind: "error", message: "Enter a tenant id before loading tools." });
+      return;
+    }
+    setStatus({ kind: "busy", message: "Loading functions and custom tools…" });
+    try {
+      const result = await listTools(tenantId.trim());
+      setTools(result);
+      setStatus({ kind: "success", message: `Loaded ${result.length} governed tool(s).` });
+    } catch (error) {
+      setStatus({ kind: "error", message: error instanceof ApiError ? error.message : String(error) });
+    }
+  }, [tenantId]);
+
+  const handleRegisterCustomTool = useCallback(async () => {
+    if (!tenantId.trim()) {
+      setStatus({ kind: "error", message: "Enter a tenant id before registering a custom tool." });
+      return;
+    }
+    if (!customToolForm.toolName.trim() || !customToolForm.description.trim()) {
+      setStatus({ kind: "error", message: "Custom tool name and description are required." });
+      return;
+    }
+    setStatus({ kind: "busy", message: "Registering custom tool…" });
+    try {
+      const created = await createCustomTool(tenantId.trim(), {
+        ...customToolForm,
+        toolName: customToolForm.toolName.trim(),
+        description: customToolForm.description.trim(),
+        endpointUrl: customToolForm.endpointUrl.trim(),
+      });
+      setTools((current) => [...current, created].sort((a, b) => {
+        const sourceOrder = a.source.localeCompare(b.source);
+        return sourceOrder || a.toolName.localeCompare(b.toolName);
+      }));
+      setCustomToolForm((current) => ({ ...current, toolName: "", description: "" }));
+      setStatus({ kind: "success", message: `${created.toolName} registered and ready to add to the graph.` });
+    } catch (error) {
+      setStatus({ kind: "error", message: error instanceof ApiError ? error.message : String(error) });
+    }
+  }, [tenantId, customToolForm]);
 
   const handleCreateAgent = useCallback(async () => {
     if (!tenantId.trim() || !newAgentName.trim() || !newAgentIndustry.trim()) {
@@ -365,7 +452,16 @@ function GraphEditorAppInner() {
       setPromptText(version.promptText ?? "");
       if (version.agentType === "CONVERSATION_FLOW" && version.graph) {
         const laid = layoutGraph(version.graph);
-        setNodes(laid.nodes);
+        setNodes(laid.nodes.map((node) => {
+          const data = node.data as unknown as PhaseNodeData;
+          if (!data.toolName) {
+            return node;
+          }
+          const tool = tools.find((candidate) => candidate.toolName === data.toolName);
+          return tool
+            ? { ...node, data: { ...data, source: tool.source, description: tool.description } }
+            : node;
+        }));
         setEdges(laid.edges);
       } else {
         setNodes([]);
@@ -409,7 +505,7 @@ function GraphEditorAppInner() {
     } catch (error) {
       setStatus({ kind: "error", message: error instanceof ApiError ? error.message : String(error) });
     }
-  }, [tenantId, agentId, versionId]);
+  }, [tenantId, agentId, versionId, tools]);
 
   const handleSaveAsNewVersion = useCallback(async () => {
     if (!tenantId.trim() || !agentId) {
@@ -815,6 +911,154 @@ function GraphEditorAppInner() {
           )}
         </AnimatePresence>
       </div>
+
+      <section className="graph-editor-tools-panel" aria-labelledby="graph-editor-tools-heading">
+        <div className="graph-editor-tools-heading">
+          <div>
+            <span className="graph-editor-eyebrow">TOOLS / FUNCTIONS / MCP</span>
+            <h2 id="graph-editor-tools-heading">Add a governed tool node</h2>
+            <p>Every tool carries its auth level, confirmation rule, timeout, retry policy, and source.</p>
+          </div>
+          <button type="button" onClick={handleRefreshTools}>Refresh catalogue</button>
+        </div>
+
+        <div className="graph-editor-tool-grid">
+          {tools.length === 0 ? (
+            <div className="graph-editor-tool-empty">
+              Enter a tenant id and load the catalogue to see functions and tenant custom tools.
+            </div>
+          ) : (
+            tools.map((tool) => (
+              <article className="graph-editor-tool-card" key={`${tool.source}-${tool.toolName}`}>
+                <div className="graph-editor-tool-card-topline">
+                  <span className={`graph-editor-tool-source graph-editor-tool-source--${tool.source.toLowerCase()}`}>
+                    {tool.source === "CUSTOM" ? "CUSTOM WEBHOOK" : "FUNCTION"}
+                  </span>
+                  <span>{tool.protocol}</span>
+                </div>
+                <strong>{tool.toolName}</strong>
+                <p>{tool.description}</p>
+                <div className="graph-editor-tool-meta">
+                  <span>{tool.authLevel}</span>
+                  <span>{tool.confirmationRequired ? "confirmation" : "no confirmation"}</span>
+                  <span>{tool.timeoutMs}ms</span>
+                  <span>{tool.maxAttempts} attempt{tool.maxAttempts === 1 ? "" : "s"}</span>
+                </div>
+                <button type="button" onClick={() => addToolNode(tool)}>Add to graph</button>
+              </article>
+            ))
+          )}
+        </div>
+
+        <div className="graph-editor-custom-tool-form">
+          <div>
+            <span className="graph-editor-eyebrow">TENANT FUNCTION</span>
+            <h3>Register a custom tool</h3>
+            <p>Use a public HTTPS webhook now; the same catalogue contract is ready for an MCP adapter.</p>
+          </div>
+          <div className="graph-editor-custom-tool-fields">
+            <label>
+              Name
+              <input
+                value={customToolForm.toolName}
+                onChange={(event) => setCustomToolForm((current) => ({ ...current, toolName: event.target.value }))}
+                placeholder="check_order_status"
+              />
+            </label>
+            <label>
+              Description
+              <input
+                value={customToolForm.description}
+                onChange={(event) => setCustomToolForm((current) => ({ ...current, description: event.target.value }))}
+                placeholder="Look up the order state."
+              />
+            </label>
+            <label className="graph-editor-custom-tool-field-wide">
+              Endpoint URL
+              <input
+                type="url"
+                value={customToolForm.endpointUrl}
+                onChange={(event) => setCustomToolForm((current) => ({ ...current, endpointUrl: event.target.value }))}
+                placeholder="https://api.example.com/holos/order-status"
+              />
+            </label>
+            <label className="graph-editor-custom-tool-field-wide">
+              Request schema JSON
+              <textarea
+                value={customToolForm.requestSchemaJson}
+                onChange={(event) => setCustomToolForm((current) => ({ ...current, requestSchemaJson: event.target.value }))}
+                rows={2}
+                spellCheck={false}
+              />
+            </label>
+            <label>
+              Auth level
+              <select
+                value={customToolForm.authLevel}
+                onChange={(event) => setCustomToolForm((current) => ({ ...current, authLevel: event.target.value as CustomToolCreateRequest["authLevel"] }))}
+              >
+                <option value="NONE">NONE</option>
+                <option value="IDENTIFIED">IDENTIFIED</option>
+                <option value="VERIFIED">VERIFIED</option>
+                <option value="STEP_UP">STEP_UP</option>
+              </select>
+            </label>
+            <label>
+              PII class
+              <select
+                value={customToolForm.piiClass}
+                onChange={(event) => setCustomToolForm((current) => ({ ...current, piiClass: event.target.value as CustomToolCreateRequest["piiClass"] }))}
+              >
+                <option value="NONE">NONE</option>
+                <option value="CONTACT">CONTACT</option>
+                <option value="FINANCIAL">FINANCIAL</option>
+                <option value="HEALTH">HEALTH</option>
+                <option value="BIOMETRIC">BIOMETRIC</option>
+              </select>
+            </label>
+            <label>
+              Retry policy
+              <select
+                value={customToolForm.idempotency}
+                onChange={(event) => setCustomToolForm((current) => ({ ...current, idempotency: event.target.value as CustomToolCreateRequest["idempotency"] }))}
+              >
+                <option value="READ_ONLY">READ_ONLY</option>
+                <option value="IDEMPOTENT_KEYED">IDEMPOTENT_KEYED</option>
+                <option value="NON_IDEMPOTENT">NON_IDEMPOTENT</option>
+              </select>
+            </label>
+            <label>
+              Timeout (ms)
+              <input
+                type="number"
+                min={100}
+                max={60000}
+                value={customToolForm.timeoutMs}
+                onChange={(event) => setCustomToolForm((current) => ({ ...current, timeoutMs: Number(event.target.value) }))}
+              />
+            </label>
+            <label>
+              Max attempts
+              <input
+                type="number"
+                min={1}
+                max={5}
+                value={customToolForm.maxAttempts}
+                onChange={(event) => setCustomToolForm((current) => ({ ...current, maxAttempts: Number(event.target.value) }))}
+              />
+            </label>
+            <label className="graph-editor-checkbox-label">
+              <input
+                type="checkbox"
+                checked={customToolForm.confirmationRequired}
+                onChange={(event) => setCustomToolForm((current) => ({ ...current, confirmationRequired: event.target.checked }))}
+              />
+              Require caller confirmation
+            </label>
+          </div>
+          <button type="button" onClick={handleRegisterCustomTool}>Register custom tool</button>
+        </div>
+      </section>
 
       <StatusToast status={status} onDismiss={() => setStatus({ kind: "idle", message: "" })} />
 
