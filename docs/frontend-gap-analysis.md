@@ -269,33 +269,27 @@ Backend package sizes for context — `provider` (83 files), `industry` (76), `k
 
 ---
 
-## 4. Tenant login — the one P1 item deliberately left open
+## 4. Tenant login and session-derived workspace — done
 
-This was the root blocker. Point 4 below is now fixed; points 1–3 are partly fixed, and the
-remainder is the most important thing still open.
+This was the root blocker. The account shell now has one tenant-aware browser session regardless of
+which supported customer login path was used.
 
-1. ✅ **A signup page now exists** (`signup.html`, `permitAll`). A login page still does not.
-2. ⚠️ **The only browser login is still SSO, still off by default.** `ssoFilterChain` is
-   `@ConditionalOnProperty(agent.security.sso.enabled=true)`. It supports real per-tenant OIDC and
-   SAML — it is genuinely built, just not switched on or given a destination.
-3. ⚠️ **With SSO on it still lands on JSON.** `defaultSuccessUrl("/sso/whoami")` returns
-   `{protocol, tenantId, subject, authorities}`. Its own javadoc admits why: *"there is no separate
-   tenant-admin frontend yet, so this is both the manual 'did my login work' check and the
-   live-verification target."* That frontend now exists — pointing `defaultSuccessUrl` at
-   `/console` is a small, obvious follow-up.
+1. ✅ **A signup page exists** (`signup.html`, `permitAll`) and issues the first API key once.
+2. ✅ **Workspace sign-in exists** at `/signin`: the workspace id and API key are validated through
+   the same hashed, revocation-aware lookup used by the service API-key header. The resulting
+   `TenantApiKeyPrincipal` carries the owning tenant into the session.
+3. ✅ **SSO returns to the product.** OIDC and SAML callbacks now land on `/console`; `/api/session`
+   resolves each SSO registration id to the corresponding tenant as well.
 4. ✅ **Fixed — a tenant can now open the editor.** `/graph-editor.html` and `/console.html` admit
    `TENANT_ADMIN` and `AGENT_DESIGNER` alongside the operator roles. Previously the page rule listed
    only `ADMIN`/`OPERATOR`/`AUDITOR`, sourced from four hardcoded demo accounts, even though
    `TenantAdminAuthorization`'s javadoc said those tenant roles were the ones meant to "reach
    agent-building routes" and they already held the underlying `/api/v1/tenants/**` API.
 
-> **The honest carve-out.** Because there is no tenant session, the console resolves its workspace
-> from `?tenant=` and `localStorage` rather than from the authenticated principal. The audit's P0
-> called for deriving it from the session; that half is **not** done, and the console does not
-> pretend otherwise — the workspace is an explicit, visible field, not an invisible assumption.
-> Closing it means either enabling SSO with `/console` as its landing page, or adding an API-key
-> or session login. Until then a tenant still authenticates with whatever mechanism the deployment
-> already uses.
+> **The remaining distinction.** A workspace session is now read-only and session-derived on every
+> tenant page. A platform account can legitimately act across tenants, so only that internal role
+> keeps the explicit workspace picker. The UI makes that distinction visible rather than silently
+> assuming one workspace for an operator.
 
 ---
 
@@ -304,7 +298,7 @@ remainder is the most important thing still open.
 | # | Step | Frontend before | Frontend now |
 |---|---|---|---|
 | 1 | Sign up | ❌ no page | ✅ `signup.html` — validates on blur, reveals the API key once |
-| 2 | Log in | ❌ no page | ⚠️ **still open** — see §4 |
+| 2 | Log in | ❌ no page | ✅ `/signin` — API-key and tenant-scoped SSO sessions |
 | 3 | Connect Twilio/Exotel | ❌ no form | ✅ console — per-carrier fields, encrypted store |
 | 4 | Get a number, bind an agent | ❌ no UI | ✅ console — needed an API fix first (below) |
 | 5 | Build the agent | ⚠️ wrong auth gate | ✅ editor admits `TENANT_ADMIN`/`AGENT_DESIGNER` |
@@ -410,18 +404,19 @@ node.
 1. ✅ `TENANT_ADMIN`/`AGENT_DESIGNER` admitted to `/graph-editor.html` and `/console.html`.
    *One config change turned a staff tool into a product.* Covered by
    `SecurityConfigTest.tenantAdminCanOpenTheGraphEditor`.
-   ⚠️ **Partial:** `tenantId` is *not* session-derived — see §4 and the P1 note below.
+   ✅ **Session-derived:** tenant sessions now expose their workspace through `/api/session`;
+   platform accounts intentionally remain cross-tenant.
 2. ✅ `/telecom.html` added to `permitAll`; regression-tested against a sibling page.
 3. ✅ `npm run build:site` bound to Maven `prepare-package`.
 
-### ✅ P1 — the missing account shell · **done, with one carve-out**
+### ✅ P1 — the missing account shell · **done**
 
 4. ✅ Signup page → `/api/v1/signup`. Inline validation mirroring `SignupRequest`'s own constraints;
    the API key is shown once, with a copy button and a "this is the only time" warning.
-5. ⚠️ **Tenant login — deliberately not faked.** SSO exists (per-tenant OIDC + SAML) but is off by
-   default and lands on a JSON whoami. The console therefore resolves its workspace from `?tenant=`
-   and `localStorage`, and **says so** rather than implying a session it does not have. Giving SSO a
-   real landing page, or adding API-key/session login, is the honest next step and it is still open.
+5. ✅ **Tenant login and session-derived workspace.** `/signin` accepts a workspace id and API key;
+   configured OIDC/SAML sessions land on `/console`; `/api/session` returns the tenant identity and
+   every tenant page makes its workspace context read-only. Platform accounts retain the picker
+   because they are intentionally cross-tenant.
 6. ✅ Console shell and nav (`console.html`): Setup · Agent builder · Voice lab · API.
 7. ✅ Telephony credentials form, with only the fields each carrier actually uses.
    *(India DLT wizard — `TenantDltRegistrationController`'s 8 endpoints — still has no UI.)*

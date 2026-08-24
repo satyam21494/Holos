@@ -6,6 +6,9 @@ import java.util.Map;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.core.Authentication;
 import org.springframework.security.core.GrantedAuthority;
+import org.springframework.security.oauth2.client.authentication.OAuth2AuthenticationToken;
+import org.springframework.security.saml2.provider.service.authentication.Saml2Authentication;
+import org.springframework.security.saml2.provider.service.authentication.Saml2AuthenticatedPrincipal;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.RestController;
 
@@ -20,8 +23,8 @@ import org.springframework.web.bind.annotation.RestController;
  *
  * <p>A platform account (the built-in {@code admin}/{@code operator}/{@code auditor} logins)
  * genuinely has no single workspace — it may act across all of them — so {@code tenantId} is null
- * and the console keeps its picker. That is a real difference between the two kinds of principal,
- * not a gap.
+ * and the console keeps its picker. A tenant API-key session and either supported SSO session carry
+ * one tenant, so all three customer login paths get the same session-derived workspace behaviour.
  *
  * <p>Deliberately unauthenticated: it is the endpoint a page calls to find out whether it is
  * signed in at all, so answering "no" has to be a 200, not a 401.
@@ -36,9 +39,7 @@ public class SessionController {
             return ResponseEntity.ok(Map.of("authenticated", false));
         }
 
-        String tenantId = authentication.getPrincipal() instanceof TenantApiKeyPrincipal principal
-                ? principal.tenantId()
-                : null;
+        String tenantId = tenantId(authentication);
         List<String> roles = authentication.getAuthorities().stream()
                 .map(GrantedAuthority::getAuthority)
                 .filter(authority -> authority.startsWith("ROLE_"))
@@ -53,5 +54,19 @@ public class SessionController {
                 "tenantId", tenantId == null ? "" : tenantId,
                 "roles", roles
         ));
+    }
+
+    private String tenantId(Authentication authentication) {
+        if (authentication.getPrincipal() instanceof TenantApiKeyPrincipal principal) {
+            return principal.tenantId();
+        }
+        if (authentication instanceof OAuth2AuthenticationToken oauth2) {
+            return oauth2.getAuthorizedClientRegistrationId();
+        }
+        if (authentication instanceof Saml2Authentication saml2
+                && saml2.getPrincipal() instanceof Saml2AuthenticatedPrincipal principal) {
+            return principal.getRelyingPartyRegistrationId();
+        }
+        return null;
     }
 }

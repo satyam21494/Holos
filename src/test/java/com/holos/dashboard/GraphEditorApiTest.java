@@ -32,11 +32,11 @@ class GraphEditorApiTest {
                 .getContentAsString();
 
         assertThat(page)
-                .contains("Holos Graph Editor")
+                .contains("Agent Builder")
                 .contains("/assets/graph-editor.js")
                 .contains("/assets/graph-editor.css")
                 .contains("graph-editor-root")
-                .contains("wired to a real read/write API");
+                .contains("Build a governed conversation.");
     }
 
     @Test
