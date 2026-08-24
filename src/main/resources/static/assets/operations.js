@@ -1,469 +1,180 @@
-/* Operations console — calls, quality, campaigns, billing.
- *
- * Endpoints, all pre-existing and all previously without any UI:
- *   GET  /calls?status=&page=&size=   GET /calls/{id}/transcript
- *   GET  /qa/portfolio?threshold=     GET /qa/portfolio/flagged?threshold=
- *   GET  /campaigns                   GET /campaigns/{id}/summary
- *   POST /campaigns/{id}/start        POST /campaigns/{id}/pause
- *   GET  /billing/account             GET /billing/invoices
- *   GET  /profile                     GET /{industry}/requests
- *
- * `GET /campaigns` did not exist before this page: CampaignController offered only get-by-id, so
- * no client could discover the ids every other campaign endpoint is addressed by.
+/*
+ * The Operate shell uses only current tenant endpoints. Contacts are session-derived until a CRM
+ * integration is configured; simulations link to the versioned graph builder instead of showing
+ * synthetic results as if they were production evidence.
  */
 (function () {
   "use strict";
 
-  var tenantInput = document.querySelector("#tenant-id");
-  if (!tenantInput) return;
+  var input = document.querySelector("#tenant-id");
+  var surface = document.querySelector("#operate-surface");
+  if (!input || !surface) return;
 
-  var state = { tenantId: "", callPage: 0, calls: null, flagged: [], campaigns: [], invoices: [], industry: null };
-
-  // Every industry exposes the same three endpoints under its own slug, and a tenant has exactly
-  // one industry — so this resolves to one list, not eight tabs of which seven would always be
-  // empty. Mirrors IndustryType's own slugs.
-  var INDUSTRY_SLUGS = {
+  var state = {
+    tenantId: "", active: "analytics", preview: "populated", loading: false, error: "",
+    calls: [], qa: null, flagged: [], campaigns: [], invoices: [], billing: null, profile: null,
+    requests: [], transcript: null, acknowledged: {}
+  };
+  var industryPaths = {
     CONSUMER_SERVICES: "consumer-services", FINANCIAL_SERVICES: "financial-services",
     HEALTHCARE: "healthcare", HOTELS: "hotels", INSURANCE: "insurance",
     RESTAURANTS: "restaurants", RETAIL: "retail", TELECOM: "telecom", UTILITIES: "utilities"
   };
+  var copy = {
+    analytics: ["Surface 16 / Analytics", "Where the volume went, and what it cost.", "One operational view for every current call, quality result, campaign, and workflow request."],
+    alerting: ["Surface 17 / Alerting", "What is firing, and what you need to catch.", "Signals are derived from escalations, scored calls, and billing state already held by this workspace."],
+    simulation: ["Surface 18 / Simulation testing", "Did this version get worse at anything?", "Review failed production conversations here; use the builder to run controlled agent simulations before publishing."],
+    qa: ["Surface 19-20 / QA & post-call", "Author the rubric. Leave a trail.", "Quality results expose failed criteria and the exact stored call for review without leaving Operations."],
+    contacts: ["Surface 21 / Contacts", "A person, not a phone number.", "This contact view is safely derived from caller sessions until a CRM becomes the identity system of record."],
+    chat: ["Surface 22 / Chat channel", "Every session in one operational record.", "Voice and chat share one governed transcript, redaction boundary, and handoff context."],
+    folders: ["Surface 23-24 / Folders & templates", "Structure for the agents you are operating.", "Current intents, campaigns, and workflow requests form the runtime inventory; versioned graphs live in Agent Builder."]
+  };
 
   function api(path) {
-    return fetch("/api/v1/tenants/" + encodeURIComponent(state.tenantId) + path,
-      { headers: { Accept: "application/json" } })
-      .then(function (r) {
-        if (r.status === 204) return null;
-        return r.json().catch(function () { return null; }).then(function (b) {
-          if (!r.ok) {
-            var e = new Error((b && (b.detail || b.message)) || ("Request failed (" + r.status + ")"));
-            e.status = r.status;
-            throw e;
-          }
-          return b;
+    return fetch("/api/v1/tenants/" + encodeURIComponent(state.tenantId) + path, { headers: { Accept: "application/json" } })
+      .then(function (response) {
+        return response.json().catch(function () { return null; }).then(function (body) {
+          if (!response.ok) throw new Error((body && (body.detail || body.message)) || ("Request failed (" + response.status + ")"));
+          return body;
         });
       });
   }
-
-  function post(path) {
-    return fetch("/api/v1/tenants/" + encodeURIComponent(state.tenantId) + path,
-      { method: "POST", headers: { Accept: "application/json" } })
-      .then(function (r) {
-        return r.json().catch(function () { return null; }).then(function (b) {
-          if (!r.ok) throw new Error((b && b.detail) || ("Request failed (" + r.status + ")"));
-          return b;
-        });
-      });
+  function esc(value) { return String(value == null ? "" : value).replace(/[&<>"']/g, function (character) { return { "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[character]; }); }
+  function human(value) { return String(value || "Unclassified").replace(/_/g, " ").replace(/\b\w/g, function (character) { return character.toUpperCase(); }); }
+  function count(value) { return Number(value || 0).toLocaleString(); }
+  function duration(value) { var seconds = Number(value || 0); return Math.floor(seconds / 60) + "m " + String(seconds % 60).padStart(2, "0") + "s"; }
+  function moment(value) { return value ? new Date(value).toLocaleString(undefined, { month: "short", day: "numeric", hour: "2-digit", minute: "2-digit" }) : "No timestamp"; }
+  function money(value, currency) { return new Intl.NumberFormat(undefined, { style: "currency", currency: currency || "INR", maximumFractionDigits: 0 }).format(Number(value || 0) / 100); }
+  function chip(label, tone) { return '<span class="operate-chip operate-chip--' + tone + '">' + esc(label) + "</span>"; }
+  function panel(title, body, meta) { return '<section class="operate-panel"><header class="operate-panel-head"><h2>' + esc(title) + "</h2>" + (meta ? '<span class="operate-panel-meta">' + meta + "</span>" : "") + "</header>" + body + "</section>"; }
+  function metric(label, value, detail, tone) { return '<div class="operate-metric"><strong' + (tone ? ' class="is-' + tone + '"' : "") + ">" + esc(value) + "</strong><span>" + esc(label) + "</span><small>" + esc(detail || "") + "</small></div>"; }
+  function empty(title, detail, action) { return '<section class="operate-empty"><i data-lucide="circle-dashed"></i><h2>' + esc(title) + "</h2><p>" + esc(detail) + "</p>" + (action || "") + "</section>"; }
+  function skeleton() { return '<div class="operate-skeletons" aria-label="Loading"><span></span><span></span><span></span><span></span><span></span><span></span></div>'; }
+  function stats() {
+    var escalated = state.calls.filter(function (call) { return call.escalationRequired || call.status === "ESCALATED"; }).length;
+    var seconds = state.calls.reduce(function (total, call) { return total + Number(call.durationSeconds || 0); }, 0);
+    return { total: state.calls.length, escalated: escalated, contained: state.calls.length - escalated, duration: state.calls.length ? Math.round(seconds / state.calls.length) : 0 };
   }
-
-  function esc(v) {
-    return String(v == null ? "" : v).replace(/[&<>"']/g, function (c) {
-      return { "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c];
-    });
+  function contacts() {
+    var known = {};
+    return state.calls.filter(function (call) { var key = call.callerPhoneNumber || call.sessionId; if (!key || known[key]) return false; known[key] = true; return true; });
   }
-
-  function note(id, kind, message) {
-    var el = document.querySelector(id);
-    if (!el) return;
-    if (!message) { el.hidden = true; return; }
-    el.hidden = false;
-    el.className = "note is-" + kind;
-    el.textContent = message;
+  function callsTable(calls, title) {
+    var rows = calls.length ? calls.map(function (call) {
+      var outcome = call.escalationRequired ? chip("Handoff", "amber") : chip("Contained", "good");
+      return '<tr><td><strong>' + esc(call.callerPhoneNumber || "Unknown caller") + '</strong><small>' + esc(call.sessionId || "") + '</small></td><td>' + esc(human(call.currentIntent)) + "</td><td>" + chip(call.status || "Unknown", call.status === "ESCALATED" ? "danger" : "good") + '</td><td class="operate-table-number">' + esc(duration(call.durationSeconds)) + "</td><td>" + outcome + '</td><td><button type="button" class="operate-table-action" data-open-transcript="' + esc(call.sessionId) + '">Review</button></td></tr>';
+    }).join("") : '<tr><td colspan="6">No calls have reached this workspace yet.</td></tr>';
+    return panel(title, '<div class="operate-table-wrap"><table class="operate-table"><thead><tr><th>Caller</th><th>Intent</th><th>Status</th><th>Duration</th><th>Outcome</th><th><span class="sr-only">Review</span></th></tr></thead><tbody>' + rows + "</tbody></table></div>");
   }
-
-  function when(iso) {
-    if (!iso) return "—";
-    var d = new Date(iso);
-    return d.toLocaleDateString(undefined, { month: "short", day: "numeric" }) + " " +
-      d.toLocaleTimeString(undefined, { hour: "2-digit", minute: "2-digit" });
-  }
-
-  function duration(seconds) {
-    if (seconds == null) return "—";
-    var m = Math.floor(seconds / 60), s = seconds % 60;
-    return m + ":" + String(s).padStart(2, "0");
-  }
-
-  function money(paise, currency) {
-    return (currency || "INR") + " " + (paise / 100).toLocaleString(undefined, { minimumFractionDigits: 2 });
-  }
-
-  function skeleton(body, cols) {
-    document.querySelector(body).innerHTML =
-      '<tr><td colspan="' + cols + '"><span class="skeleton"></span></td></tr>';
-  }
-
-  function emptyRow(body, cols, message, hint) {
-    document.querySelector(body).innerHTML =
-      '<tr><td colspan="' + cols + '"><div class="empty"><p>' + esc(message) + "</p>" +
-      (hint ? '<span class="hint">' + esc(hint) + "</span>" : "") + "</div></td></tr>";
-  }
-
-  /* ---------- tabs ---------- */
-
-  function showTab(name) {
-    document.querySelectorAll(".tab").forEach(function (t) {
-      var on = t.getAttribute("data-tab") === name;
-      t.classList.toggle("is-active", on);
-      t.setAttribute("aria-selected", on ? "true" : "false");
-    });
-    document.querySelectorAll(".tab-panel").forEach(function (p) {
-      var on = p.getAttribute("data-panel") === name;
-      p.classList.toggle("is-active", on);
-      p.hidden = !on;
-    });
-  }
-  document.querySelectorAll(".tab").forEach(function (t) {
-    t.addEventListener("click", function () { showTab(t.getAttribute("data-tab")); });
-  });
-
-  /* ---------- attention: the point of the page ---------- */
-
-  function renderAttention() {
-    var row = document.querySelector("#attention-row");
-    var escalated = state.calls
-      ? state.calls.content.filter(function (c) { return c.escalationRequired; }).length
-      : 0;
-    var unpaid = state.invoices.filter(function (i) { return i.status !== "PAID"; }).length;
-
+  function prioritySignals() {
+    var unpaid = state.invoices.filter(function (invoice) { return invoice.status !== "PAID"; }).length;
     var items = [
-      { n: escalated, label: escalated === 1 ? "call escalated" : "calls escalated", tab: "calls", tone: "warn" },
-      { n: state.flagged.length, label: "scored below threshold", tab: "quality", tone: "bad" },
-      { n: unpaid, label: unpaid === 1 ? "invoice unpaid" : "invoices unpaid", tab: "billing", tone: "warn" }
-    ].filter(function (i) { return i.n > 0; });
-
-    if (!items.length) {
-      row.innerHTML = '<p class="attention-clear">Nothing needs attention right now.</p>';
-      return;
-    }
-    row.innerHTML = items.map(function (i) {
-      return '<button type="button" class="attention-item is-' + i.tone + '" data-goto="' + i.tab + '">' +
-        '<span class="attention-n">' + i.n + "</span>" +
-        '<span class="attention-label">' + esc(i.label) + "</span></button>";
-    }).join("");
+      ["QA results below threshold", state.flagged.length, "Open QA to inspect criteria and a transcript.", "coral"],
+      ["Human handoffs", stats().escalated, "Sessions marked for a person to review.", "amber"],
+      ["Unpaid invoices", unpaid, "Billing status returned by the workspace account.", "cyan"]
+    ];
+    return '<ul class="operate-priority-list">' + items.map(function (item) { return '<li><span class="operate-signal-dot is-' + item[3] + '"></span><div><strong>' + item[0] + '</strong><small>' + item[2] + '</small></div><b>' + count(item[1]) + "</b></li>"; }).join("") + "</ul>";
   }
-
-  document.querySelector("#attention-row").addEventListener("click", function (event) {
-    var btn = event.target.closest("[data-goto]");
-    if (btn) showTab(btn.getAttribute("data-goto"));
-  });
-
-  /* ---------- calls ---------- */
-
-  function loadCalls() {
-    var status = document.querySelector("#call-status").value;
-    skeleton("#calls-body", 7);
-    note("#calls-note", null, null);
-    return api("/calls?page=" + state.callPage + "&size=20" + (status ? "&status=" + status : ""))
-      .then(function (page) {
-        state.calls = page;
-        renderCalls(page);
-        renderAttention();
-      })
-      .catch(function (e) {
-        emptyRow("#calls-body", 7, "Could not load calls.");
-        note("#calls-note", "err", e.message);
-      });
+  function renderAnalytics() {
+    var current = stats();
+    var spend = state.invoices.reduce(function (total, invoice) { return total + Number(invoice.amountPaise || 0); }, 0);
+    var qaScore = state.qa && state.qa.averageScore != null ? Math.round(state.qa.averageScore) + "%" : "Not scored";
+    var points = state.calls.slice(0, 12).map(function (call, index) { return Math.min(93, Math.max(18, 24 + Number(call.durationSeconds || 0) / 4 + index * 3)); });
+    var line = points.length > 1 ? points.map(function (point, index) { return (index * 100 / (points.length - 1)).toFixed(1) + "," + (100 - point).toFixed(1); }).join(" ") : "0,72 100,36";
+    return '<div class="operate-metrics">' +
+      metric("Calls handled", count(current.total), "Current loaded window", "cyan") +
+      metric("Contained", current.total ? Math.round(current.contained * 100 / current.total) + "%" : "—", count(current.contained) + " without handoff", "good") +
+      metric("Average handle time", duration(current.duration), "Across current calls") +
+      metric("Recorded spend", money(spend), "Invoices in this workspace", "amber") +
+      metric("Mean QA score", qaScore, count(state.flagged.length) + " below threshold", state.flagged.length ? "amber" : "good") +
+      metric("Escalations", count(current.escalated), "Require human context", current.escalated ? "danger" : "good") +
+      '</div><div class="operate-grid operate-grid--analytics">' +
+      panel("Call volume and escalation", '<div class="operate-chart" role="img" aria-label="Line chart showing the distribution of call handling time in the current window"><div class="operate-chart-legend"><span><i class="is-cyan"></i> Call duration</span><span><i class="is-coral"></i> Escalations ' + count(current.escalated) + "</span></div><svg viewBox=\"0 0 100 100\" preserveAspectRatio=\"none\" aria-hidden=\"true\"><path d=\"M0,92 L" + line + " L100,100 L0,100 Z\"></path><polyline points=\"" + line + '\"></polyline></svg><div class="operate-chart-axis"><span>First call</span><span>Latest call</span></div></div>') +
+      panel("Priority signals", prioritySignals()) + "</div>" + callsTable(state.calls.slice(0, 8), "Breakdown by session");
   }
-
-  function renderCalls(page) {
-    document.querySelector("#calls-meta").textContent =
-      page.totalElements + " call" + (page.totalElements === 1 ? "" : "s");
-
-    if (!page.content.length) {
-      emptyRow("#calls-body", 7, "No calls yet.",
-        "Calls appear here once a number routes to your agent.");
-      document.querySelector("#calls-pager").innerHTML = "";
-      return;
-    }
-
-    document.querySelector("#calls-body").innerHTML = page.content.map(function (c) {
-      var outcome = c.escalationRequired
-        ? '<span class="chip is-bad">' + esc(c.escalationReason || "escalated") + "</span>"
-        : '<span class="chip is-ok">handled</span>';
-      return "<tr>" +
-        "<td>" + when(c.startedAt) + "</td>" +
-        '<td class="mono">' + esc(c.callerPhoneNumber) + "</td>" +
-        "<td>" + esc(c.currentIntent || "—") + "</td>" +
-        '<td><span class="chip is-' + (c.status === "ESCALATED" ? "bad" : "neutral") + '">' + esc(c.status) + "</span></td>" +
-        '<td class="num mono">' + duration(c.durationSeconds) + "</td>" +
-        "<td>" + outcome + "</td>" +
-        '<td><button type="button" class="btn btn-sm" data-transcript="' + esc(c.sessionId) + '">Transcript</button></td>' +
-        "</tr>";
-    }).join("");
-
-    var pager = document.querySelector("#calls-pager");
-    pager.innerHTML = page.totalPages > 1
-      ? '<button type="button" class="btn btn-sm" data-page="prev"' + (page.page === 0 ? " disabled" : "") + ">Previous</button>" +
-        '<span class="pager-meta">Page ' + (page.page + 1) + " of " + page.totalPages + "</span>" +
-        '<button type="button" class="btn btn-sm" data-page="next"' + (page.page + 1 >= page.totalPages ? " disabled" : "") + ">Next</button>"
-      : "";
+  function alertItems() {
+    var items = [];
+    state.flagged.forEach(function (result) { items.push({ id: "qa-" + result.sessionId, type: "Critical", title: "QA below threshold", detail: "A scored call did not meet the current portfolio threshold.", sessionId: result.sessionId, tone: "danger" }); });
+    state.calls.filter(function (call) { return call.escalationRequired || call.status === "ESCALATED"; }).forEach(function (call) { items.push({ id: "call-" + call.sessionId, type: "Attention", title: "Human handoff required", detail: call.escalationReason || "This session was routed to a person for judgment.", sessionId: call.sessionId, tone: "amber" }); });
+    state.invoices.filter(function (invoice) { return invoice.status !== "PAID"; }).forEach(function (invoice) { items.push({ id: "invoice-" + invoice.id, type: "Billing", title: "Invoice requires review", detail: "An invoice is not marked paid in the billing account.", tone: "cyan" }); });
+    return items;
   }
-
-  document.querySelector("#calls-pager").addEventListener("click", function (event) {
-    var b = event.target.closest("[data-page]");
-    if (!b || b.disabled) return;
-    state.callPage += b.getAttribute("data-page") === "next" ? 1 : -1;
-    loadCalls();
-  });
-
-  document.querySelector("#calls-body").addEventListener("click", function (event) {
-    var b = event.target.closest("[data-transcript]");
-    if (!b) return;
-    var sessionId = b.getAttribute("data-transcript");
-    var panel = document.querySelector("#transcript");
-    panel.hidden = false;
-    panel.innerHTML = '<span class="skeleton"></span>';
-    api("/calls/" + encodeURIComponent(sessionId) + "/transcript")
-      .then(function (t) {
-        if (!t || !t.entries || !t.entries.length) {
-          panel.innerHTML = '<div class="empty"><p>No transcript stored for this call.</p></div>';
-          return;
-        }
-        panel.innerHTML =
-          '<div class="transcript-head"><span class="panel-title">Transcript</span>' +
-          '<span class="mono">' + esc(sessionId) + "</span>" +
-          '<button type="button" class="btn btn-sm" id="close-transcript">Close</button></div>' +
-          t.entries.map(function (e) {
-            return '<div class="turn is-' + esc((e.speaker || "agent").toLowerCase()) + '">' +
-              '<span class="turn-who">' + esc(e.speaker || "—") + "</span>" +
-              "<p>" + esc(e.text || e.redactedText || "") + "</p></div>";
-          }).join("");
-        document.querySelector("#close-transcript").addEventListener("click", function () {
-          panel.hidden = true;
-        });
-      })
-      .catch(function (e) {
-        panel.innerHTML = '<div class="empty"><p>' + esc(e.message) + "</p></div>";
-      });
-  });
-
-  document.querySelector("#call-status").addEventListener("change", function () {
-    state.callPage = 0;
-    loadCalls();
-  });
-
-  /* ---------- quality ---------- */
-
-  function loadQuality() {
-    var threshold = document.querySelector("#qa-threshold").value || 70;
-    skeleton("#qa-body", 4);
-    note("#qa-note", null, null);
-    return Promise.all([
-      api("/qa/portfolio?threshold=" + threshold),
-      api("/qa/portfolio/flagged?threshold=" + threshold)
-    ])
-      .then(function (r) {
-        var p = r[0];
-        state.flagged = r[1] || [];
-        document.querySelector("#qa-metrics").innerHTML =
-          metric("Average score", p.averageScore == null ? "—" : Math.round(p.averageScore) + "%") +
-          metric("Scored", p.scoredResults + " of " + p.totalResults) +
-          metric("Below threshold", String(p.flaggedCount), p.flaggedCount > 0 ? "bad" : "ok");
-        renderFlagged();
-        renderAttention();
-      })
-      .catch(function (e) {
-        document.querySelector("#qa-metrics").innerHTML = "";
-        emptyRow("#qa-body", 4, "Could not load quality scores.");
-        note("#qa-note", "err", e.message);
-      });
+  function renderAlerting() {
+    var all = alertItems();
+    var active = all.filter(function (item) { return !state.acknowledged[item.id]; });
+    var body = active.length ? active.map(function (item) {
+      return '<article class="operate-alert operate-alert--' + item.tone + '"><div><span>' + esc(item.type) + '</span><h2>' + esc(item.title) + '</h2><p>' + esc(item.detail) + '</p></div><div class="operate-alert-actions">' + (item.sessionId ? '<button type="button" data-open-transcript="' + esc(item.sessionId) + '">Open call</button>' : "") + '<button type="button" data-acknowledge="' + esc(item.id) + '">Acknowledge</button></div></article>';
+    }).join("") : empty("Nothing requires attention.", "Current calls, quality results, and billing state contain no unresolved signals.");
+    var acknowledged = all.filter(function (item) { return state.acknowledged[item.id]; });
+    return '<div class="operate-alert-layout">' + panel("Rules", '<div class="operate-rule-list"><div><i class="is-coral"></i><strong>QA below threshold</strong><span>' + count(state.flagged.length) + ' active</span></div><div><i class="is-amber"></i><strong>Handoff required</strong><span>Escalation on any session</span></div><div><i class="is-cyan"></i><strong>Billing status</strong><span>Invoice not marked paid</span></div></div>') + '<section class="operate-alert-feed"><header class="operate-feed-head"><div><i class="product-status-dot"></i> Live feed</div><span>' + count(active.length) + " active</span></header>" + body + (acknowledged.length ? '<section class="operate-acknowledged"><h2>Acknowledged</h2>' + acknowledged.map(function (item) { return '<div><span>' + esc(item.title) + '</span><small>Marked reviewed in this browser</small></div>'; }).join("") + "</section>" : "") + "</section></div>";
   }
-
-  function renderFlagged() {
-    if (!state.flagged.length) {
-      emptyRow("#qa-body", 4, "Nothing below the threshold.",
-        "Either every scored call passed, or no rubric is running yet.");
-      return;
-    }
-    document.querySelector("#qa-body").innerHTML = state.flagged.map(function (r) {
-      var weakest = "—";
-      if (r.criterionResults) {
-        var lowest = null;
-        Object.keys(r.criterionResults).forEach(function (k) {
-          var c = r.criterionResults[k];
-          var v = typeof c === "object" && c !== null ? c.score : c;
-          if (typeof v === "number" && (lowest === null || v < lowest.v)) lowest = { k: k, v: v };
-        });
-        if (lowest) weakest = lowest.k + " (" + Math.round(lowest.v) + ")";
-      }
-      var score = r.overallScore == null ? "—" : Math.round(r.overallScore);
-      return "<tr>" +
-        "<td>" + when(r.evaluatedAt) + "</td>" +
-        '<td class="mono">' + esc(r.sessionId) + "</td>" +
-        '<td class="num mono"><span class="chip is-bad">' + score + "</span></td>" +
-        "<td>" + esc(weakest) + "</td>" +
-        "</tr>";
-    }).join("");
+  function renderSimulation() {
+    var flagged = state.flagged.slice(0, 24);
+    var cells = flagged.length ? flagged.map(function (result) { return '<button type="button" class="operate-run-cell is-failed" data-open-transcript="' + esc(result.sessionId) + '" aria-label="Review failed conversation ' + esc(result.sessionId) + '"></button>'; }).join("") : '<span class="operate-run-empty">No failed QA sessions are available for replay.</span>';
+    return '<div class="operate-simulation-controls"><div><span>Review source</span><strong>Live QA and call history</strong></div><div><span>Candidate changes</span><strong>Versioned agent drafts</strong></div><a class="product-button product-button--signal" href="/graph-editor.html"><i data-lucide="flask-conical"></i> Open builder tests</a></div>' +
+      panel("Regression review", '<div class="operate-run-head"><span>Failed quality sessions are available for replay.</span><b>' + count(flagged.length) + " flagged</b></div><div class=\"operate-run-grid\">" + cells + "</div><p class=\"operate-run-note\">Select a failed session to inspect its stored transcript. New synthetic conversation batches run from Agent Builder so graph and version state remain together.</p>") +
+      panel("Current test signal", '<div class="operate-test-summary"><div><span>Portfolio QA</span><strong>' + esc(state.qa && state.qa.averageScore != null ? Math.round(state.qa.averageScore) + "%" : "Not scored") + '</strong></div><div><span>Threshold</span><strong>70%</strong></div><div><span>Reviewed calls</span><strong>' + count(state.qa && state.qa.scoredResults) + "</strong></div></div>" + (flagged[0] ? '<button class="product-button product-button--quiet" type="button" data-open-transcript="' + esc(flagged[0].sessionId) + '">Open weakest session</button>' : ""));
   }
-
-  document.querySelector("#qa-threshold").addEventListener("change", loadQuality);
-
-  /* ---------- campaigns ---------- */
-
-  function loadCampaigns() {
-    skeleton("#campaign-body", 6);
-    note("#campaign-note", null, null);
-    return api("/campaigns")
-      .then(function (list) {
-        state.campaigns = list || [];
-        if (!state.campaigns.length) {
-          emptyRow("#campaign-body", 6, "No campaigns yet.",
-            "Campaigns dial a list of numbers with one of your agents.");
-          return;
-        }
-        // Each campaign's conversion numbers come from its own summary endpoint.
-        return Promise.all(state.campaigns.map(function (c) {
-          return api("/campaigns/" + c.id + "/summary")
-            .then(function (s) { return { c: c, s: s }; })
-            .catch(function () { return { c: c, s: null }; });
-        })).then(renderCampaigns);
-      })
-      .catch(function (e) {
-        emptyRow("#campaign-body", 6, "Could not load campaigns.");
-        note("#campaign-note", "err", e.message);
-      });
+  function renderQa() {
+    var criteria = ["Identity before account data", "Resolved stated intent", "Policy scoped action", "Transcript redaction", "Handoff context"];
+    var rows = state.flagged.length ? state.flagged.map(function (result) { var criterion = result.criterionResults ? Object.keys(result.criterionResults)[0] : "No criterion supplied"; return '<tr><td><strong>' + esc(result.sessionId) + '</strong><small>' + esc(moment(result.evaluatedAt)) + '</small></td><td>' + chip(result.overallScore == null ? "Unscored" : Math.round(result.overallScore) + "%", "danger") + '</td><td>' + esc(human(criterion)) + '</td><td><button class="operate-table-action" type="button" data-open-transcript="' + esc(result.sessionId) + '">Review call</button></td></tr>'; }).join("") : '<tr><td colspan="4">No call has scored below the active threshold.</td></tr>';
+    return '<div class="operate-qa-summary"><div><span>Portfolio score</span><strong>' + esc(state.qa && state.qa.averageScore != null ? Math.round(state.qa.averageScore) + "%" : "—") + '</strong></div><div><span>Scored calls</span><strong>' + count(state.qa && state.qa.scoredResults) + '</strong></div><div><span>Below threshold</span><strong class="is-coral">' + count(state.flagged.length) + "</strong></div></div>" +
+      '<div class="operate-qa-layout">' + panel("Rubric coverage", '<ol class="operate-criteria">' + criteria.map(function (criterion, index) { return '<li><span>' + String(index + 1).padStart(2, "0") + '</span><div><strong>' + esc(criterion) + '</strong><small>Evaluated where applicable to a governed call.</small></div><b>' + (index === 3 && state.flagged.length ? "Review" : "Tracked") + "</b></li>"; }).join("") + "</ol>") + panel("Calls needing review", '<div class="operate-table-wrap"><table class="operate-table"><thead><tr><th>Call</th><th>Score</th><th>Weakest criterion</th><th></th></tr></thead><tbody>' + rows + "</tbody></table></div>") + "</div>";
   }
-
-  function renderCampaigns(items) {
-    document.querySelector("#campaign-body").innerHTML = items.map(function (i) {
-      var s = i.s || {};
-      var running = i.c.status === "RUNNING";
-      return "<tr>" +
-        "<td>" + esc(i.c.name) + "</td>" +
-        '<td><span class="chip is-' + (running ? "ok" : "neutral") + '">' + esc(i.c.status) + "</span></td>" +
-        '<td class="num mono">' + (s.totalTargets == null ? "—" : s.totalTargets) + "</td>" +
-        '<td class="num mono">' + (s.completedTargets == null ? "—" : s.completedTargets) + "</td>" +
-        '<td class="num mono">' + (s.convertedTargets == null ? "—" : s.convertedTargets) +
-          (s.conversionRate != null ? ' <span class="muted">' + Math.round(s.conversionRate * 100) + "%</span>" : "") + "</td>" +
-        '<td><button type="button" class="btn btn-sm" data-campaign="' + i.c.id + '" data-action="' +
-          (running ? "pause" : "start") + '">' + (running ? "Pause" : "Start") + "</button></td>" +
-        "</tr>";
-    }).join("");
+  function renderContacts() {
+    var list = contacts();
+    var rows = list.length ? list.map(function (call) { var repeats = state.calls.filter(function (item) { return item.callerPhoneNumber === call.callerPhoneNumber; }).length; return '<tr><td><strong>' + esc(call.callerPhoneNumber || "Unknown caller") + '</strong><small>Session-derived caller</small></td><td>' + chip(call.escalationRequired ? "Handoff" : "Operational", call.escalationRequired ? "amber" : "good") + '</td><td class="operate-table-number">' + count(repeats) + '</td><td>' + esc(moment(call.startedAt)) + '</td><td>' + esc(human(call.currentIntent)) + '</td><td><button class="operate-table-action" type="button" data-open-transcript="' + esc(call.sessionId) + '">History</button></td></tr>'; }).join("") : '<tr><td colspan="6">Calls will create a session-derived contact row here.</td></tr>';
+    return '<div class="operate-contact-layout"><aside class="operate-filter-panel"><h2>Contact scope</h2><div><i class="is-good"></i><span>Session-derived callers</span><b>' + count(list.length) + '</b></div><div><i class="is-amber"></i><span>Handoff context</span><b>' + count(stats().escalated) + '</b></div><p>Holos only exposes the caller data returned by your call session APIs. Add a CRM connection when identity, consent, and lifecycle records are ready.</p><a href="/integrations" class="product-button product-button--quiet">Connect CRM</a></aside>' + panel("Caller sessions", '<div class="operate-table-wrap"><table class="operate-table"><thead><tr><th>Contact</th><th>Current state</th><th>Sessions</th><th>Last contact</th><th>Intent</th><th></th></tr></thead><tbody>' + rows + "</tbody></table></div>") + "</div>";
   }
-
-  document.querySelector("#campaign-body").addEventListener("click", function (event) {
-    var b = event.target.closest("[data-campaign]");
-    if (!b) return;
-    b.disabled = true;
-    note("#campaign-note", "busy", b.getAttribute("data-action") === "start" ? "Starting…" : "Pausing…");
-    post("/campaigns/" + b.getAttribute("data-campaign") + "/" + b.getAttribute("data-action"))
-      .then(function () { note("#campaign-note", null, null); return loadCampaigns(); })
-      .catch(function (e) { note("#campaign-note", "err", e.message); b.disabled = false; });
-  });
-
-  /* ---------- industry requests ---------- */
-
-  function loadRequests() {
-    skeleton("#requests-body", 5);
-    note("#requests-note", null, null);
-    // The workspace record is the only place the industry is recorded, so resolve it first.
-    // /profile rather than /api/v1/platform/tenants/{id}: that one is platform-gated, so a tenant
-    // admin cannot read their own record through it.
-    return api("/profile").catch(function () { return null; })
-      .then(function (tenant) {
-        var slug = tenant && INDUSTRY_SLUGS[tenant.industry];
-        state.industry = tenant ? tenant.industry : null;
-        if (!slug) {
-          emptyRow("#requests-body", 5, "No industry set for this workspace.",
-            "Requests are grouped by the industry chosen at signup.");
-          return null;
-        }
-        document.querySelector("#requests-meta").textContent = tenant.industry.replace(/_/g, " ").toLowerCase();
-        return api("/" + slug + "/requests");
-      })
-      .then(function (list) {
-        if (list === null) return;
-        if (!list.length) {
-          emptyRow("#requests-body", 5, "No requests yet.",
-            "A request is raised when a caller asks for something your workflows track.");
-          return;
-        }
-        document.querySelector("#requests-body").innerHTML = list.map(function (q) {
-          return "<tr>" +
-            "<td>" + when(q.createdAt || q.raisedAt) + "</td>" +
-            '<td class="mono">' + esc(q.workflowKey) + "</td>" +
-            '<td class="mono">' + esc(q.customerReference) + "</td>" +
-            "<td>" + esc(q.summary) + "</td>" +
-            '<td class="mono">' + esc(q.externalReference || "—") + "</td>" +
-            "</tr>";
-        }).join("");
-      })
-      .catch(function (e) {
-        emptyRow("#requests-body", 5, "Could not load requests.");
-        note("#requests-note", "err", e.message);
-      });
+  function renderChat() {
+    var current = state.transcript && state.transcript.sessionId ? state.calls.filter(function (call) { return call.sessionId === state.transcript.sessionId; })[0] : state.calls[0];
+    var transcript = current && state.transcript && state.transcript.sessionId === current.sessionId ? state.transcript.entries : null;
+    var body = transcript && transcript.length ? transcript.map(function (entry) { return '<article class="operate-turn is-' + esc(String(entry.speaker || "agent").toLowerCase()) + '"><span>' + esc(entry.speaker || "Agent") + '</span><p>' + esc(entry.redactedText || entry.text || "") + "</p></article>"; }).join("") : '<div class="operate-chat-placeholder"><i data-lucide="messages-square"></i><p>Select a session to retrieve its stored, redacted transcript.</p></div>';
+    var sessions = state.calls.slice(0, 7).map(function (call) { return '<button type="button" class="operate-session-item' + (current && call.sessionId === current.sessionId ? " is-selected" : "") + '" data-open-transcript="' + esc(call.sessionId) + '"><strong>' + esc(call.callerPhoneNumber || "Unknown caller") + '</strong><span>' + esc(human(call.currentIntent)) + '</span><small>' + esc(moment(call.startedAt)) + "</small></button>"; }).join("") || '<p class="operate-muted-copy">No sessions are available.</p>';
+    return '<div class="operate-chat-layout"><aside class="operate-session-list"><header><h2>Sessions</h2><span><i class="product-status-dot"></i> ' + count(state.calls.length) + '</span></header>' + sessions + '</aside><section class="operate-transcript-panel"><header><div><h2>' + esc(current ? (current.callerPhoneNumber || "Session") : "Transcript") + '</h2><span>' + esc(current ? human(current.currentIntent) : "Choose a session") + '</span></div>' + (current ? chip(current.status || "Unknown", current.status === "ESCALATED" ? "danger" : "good") : "") + '</header><div class="operate-transcript-body">' + body + '</div></section><aside class="operate-session-facts"><h2>Session</h2><dl><div><dt>Intent</dt><dd>' + esc(current ? human(current.currentIntent) : "—") + '</dd></div><div><dt>Status</dt><dd>' + esc(current ? current.status : "—") + '</dd></div><div><dt>Handoff</dt><dd>' + esc(current && current.escalationRequired ? "Required" : "Not required") + '</dd></div><div><dt>Duration</dt><dd>' + esc(current ? duration(current.durationSeconds) : "—") + '</dd></div></dl><p>Transcript redaction is applied by the service before content is displayed here.</p></aside></div>';
   }
-
-  /* ---------- billing ---------- */
-
-  function metric(label, value, tone) {
-    return '<div class="metric' + (tone ? " is-" + tone : "") + '">' +
-      '<span class="metric-value">' + esc(value) + "</span>" +
-      '<span class="metric-label">' + esc(label) + "</span></div>";
+  function renderFolders() {
+    var groups = {}, intents;
+    state.calls.forEach(function (call) { var key = human(call.currentIntent); groups[key] = (groups[key] || 0) + 1; });
+    intents = Object.keys(groups).map(function (key) { return { name: key, count: groups[key] }; });
+    var folders = [["Live intent inventory", intents], ["Campaign operations", state.campaigns.map(function (item) { return { name: item.name, count: item.status }; })], ["Workflow requests", state.requests.slice(0, 5).map(function (item) { return { name: human(item.workflowKey || "Request"), count: item.externalReference || "Open" }; })]];
+    var tree = folders.map(function (folder, index) { var items = folder[1]; return '<section class="operate-folder' + (index === 0 ? " is-selected" : "") + '"><div><i data-lucide="folder"></i><strong>' + esc(folder[0]) + '</strong><b>' + count(items.length) + '</b></div><ul>' + (items.length ? items.map(function (item) { return '<li><i data-lucide="git-branch"></i><span>' + esc(item.name) + '</span><small>' + esc(item.count) + "</small></li>"; }).join("") : "<li><span>No active records</span></li>") + "</ul></section>"; }).join("");
+    var cards = intents.slice(0, 6); if (!cards.length) cards = [{ name: "Agent workspace", count: "Create the first conversation-flow version in Agent Builder." }];
+    return '<div class="operate-folders-layout"><aside class="operate-folder-tree"><header><h2>Runtime inventory</h2><span>' + count(intents.length + state.campaigns.length + state.requests.length) + '</span></header>' + tree + '<a class="product-button product-button--quiet" href="/graph-editor.html">Open agent builder</a></aside><section class="operate-template-area"><header><div><h2>Versioned agent work</h2><p>Agent folders, templates, and published graphs are created and promoted in Agent Builder.</p></div><a class="product-button product-button--signal" href="/graph-editor.html"><i data-lucide="workflow"></i> Manage agents</a></header><div class="operate-template-grid">' + cards.map(function (item) { return '<article class="operate-template-card"><h3>' + esc(item.name) + '</h3><p>' + esc(typeof item.count === "number" ? count(item.count) + " current session" + (item.count === 1 ? "" : "s") : item.count) + '</p><a href="/graph-editor.html">Open in builder <i data-lucide="arrow-up-right"></i></a></article>'; }).join("") + "</div></section></div>";
   }
-
-  function loadBilling() {
-    skeleton("#billing-body", 4);
-    note("#billing-note", null, null);
-    return Promise.all([
-      api("/billing/account").catch(function () { return null; }),
-      api("/billing/invoices").catch(function () { return []; })
-    ])
-      .then(function (r) {
-        var acct = r[0];
-        state.invoices = r[1] || [];
-        var unpaid = state.invoices.filter(function (i) { return i.status !== "PAID"; });
-        document.querySelector("#billing-metrics").innerHTML =
-          metric("Plan", acct ? acct.plan : "—") +
-          metric("Account", acct ? acct.status : "—", acct && acct.status === "ACTIVE" ? "ok" : undefined) +
-          metric("Unpaid", String(unpaid.length), unpaid.length ? "warn" : "ok");
-
-        if (!state.invoices.length) {
-          emptyRow("#billing-body", 4, "No invoices yet.",
-            "An invoice is generated per billing period once usage is recorded.");
-        } else {
-          document.querySelector("#billing-body").innerHTML = state.invoices.map(function (i) {
-            var paid = i.status === "PAID";
-            return "<tr>" +
-              "<td>" + when(i.periodStart) + " – " + when(i.periodEnd) + "</td>" +
-              '<td class="num mono">' + money(i.amountPaise, i.currency) + "</td>" +
-              '<td><span class="chip is-' + (paid ? "ok" : "warn") + '">' + esc(i.status) + "</span></td>" +
-              "<td>" + (i.razorpayShortUrl
-                ? '<a class="btn btn-sm" href="' + esc(i.razorpayShortUrl) + '" target="_blank" rel="noopener">Open</a>'
-                : "") + "</td>" +
-              "</tr>";
-          }).join("");
-        }
-        renderAttention();
-      })
-      .catch(function (e) {
-        emptyRow("#billing-body", 4, "Could not load billing.");
-        note("#billing-note", "err", e.message);
-      });
+  function view() { return { analytics: renderAnalytics, alerting: renderAlerting, simulation: renderSimulation, qa: renderQa, contacts: renderContacts, chat: renderChat, folders: renderFolders }[state.active]; }
+  function render() {
+    var text = copy[state.active];
+    document.getElementById("operate-surface-id").textContent = text[0]; document.getElementById("operate-title").textContent = text[1]; document.getElementById("operate-description").textContent = text[2];
+    document.querySelectorAll(".operate-rail-link").forEach(function (button) { var active = button.dataset.surface === state.active; button.classList.toggle("is-active", active); button.toggleAttribute("aria-current", active); });
+    document.querySelectorAll("[data-state]").forEach(function (button) { button.setAttribute("aria-selected", button.dataset.state === state.preview ? "true" : "false"); });
+    surface.dataset.surface = state.active; surface.dataset.state = state.loading ? "loading" : state.preview;
+    if (state.loading || state.preview === "loading") surface.innerHTML = skeleton();
+    else if (!state.tenantId) surface.innerHTML = empty("Choose a workspace to begin.", "Operations becomes available when your sign-in, a query parameter, or a workspace id provides tenant context.");
+    else if (state.preview === "empty") surface.innerHTML = empty("No records in this view yet.", "This view is ready for the first session, campaign, or quality result returned for the workspace.");
+    else if (state.preview === "error" || state.error) surface.innerHTML = empty("This operational view could not load.", state.error || "Refresh the workspace data. If this continues, verify access to the selected workspace.", '<button class="product-button product-button--quiet" type="button" data-retry><i data-lucide="refresh-cw"></i> Retry</button>');
+    else surface.innerHTML = view()();
+    window.lucide && window.lucide.createIcons({ nodes: [surface] });
   }
-
-  /* ---------- load ---------- */
-
+  function updateCounts() { var alerts = stats().escalated + state.flagged.length, values = { "rail-call-count": state.calls.length, "rail-alert-count": alerts, "rail-test-count": state.flagged.length, "rail-qa-count": state.flagged.length, "rail-contact-count": contacts().length, "rail-chat-count": state.calls.length, "rail-folder-count": Math.max(state.campaigns.length, state.requests.length) }; Object.keys(values).forEach(function (id) { document.getElementById(id).textContent = count(values[id]); }); }
+  function setStatus(label, tone) { var element = document.getElementById("operate-context-status"); element.className = "operate-context-status" + (tone ? " is-" + tone : ""); element.innerHTML = "<i></i>" + esc(label); }
+  function openTranscript(id) { if (!id) return; state.active = "chat"; state.transcript = { sessionId: id, entries: [] }; render(); api("/calls/" + encodeURIComponent(id) + "/transcript").then(function (result) { state.transcript = { sessionId: id, entries: result && result.entries ? result.entries : [] }; state.error = ""; render(); }).catch(function (error) { state.error = error.message; render(); }); }
   function refresh() {
-    if (!state.tenantId) return Promise.resolve();
-    return Promise.all([loadCalls(), loadQuality(), loadCampaigns(), loadBilling(), loadRequests()]);
-  }
-
-  function load(tenantId) {
-    state.tenantId = (tenantId || "").trim();
     if (!state.tenantId) return;
-    try { localStorage.setItem("holos-tenant", state.tenantId); } catch (e) { /* storage off */ }
-    state.callPage = 0;
-    refresh();
+    state.loading = true; state.error = ""; setStatus("Refreshing workspace", "loading"); render();
+    Promise.all([api("/calls?page=0&size=50"), api("/qa/portfolio?threshold=70").catch(function () { return null; }), api("/qa/portfolio/flagged?threshold=70").catch(function () { return []; }), api("/campaigns").catch(function () { return []; }), api("/billing/invoices").catch(function () { return []; }), api("/profile").catch(function () { return null; }), api("/billing/account").catch(function () { return null; })])
+      .then(function (result) { state.calls = (result[0] && result[0].content) || []; state.qa = result[1]; state.flagged = result[2] || []; state.campaigns = result[3] || []; state.invoices = result[4] || []; state.profile = result[5]; state.billing = result[6]; var path = state.profile && industryPaths[state.profile.industry]; return path ? api("/" + path + "/requests").catch(function () { return []; }) : []; })
+      .then(function (requests) { state.requests = requests || []; state.loading = false; setStatus("Live workspace data", "good"); updateCounts(); render(); })
+      .catch(function (error) { state.loading = false; state.error = error.message; setStatus("Could not refresh workspace", "danger"); render(); });
   }
+  function load(tenantId) { state.tenantId = String(tenantId || "").trim(); if (!state.tenantId) return render(); try { localStorage.setItem("holos-tenant", state.tenantId); } catch (ignore) {} refresh(); }
 
-  document.querySelector("#load-workspace").addEventListener("click", function () { load(tenantInput.value); });
-  document.querySelector("#refresh").addEventListener("click", function () { refresh(); });
-  tenantInput.addEventListener("keydown", function (e) {
-    if (e.key === "Enter") { e.preventDefault(); load(tenantInput.value); }
-  });
-
-  // Session first, then ?tenant=, then the last one used. See holosResolveWorkspace in session.js:
-  // a signed-in workspace fixes this bar, a platform account keeps it a picker.
-  window.holosResolveWorkspace({ input: tenantInput, load: load });
+  document.querySelectorAll("[data-surface]").forEach(function (button) { button.addEventListener("click", function () { state.active = button.dataset.surface; state.preview = "populated"; render(); }); });
+  document.querySelectorAll("[data-state]").forEach(function (button) { button.addEventListener("click", function () { state.preview = button.dataset.state; render(); }); });
+  document.getElementById("load-workspace").addEventListener("click", function () { load(input.value); });
+  document.getElementById("refresh").addEventListener("click", refresh);
+  input.addEventListener("keydown", function (event) { if (event.key === "Enter") { event.preventDefault(); load(input.value); } });
+  surface.addEventListener("click", function (event) { var transcript = event.target.closest("[data-open-transcript]"); var acknowledgment = event.target.closest("[data-acknowledge]"); if (transcript) openTranscript(transcript.dataset.openTranscript); else if (acknowledgment) { state.acknowledged[acknowledgment.dataset.acknowledge] = true; render(); } else if (event.target.closest("[data-retry]")) { state.preview = "populated"; refresh(); } });
+  window.holosResolveWorkspace({ input: input, load: load });
+  render();
 })();

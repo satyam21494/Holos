@@ -1,0 +1,31 @@
+/* Shared authenticated shell for the live graph editor. The React editor owns graph behavior. */
+.graph-editor-page .product-nav-extra { display: none; }
+.graph-editor-page-main {
+  width: min(1560px, calc(100% - 32px));
+  max-width: none;
+  gap: 16px;
+  margin: 18px auto 40px;
+  padding: 0;
+}
+
+.agent-builder-context {
+  min-height: 98px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 28px;
+  border: 1px solid var(--product-line);
+  border-radius: var(--product-radius);
+  padding: 18px 22px;
+  background: color-mix(in srgb, var(--product-panel) 92%, transparent);
+  box-shadow: var(--product-shadow);
+}
+.agent-builder-context .product-kicker { margin: 0 0 8px; color: var(--product-cyan); }
+.agent-builder-context h1 { margin: 0; color: var(--product-text); font-size: clamp(25px, 3vw, 36px); font-weight: 650; letter-spacing: 0; line-height: 1.08; }
+.agent-builder-context dl { display: flex; align-items: center; margin: 0; }.agent-builder-context dl div { min-width: 118px; display: grid; gap: 4px; border-left: 1px solid var(--product-line); padding: 1px 20px; }.agent-builder-context dt { color: var(--product-dim); font-family: "SFMono-Regular", Consolas, monospace; font-size: 10px; font-weight: 700; letter-spacing: .06em; text-transform: uppercase; }.agent-builder-context dd { margin: 0; color: var(--product-text); font-size: 13px; font-weight: 700; }
+
+.graph-editor-page .graph-editor { gap: 14px; }.graph-editor-page .graph-editor-shell { align-items: stretch; gap: 14px; }.graph-editor-page .agent-sidebar, .graph-editor-page .node-inspector, .graph-editor-page .test-panel { border-radius: var(--product-radius); background: color-mix(in srgb, var(--product-panel) 96%, transparent); box-shadow: 0 15px 45px rgba(0, 0, 0, .16); }.graph-editor-page .agent-sidebar { flex-basis: 278px; }.graph-editor-page .node-inspector { flex-basis: 286px; }.graph-editor-page .graph-editor-toolbar { min-height: 54px; border: 1px solid var(--product-line); border-radius: var(--product-radius); padding: 7px 9px; background: color-mix(in srgb, var(--product-panel) 92%, transparent); }.graph-editor-page .graph-editor-toolbar button, .graph-editor-page .agent-sidebar button { min-height: 34px; border-radius: 5px; }.graph-editor-page .graph-editor-canvas { height: min(68vh, 690px); border-radius: var(--product-radius); background-color: var(--product-black-soft); background-image: linear-gradient(var(--product-line) 1px, transparent 1px), linear-gradient(90deg, var(--product-line) 1px, transparent 1px); background-size: 28px 28px; }.graph-editor-page .trigger-bar { min-height: 47px; border-radius: var(--product-radius); background: color-mix(in srgb, var(--product-panel) 92%, transparent); }.graph-editor-page .phase-node { border-radius: 6px; box-shadow: 0 10px 24px rgba(0, 0, 0, .25); }.graph-editor-page .test-panel { max-height: calc(100vh - 170px); }
+
+@media (max-width: 1120px) { .graph-editor-page .product-nav-extra { display: inline-flex; }.agent-builder-context { align-items: start; flex-direction: column; }.agent-builder-context dl { width: 100%; }.agent-builder-context dl div:first-child { padding-left: 0; border-left: 0; } }
+@media (max-width: 760px) { .graph-editor-page .product-nav-extra { display: none; }.graph-editor-page-main { width: calc(100% - 16px); margin-top: 8px; }.agent-builder-context { min-height: auto; padding: 18px 14px; }.agent-builder-context dl { display: grid; grid-template-columns: repeat(3, 1fr); }.agent-builder-context dl div { min-width: 0; padding: 0 10px; }.agent-builder-context dt { font-size: 9px; }.agent-builder-context dd { font-size: 11px; }.graph-editor-page .graph-editor-canvas { height: 520px; }.graph-editor-page .graph-editor-toolbar { position: sticky; z-index: 3; top: 70px; } }
+@media (prefers-reduced-motion: reduce) { .graph-editor-page .agent-sidebar button, .graph-editor-page .graph-editor-toolbar button { transition: none; } }
