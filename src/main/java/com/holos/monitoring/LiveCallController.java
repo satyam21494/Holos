@@ -1,5 +1,7 @@
 package com.holos.monitoring;
 
+import com.holos.security.rbac.TenantAdminAuthorization;
+import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
@@ -14,14 +16,19 @@ import java.util.concurrent.ScheduledExecutorService;
 import java.util.concurrent.TimeUnit;
 
 /**
- * The read path live call monitoring's checklist line asked for — read-only, entirely additive:
- * nothing here mutates a call's state. Every route carries {@code {tenantId}}, so entitlement is
- * enforced centrally by {@code TenantContextInterceptor} before this method runs, the same
- * convention {@code QaController}/{@code PostCallAnalysisController} already follow for their own
- * tenant-scoped reads.
+ * The read endpoints below are read-only and additive: entitlement is enforced centrally by
+ * {@code TenantContextInterceptor} before either method runs, the same convention
+ * {@code QaController}/{@code PostCallAnalysisController} already follow for their own tenant-scoped
+ * reads. The live supervision read is intentionally separate from call history. The browser-facing
+ * SSE stream is additive and keeps the same tenant-scoped payload shape for operator clients.
  *
- * <p>The live supervision read is intentionally separate from call history. The browser-facing SSE
- * stream below is additive and keeps the same tenant-scoped payload shape for operator clients.
+ * <p>{@code takeover}/{@code transfer}/{@code accept}/{@code resume} are a different matter — each
+ * mutates a live call's state (see {@link LiveCallMonitoringService}) and is gated with
+ * {@link TenantAdminAuthorization}, the same bar every other privileged tenant action in this
+ * codebase applies (see that class's own javadoc). Tenant *ownership* of the session itself was
+ * already correctly enforced in {@code LiveCallMonitoringService#session} before this fix; the gap
+ * being closed here is that any authenticated member of the tenant — not just an admin/operator —
+ * could call these four regardless of role.
  */
 @RestController
 @RequestMapping("/api/v1/tenants/{tenantId}/calls")
@@ -44,24 +51,28 @@ public class LiveCallController {
     }
 
     @PostMapping("/{sessionId}/takeover")
+    @PreAuthorize(TenantAdminAuthorization.EXPRESSION)
     public LiveCallView takeover(@PathVariable String tenantId, @PathVariable String sessionId,
                                  @RequestParam(defaultValue = "operator") String operator) {
         return monitoringService.takeover(tenantId, sessionId, operator);
     }
 
     @PostMapping("/{sessionId}/transfer")
+    @PreAuthorize(TenantAdminAuthorization.EXPRESSION)
     public LiveCallView transfer(@PathVariable String tenantId, @PathVariable String sessionId,
                                  @RequestParam(defaultValue = "operator") String operator) {
         return monitoringService.transfer(tenantId, sessionId, operator);
     }
 
     @PostMapping("/{sessionId}/accept")
+    @PreAuthorize(TenantAdminAuthorization.EXPRESSION)
     public LiveCallView accept(@PathVariable String tenantId, @PathVariable String sessionId,
                                @RequestParam(defaultValue = "operator") String operator) {
         return monitoringService.accept(tenantId, sessionId, operator);
     }
 
     @PostMapping("/{sessionId}/resume")
+    @PreAuthorize(TenantAdminAuthorization.EXPRESSION)
     public LiveCallView resume(@PathVariable String tenantId, @PathVariable String sessionId,
                                @RequestParam(defaultValue = "operator") String operator) {
         return monitoringService.resume(tenantId, sessionId, operator);

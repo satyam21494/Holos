@@ -154,4 +154,86 @@ class TenantRoleEnforcementTest {
                         .content(objectMapper.writeValueAsString(new AgentVersionPromoteRequest(AgentVersionStatus.PRODUCTION, "admin@example.com"))))
                 .andExpect(status().isOk());
     }
+
+    /**
+     * Registering (or disabling) a custom tool through {@code ToolCatalogController} points the
+     * platform at an arbitrary tenant-supplied URL it will later call during real conversations —
+     * the exact risk {@code CustomToolController}'s own {@code /custom-tools} sibling already gates
+     * at {@code TENANT_ADMIN}. This proves the newer {@code /tools} door now applies the same bar,
+     * closing the privilege-escalation gap this test would otherwise have missed.
+     */
+    @Test
+    void agentDesignerIsRefusedOnCustomToolRegistrationAndDisableButTenantAdminSucceeds() throws Exception {
+        String tenant = "rbac-enforce-tool-catalog";
+        onboard(tenant);
+        var designer = authentication(principal(tenant, "AGENT_DESIGNER"));
+        var admin = authentication(principal(tenant, "TENANT_ADMIN"));
+
+        String toolBody = """
+                {
+                  "toolName": "policy_lookup",
+                  "description": "Look up a policy in our own system",
+                  "industries": ["UTILITIES"],
+                  "endpointUrl": "https://api.example.com/policy",
+                  "requestSchemaJson": "{\\"type\\":\\"object\\"}",
+                  "authLevel": "NONE",
+                  "piiClass": "NONE",
+                  "idempotency": "READ_ONLY",
+                  "confirmationRequired": false,
+                  "timeoutMs": 2000,
+                  "maxAttempts": 2
+                }
+                """;
+
+        mockMvc.perform(post("/api/v1/tenants/" + tenant + "/tools/custom")
+                        .with(designer)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(toolBody))
+                .andExpect(status().isForbidden());
+        mockMvc.perform(org.springframework.test.web.servlet.request.MockMvcRequestBuilders
+                        .delete("/api/v1/tenants/" + tenant + "/tools/custom/policy_lookup")
+                        .with(designer))
+                .andExpect(status().isForbidden());
+
+        // Reading the catalogue (the graph builder's Tools panel) stays open to a designer.
+        mockMvc.perform(get("/api/v1/tenants/" + tenant + "/tools").with(designer))
+                .andExpect(status().isOk());
+
+        mockMvc.perform(post("/api/v1/tenants/" + tenant + "/tools/custom")
+                        .with(admin)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(toolBody))
+                .andExpect(status().isCreated());
+        mockMvc.perform(org.springframework.test.web.servlet.request.MockMvcRequestBuilders
+                        .delete("/api/v1/tenants/" + tenant + "/tools/custom/policy_lookup")
+                        .with(admin))
+                .andExpect(status().isNoContent());
+    }
+
+    /**
+     * Live-call takeover/transfer/accept/resume mutate a real call's state — the same bar as any
+     * other privileged tenant action, closed here after {@code LiveCallController} was found to
+     * carry no authorization check at all beyond tenant membership.
+     */
+    @Test
+    void agentDesignerIsRefusedOnLiveCallSupervisionButTenantAdminReachesTheHandler() throws Exception {
+        String tenant = "rbac-enforce-live-call";
+        onboard(tenant);
+        var designer = authentication(principal(tenant, "AGENT_DESIGNER"));
+        var admin = authentication(principal(tenant, "TENANT_ADMIN"));
+
+        mockMvc.perform(post("/api/v1/tenants/" + tenant + "/calls/no-such-session/takeover").with(designer))
+                .andExpect(status().isForbidden());
+        mockMvc.perform(post("/api/v1/tenants/" + tenant + "/calls/no-such-session/transfer").with(designer))
+                .andExpect(status().isForbidden());
+        mockMvc.perform(post("/api/v1/tenants/" + tenant + "/calls/no-such-session/accept").with(designer))
+                .andExpect(status().isForbidden());
+        mockMvc.perform(post("/api/v1/tenants/" + tenant + "/calls/no-such-session/resume").with(designer))
+                .andExpect(status().isForbidden());
+
+        // 404 (no such live call) still proves the request reached the handler — a role rejection
+        // would be 403 before the handler ever runs, the same convention used elsewhere in this test.
+        mockMvc.perform(post("/api/v1/tenants/" + tenant + "/calls/no-such-session/takeover").with(admin))
+                .andExpect(status().isNotFound());
+    }
 }
