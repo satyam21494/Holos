@@ -1,0 +1,217 @@
+package com.holos.telephony.stream;
+
+import com.holos.events.DomainEvent;
+import com.holos.events.EventPublisher;
+import com.holos.voice.VoiceProvider;
+import java.time.Instant;
+import java.util.HashMap;
+import java.util.List;
+import java.util.Map;
+import java.util.Objects;
+import java.util.Optional;
+import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
+
+/** Normalises WebSocket and provider callbacks into durable, auditable stream lifecycle state. */
+@Service
+public class TelephonyStreamLifecycleService {
+
+    private final TelephonyStreamLifecycleRepository repository;
+    private final EventPublisher eventPublisher;
+
+    public TelephonyStreamLifecycleService(
+            TelephonyStreamLifecycleRepository repository,
+            EventPublisher eventPublisher
+    ) {
+        this.repository = repository;
+        this.eventPublisher = eventPublisher;
+    }
+
+    @Transactional
+    public TelephonyStreamLifecycle started(
+            String tenantId,
+            String sessionId,
+            VoiceProvider provider,
+            String streamId,
+            Instant occurredAt,
+            String providerEventId
+    ) {
+        return transition(tenantId, sessionId, provider, streamId, StreamLifecycleStatus.STARTED,
+                null, null, occurredAt, providerEventId);
+    }
+
+    @Transactional
+    public TelephonyStreamLifecycle stopped(
+            String tenantId,
+            String sessionId,
+            VoiceProvider provider,
+            String streamId,
+            Long durationMillis,
+            String reason,
+            Instant occurredAt,
+            String providerEventId
+    ) {
+        return transition(tenantId, sessionId, provider, streamId, StreamLifecycleStatus.STOPPED,
+                durationMillis, reason, occurredAt, providerEventId);
+    }
+
+    @Transactional
+    public TelephonyStreamLifecycle failed(
+            String tenantId,
+            String sessionId,
+            VoiceProvider provider,
+            String streamId,
+            Long durationMillis,
+            String reason,
+            Instant occurredAt,
+            String providerEventId
+    ) {
+        return transition(tenantId, sessionId, provider, streamId, StreamLifecycleStatus.FAILED,
+                durationMillis, reason, occurredAt, providerEventId);
+    }
+
+    @Transactional
+    public TelephonyStreamLifecycle callback(String tenantId, RecordStreamLifecycleCallbackRequest request) {
+        Objects.requireNonNull(request, "request");
+        return transition(
+                tenantId,
+                request.sessionId().trim(),
+                request.provider(),
+                request.streamId().trim(),
+                request.status(),
+                request.durationMillis(),
+                request.reason(),
+                request.occurredAt() == null ? Instant.now() : request.occurredAt(),
+                request.providerEventId()
+        );
+    }
+
+    /** Applies a provider webhook to an already-known stream without trusting a tenant id from it. */
+    @Transactional
+    public TelephonyStreamLifecycle providerCallback(RecordStreamLifecycleCallbackRequest request) {
+        Objects.requireNonNull(request, "request");
+        TelephonyStreamLifecycle lifecycle = repository.findByProviderAndStreamId(
+                        request.provider(), request.streamId().trim())
+                .or(() -> repository.findTopByProviderAndSessionIdOrderByUpdatedAtDesc(
+                        request.provider(), request.sessionId().trim()))
+                .orElseThrow(() -> new IllegalArgumentException("No stream is registered for this provider callback."));
+        return callback(lifecycle.getTenantId(), request);
+    }
+
+    public List<TelephonyStreamLifecycle> list(String tenantId, String sessionId) {
+        requireTenant(tenantId);
+        if (sessionId == null || sessionId.isBlank()) {
+            return repository.findByTenantIdOrderByLastEventAtDesc(tenantId);
+        }
+        return repository.findByTenantIdAndSessionIdOrderByLastEventAtDesc(tenantId, sessionId.trim());
+    }
+
+    public TelephonyStreamLifecycle get(String tenantId, String lifecycleId) {
+        requireTenant(tenantId);
+        return repository.findByTenantIdOrderByLastEventAtDesc(tenantId).stream()
+                .filter(item -> item.getLifecycleId().equals(lifecycleId))
+                .findFirst()
+                .orElseThrow(() -> new IllegalArgumentException("Stream lifecycle was not found for this tenant."));
+    }
+
+    public Optional<TelephonyStreamLifecycle> latest(String tenantId, String sessionId) {
+        requireTenant(tenantId);
+        return repository.findByTenantIdAndSessionIdOrderByLastEventAtDesc(tenantId, sessionId).stream().findFirst();
+    }
+
+    public Optional<TelephonyStreamLifecycle> find(
+            String tenantId, VoiceProvider provider, String streamId
+    ) {
+        requireTenant(tenantId);
+        Objects.requireNonNull(provider, "provider");
+        requireText(streamId, "streamId");
+        return repository.findByTenantIdAndProviderAndStreamId(tenantId, provider, streamId.trim());
+    }
+
+    private TelephonyStreamLifecycle transition(
+            String tenantId,
+            String sessionId,
+            VoiceProvider provider,
+            String streamId,
+            StreamLifecycleStatus nextStatus,
+            Long durationMillis,
+            String reason,
+            Instant occurredAt,
+            String providerEventId
+    ) {
+        requireTenant(tenantId);
+        requireText(sessionId, "sessionId");
+        requireText(streamId, "streamId");
+        Objects.requireNonNull(provider, "provider");
+        Objects.requireNonNull(nextStatus, "nextStatus");
+        Objects.requireNonNull(occurredAt, "occurredAt");
+        if (durationMillis != null && durationMillis < 0) {
+            throw new IllegalArgumentException("durationMillis cannot be negative.");
+        }
+
+        String cleanEventId = clean(providerEventId);
+        if (cleanEventId != null) {
+            Optional<TelephonyStreamLifecycle> duplicate = repository.findByTenantIdAndProviderEventId(
+                    tenantId, cleanEventId);
+            if (duplicate.isPresent()) {
+                return duplicate.get();
+            }
+        }
+        Optional<TelephonyStreamLifecycle> existing = repository.findByTenantIdAndProviderAndStreamId(
+                tenantId, provider, streamId.trim());
+        TelephonyStreamLifecycle lifecycle = existing.orElseGet(() -> new TelephonyStreamLifecycle(
+                tenantId, sessionId.trim(), provider, streamId.trim(), nextStatus, occurredAt,
+                durationMillis, reason, cleanEventId
+        ));
+        boolean shouldPublish = existing.isEmpty();
+        if (existing.isPresent()) {
+            StreamLifecycleStatus previous = lifecycle.getStatus();
+            lifecycle.applyCallback(nextStatus, occurredAt, durationMillis, reason, cleanEventId);
+            shouldPublish = previous != lifecycle.getStatus();
+        }
+        TelephonyStreamLifecycle saved = repository.save(lifecycle);
+        if (shouldPublish) {
+            publish(saved, nextStatus, reason);
+        }
+        return saved;
+    }
+
+    private void publish(TelephonyStreamLifecycle lifecycle, StreamLifecycleStatus status, String callbackReason) {
+        Map<String, String> payload = new HashMap<>();
+        payload.put("sessionId", lifecycle.getSessionId());
+        payload.put("provider", lifecycle.getProvider().name());
+        payload.put("streamId", lifecycle.getStreamId());
+        payload.put("status", status.name());
+        payload.put("startedAt", String.valueOf(lifecycle.getStartedAt()));
+        payload.put("endedAt", String.valueOf(lifecycle.getEndedAt()));
+        if (lifecycle.getDurationMillis() != null) {
+            payload.put("durationMillis", lifecycle.getDurationMillis().toString());
+        }
+        String safeReason = clean(callbackReason);
+        if (safeReason != null) {
+            payload.put("reason", safeReason);
+        }
+        eventPublisher.publish(DomainEvent.forTenant(
+                "VoiceStream" + status.name().charAt(0) + status.name().substring(1).toLowerCase(),
+                lifecycle.getLifecycleId(), lifecycle.getTenantId(), payload
+        ));
+    }
+
+    private void requireTenant(String tenantId) {
+        requireText(tenantId, "tenantId");
+    }
+
+    private void requireText(String value, String name) {
+        if (value == null || value.isBlank()) {
+            throw new IllegalArgumentException(name + " is required.");
+        }
+    }
+
+    private String clean(String value) {
+        if (value == null || value.isBlank()) {
+            return null;
+        }
+        String trimmed = value.trim();
+        return trimmed.substring(0, Math.min(500, trimmed.length()));
+    }
+}

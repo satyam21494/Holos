@@ -71,6 +71,36 @@ GET/POST /api/v1/tenants/{tenantId}/telephony/routing/geo-policies
 GET      /api/v1/tenants/{tenantId}/telephony/routing/decisions
 ```
 
+Stream lifecycle state is available at:
+
+```text
+GET  /api/v1/tenants/{tenantId}/telephony/streams[?sessionId={sessionId}]
+GET  /api/v1/tenants/{tenantId}/telephony/streams/{lifecycleId}
+POST /api/v1/tenants/{tenantId}/telephony/streams/callbacks
+```
+
+The callback body is provider-neutral:
+
+```json
+{
+  "provider": "TWILIO",
+  "status": "STARTED",
+  "sessionId": "call-123",
+  "streamId": "MZ123",
+  "durationMillis": null,
+  "reason": null,
+  "occurredAt": "2026-08-25T10:00:00Z",
+  "providerEventId": "provider-event-123"
+}
+```
+
+The media WebSocket records browser/provider `start`, client `stop`, normal close, abnormal close,
+and transport errors automatically. Optional signed adapter callbacks are accepted at
+`POST /voice/twilio/stream/status` and `POST /voice/exotel/stream/status`; they reconcile against
+an already-known stream and never trust a tenant id supplied by the provider. Lifecycle transitions
+publish `VoiceStreamStarted`, `VoiceStreamStopped`, or `VoiceStreamFailed` through the existing
+outbox, including the derived duration and bounded reason.
+
 `POST /evaluate` returns `ALLOWED`, `REVIEW`, or `BLOCKED`. A `REVIEW` or `BLOCKED` result must stop the dial attempt. To create a deny-by-default tenant, add an outbound `*` geo policy with action `BLOCK`, then add explicit country `ALLOW` policies for approved destinations. Route health is reported by a carrier adapter or CDR/Call Insights ingestion job; a route's configured latency/jitter/MOS thresholds are enforced when a sample exists.
 
 ## What remains provider-side

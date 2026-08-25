@@ -6,6 +6,10 @@ import com.holos.domain.CallSession;
 import com.holos.observability.OperationalMetrics;
 import com.holos.service.BankingVoiceAgentService;
 import com.holos.telephony.InboundCallRoutingService;
+import com.holos.telephony.stream.RecordStreamLifecycleCallbackRequest;
+import com.holos.telephony.stream.StreamLifecycleStatus;
+import com.holos.telephony.stream.TelephonyStreamLifecycle;
+import com.holos.telephony.stream.TelephonyStreamLifecycleService;
 import com.holos.voice.DemoCallRequest;
 import com.holos.voice.DemoCallResponse;
 import com.holos.voice.TelephonySignatureValidator;
@@ -14,6 +18,8 @@ import com.holos.voice.VoiceProvider;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 import java.io.IOException;
+import java.time.Instant;
+import java.util.LinkedHashMap;
 import java.util.Map;
 import java.util.UUID;
 import org.springframework.http.MediaType;
@@ -39,6 +45,7 @@ public class VoiceCallController {
     private final OperationalMetrics operationalMetrics;
     private final CampaignConversionResolver campaignConversionResolver;
     private final InboundCallRoutingService inboundCallRoutingService;
+    private final TelephonyStreamLifecycleService streamLifecycleService;
 
     public VoiceCallController(
             AgentProperties properties,
@@ -47,7 +54,8 @@ public class VoiceCallController {
             TwilioDemoCallService twilioDemoCallService,
             OperationalMetrics operationalMetrics,
             CampaignConversionResolver campaignConversionResolver,
-            InboundCallRoutingService inboundCallRoutingService
+            InboundCallRoutingService inboundCallRoutingService,
+            TelephonyStreamLifecycleService streamLifecycleService
     ) {
         this.properties = properties;
         this.bankingVoiceAgentService = bankingVoiceAgentService;
@@ -56,6 +64,7 @@ public class VoiceCallController {
         this.operationalMetrics = operationalMetrics;
         this.campaignConversionResolver = campaignConversionResolver;
         this.inboundCallRoutingService = inboundCallRoutingService;
+        this.streamLifecycleService = streamLifecycleService;
     }
 
     @GetMapping("/health")
@@ -157,6 +166,62 @@ public class VoiceCallController {
                 "callSid", firstOrDefault(form, "CallSid", firstOrDefault(form, "CallUUID", "")),
                 "callStatus", firstOrDefault(form, "CallStatus", firstOrDefault(form, "Status", ""))
         );
+    }
+
+    /**
+     * Optional provider adapter callback. WebSocket start/stop/error messages are the primary
+     * source of truth; this endpoint lets a provider integration reconcile a callback received
+     * outside the socket without accepting a tenant id from the provider.
+     */
+    @PostMapping(
+            value = "/voice/{provider}/stream/status",
+            consumes = MediaType.APPLICATION_FORM_URLENCODED_VALUE
+    )
+    public Map<String, Object> streamStatus(
+            @PathVariable String provider,
+            @RequestParam MultiValueMap<String, String> form,
+            @RequestHeader(name = "X-Twilio-Signature", required = false) String twilioSignature,
+            @RequestHeader(name = "X-Exotel-Token", required = false) String exotelToken,
+            HttpServletRequest request
+    ) {
+        VoiceProvider voiceProvider = parseStreamProvider(provider);
+        if (voiceProvider == VoiceProvider.TWILIO) {
+            validateTwilioIfConfigured(form, twilioSignature, request);
+        } else {
+            validateExotelIfConfigured(exotelToken);
+        }
+        String sessionId = firstOrDefault(form, "SessionId",
+                firstOrDefault(form, "CallSid", firstOrDefault(form, "CallUUID", "")));
+        String streamId = firstOrDefault(form, "StreamId",
+                firstOrDefault(form, "StreamSid", firstOrDefault(form, "StreamUUID", "")));
+        StreamLifecycleStatus lifecycleStatus = parseStreamStatus(firstOrDefault(
+                form, "StreamStatus", firstOrDefault(form, "Event", firstOrDefault(form, "Status", ""))));
+        Long durationMillis = durationMillis(firstOrDefault(form, "StreamDuration",
+                firstOrDefault(form, "Duration", "")));
+        String reason = firstOrDefault(form, "Reason", firstOrDefault(form, "Error", ""));
+        String providerEventId = firstOrDefault(form, "EventId",
+                firstOrDefault(form, "EventSid", ""));
+        TelephonyStreamLifecycle lifecycle = streamLifecycleService.providerCallback(
+                new RecordStreamLifecycleCallbackRequest(
+                        voiceProvider,
+                        lifecycleStatus,
+                        sessionId,
+                        streamId,
+                        durationMillis,
+                        reason,
+                        Instant.now(),
+                        providerEventId
+                )
+        );
+        Map<String, Object> response = new LinkedHashMap<>();
+        response.put("status", "accepted");
+        response.put("provider", voiceProvider.name());
+        response.put("sessionId", lifecycle.getSessionId());
+        response.put("streamId", lifecycle.getStreamId());
+        response.put("streamStatus", lifecycle.getStatus().name());
+        response.put("durationMillis", lifecycle.getDurationMillis());
+        response.put("reason", lifecycle.getReason());
+        return response;
     }
 
     @PostMapping(value = "/openai/realtime/incoming", consumes = MediaType.APPLICATION_JSON_VALUE)
@@ -311,6 +376,39 @@ public class VoiceCallController {
         if (!signatureValidator.isValidSharedSecret(openai.getWebhookSecret(), webhookSecret)) {
             operationalMetrics.recordWebhookSignatureFailure(VoiceProvider.OPENAI_REALTIME.name());
             throw new ResponseStatusException(HttpStatus.FORBIDDEN, "Invalid OpenAI webhook secret");
+        }
+    }
+
+    private VoiceProvider parseStreamProvider(String value) {
+        try {
+            VoiceProvider provider = VoiceProvider.valueOf(value.trim().toUpperCase());
+            if (provider != VoiceProvider.TWILIO && provider != VoiceProvider.EXOTEL) {
+                throw new IllegalArgumentException("Only Twilio and Exotel stream callbacks are supported.");
+            }
+            return provider;
+        } catch (RuntimeException exception) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Unsupported stream callback provider", exception);
+        }
+    }
+
+    private StreamLifecycleStatus parseStreamStatus(String value) {
+        return switch (value == null ? "" : value.trim().toLowerCase()) {
+            case "start", "started", "stream-started", "connected" -> StreamLifecycleStatus.STARTED;
+            case "stop", "stopped", "stream-stopped", "completed", "closed" -> StreamLifecycleStatus.STOPPED;
+            case "fail", "failed", "error", "stream-failed" -> StreamLifecycleStatus.FAILED;
+            default -> throw new ResponseStatusException(
+                    HttpStatus.BAD_REQUEST, "Stream callback status must be started, stopped, or failed.");
+        };
+    }
+
+    private Long durationMillis(String value) {
+        if (value == null || value.isBlank()) {
+            return null;
+        }
+        try {
+            return Math.multiplyExact(Long.parseLong(value.trim()), 1_000L);
+        } catch (NumberFormatException | ArithmeticException exception) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Stream duration must be whole seconds.", exception);
         }
     }
 

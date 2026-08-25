@@ -20,6 +20,7 @@ import com.holos.realtime.RealtimeSessionClient;
 import com.holos.service.BankingVoiceAgentService;
 import com.holos.service.TranscriptRedactor;
 import com.holos.tenant.TenantOnboardingService;
+import com.holos.telephony.stream.TelephonyStreamLifecycleService;
 import java.net.URI;
 import java.util.HashMap;
 import java.util.Map;
@@ -67,6 +68,7 @@ class BankMediaStreamHandlerTest {
         turnCoordinator = new TurnCoordinator(new AgentProperties());
         conversationFlowRunner = mock(ConversationFlowRunner.class);
         TenantOnboardingService tenantOnboardingService = mock(TenantOnboardingService.class);
+        TelephonyStreamLifecycleService streamLifecycleService = mock(TelephonyStreamLifecycleService.class);
 
         handler = new BankMediaStreamHandler(
                 bankingVoiceAgentService,
@@ -75,7 +77,8 @@ class BankMediaStreamHandlerTest {
                 tenantOnboardingService,
                 turnCoordinator,
                 conversationFlowRunner,
-                new TranscriptRedactor()
+                new TranscriptRedactor(),
+                streamLifecycleService
         );
     }
 

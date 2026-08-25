@@ -11,11 +11,14 @@ import com.holos.voice.VoiceStreamResponse;
 import com.holos.domain.CallSession;
 import com.holos.conversation.TurnCoordinator;
 import com.holos.tenant.TenantOnboardingService;
+import com.holos.telephony.stream.StreamLifecycleStatus;
+import com.holos.telephony.stream.TelephonyStreamLifecycleService;
 import com.fasterxml.jackson.core.JsonProcessingException;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import java.io.IOException;
 import java.net.URI;
+import java.time.Instant;
 import java.util.Map;
 import java.util.Optional;
 import java.util.UUID;
@@ -40,6 +43,7 @@ public class BankMediaStreamHandler extends TextWebSocketHandler {
     private final TurnCoordinator turnCoordinator;
     private final ConversationFlowRunner conversationFlowRunner;
     private final TranscriptRedactor transcriptRedactor;
+    private final TelephonyStreamLifecycleService streamLifecycleService;
 
     public BankMediaStreamHandler(
             BankingVoiceAgentService bankingVoiceAgentService,
@@ -48,7 +52,8 @@ public class BankMediaStreamHandler extends TextWebSocketHandler {
             TenantOnboardingService tenantOnboardingService,
             TurnCoordinator turnCoordinator,
             ConversationFlowRunner conversationFlowRunner,
-            TranscriptRedactor transcriptRedactor
+            TranscriptRedactor transcriptRedactor,
+            TelephonyStreamLifecycleService streamLifecycleService
     ) {
         this.bankingVoiceAgentService = bankingVoiceAgentService;
         this.realtimeSessionClient = realtimeSessionClient;
@@ -57,6 +62,7 @@ public class BankMediaStreamHandler extends TextWebSocketHandler {
         this.turnCoordinator = turnCoordinator;
         this.conversationFlowRunner = conversationFlowRunner;
         this.transcriptRedactor = transcriptRedactor;
+        this.streamLifecycleService = streamLifecycleService;
     }
 
     @Override
@@ -73,6 +79,9 @@ public class BankMediaStreamHandler extends TextWebSocketHandler {
         session.getAttributes().put("voiceProvider", provider);
         if (provider == VoiceProvider.BROWSER) {
             startSessionIfNeeded(session, sessionId, caller, deviceId, provider, tenantId, null);
+            streamLifecycleService.started(
+                    tenantId, sessionId, provider, session.getId(), Instant.now(), "ws-start:" + session.getId());
+            session.getAttributes().put("streamSid", session.getId());
             sendJson(session, VoiceStreamResponse.sessionStarted(sessionId, provider));
         }
     }
@@ -83,6 +92,12 @@ public class BankMediaStreamHandler extends TextWebSocketHandler {
         String event = json.path("event").asText("utterance");
 
         if ("stop".equals(event)) {
+            String sessionId = String.valueOf(session.getAttributes().getOrDefault("bankSessionId", session.getId()));
+            VoiceProvider provider = (VoiceProvider) session.getAttributes()
+                    .getOrDefault("voiceProvider", VoiceProvider.BROWSER);
+            String streamId = streamId(session);
+            String reason = json.path("reason").asText("client requested stop");
+            stopStream(session, sessionId, provider, streamId, reason, "ws-stop:" + streamId);
             session.close(CloseStatus.NORMAL);
             return;
         }
@@ -125,6 +140,8 @@ public class BankMediaStreamHandler extends TextWebSocketHandler {
                 session.getAttributes().put("agentId", agentId);
             }
             startSessionIfNeeded(session, sessionId, caller, deviceId, provider, tenantId, agentId);
+            streamLifecycleService.started(
+                    tenantId, sessionId, provider, streamSid, Instant.now(), "provider-start:" + streamSid);
             if (provider == VoiceProvider.BROWSER) {
                 sendJson(session, VoiceStreamResponse.streamStarted(sessionId, streamSid, provider));
             } else {
@@ -255,9 +272,30 @@ public class BankMediaStreamHandler extends TextWebSocketHandler {
     @Override
     public void afterConnectionClosed(WebSocketSession session, CloseStatus status) {
         String sessionId = String.valueOf(session.getAttributes().getOrDefault("bankSessionId", session.getId()));
+        String tenantId = String.valueOf(session.getAttributes().getOrDefault("tenantId", CallSession.DEFAULT_TENANT_ID));
+        VoiceProvider provider = (VoiceProvider) session.getAttributes()
+                .getOrDefault("voiceProvider", VoiceProvider.BROWSER);
+        String streamId = streamId(session);
+        finishOnClose(session, sessionId, tenantId, provider, streamId, status);
         realtimeSessionClient.unbindOutput(sessionId);
         turnCoordinator.release(sessionId);
         bankingVoiceAgentService.endSession(sessionId);
+    }
+
+    @Override
+    public void handleTransportError(WebSocketSession session, Throwable exception) {
+        String sessionId = String.valueOf(session.getAttributes().getOrDefault("bankSessionId", session.getId()));
+        String tenantId = String.valueOf(session.getAttributes().getOrDefault("tenantId", CallSession.DEFAULT_TENANT_ID));
+        VoiceProvider provider = (VoiceProvider) session.getAttributes()
+                .getOrDefault("voiceProvider", VoiceProvider.BROWSER);
+        String streamId = streamId(session);
+        String reason = exception == null || exception.getMessage() == null
+                ? "websocket transport error"
+                : exception.getMessage();
+        streamLifecycleService.failed(
+                tenantId, sessionId, provider, streamId, null, reason, Instant.now(), "transport-error:" + streamId);
+        log.warn("Voice media stream failed session={} provider={} streamId={} reason={}",
+                sessionId, provider, streamId, reason);
     }
 
     private void sendRealtimeEvent(
@@ -487,6 +525,59 @@ public class BankMediaStreamHandler extends TextWebSocketHandler {
                         callSession,
                         "Welcome to Holos. I can help with balances, cards, loans, and safe handoff to a specialist."
                 ));
+    }
+
+    private void stopStream(
+            WebSocketSession session,
+            String sessionId,
+            VoiceProvider provider,
+            String streamId,
+            String reason,
+            String providerEventId
+    ) {
+        String tenantId = String.valueOf(session.getAttributes().getOrDefault("tenantId", CallSession.DEFAULT_TENANT_ID));
+        streamLifecycleService.stopped(
+                tenantId, sessionId, provider, streamId, null, reason, Instant.now(), providerEventId);
+    }
+
+    private void finishOnClose(
+            WebSocketSession session,
+            String sessionId,
+            String tenantId,
+            VoiceProvider provider,
+            String streamId,
+            CloseStatus closeStatus
+    ) {
+        Optional<com.holos.telephony.stream.TelephonyStreamLifecycle> current =
+                streamLifecycleService.find(tenantId, provider, streamId);
+        if (current.isEmpty()) {
+            streamLifecycleService.failed(
+                    tenantId, sessionId, provider, streamId, null,
+                    "stream closed before a start callback was received",
+                    Instant.now(), "close-before-start:" + streamId);
+            return;
+        }
+        if (current.get().isTerminal()) {
+            return;
+        }
+        boolean normal = closeStatus != null && closeStatus.getCode() == CloseStatus.NORMAL.getCode();
+        if (normal) {
+            streamLifecycleService.stopped(
+                    tenantId, sessionId, provider, streamId, null,
+                    closeStatus.getReason(), Instant.now(), "close-stop:" + streamId);
+        } else {
+            streamLifecycleService.failed(
+                    tenantId, sessionId, provider, streamId, null,
+                    closeStatus == null ? "stream closed unexpectedly" : closeStatus.getReason(),
+                    Instant.now(), "close-failed:" + streamId);
+        }
+    }
+
+    private String streamId(WebSocketSession session) {
+        Object streamSid = session.getAttributes().get("streamSid");
+        return streamSid == null || String.valueOf(streamSid).isBlank()
+                ? session.getId()
+                : String.valueOf(streamSid);
     }
 
     private JsonNode readJson(String payload) throws JsonProcessingException {
