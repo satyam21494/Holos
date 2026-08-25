@@ -39,7 +39,14 @@ public class WhatsAppDelivery {
         this.status = status == null ? WhatsAppDeliveryStatus.ACCEPTED : status;
     }
     public void failed(String code, String message) { status = WhatsAppDeliveryStatus.FAILED; errorCode = code; errorMessage = message == null ? "Provider rejected the message" : message.substring(0, Math.min(500, message.length())); }
-    public void receipt(WhatsAppDeliveryStatus status, String errorCode, String errorMessage) { this.status = status; this.errorCode = errorCode; this.errorMessage = errorMessage; if (status == WhatsAppDeliveryStatus.DELIVERED) deliveredAt = Instant.now(); }
+    /** Guards against a replayed/out-of-order delivery webhook regressing a terminal DELIVERED
+     * status back to an earlier one — the same discipline {@code SmsDelivery.receipt} already
+     * applies; see the M5 finding in docs/post-pr60-production-readiness-review.md. */
+    public void receipt(WhatsAppDeliveryStatus status, String errorCode, String errorMessage) {
+        if (this.status == WhatsAppDeliveryStatus.DELIVERED && status != WhatsAppDeliveryStatus.DELIVERED) return;
+        this.status = status; this.errorCode = errorCode; this.errorMessage = errorMessage;
+        if (status == WhatsAppDeliveryStatus.DELIVERED) deliveredAt = Instant.now();
+    }
     @PreUpdate void preUpdate() { updatedAt = Instant.now(); }
     public String getDeliveryId() { return deliveryId; } public String getTenantId() { return tenantId; }
     public String getTemplateId() { return templateId; } public String getToPhoneNumber() { return toPhoneNumber; }

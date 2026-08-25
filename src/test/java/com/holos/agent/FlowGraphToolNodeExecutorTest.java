@@ -111,4 +111,55 @@ class FlowGraphToolNodeExecutorTest {
         assertThat(result.workflowResult().status()).isEqualTo(WorkflowStatus.HANDED_OFF);
         verify(events, org.mockito.Mockito.atLeastOnce()).publish(any(DomainEvent.class));
     }
+
+    /**
+     * The M4 regression test: before the fix, {@code successorOf} ignored {@link FlowEdge#when()}
+     * entirely and always took whichever outgoing edge appeared first — here that would have been
+     * the {@code REJECTED}-conditioned edge to {@code "escalate"}, since it's declared first, even
+     * though the tool actually completed. A tool node built with conditional branching (which
+     * {@link FlowGraphValidator} explicitly allows — one edge per {@code WorkflowStatus} plus an
+     * unconditional fallback) must route on the tool's real result status, the same way
+     * {@link FlowGraphInterpreter} already does for workflow nodes.
+     */
+    @Test
+    void aCompletedToolFollowsTheEdgeConditionedOnCompletedNotWhicheverEdgeCameFirst() {
+        FlowGraph branchingGraph = new FlowGraph(
+                List.of(
+                        new FlowNode("lookup", WorkflowPhase.ACTION, null, TOOL),
+                        new FlowNode("escalate", WorkflowPhase.HANDOFF, "escalation_review", null),
+                        new FlowNode("notify", WorkflowPhase.RESULT, "notify_customer", null)),
+                List.of(
+                        new FlowEdge("lookup", "escalate", WorkflowStatus.REJECTED),
+                        new FlowEdge("lookup", "notify", WorkflowStatus.COMPLETED)));
+        CustomToolDefinition definition = mock(CustomToolDefinition.class);
+        when(definitions.findEnabled(TENANT, TOOL)).thenReturn(Optional.of(definition));
+        when(authorization.authorize(eq(TOOL), eq(session), eq(IndustryType.FINANCIAL_SERVICES), eq(false)))
+                .thenReturn(ToolAuthorizationDecision.allow());
+        when(execution.execute(eq(session), eq(IndustryType.FINANCIAL_SERVICES), eq(TOOL), any()))
+                .thenReturn(new ToolCallResult(TOOL, true, true, "ref-1", "Done.", Map.of("attempts", 1)));
+
+        FlowExecutionResult result = executor.run(
+                branchingGraph, "lookup", session, IndustryType.FINANCIAL_SERVICES, "check my order");
+
+        assertThat(result.flowComplete()).isFalse();
+        assertThat(result.nextNodeId()).isEqualTo("notify");
+    }
+
+    @Test
+    void aDeniedToolFollowsTheEdgeConditionedOnRejectedWhenOneExists() {
+        FlowGraph branchingGraph = new FlowGraph(
+                List.of(
+                        new FlowNode("lookup", WorkflowPhase.ACTION, null, TOOL),
+                        new FlowNode("callback", WorkflowPhase.HANDOFF, "offer_callback", null)),
+                List.of(new FlowEdge("lookup", "callback", WorkflowStatus.REJECTED)));
+        when(authorization.authorize(eq(TOOL), eq(session), eq(IndustryType.FINANCIAL_SERVICES), eq(false)))
+                .thenReturn(ToolAuthorizationDecision.deny("not allowed"));
+
+        FlowExecutionResult result = executor.run(
+                branchingGraph, "lookup", session, IndustryType.FINANCIAL_SERVICES, "check my order");
+
+        assertThat(result.flowComplete()).isFalse();
+        assertThat(result.workflowResult().status()).isEqualTo(WorkflowStatus.REJECTED);
+        assertThat(result.nextNodeId()).isEqualTo("callback");
+    }
 }

@@ -133,6 +133,14 @@ public class OperationalMetrics {
                 .increment();
     }
 
+    public void recordRateLimitRejected(String scope) {
+        Counter.builder("bank_voice_agent_rate_limit_rejected_total")
+                .description("Requests rejected by an in-process rate limit.")
+                .tag("scope", safe(scope))
+                .register(registry)
+                .increment();
+    }
+
     public void recordAiProvider(Duration latency, String outcome) {
         Timer.builder("bank_voice_agent_ai_provider_latency")
                 .description("AI provider request or realtime operation latency.")
