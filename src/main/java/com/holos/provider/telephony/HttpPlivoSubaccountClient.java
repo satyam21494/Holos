@@ -34,7 +34,7 @@ public class HttpPlivoSubaccountClient implements PlivoSubaccountClient {
 
     @Autowired
     public HttpPlivoSubaccountClient(ObjectMapper objectMapper, AgentProperties properties) {
-        this(objectMapper, properties, "https://api.plivo.com");
+        this(objectMapper, properties, properties.getVoice().getPlivo().getBaseUrl());
     }
 
     /** Package-private: lets tests point this at a real local {@code HttpServer} instead of the

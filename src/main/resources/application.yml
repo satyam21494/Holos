@@ -253,6 +253,16 @@ agent:
       sms-sender-id: ${EXOTEL_SMS_SENDER_ID:}
       sms-dlt-entity-id: ${EXOTEL_SMS_DLT_ENTITY_ID:}
       sms-dlt-template-id: ${EXOTEL_SMS_DLT_TEMPLATE_ID:}
+    plivo:
+      auth-id: ${PLIVO_AUTH_ID:}
+      auth-token: ${PLIVO_AUTH_TOKEN:}
+      base-url: ${PLIVO_BASE_URL:https://api.plivo.com}
+      sip-trunk-domain: ${PLIVO_SIP_TRUNK_DOMAIN:}
+      refer-transport: ${PLIVO_REFER_TRANSPORT:logging}
+      number-management-enabled: ${PLIVO_NUMBER_MANAGEMENT_ENABLED:false}
+      sip-management-enabled: ${PLIVO_SIP_MANAGEMENT_ENABLED:false}
+      allow-purchases: ${PLIVO_ALLOW_PURCHASES:false}
+      allow-releases: ${PLIVO_ALLOW_RELEASES:false}
     openai:
       validate-webhook: ${OPENAI_VALIDATE_WEBHOOK:false}
       webhook-secret: ${OPENAI_WEBHOOK_SECRET:}
@@ -455,6 +465,9 @@ agent:
       validate-signature: ${TWILIO_VALIDATE_SIGNATURE:true}
     exotel:
       validate-signature: ${EXOTEL_VALIDATE_SIGNATURE:true}
+    plivo:
+      number-management-enabled: ${PLIVO_NUMBER_MANAGEMENT_ENABLED:false}
+      sip-management-enabled: ${PLIVO_SIP_MANAGEMENT_ENABLED:false}
     openai:
       validate-webhook: ${OPENAI_VALIDATE_WEBHOOK:true}
   security:

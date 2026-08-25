@@ -551,15 +551,17 @@ public class AgentProperties {
         }
     }
 
-    /** Platform master Plivo account, authenticated by {@code com.holos.provider.telephony.
-     * HttpPlivoSubaccountClient} to create real Plivo Subaccounts under it -- the same "zero setup
-     * burden" role {@link Twilio}'s master credentials play for
-     * {@code HttpTwilioSubaccountClient}. No inbound-call/webhook fields here: this codebase does
-     * not yet handle live Plivo voice traffic, only tenant credential storage and subaccount
-     * provisioning (see {@code docs/holos-rebuild-plan.md} #13). */
+    /** Plivo account and feature gates. Cost-incurring operations remain disabled by default. */
     public static class Plivo {
         private String authId = "";
         private String authToken = "";
+        private String baseUrl = "https://api.plivo.com";
+        private String sipTrunkDomain = "";
+        private String referTransport = "logging";
+        private boolean numberManagementEnabled = false;
+        private boolean sipManagementEnabled = false;
+        private boolean allowPurchases = false;
+        private boolean allowReleases = false;
 
         public String getAuthId() {
             return authId;
@@ -575,6 +577,62 @@ public class AgentProperties {
 
         public void setAuthToken(String authToken) {
             this.authToken = authToken;
+        }
+
+        public String getBaseUrl() {
+            return baseUrl;
+        }
+
+        public void setBaseUrl(String baseUrl) {
+            this.baseUrl = baseUrl;
+        }
+
+        public String getSipTrunkDomain() {
+            return sipTrunkDomain;
+        }
+
+        public void setSipTrunkDomain(String sipTrunkDomain) {
+            this.sipTrunkDomain = sipTrunkDomain;
+        }
+
+        public String getReferTransport() {
+            return referTransport;
+        }
+
+        public void setReferTransport(String referTransport) {
+            this.referTransport = referTransport;
+        }
+
+        public boolean isNumberManagementEnabled() {
+            return numberManagementEnabled;
+        }
+
+        public void setNumberManagementEnabled(boolean numberManagementEnabled) {
+            this.numberManagementEnabled = numberManagementEnabled;
+        }
+
+        public boolean isSipManagementEnabled() {
+            return sipManagementEnabled;
+        }
+
+        public void setSipManagementEnabled(boolean sipManagementEnabled) {
+            this.sipManagementEnabled = sipManagementEnabled;
+        }
+
+        public boolean isAllowPurchases() {
+            return allowPurchases;
+        }
+
+        public void setAllowPurchases(boolean allowPurchases) {
+            this.allowPurchases = allowPurchases;
+        }
+
+        public boolean isAllowReleases() {
+            return allowReleases;
+        }
+
+        public void setAllowReleases(boolean allowReleases) {
+            this.allowReleases = allowReleases;
         }
     }
 

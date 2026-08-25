@@ -90,6 +90,17 @@ public class TenantTelephonyCredentialResolver {
                 });
     }
 
+    public ResolvedPlivoCredentials plivoFor(String tenantId) {
+        return repository.findByTenantIdAndProviderAndEnabledTrue(tenantId, TelephonyCredentialProvider.PLIVO)
+                .map(credential -> new ResolvedPlivoCredentials(
+                        credential.getAccountSid(), credential.getAuthToken(), credential.getCredentialSource()))
+                .orElseGet(() -> {
+                    AgentProperties.Plivo plivo = properties.getVoice().getPlivo();
+                    return new ResolvedPlivoCredentials(
+                            plivo.getAuthId(), plivo.getAuthToken(), TelephonyCredentialSource.PLATFORM_SHARED_DEFAULT);
+                });
+    }
+
     /** Whether this India tenant has connected their own or a platform-managed Kaleyra account --
      * the switch {@code MarketRoutedSmsProviderPort} uses to decide Kaleyra vs. Exotel for a given
      * India tenant's SMS, since "Keep Kaleyra for SMS/DLT with exotel" made both valid options
