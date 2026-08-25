@@ -31,6 +31,18 @@ public class ZendeskCrmClient {
         this.httpClient = HttpClient.newBuilder().connectTimeout(Duration.ofSeconds(10)).build();
     }
 
+    /**
+     * Known, deliberate gap (M7 in {@code docs/post-pr60-production-readiness-review.md}): the
+     * inline {@code requester} object below sends {@code phone} with no {@code email}.
+     * {@link CrmInteraction} carries no email field to send even if this were changed — Zendesk's
+     * standard ticket-requester path typically expects {@code name}+{@code email}, and phone-only
+     * requester creation generally needs Talk/Text channel provisioning on the tenant's own Zendesk
+     * account, which this codebase cannot verify or configure on their behalf. Left unchanged
+     * rather than guessed at, since a live/sandbox Zendesk instance is the only way to confirm the
+     * actual behavior — a plausible failure mode is a real one, but not a confirmed bug, and
+     * "fixing" it without that verification risks trading a real gap for a different, equally
+     * unverified one.
+     */
     public void sync(CrmConnection connection, CrmInteraction interaction) {
         String endpoint = resolveBaseUrl(connection) + "/api/v2/tickets.json";
         Map<String, Object> comment = Map.of("body", interaction.summary(), "public", false);

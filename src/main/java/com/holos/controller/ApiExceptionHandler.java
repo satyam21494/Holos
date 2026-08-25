@@ -5,6 +5,7 @@ import com.holos.agent.FlowGraphValidationException;
 import com.holos.bankapi.BankApiException;
 import com.holos.auth.CustomerAuthenticationException;
 import com.holos.conductor.AgentDraftUnavailableException;
+import com.holos.domain.CallSessionOperatorStateException;
 import com.holos.vibe.VibeFlowGenerationStateException;
 import com.holos.vibe.VibeFlowGenerationUnavailableException;
 import com.holos.knowledgebase.UrlFetchException;
@@ -177,6 +178,14 @@ public class ApiExceptionHandler {
     ProblemDetail handleVibeGenerationState(VibeFlowGenerationStateException exception) {
         ProblemDetail problem = ProblemDetail.forStatusAndDetail(HttpStatus.CONFLICT, exception.getMessage());
         problem.setTitle("Vibe proposal state conflict");
+        decorate(problem);
+        return problem;
+    }
+
+    @ExceptionHandler(CallSessionOperatorStateException.class)
+    ProblemDetail handleCallSessionOperatorState(CallSessionOperatorStateException exception) {
+        ProblemDetail problem = ProblemDetail.forStatusAndDetail(HttpStatus.CONFLICT, exception.getMessage());
+        problem.setTitle("Live call operator state conflict");
         decorate(problem);
         return problem;
     }

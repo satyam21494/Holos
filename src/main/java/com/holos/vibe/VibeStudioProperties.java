@@ -15,6 +15,7 @@ public class VibeStudioProperties {
     private int maxContextCharacters = 4000;
     private Duration timeout = Duration.ofSeconds(20);
     private OpenAi openai = new OpenAi();
+    private RateLimit rateLimit = new RateLimit();
 
     public String getProvider() {
         return provider;
@@ -54,6 +55,39 @@ public class VibeStudioProperties {
 
     public void setOpenai(OpenAi openai) {
         this.openai = openai;
+    }
+
+    public RateLimit getRateLimit() {
+        return rateLimit;
+    }
+
+    public void setRateLimit(RateLimit rateLimit) {
+        this.rateLimit = rateLimit;
+    }
+
+    /** On by default, unlike most opt-in config in this codebase — a rate limit that ships disabled
+     * defeats its own purpose. {@code maxPerHour} is deliberately generous (real usage is a handful
+     * of proposals per agent-authoring session, not a tight budget) so it only ever bites genuine
+     * abuse or a runaway client loop, not a builder iterating on an objective. */
+    public static class RateLimit {
+        private boolean enabled = true;
+        private int maxPerHour = 20;
+
+        public boolean isEnabled() {
+            return enabled;
+        }
+
+        public void setEnabled(boolean enabled) {
+            this.enabled = enabled;
+        }
+
+        public int getMaxPerHour() {
+            return maxPerHour;
+        }
+
+        public void setMaxPerHour(int maxPerHour) {
+            this.maxPerHour = maxPerHour;
+        }
     }
 
     public static class OpenAi {

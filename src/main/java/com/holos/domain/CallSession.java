@@ -597,7 +597,17 @@ public class CallSession {
         return List.copyOf(toolCalls);
     }
 
-    public void requestTakeover(String operator) {
+    /**
+     * These four are {@code synchronized}, and each checks the session's current
+     * {@link OperatorState} before mutating it — the M2 fix. {@code CallSession} instances live by
+     * reference in a shared {@code ConcurrentHashMap<String, CallSession>}
+     * ({@code BankingVoiceAgentService}), so without this, two supervisors calling e.g.
+     * {@code accept} concurrently raced unguarded on the same fields with silent last-write-wins,
+     * and {@code acceptTakeover} would succeed even if no takeover had ever been requested. See the
+     * M2 finding in docs/post-pr60-production-readiness-review.md.
+     */
+    public synchronized void requestTakeover(String operator) {
+        requireOperatorState("request a takeover", OperatorState.AI);
         operatorState = OperatorState.TAKEOVER_REQUESTED;
         takeoverRequested = true;
         operatorUser = operator;
@@ -605,7 +615,8 @@ public class CallSession {
         remember("Operator takeover requested");
     }
 
-    public void transferToHuman(String operator) {
+    public synchronized void transferToHuman(String operator) {
+        requireOperatorState("request a transfer", OperatorState.AI);
         operatorState = OperatorState.TRANSFER_REQUESTED;
         takeoverRequested = true;
         operatorUser = operator;
@@ -614,7 +625,8 @@ public class CallSession {
         remember("Operator transfer requested");
     }
 
-    public void acceptTakeover(String operator) {
+    public synchronized void acceptTakeover(String operator) {
+        requireOperatorState("accept a takeover", OperatorState.TAKEOVER_REQUESTED, OperatorState.TRANSFER_REQUESTED);
         operatorState = OperatorState.HUMAN;
         takeoverRequested = false;
         operatorUser = operator;
@@ -622,12 +634,23 @@ public class CallSession {
         remember("Human operator took over");
     }
 
-    public void resumeAi(String operator) {
+    public synchronized void resumeAi(String operator) {
+        requireOperatorState("resume AI control", OperatorState.HUMAN);
         operatorState = OperatorState.AI;
         takeoverRequested = false;
         operatorUser = operator;
         operatorUpdatedAt = Instant.now();
         remember("AI resumed by operator");
+    }
+
+    private void requireOperatorState(String action, OperatorState... allowed) {
+        for (OperatorState candidate : allowed) {
+            if (operatorState == candidate) {
+                return;
+            }
+        }
+        throw new CallSessionOperatorStateException(
+                "Cannot " + action + " while the session is in state " + operatorState);
     }
 
     public SentimentSignal getSentiment() {

@@ -14,6 +14,7 @@ import com.holos.tools.custom.CustomToolDefinitionService;
 import com.holos.tools.custom.CustomToolExecutionService;
 import com.holos.workflow.WorkflowPhase;
 import com.holos.workflow.WorkflowResult;
+import com.holos.workflow.WorkflowStatus;
 import java.util.LinkedHashMap;
 import java.util.Map;
 import java.util.Set;
@@ -73,15 +74,36 @@ public class FlowGraphToolNodeExecutor {
         }
 
         WorkflowResult result = execute(node, session, industry, redactedUtterance);
+        String explicitTarget = edgeFor(graph, nodeId, result.status());
+
+        // Mirrors FlowGraphInterpreter.run's own per-status resolution exactly — a tool node fans
+        // out on the same rules a workflow node does (FlowGraphValidator validates both the same
+        // way: one edge per WorkflowStatus plus an unconditional fallback). Before this fix,
+        // successorOf ignored FlowEdge.when() entirely and always took the first outgoing edge
+        // regardless of the tool's actual result status, so any tool node built with conditional
+        // branching routed nondeterministically. See the M4 finding in
+        // docs/post-pr60-production-readiness-review.md.
         return switch (result.status()) {
+            // COMPLETED is the only status an unconditional edge applies to — same rule as
+            // FlowGraphInterpreter, so a tool node authored before conditions existed keeps working.
             case COMPLETED -> {
-                String successor = successorOf(graph, nodeId);
-                yield successor == null
+                String target = explicitTarget != null ? explicitTarget : unconditionalEdgeFrom(graph, nodeId);
+                yield target == null
                         ? new FlowExecutionResult(result, null, true)
-                        : new FlowExecutionResult(result, successor, false);
+                        : new FlowExecutionResult(result, target, false);
             }
-            case HANDED_OFF -> new FlowExecutionResult(result, null, true);
-            case NEEDS_INPUT, NEEDS_VERIFICATION, NEEDS_CONFIRMATION, REJECTED ->
+            // Routes only on an edge that explicitly names HANDED_OFF; a plain edge never catches it.
+            case HANDED_OFF -> explicitTarget == null
+                    ? new FlowExecutionResult(result, null, true)
+                    : new FlowExecutionResult(result, explicitTarget, false);
+            // Routes only on an edge that explicitly names REJECTED; otherwise stays at this node so
+            // the caller can retry rather than being silently redirected.
+            case REJECTED -> explicitTarget == null
+                    ? new FlowExecutionResult(result, nodeId, false)
+                    : new FlowExecutionResult(result, explicitTarget, false);
+            // Mid-turn states of the same node — routing away would abandon work the node has not
+            // finished, so these ignore edges entirely, same as FlowGraphInterpreter.
+            case NEEDS_INPUT, NEEDS_VERIFICATION, NEEDS_CONFIRMATION ->
                     new FlowExecutionResult(result, nodeId, false);
         };
     }
@@ -197,9 +219,20 @@ public class FlowGraphToolNodeExecutor {
         ));
     }
 
-    private String successorOf(FlowGraph graph, String nodeId) {
+    /** The edge out of {@code nodeId} that explicitly names {@code status}, if the author drew one.
+     * {@link FlowGraphValidator} guarantees at most one per (node, status), so this never picks
+     * arbitrarily from several — mirrors {@code FlowGraphInterpreter.edgeFor} exactly. */
+    private String edgeFor(FlowGraph graph, String nodeId, WorkflowStatus status) {
         return graph.edges().stream()
-                .filter(edge -> edge.from().equals(nodeId))
+                .filter(edge -> edge.from().equals(nodeId) && edge.when() == status)
+                .map(FlowEdge::to)
+                .findFirst()
+                .orElse(null);
+    }
+
+    private String unconditionalEdgeFrom(FlowGraph graph, String nodeId) {
+        return graph.edges().stream()
+                .filter(edge -> edge.from().equals(nodeId) && edge.when() == null)
                 .map(FlowEdge::to)
                 .findFirst()
                 .orElse(null);

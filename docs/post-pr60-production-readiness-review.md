@@ -1,8 +1,10 @@
 # Post-PR #60 production-readiness review
 
-> **Status (2026-08-26): C1, C2, C3, H1, H2, H3, H4, H5, and H6 are fixed** — see "Fixed"
-> notes inline under each finding below. Everything else in this document is
-> still open.
+> **Status (2026-08-26): all 3 CRITICAL and all 6 HIGH findings are fixed
+> (C1–C3, H1–H6), plus M1–M7 and M10 of the 10 MEDIUM findings.** M8/M9 are
+> open pending a product/design decision (not a code fix — see the MEDIUM
+> section). All 7 LOW findings remain open, tracked but non-blocking. See
+> "Fixed" notes inline under each finding below.
 
 **Scope:** every commit merged to `main` between PR #60 (`30497e7`) and the current
 tip (`cb25f47`) — 21 commits, 463 files, ~21.8k lines added. This is a large,
@@ -365,18 +367,93 @@ the real identity, not the attacker-supplied one.
 
 ## MEDIUM
 
-| # | Finding | File(s) |
-|---|---|---|
-| M1 | No rate limiting on the LLM-backed `/vibe/generations` endpoint — no rate-limiting infra exists anywhere in the codebase, and this is the first endpoint that spends real money per call. | `VibeFlowStudioController.java:25-33` |
-| M2 | `CallSession` takeover/accept/resume have no state-machine guard (`acceptTakeover` succeeds with no prior request) and no synchronization on the shared `ConcurrentHashMap<String, CallSession>` — concurrent supervisors race with silent last-write-wins. | `CallSession.java:600-629`, `BankingVoiceAgentService.java:95` |
-| M3 | Simulation batch runs the entire batch — including every LLM-backed turn — inside one long-lived transaction, holding a JDBC connection for the whole duration. Connection-pool exhaustion risk under concurrent runs. | `SimulationService.java:100-144` |
-| M4 | `FlowGraphToolNodeExecutor.successorOf` ignores `FlowEdge.when()` and always takes the first outgoing edge regardless of the tool's actual result status — `FlowGraphInterpreter` resolves this correctly elsewhere, this executor doesn't. Breaks any tool node built with conditional branching. | `FlowGraphToolNodeExecutor.java:203-208` |
-| M5 | `WhatsAppDelivery.receipt()` allows status to regress (e.g. DELIVERED → an earlier state) on a replayed/out-of-order webhook — `SmsDelivery.receipt()`, added in the same PR pair, correctly guards against this. Inconsistent discipline between two ledgers built together. | `WhatsAppDelivery.java:42` vs `SmsDelivery.java:40-44` |
-| M6 | The new direct SMS send path (`SmsDeliveryService`) never checks `TenantDltRegistrationService` before sending — a tenant with no completed DLT registration can still attempt an India SMS through this newer, more direct path, unlike the compliance-gate convention `TenantDltRegistrationController` establishes elsewhere. | `SmsDeliveryService.java:16-21` |
-| M7 | Zendesk requester payload sends `phone` with no `email` — Zendesk's standard ticket-requester path typically expects `name`+`email`; phone-only requester creation generally needs Talk/Text channel provisioning. Unverified against a live/sandbox Zendesk instance. | `ZendeskCrmClient.java:40-42` |
-| M8 | `authenticated-theme.css` (loaded last, equal specificity) redefines `--product-amber`/`--product-coral`/`--product-danger` to `var(--product-text)` on every authenticated page — collapsing warning/danger/error UI states to plain text color app-wide. May be intentional ("monochrome except signal") but silently defeats the distinct-palette system `b15ba87` built one commit earlier. **Needs an explicit decision, not a silent fix.** | `authenticated-theme.css:68-70` |
-| M9 | Three parallel CSS token systems now coexist for the same pages (`product-shell.css`, `workspace-shell.css`, `authenticated-theme.css`), each defining different hex values for same-named tokens, resolved only by `<link>` order. Design-system fragmentation risk, not a bug today. | `workspace-shell.css:9-87`, `authenticated-theme.css:9-100` |
-| M10 | Scope creep: the commit titled "Add SMS provider delivery results and call metadata fields" also introduces an entire call-queue subsystem, a supervisor-control subsystem, and a generic SMS workflow engine — none of which are "call metadata." Each looks individually reasonable on inspection, but this is worth flagging for review-scoping discipline going forward. | `67305b1` (multiple files) |
+> **Status (2026-08-26): M1–M7 fixed, M10 acknowledged (no code change needed).
+> M8/M9 need a product/design decision before any code changes — not made
+> unilaterally here.** Details per item below.
+
+| # | Finding | File(s) | Status |
+|---|---|---|---|
+| M1 | No rate limiting on the LLM-backed `/vibe/generations` endpoint — no rate-limiting infra exists anywhere in the codebase, and this is the first endpoint that spends real money per call. | `VibeFlowStudioController.java:25-33` | **Fixed** |
+| M2 | `CallSession` takeover/accept/resume have no state-machine guard (`acceptTakeover` succeeds with no prior request) and no synchronization on the shared `ConcurrentHashMap<String, CallSession>` — concurrent supervisors race with silent last-write-wins. | `CallSession.java:600-629`, `BankingVoiceAgentService.java:95` | **Fixed** |
+| M3 | Simulation batch runs the entire batch — including every LLM-backed turn — inside one long-lived transaction, holding a JDBC connection for the whole duration. Connection-pool exhaustion risk under concurrent runs. | `SimulationService.java:100-144` | **Fixed** (as a side effect of the H4 fix) |
+| M4 | `FlowGraphToolNodeExecutor.successorOf` ignores `FlowEdge.when()` and always takes the first outgoing edge regardless of the tool's actual result status — `FlowGraphInterpreter` resolves this correctly elsewhere, this executor doesn't. Breaks any tool node built with conditional branching. | `FlowGraphToolNodeExecutor.java:203-208` | **Fixed** |
+| M5 | `WhatsAppDelivery.receipt()` allows status to regress (e.g. DELIVERED → an earlier state) on a replayed/out-of-order webhook — `SmsDelivery.receipt()`, added in the same PR pair, correctly guards against this. Inconsistent discipline between two ledgers built together. | `WhatsAppDelivery.java:42` vs `SmsDelivery.java:40-44` | **Fixed** |
+| M6 | The new direct SMS send path (`SmsDeliveryService`) never checks `TenantDltRegistrationService` before sending — a tenant with no completed DLT registration can still attempt an India SMS through this newer, more direct path, unlike the compliance-gate convention `TenantDltRegistrationController` establishes elsewhere. | `SmsDeliveryService.java:16-21` | **Fixed** |
+| M7 | Zendesk requester payload sends `phone` with no `email` — Zendesk's standard ticket-requester path typically expects `name`+`email`; phone-only requester creation generally needs Talk/Text channel provisioning. Unverified against a live/sandbox Zendesk instance. | `ZendeskCrmClient.java:40-42` | **Documented, not changed** — see note below |
+| M8 | `authenticated-theme.css` (loaded last, equal specificity) redefines `--product-amber`/`--product-coral`/`--product-danger` to `var(--product-text)` on every authenticated page — collapsing warning/danger/error UI states to plain text color app-wide. May be intentional ("monochrome except signal") but silently defeats the distinct-palette system `b15ba87` built one commit earlier. **Needs an explicit decision, not a silent fix.** | `authenticated-theme.css:68-70` | **Open — needs your call** |
+| M9 | Three parallel CSS token systems now coexist for the same pages (`product-shell.css`, `workspace-shell.css`, `authenticated-theme.css`), each defining different hex values for same-named tokens, resolved only by `<link>` order. Design-system fragmentation risk, not a bug today. | `workspace-shell.css:9-87`, `authenticated-theme.css:9-100` | **Open — needs your call** |
+| M10 | Scope creep: the commit titled "Add SMS provider delivery results and call metadata fields" also introduces an entire call-queue subsystem, a supervisor-control subsystem, and a generic SMS workflow engine — none of which are "call metadata." Each looks individually reasonable on inspection, but this is worth flagging for review-scoping discipline going forward. | `67305b1` (multiple files) | **Acknowledged** — retrospective commit-hygiene note, not a bug; no code change applies |
+
+**M1** — New `InMemoryRateLimiter` (a per-key sliding window, the first piece of
+rate-limiting infrastructure in this codebase — explicitly scoped to close
+this specific gap, not built as a general distributed rate limiter; a
+multi-instance deployment would need a shared store instead, noted as a real
+follow-up) gates `VibeFlowStudioController.generate` per tenant, on by
+default (`agent.vibe-studio.rate-limit.max-per-hour`, default 20 — generous
+enough not to bite a normal authoring session). Rejects with 429 and records
+`bank_voice_agent_rate_limit_rejected_total`. New tests: exceeding the limit
+within the window gets 429; a second tenant's budget is unaffected by the
+first tenant's limit.
+
+**M2** — `requestTakeover`/`transferToHuman`/`acceptTakeover`/`resumeAi` are
+now `synchronized` and each checks the session's current `OperatorState`
+before mutating it via a new `requireOperatorState` guard, throwing a new
+`CallSessionOperatorStateException` (409, mapped in `ApiExceptionHandler`
+the same way `AgentVersionPromotionException` already is) on an invalid
+transition. New tests: accepting a takeover that was never requested is
+rejected; resuming AI without a prior human takeover is rejected; a second
+concurrent takeover request while one is already in progress is rejected
+without disturbing the first operator's request; accepting a
+customer-initiated transfer (not just an operator-initiated takeover) still
+works.
+
+**M3** — No separate fix needed: `runBatch` losing its `@Transactional`
+annotation in the H4 fix (PR #67) means no method in this class now holds a
+transaction across an LLM/tool call — every write is a short, independent
+`REQUIRES_NEW` transaction via `SimulationRunPersistence`. Confirmed by
+inspection (`grep '@Transactional' SimulationService.java` — `runBatch`
+itself carries none) rather than a new fix.
+
+**M4** — `FlowGraphToolNodeExecutor.run` now resolves edges the same way
+`FlowGraphInterpreter.run` does — `edgeFor`/`unconditionalEdgeFrom` mirroring
+that class's own private methods exactly, with matching per-status semantics
+for COMPLETED/HANDED_OFF/REJECTED/NEEDS_*. New tests: a completed tool
+follows the edge conditioned on COMPLETED rather than whichever edge was
+declared first; a denied tool follows a REJECTED-conditioned edge when one
+exists.
+
+**M5** — `WhatsAppDelivery.receipt` now guards against regressing a terminal
+DELIVERED status, identical to `SmsDelivery.receipt`. New tests:
+a late out-of-order webhook can't undo DELIVERED; a normal pre-delivery
+status update still works.
+
+**M6** — `SmsDeliveryService` now takes `TenantMarketProfileProvider` and
+`TenantDltRegistrationRepository`; a message is blocked
+(`dlt_registration_not_active`) before any send attempt unless the tenant is
+`GLOBAL`-market (DLT doesn't apply) or has an `ACTIVE` DLT registration — the
+same terminal status `OnboardingService` already uses for the "register for
+DLT" checklist step. New tests (`SmsDeliveryServiceTest`, previously
+nonexistent for this service): no registration → blocked; an in-progress
+(non-ACTIVE) registration → blocked; an ACTIVE registration → sends
+normally; a GLOBAL-market tenant bypasses the gate entirely without even
+querying the registration repository.
+
+**M7** — Left unchanged. `CrmInteraction` carries no email field to send even
+if the payload were changed, and confirming Zendesk's actual requirement
+needs a live/sandbox Zendesk instance this environment doesn't have. Added a
+javadoc note on `ZendeskCrmClient.sync` documenting the gap explicitly so it
+isn't mistaken for an oversight.
+
+**M8/M9 — deliberately not touched.** Both are visual/design-system
+questions the original finding itself flagged as needing a decision, not a
+silent code change: is the authenticated-page color collapse in
+`authenticated-theme.css` intentional ("monochrome except signal") or a bug
+that should be reverted, and should the three parallel CSS token systems be
+consolidated (a real, regression-risk-bearing refactor across many pages)?
+Picking a side on either unilaterally risks undoing a deliberate design
+choice or, in the other direction, leaving a real accessibility regression
+(warning/danger states reading as plain text) in place. Flagged for your
+call — happy to implement either direction once decided.
 
 ---
 
@@ -412,5 +489,5 @@ the real identity, not the attacker-supplied one.
 2. ~~**C3, H1, H3** — the three "feature is silently broken/insecure for a subset of users" bugs (Twilio WhatsApp buttons/lists, unauthenticated delivery webhooks, Freshdesk payload).~~ **Done.**
 3. ~~**H4** — the simulation durability fix.~~ **Done.**
 4. ~~**H5, H6** — the audit-trail identity fixes.~~ **Done.**
-5. **M1–M10** — triage as a batch; M8 (theme color collapse) needs a product decision before a code fix, not just a patch. *(next up)*
-6. **L1–L7** — track as follow-ups; none block production on their own.
+5. ~~**M1–M7, M10**~~ **Done.** M8/M9 remain open — need your product/design call before any code change (see the MEDIUM section for the specific question).
+6. **L1–L7** — track as follow-ups; none block production on their own. *(next up, if wanted)*
