@@ -72,6 +72,10 @@ public class KaleyraSmsClient {
     }
 
     public void send(SmsMessage message) {
+        sendWithResult(message);
+    }
+
+    public SmsSendResult sendWithResult(SmsMessage message) {
         ResolvedKaleyraCredentials kaleyra = credentialResolver.kaleyraFor(message.tenantId());
         String endpoint = "%s/v1/%s/sms/json".formatted(resolveBaseUrl(kaleyra), kaleyra.sid());
         String body = jsonBody(kaleyra, message);
@@ -83,8 +87,10 @@ public class KaleyraSmsClient {
                 .POST(HttpRequest.BodyPublishers.ofString(body))
                 .build();
 
+        String responseBody;
         try {
             HttpResponse<String> response = httpClient.send(request, HttpResponse.BodyHandlers.ofString());
+            responseBody = response.body();
             if (response.statusCode() < 200 || response.statusCode() >= 300) {
                 throw new SmsApiException(response.statusCode(), errorMessage(response.statusCode(), response.body()));
             }
@@ -100,6 +106,22 @@ public class KaleyraSmsClient {
                     message.tenantId(), UUID.randomUUID().toString(), UsageComponent.TELEPHONY,
                     BigDecimal.ONE, "sms", Instant.now()));
         }
+        return providerResult(responseBody);
+    }
+
+    private SmsSendResult providerResult(String body) {
+        try {
+            JsonNode json = objectMapper.readTree(body);
+            return new SmsSendResult(first(json, "message_id", "messageId", "id", "request_id"), "ACCEPTED");
+        } catch (IOException ignored) {
+            return new SmsSendResult(null, "ACCEPTED");
+        }
+    }
+
+    private String first(JsonNode json, String... names) {
+        for (String name : names) if (json.hasNonNull(name)) return json.path(name).asText();
+        for (JsonNode child : json) if (child.isContainerNode()) { String found = first(child, names); if (found != null) return found; }
+        return null;
     }
 
     private String jsonBody(ResolvedKaleyraCredentials kaleyra, SmsMessage message) {

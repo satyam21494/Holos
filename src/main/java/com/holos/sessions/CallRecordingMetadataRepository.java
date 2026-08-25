@@ -7,6 +7,8 @@ public interface CallRecordingMetadataRepository extends JpaRepository<CallRecor
 
     List<CallRecordingMetadata> findBySessionIdOrderByCreatedAtDesc(String sessionId);
 
+    List<CallRecordingMetadata> findByTenantIdAndSessionIdOrderByCreatedAtDesc(String tenantId, String sessionId);
+
     long countByConsentCaptured(boolean consentCaptured);
 
     long countByEncryptedStorage(boolean encryptedStorage);

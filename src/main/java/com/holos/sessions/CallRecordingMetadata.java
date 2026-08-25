@@ -20,6 +20,9 @@ public class CallRecordingMetadata {
     @Column(nullable = false, length = 120)
     private String sessionId;
 
+    @Column(length = 80)
+    private String tenantId;
+
     @Column(nullable = false, length = 40)
     private String provider;
 
@@ -78,6 +81,19 @@ public class CallRecordingMetadata {
         this.encryptionKeyId = System.getenv().getOrDefault("RECORDING_ENCRYPTION_KEY_ID", "oci-vault-required");
     }
 
+    public CallRecordingMetadata(
+            String tenantId,
+            String sessionId,
+            String provider,
+            String providerRecordingId,
+            String storageUri,
+            Long durationSeconds,
+            boolean consentCaptured
+    ) {
+        this(sessionId, provider, providerRecordingId, storageUri, durationSeconds, consentCaptured);
+        this.tenantId = tenantId;
+    }
+
     @PrePersist
     void prePersist() {
         this.createdAt = Instant.now();
@@ -90,4 +106,15 @@ public class CallRecordingMetadata {
     public void markDeletionRequested(Instant requestedAt) {
         this.deletionRequestedAt = requestedAt;
     }
+
+    public Long getId() { return id; }
+    public String getTenantId() { return tenantId; }
+    public String getSessionId() { return sessionId; }
+    public String getProvider() { return provider; }
+    public String getProviderRecordingId() { return providerRecordingId; }
+    public String getStorageUri() { return storageUri; }
+    public Long getDurationSeconds() { return durationSeconds; }
+    public boolean isConsentCaptured() { return consentCaptured; }
+    public boolean isEncryptedStorage() { return encryptedStorage; }
+    public Instant getCreatedAt() { return createdAt; }
 }

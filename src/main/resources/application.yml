@@ -380,6 +380,13 @@ agent:
     centralized-log-shipping-enabled: ${CENTRALIZED_LOG_SHIPPING_ENABLED:false}
     log-destination: ${LOG_DESTINATION:stdout}
 
+holos:
+  sms:
+    fraud:
+      max-per-recipient-hour: ${SMS_FRAUD_MAX_PER_RECIPIENT_HOUR:5}
+      max-per-tenant-minute: ${SMS_FRAUD_MAX_PER_TENANT_MINUTE:120}
+      max-same-message-hour: ${SMS_FRAUD_MAX_SAME_MESSAGE_HOUR:3}
+
 ---
 spring:
   config:

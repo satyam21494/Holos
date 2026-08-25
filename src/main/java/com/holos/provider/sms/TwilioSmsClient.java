@@ -74,6 +74,10 @@ public class TwilioSmsClient {
     }
 
     public void send(SmsMessage message) {
+        sendWithResult(message);
+    }
+
+    public SmsSendResult sendWithResult(SmsMessage message) {
         ResolvedTwilioCredentials twilio = credentialResolver.twilioFor(message.tenantId());
         String endpoint = (baseUrl + "/2010-04-01/Accounts/%s/Messages.json").formatted(twilio.accountSid());
         String form = "To=%s&From=%s&Body=%s".formatted(
@@ -88,8 +92,10 @@ public class TwilioSmsClient {
                 .POST(HttpRequest.BodyPublishers.ofString(form))
                 .build();
 
+        String responseBody;
         try {
             HttpResponse<String> response = httpClient.send(request, HttpResponse.BodyHandlers.ofString());
+            responseBody = response.body();
             if (response.statusCode() < 200 || response.statusCode() >= 300) {
                 throw new SmsApiException(response.statusCode(), errorMessage(response.statusCode(), response.body()));
             }
@@ -105,6 +111,21 @@ public class TwilioSmsClient {
                     message.tenantId(), UUID.randomUUID().toString(), UsageComponent.TELEPHONY,
                     BigDecimal.ONE, "sms", Instant.now()));
         }
+        return providerResult(responseBody);
+    }
+
+    private SmsSendResult providerResult(String body) {
+        try {
+            JsonNode json = objectMapper.readTree(body);
+            return new SmsSendResult(first(json, "sid", "message_sid", "id"), json.path("status").asText("ACCEPTED"));
+        } catch (IOException ignored) {
+            return new SmsSendResult(null, "ACCEPTED");
+        }
+    }
+
+    private String first(JsonNode json, String... names) {
+        for (String name : names) if (json.hasNonNull(name)) return json.path(name).asText();
+        return null;
     }
 
     private String encode(String value) {

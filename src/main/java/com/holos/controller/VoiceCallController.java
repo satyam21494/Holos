@@ -306,14 +306,21 @@ public class VoiceCallController {
                             <Parameter name="caller" value="%s"/>
                             <Parameter name="provider" value="%s"/>
                             <Parameter name="tenantId" value="%s"/>
+                            <Parameter name="channel" value="%s"/>
                 """.formatted(
                 xml(properties.getBankName()),
                 xml(streamUrl),
                 xml(session.getSessionId()),
                 xml(session.getCallerPhoneNumber()),
                 provider.name(),
-                xml(session.getTenantId())
+                xml(session.getTenantId()),
+                xml(session.getChannel())
         ));
+        if (session.getCustomerId() != null && !session.getCustomerId().isBlank()) {
+            response.append("            <Parameter name=\"userId\" value=\"")
+                    .append(xml(session.getCustomerId()))
+                    .append("\"/>\n");
+        }
         if (session.getAgentId() != null && !session.getAgentId().isBlank()) {
             response.append("            <Parameter name=\"agentId\" value=\"")
                     .append(xml(session.getAgentId()))

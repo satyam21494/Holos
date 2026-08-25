@@ -63,4 +63,20 @@ public class MarketRoutedSmsProviderPort implements SmsProviderPort {
             case GLOBAL -> twilioSmsClient.send(message);
         }
     }
+
+    @Override
+    public SmsSendResult sendWithResult(SmsMessage message) {
+        MarketProfile market = marketProfileProvider.marketProfileFor(message.tenantId());
+        switch (market) {
+            case INDIA -> {
+                if (credentialResolver.hasKaleyraConnected(message.tenantId())) {
+                    return kaleyraSmsClient.sendWithResult(message);
+                } else {
+                    return exotelSmsClient.sendWithResult(message);
+                }
+            }
+            case GLOBAL -> { return twilioSmsClient.sendWithResult(message); }
+        }
+        return new SmsSendResult(null, "ACCEPTED");
+    }
 }
