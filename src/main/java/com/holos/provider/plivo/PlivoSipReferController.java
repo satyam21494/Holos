@@ -18,5 +18,5 @@ public class PlivoSipReferController {
     public PlivoSipReferController(PlivoSipReferService service) { this.service = service; }
     @PostMapping("/refer")
     public PlivoSipReferResult refer(@org.springframework.web.bind.annotation.PathVariable String tenantId,
-                                     @Valid @RequestBody PlivoSipReferRequest request) { return service.transfer(request); }
+                                     @Valid @RequestBody PlivoSipReferRequest request) { return service.transfer(tenantId, request); }
 }
