@@ -57,14 +57,39 @@ public record WhatsAppMessage(
     public static WhatsAppMessage buttons(
             String tenantId, String toPhoneNumber, String body, List<WhatsAppButton> buttons
     ) {
+        return buttons(tenantId, toPhoneNumber, body, buttons, null, Map.of());
+    }
+
+    /**
+     * {@code templateName} is a provider Content Template reference (a Twilio {@code ContentSid}),
+     * required only by providers that cannot send ad-hoc structured content — Gupshup can send a
+     * quick-reply/list message freeform and ignores this; Twilio cannot and requires a pre-approved
+     * Content Template even for a message sent inside an open customer session, so this is how a
+     * caller supplies one. Null when no such template exists yet, in which case a Twilio send fails
+     * with a clear, actionable error rather than silently attempting an unsupported ad-hoc payload —
+     * see {@link com.holos.provider.whatsapp.TwilioWhatsAppClient}'s own javadoc.
+     */
+    public static WhatsAppMessage buttons(
+            String tenantId, String toPhoneNumber, String body, List<WhatsAppButton> buttons,
+            String templateName, Map<String, String> templateVariables
+    ) {
         return new WhatsAppMessage(tenantId, toPhoneNumber, body, WhatsAppMessageType.BUTTONS,
-                null, null, Map.of(), null, null, buttons, List.of());
+                templateName, null, templateVariables, null, null, buttons, List.of());
     }
 
     public static WhatsAppMessage list(
             String tenantId, String toPhoneNumber, String body, List<WhatsAppListSection> sections
     ) {
+        return list(tenantId, toPhoneNumber, body, sections, null, Map.of());
+    }
+
+    /** See {@link #buttons(String, String, String, List, String, Map)} — identical reasoning applies
+     * to list messages. */
+    public static WhatsAppMessage list(
+            String tenantId, String toPhoneNumber, String body, List<WhatsAppListSection> sections,
+            String templateName, Map<String, String> templateVariables
+    ) {
         return new WhatsAppMessage(tenantId, toPhoneNumber, body, WhatsAppMessageType.LIST,
-                null, null, Map.of(), null, null, List.of(), sections);
+                templateName, null, templateVariables, null, null, List.of(), sections);
     }
 }

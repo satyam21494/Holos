@@ -1,7 +1,8 @@
 # Post-PR #60 production-readiness review
 
-> **Status (2026-08-25): C1, C2, and H2 are fixed** — see "Fixed" notes inline
-> under each finding below. Everything else in this document is still open.
+> **Status (2026-08-25): C1, C2, C3, H1, H2, and H3 are fixed** — see "Fixed"
+> notes inline under each finding below. Everything else in this document is
+> still open.
 
 **Scope:** every commit merged to `main` between PR #60 (`30497e7`) and the current
 tip (`cb25f47`) — 21 commits, 463 files, ~21.8k lines added. This is a large,
@@ -139,6 +140,31 @@ from a freeform `TEMPLATE` send — this needs real API-shape work, not a
 one-line fix). Add the missing test coverage mirroring
 `GupshupWhatsAppClientTest`'s button/list cases.
 
+**Fixed.** The real constraint here is provider-specific and can't be papered
+over with one rule: Gupshup can send buttons/lists ad hoc (no template), but
+Twilio genuinely requires a pre-approved Content Template (`ContentSid`) for
+structured content even inside an open session — and
+`WhatsAppDeliveryService.resolveTemplate` was unconditionally *forbidding* a
+template on BUTTONS/LIST, which is what made a Twilio send structurally
+impossible regardless of what the caller supplied.
+- `WhatsAppMessage.buttons()/.list()` gained overloads that accept an optional
+  `templateName` + `templateVariables` (the template entity already had
+  `buttonsJson`/`listSectionsJson`/`providerTemplateId` columns built for
+  exactly this, unused until now).
+- `WhatsAppDeliveryService.resolveTemplate` now makes a template *optional*
+  (not forbidden) for BUTTONS/LIST — supplying one resolves and validates it
+  (must be `APPROVED`, same as TEMPLATE) and forwards the provider template id
+  through; omitting one still works for ad-hoc-capable providers.
+- `TwilioWhatsAppClient` still requires a template for BUTTONS/LIST (that's
+  Twilio's real constraint, not a bug), but now fails with a clear, actionable
+  message — *"requires a pre-approved Content Template... register one and
+  resend"* — instead of a confusing generic "templateName is required."
+New tests: `WhatsAppDeliveryServiceTest` (ad-hoc send succeeds, a supplied
+template resolves and forwards, an unapproved template is rejected before any
+send attempt) and two new `TwilioWhatsAppClientTest` cases (a supplied
+template sends correctly; no template fails with the new actionable message,
+for both BUTTONS and LIST).
+
 ---
 
 ## HIGH — fix before this code carries real traffic
@@ -159,6 +185,30 @@ tenant's message.
 **Fix:** add signature verification per provider (Twilio/Gupshup/etc. each
 have a documented webhook-signing scheme) before processing either callback;
 require `tenantId` on the SMS webhook and reject if absent.
+
+**Fixed, with a deliberate scope decision.** Both webhook endpoints are
+shared across whichever market-routed provider actually sent a given message
+(Twilio or Gupshup for WhatsApp; Twilio, Exotel, or Kaleyra for SMS) — a full
+per-provider signature implementation across all of those without live
+provider access to verify each scheme correctly risked either blocking real
+traffic on a wrong implementation or giving false confidence on an
+unverified one. Instead, both endpoints now require a shared secret
+(`X-Webhook-Secret` header, checked via the existing
+`TelephonySignatureValidator.isValidSharedSecret` — the same constant-time
+pattern already used for the OpenAI realtime webhook and Exotel's voice
+callback), configured via new `agent.whatsapp.webhook.*` /
+`agent.sms.webhook.*` properties, off by default so this doesn't break an
+existing deployment that hasn't provisioned a secret yet. The SMS webhook's
+`tenantId` parameter is now required (was `required = false`, with an
+unscoped `findById`/`findFirstByProviderMessageId` fallback when
+absent) — blank/missing now fails with 400 before any lookup happens. Real
+per-provider signature verification (Twilio's `X-Twilio-Signature` HMAC
+scheme is already implemented and reusable via `TelephonySignatureValidator`
+for voice; extending it here, plus Gupshup/Exotel/Kaleyra's own schemes, is
+tracked as a follow-up, not done in this pass). New tests: `SmsAndRecording
+CallbackApiTest` (no secret → 403, correct secret → 200 and status actually
+updates, blank tenantId → 400) and `WhatsAppDeliveryWebhookApiTest` (same
+no-secret/correct-secret shape).
 
 ### H2. Plivo SIP REFER has no cross-tenant ownership check
 `src/main/java/com/holos/provider/plivo/PlivoSipReferController.java:20-21`,
@@ -205,6 +255,20 @@ either new client, which is why this wasn't caught.
 `TenantRoutedCrmSyncPortTest` for both new providers, matching the existing
 per-provider test discipline (Zoho/HubSpot/Salesforce/LeadSquared all have
 one).
+
+**Fixed.** `FreshdeskCrmClient.sync` now sends `name`/`phone` as top-level
+ticket fields instead of nesting them under a `requester` object — Zendesk's
+shape, which Freshdesk would have silently accepted (ignoring the
+unrecognized key) while dropping the customer's identity from every ticket.
+Added `FreshdeskCrmClientTest` and `ZendeskCrmClientTest` (both previously
+missing entirely), each verified against a real local `HttpServer`, plus
+three new `TenantRoutedCrmSyncPortTest` cases: Zendesk routes only to the
+Zendesk client, Freshdesk routes only to the Freshdesk client, and a
+misconfigured (client-not-wired) Zendesk connection fails with a clear
+`IllegalStateException` rather than a `NullPointerException`. Zendesk's own
+payload shape was left unchanged — M7 (phone-only requester, unverified
+against a live Zendesk instance) is a separate, lower-severity finding and
+remains open.
 
 ### H4. Simulation batch runner discards the entire run on one failure — contradicts "durable"
 `src/main/java/com/holos/simulation/SimulationService.java:100-144`
@@ -297,13 +361,9 @@ paths, as one consistent follow-up.
 
 ## Recommended order of work
 
-1. **C1, C2, H2** — the three authorization gaps. These are each a one-annotation-plus-test fix and should land first, together, as their own PR.
-2. **C3, H1, H3** — the three "feature is silently broken/insecure for a subset of users" bugs (Twilio WhatsApp buttons/lists, unauthenticated delivery webhooks, Freshdesk payload). Each is contained to one provider integration.
-3. **H4** — the simulation durability fix, since "durable simulation panel" is the feature's own stated promise.
+1. ~~**C1, C2, H2** — the three authorization gaps.~~ **Done** — PR #65.
+2. ~~**C3, H1, H3** — the three "feature is silently broken/insecure for a subset of users" bugs (Twilio WhatsApp buttons/lists, unauthenticated delivery webhooks, Freshdesk payload).~~ **Done.**
+3. **H4** — the simulation durability fix, since "durable simulation panel" is the feature's own stated promise. *(next up)*
 4. **H5, H6** — the audit-trail identity fixes, bundled together since they're the same shape of bug in two places.
 5. **M1–M10** — triage as a batch; M8 (theme color collapse) needs a product decision before a code fix, not just a patch.
 6. **L1–L7** — track as follow-ups; none block production on their own.
-
-None of this has been touched yet. Tell me which tier to start on — I'd suggest
-starting with #1 above since it's small, self-contained, and closes the actual
-security exposure.

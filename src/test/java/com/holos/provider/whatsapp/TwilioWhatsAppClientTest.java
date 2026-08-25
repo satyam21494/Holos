@@ -105,6 +105,42 @@ class TwilioWhatsAppClientTest {
         assertThat(receivedBody.get()).doesNotContain("Body=Your+code");
     }
 
+    @Test
+    void sendsAButtonsMessageAsAContentTemplateWhenOneIsSupplied() throws Exception {
+        AtomicReference<String> receivedBody = new AtomicReference<>();
+        server.createContext("/", exchange -> {
+            receivedBody.set(readBody(exchange.getRequestBody()));
+            byte[] payload = "{\"sid\":\"MM123\",\"status\":\"queued\"}".getBytes(StandardCharsets.UTF_8);
+            exchange.sendResponseHeaders(201, payload.length);
+            try (OutputStream out = exchange.getResponseBody()) { out.write(payload); }
+        });
+        server.start();
+        resolveBaseUrl();
+        TwilioWhatsAppClient client = new TwilioWhatsAppClient(new ObjectMapper(), properties(), baseUrl);
+
+        client.send(WhatsAppMessage.buttons("tenant", "+15550002222", "Pick one",
+                java.util.List.of(new WhatsAppButton("yes", "Yes")), "HXconfirm", java.util.Map.of("1", "Acme Bank")));
+
+        assertThat(receivedBody.get()).contains("ContentSid=HXconfirm").contains("ContentVariables=");
+    }
+
+    @Test
+    void sendingAButtonsOrListMessageWithNoTemplateFailsWithAnActionableError() {
+        TwilioWhatsAppClient client = new TwilioWhatsAppClient(new ObjectMapper(), properties(), "http://127.0.0.1:1");
+
+        assertThatThrownBy(() -> client.send(WhatsAppMessage.buttons(
+                "tenant", "+15550002222", "Pick one", java.util.List.of(new WhatsAppButton("yes", "Yes")))))
+                .isInstanceOf(IllegalArgumentException.class)
+                .hasMessageContaining("pre-approved Content Template");
+
+        assertThatThrownBy(() -> client.send(WhatsAppMessage.list(
+                "tenant", "+15550002222", "Pick one",
+                java.util.List.of(new WhatsAppListSection("Options",
+                        java.util.List.of(new WhatsAppListItem("a", "A", null)))))))
+                .isInstanceOf(IllegalArgumentException.class)
+                .hasMessageContaining("pre-approved Content Template");
+    }
+
     private AgentProperties properties() {
         AgentProperties properties = new AgentProperties();
         AgentProperties.Twilio twilio = properties.getVoice().getTwilio();

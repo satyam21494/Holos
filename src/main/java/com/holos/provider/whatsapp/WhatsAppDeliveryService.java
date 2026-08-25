@@ -69,11 +69,22 @@ public class WhatsAppDeliveryService {
         return saved;
     }
 
+    /**
+     * {@code TEMPLATE} always requires a resolved, approved template. {@code BUTTONS}/{@code LIST}
+     * requires one only when the request supplies {@code templateId}/{@code templateName} — some
+     * providers (Gupshup) can send structured content ad hoc, others (Twilio) cannot and need a
+     * pre-approved Content Template even inside an open session; see
+     * {@code WhatsAppMessage.buttons/list}'s own javadoc for why this can't be a single blanket rule.
+     * Every other type still forbids a template reference outright — it would be silently ignored,
+     * which is worse than refusing it.
+     */
     private WhatsAppTemplate resolveTemplate(String tenantId, WhatsAppSendRequest request, WhatsAppMessageType type) {
-        if (type != WhatsAppMessageType.TEMPLATE && (request.templateId() != null || request.templateName() != null)) {
-            throw new IllegalArgumentException("templateId/templateName can only be used with messageType TEMPLATE");
+        boolean templateSupplied = request.templateId() != null || request.templateName() != null;
+        boolean templateOptional = type == WhatsAppMessageType.BUTTONS || type == WhatsAppMessageType.LIST;
+        if (templateSupplied && type != WhatsAppMessageType.TEMPLATE && !templateOptional) {
+            throw new IllegalArgumentException("templateId/templateName can only be used with messageType TEMPLATE, BUTTONS, or LIST");
         }
-        if (type == WhatsAppMessageType.TEMPLATE) {
+        if (type == WhatsAppMessageType.TEMPLATE || (templateOptional && templateSupplied)) {
             WhatsAppTemplate template = request.templateId() == null || request.templateId().isBlank()
                     ? templates.findByTenantIdAndNameAndLanguage(tenantId,
                     requireText(request.templateName(), "templateName"), language(request.language())).orElseThrow(() -> new EntityNotFoundException("Unknown WhatsApp template"))
@@ -104,17 +115,20 @@ public class WhatsAppDeliveryService {
             case BUTTONS -> {
                 List<WhatsAppButton> buttons = request.buttons() == null ? List.of() : request.buttons();
                 if (buttons.isEmpty() || buttons.size() > 3) throw new IllegalArgumentException("Buttons message requires 1-3 buttons");
-                yield WhatsAppMessage.buttons(tenantId, request.toPhoneNumber().trim(), requireText(body, "body"), buttons);
+                yield WhatsAppMessage.buttons(tenantId, request.toPhoneNumber().trim(), requireText(body, "body"), buttons,
+                        templateReference(template), request.variables() == null ? Map.of() : request.variables());
             }
             case LIST -> {
                 List<WhatsAppListSection> sections = request.listSections() == null ? List.of() : request.listSections();
                 if (sections.isEmpty() || sections.size() > 10) throw new IllegalArgumentException("List message requires 1-10 sections");
-                yield WhatsAppMessage.list(tenantId, request.toPhoneNumber().trim(), requireText(body, "body"), sections);
+                yield WhatsAppMessage.list(tenantId, request.toPhoneNumber().trim(), requireText(body, "body"), sections,
+                        templateReference(template), request.variables() == null ? Map.of() : request.variables());
             }
         };
     }
 
     private WhatsAppMessage requireBody(WhatsAppMessage message) { requireText(message.body(), "body"); return message; }
+    private String templateReference(WhatsAppTemplate template) { return template == null ? null : (template.getProviderTemplateId() == null ? template.getName() : template.getProviderTemplateId()); }
     private String templateMedia(WhatsAppTemplate template) { if (template == null) throw new IllegalArgumentException("mediaUrl is required"); return template.getMediaUrl(); }
     private void validateHttps(String value, String field) { try { if (value == null || !"https".equalsIgnoreCase(URI.create(value).getScheme())) throw new IllegalArgumentException(field + " must be a valid HTTPS URL"); } catch (IllegalArgumentException exception) { throw new IllegalArgumentException(field + " must be a valid HTTPS URL"); } }
     private String requireText(String value, String field) { if (value == null || value.isBlank()) throw new IllegalArgumentException(field + " is required"); return value.trim(); }
