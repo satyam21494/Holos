@@ -1,0 +1,562 @@
+/*
+ * Holos authenticated theme
+ *
+ * Reference -> semantic -> component aliases. This file is loaded last on
+ * sign-in and authenticated product surfaces so older page styles keep their
+ * layout while the whole product shares one quiet observability palette.
+ */
+
+:root {
+  --holos-ref-canvas: #090909;
+  --holos-ref-surface: #121212;
+  --holos-ref-raised: #1b1b1b;
+  --holos-ref-hover: #242424;
+  --holos-ref-text: #f7f6f0;
+  --holos-ref-muted: #b4b1a7;
+  --holos-ref-dim: #79766d;
+  --holos-ref-border: #30302c;
+  --holos-ref-border-strong: #474740;
+  --holos-ref-action: #d9ff52;
+  --holos-ref-focus: var(--holos-ref-action);
+  --holos-ref-live: var(--holos-ref-action);
+  --holos-ref-warning: var(--holos-ref-text);
+  --holos-ref-danger: var(--holos-ref-text);
+  --holos-action-foreground: #090909;
+}
+
+/* Keep the reference palette perceptually stable when the browser supports CSS Color 4. */
+@supports (color: oklch(50% 0.1 120)) {
+  :root {
+    --holos-ref-canvas: oklch(13% 0 0);
+    --holos-ref-surface: oklch(19% 0 0);
+    --holos-ref-raised: oklch(24% 0 0);
+    --holos-ref-hover: oklch(29% 0 0);
+    --holos-ref-text: oklch(97% 0.012 95);
+    --holos-ref-muted: oklch(77% 0.015 95);
+    --holos-ref-dim: oklch(59% 0.014 95);
+    --holos-ref-border: oklch(31% 0.012 95);
+    --holos-ref-border-strong: oklch(43% 0.014 95);
+    --holos-ref-action: oklch(92% 0.18 110);
+    --holos-ref-focus: var(--holos-ref-action);
+    --holos-ref-live: var(--holos-ref-action);
+    --holos-ref-warning: var(--holos-ref-text);
+    --holos-ref-danger: var(--holos-ref-text);
+  }
+}
+
+.product-page {
+  --product-black: var(--holos-ref-canvas);
+  --product-black-soft: var(--holos-ref-canvas);
+  --product-panel: var(--holos-ref-surface);
+  --product-panel-raised: var(--holos-ref-raised);
+  --product-text: var(--holos-ref-text);
+  --product-muted: var(--holos-ref-muted);
+  --product-dim: var(--holos-ref-dim);
+  --product-line: color-mix(in oklab, var(--product-text) 14%, transparent);
+  --product-line-soft: color-mix(in oklab, var(--product-text) 8%, transparent);
+  --product-line-strong: color-mix(in oklab, var(--product-text) 24%, transparent);
+  --product-border-strong-tint: var(--holos-ref-border-strong);
+  --product-hover-tint: var(--holos-ref-hover);
+  --product-input-bg: color-mix(in oklab, var(--holos-ref-canvas) 92%, var(--holos-ref-surface));
+  --product-input-bg-focus: var(--holos-ref-surface);
+  --product-placeholder: var(--holos-ref-dim);
+  --product-signal: var(--holos-ref-action);
+  --product-cyan: var(--product-signal);
+  --product-green: var(--product-signal);
+  --product-green-soft: color-mix(in oklab, var(--product-signal) 12%, transparent);
+  --product-success: var(--product-signal);
+  --product-amber: var(--product-text);
+  --product-coral: var(--product-text);
+  --product-danger: var(--product-text);
+  --product-header-bg: var(--holos-ref-surface);
+  --product-shadow: 0 18px 44px rgba(0, 0, 0, 0.18);
+  --product-on-surface: 247, 246, 240;
+  --product-panel-rgb: 18, 18, 18;
+  background: var(--holos-ref-canvas);
+  color: var(--holos-ref-text);
+  color-scheme: dark;
+}
+
+[data-theme="light"] .product-page {
+  --holos-ref-canvas: #f2f1eb;
+  --holos-ref-surface: #fbfaf6;
+  --holos-ref-raised: #ffffff;
+  --holos-ref-hover: #e9e8e1;
+  --holos-ref-text: #111111;
+  --holos-ref-muted: #5b5a55;
+  --holos-ref-dim: #77756d;
+  --holos-ref-border: #d7d5cd;
+  --holos-ref-border-strong: #b7b5ac;
+  --holos-ref-action: #b8d62d;
+  --holos-ref-focus: var(--holos-ref-action);
+  --holos-ref-live: var(--holos-ref-action);
+  --holos-ref-warning: var(--holos-ref-text);
+  --holos-ref-danger: var(--holos-ref-text);
+  --holos-action-foreground: #111111;
+  --product-black: var(--holos-ref-canvas);
+  --product-black-soft: #e9e8e1;
+  --product-panel: var(--holos-ref-surface);
+  --product-panel-raised: var(--holos-ref-raised);
+  --product-text: var(--holos-ref-text);
+  --product-muted: var(--holos-ref-muted);
+  --product-dim: var(--holos-ref-dim);
+  --product-line: color-mix(in oklab, var(--product-text) 14%, transparent);
+  --product-line-soft: color-mix(in oklab, var(--product-text) 8%, transparent);
+  --product-line-strong: color-mix(in oklab, var(--product-text) 26%, transparent);
+  --product-border-strong-tint: var(--holos-ref-border-strong);
+  --product-hover-tint: var(--holos-ref-hover);
+  --product-input-bg: #ffffff;
+  --product-input-bg-focus: #ffffff;
+  --product-placeholder: var(--holos-ref-dim);
+  --product-signal: var(--holos-ref-action);
+  --product-cyan: var(--product-signal);
+  --product-green: var(--product-signal);
+  --product-green-soft: color-mix(in oklab, var(--product-signal) 12%, transparent);
+  --product-success: var(--product-signal);
+  --product-amber: var(--product-text);
+  --product-coral: var(--product-text);
+  --product-danger: var(--product-text);
+  --product-header-bg: var(--holos-ref-surface);
+  --product-shadow: 0 18px 44px rgba(23, 32, 37, 0.08);
+  --product-on-surface: 23, 32, 37;
+  --product-panel-rgb: 255, 255, 255;
+  color-scheme: light;
+}
+
+/* The workspace aliases are kept in lockstep with product aliases. */
+.workspace-page {
+  --workspace-canvas: var(--holos-ref-canvas);
+  --workspace-surface: var(--holos-ref-surface);
+  --workspace-surface-raised: var(--holos-ref-raised);
+  --workspace-surface-hover: var(--holos-ref-hover);
+  --workspace-text: var(--holos-ref-text);
+  --workspace-text-muted: var(--holos-ref-muted);
+  --workspace-text-dim: var(--holos-ref-dim);
+  --workspace-border: var(--holos-ref-border);
+  --workspace-border-strong: var(--holos-ref-border-strong);
+  --workspace-focus: var(--holos-ref-action);
+  --workspace-attention: var(--holos-ref-action);
+  --workspace-live: var(--holos-ref-action);
+  --workspace-warning: var(--holos-ref-text);
+  --workspace-danger: var(--holos-ref-text);
+  --product-black: var(--workspace-canvas);
+  --product-black-soft: var(--workspace-canvas);
+  --product-panel: var(--workspace-surface);
+  --product-panel-raised: var(--workspace-surface-raised);
+  --product-text: var(--workspace-text);
+  --product-muted: var(--workspace-text-muted);
+  --product-dim: var(--workspace-text-dim);
+  --product-line: color-mix(in oklab, var(--workspace-text) 14%, transparent);
+  --product-line-soft: color-mix(in oklab, var(--workspace-text) 8%, transparent);
+  --product-line-strong: color-mix(in oklab, var(--workspace-text) 24%, transparent);
+  --product-border-strong-tint: var(--workspace-border-strong);
+  --product-hover-tint: var(--workspace-surface-hover);
+  --product-input-bg: var(--workspace-canvas);
+  --product-input-bg-focus: var(--workspace-surface);
+  --product-placeholder: var(--workspace-text-dim);
+  --product-signal: var(--workspace-attention);
+  --product-cyan: var(--product-signal);
+  --product-green: var(--product-signal);
+  --product-green-soft: color-mix(in oklab, var(--product-signal) 12%, transparent);
+  --product-success: var(--product-signal);
+  --product-amber: var(--product-text);
+  --product-coral: var(--product-text);
+  --product-danger: var(--product-text);
+  --product-header-bg: var(--workspace-surface);
+  --product-shadow: none;
+  --product-on-surface: 247, 246, 240;
+  --product-panel-rgb: 18, 18, 18;
+}
+
+[data-theme="light"] .workspace-page {
+  --workspace-canvas: #f2f1eb;
+  --workspace-surface: #fbfaf6;
+  --workspace-surface-raised: #ffffff;
+  --workspace-surface-hover: #e9e8e1;
+  --workspace-text: #111111;
+  --workspace-text-muted: #5b5a55;
+  --workspace-text-dim: #77756d;
+  --workspace-border: #d7d5cd;
+  --workspace-border-strong: #b7b5ac;
+  --workspace-focus: var(--holos-ref-action);
+  --workspace-attention: var(--holos-ref-action);
+  --workspace-live: var(--holos-ref-action);
+  --workspace-warning: var(--workspace-text);
+  --workspace-danger: var(--workspace-text);
+  --product-on-surface: 17, 17, 17;
+  --product-panel-rgb: 255, 255, 255;
+}
+
+.product-page::before {
+  background: none;
+}
+
+.product-page::after {
+  background: var(--product-signal);
+}
+
+.product-page .product-header {
+  background: color-mix(in oklab, var(--product-black) 94%, transparent);
+}
+
+.product-page .product-header-inner,
+.product-page .product-panel,
+.product-page .product-button,
+.product-page .product-icon-button,
+.product-page .btn,
+.product-page .btn-sm,
+.product-page .signup-card,
+.product-page .tenant-bar,
+.product-page .call-path {
+  border-color: var(--product-line);
+  box-shadow: none;
+}
+
+.product-page .product-header-inner,
+.product-page .product-panel,
+.product-page .signup-card,
+.product-page .tenant-bar,
+.product-page .call-path {
+  background: var(--product-panel);
+}
+
+.product-page .product-button,
+.product-page .product-icon-button,
+.product-page .btn,
+.product-page .btn-sm {
+  background: transparent;
+  color: var(--product-text);
+}
+
+.product-page .product-button:hover:not(:disabled),
+.product-page .product-icon-button:hover:not(:disabled),
+.product-page .btn:hover:not(:disabled),
+.product-page .btn-sm:hover:not(:disabled) {
+  border-color: var(--product-line-strong);
+  background: var(--product-hover-tint);
+  color: var(--product-text);
+}
+
+.product-page .product-button--signal,
+.product-page .btn-primary,
+.product-page #signin-submit {
+  border-color: var(--product-signal);
+  background: var(--product-signal);
+  color: var(--holos-action-foreground);
+}
+
+.product-page .product-button--signal:hover:not(:disabled),
+.product-page .btn-primary:hover:not(:disabled),
+.product-page #signin-submit:hover:not(:disabled) {
+  border-color: var(--product-signal);
+  background: var(--product-signal);
+  color: var(--holos-action-foreground);
+  filter: brightness(1.04);
+}
+
+.product-page input,
+.product-page textarea,
+.product-page select,
+.product-page .product-input {
+  border-color: var(--product-line);
+  background: var(--product-input-bg);
+  color: var(--product-text);
+}
+
+.product-page input:hover,
+.product-page textarea:hover,
+.product-page select:hover {
+  border-color: var(--product-line-strong);
+}
+
+.product-page input:focus,
+.product-page textarea:focus,
+.product-page select:focus,
+.product-page input:focus-visible,
+.product-page textarea:focus-visible,
+.product-page select:focus-visible {
+  border-color: var(--product-cyan);
+  background: var(--product-input-bg-focus);
+  box-shadow: 0 0 0 3px color-mix(in oklab, var(--product-cyan) 18%, transparent);
+  outline-color: var(--product-cyan);
+}
+
+.product-page .product-nav a[aria-current="page"],
+.product-page .product-nav a.is-current {
+  border-bottom-color: var(--product-signal);
+  color: var(--product-text);
+}
+
+.product-page .theme-toggle:hover,
+.product-page .product-mobile-menu:hover,
+.product-page .product-mobile-menu[aria-expanded="true"] {
+  border-color: var(--product-signal);
+  color: var(--product-signal);
+}
+
+.product-page ::selection {
+  background: var(--product-signal);
+  color: var(--holos-action-foreground);
+}
+
+/* Sign-in should feel like the same product, not a separate marketing page. */
+.product-page:not(.workspace-page) .signup-main {
+  width: min(560px, calc(100% - 32px));
+  padding-top: 64px;
+}
+
+.product-page:not(.workspace-page) .signup-card {
+  background: var(--product-panel);
+}
+
+.product-page:not(.workspace-page) .signin-modes button {
+  border-color: var(--product-line);
+  background: var(--product-black);
+  color: var(--product-muted);
+}
+
+.product-page:not(.workspace-page) .signin-modes button[aria-selected="true"] {
+  border-color: var(--product-signal);
+  background: color-mix(in oklab, var(--product-signal) 10%, var(--product-panel));
+  color: var(--product-text);
+}
+
+.product-page:not(.workspace-page) .signin-alt a,
+.product-page:not(.workspace-page) .key-reveal h2,
+.product-page:not(.workspace-page) .key-reveal code {
+  color: var(--product-signal);
+}
+
+/* Standalone authenticated pages predate workspace-shell and need the same surface roles. */
+.live-calls-page,
+.inbox-page,
+.billing-page {
+  background: var(--product-black) !important;
+  color: var(--product-text);
+}
+
+.live-calls-page .live-heading,
+.live-calls-page .live-list-panel,
+.live-calls-page .live-detail,
+.live-calls-page .live-panel,
+.live-calls-page .live-metric,
+.inbox-page .inbox-list-panel,
+.inbox-page .conversation-panel,
+.inbox-page .session-inspector,
+.billing-page .billing-plan-card,
+.billing-page .billing-reliability-card,
+.billing-page .billing-panel,
+.billing-page .quota-card {
+  border-color: var(--product-line);
+  background: var(--product-panel);
+  color: var(--product-text);
+}
+
+.live-calls-page .live-heading,
+.inbox-page .inbox-heading,
+.billing-page .billing-heading {
+  border-bottom-color: var(--product-line);
+}
+
+.live-calls-page .live-heading p:not(.eyebrow),
+.live-calls-page .live-controls label,
+.live-calls-page .call-card span,
+.live-calls-page .call-card small,
+.live-calls-page .live-empty,
+.live-calls-page .detail-sub,
+.inbox-page .inbox-heading p:not(.product-kicker),
+.inbox-page .panel-kicker,
+.billing-page .billing-heading p:not(.product-kicker),
+.billing-page .panel-kicker,
+.billing-page .billing-plan-card p,
+.billing-page .billing-reliability-card p {
+  color: var(--product-muted);
+}
+
+.live-calls-page .live-controls input,
+.inbox-page input,
+.inbox-page textarea,
+.inbox-page select,
+.billing-page input,
+.billing-page select {
+  border-color: var(--product-line-strong);
+  background: var(--product-input-bg);
+  color: var(--product-text);
+}
+
+.live-calls-page .call-card,
+.live-calls-page .live-panel,
+.inbox-page .session-card,
+.inbox-page .message-bubble,
+.billing-page .quota-card {
+  background: var(--product-panel-raised);
+  border-color: var(--product-line);
+  color: var(--product-text);
+}
+
+.live-calls-page .call-card:hover,
+.live-calls-page .call-card.is-selected,
+.inbox-page .session-card:hover,
+.inbox-page .session-card.is-selected {
+  border-color: var(--product-signal);
+  background: var(--product-hover-tint);
+}
+
+/* API docs keep their document structure while inheriting the operator palette. */
+.api-reference-page .api-header,
+.api-reference-page .api-sidebar,
+.api-reference-page .api-main,
+.api-reference-page .api-code-surface,
+.api-reference-page .api-base-url,
+.api-reference-page .endpoint-list article,
+.api-reference-page .event-stream {
+  border-color: var(--product-line);
+  background: var(--product-panel);
+  color: var(--product-text);
+}
+
+.api-reference-page .api-layout,
+.api-reference-page .api-section,
+.api-reference-page .api-intro {
+  border-color: var(--product-line);
+}
+
+.api-reference-page .api-sidebar nav a,
+.api-reference-page .api-main p:not(.api-eyebrow),
+.api-reference-page .api-sidebar-status,
+.api-reference-page .api-base-url span,
+.api-reference-page .endpoint-list article p {
+  color: var(--product-muted);
+}
+
+.api-reference-page .api-sidebar nav a.is-active,
+.api-reference-page .api-sidebar nav a:hover {
+  background: var(--product-hover-tint);
+  color: var(--product-text);
+}
+
+.api-reference-page .api-eyebrow,
+.api-reference-page .api-brand small,
+.api-reference-page .method,
+.api-reference-page .event-stream span {
+  color: var(--product-cyan);
+}
+
+.api-reference-page code,
+.api-reference-page pre {
+  color: var(--product-text);
+}
+
+/* Quiet signal harmonization: statuses stay legible through labels and tone,
+   while lime is reserved for action, focus, and healthy/live states. */
+.product-page [data-tone],
+.product-page .metric-cell,
+.product-page .intent-row {
+  --metric-color: var(--product-signal) !important;
+  --intent-color: var(--product-signal) !important;
+}
+
+.product-page .control-service > svg {
+  color: var(--product-signal) !important;
+}
+
+.product-page .control-trace span,
+.product-page .intent-pulse i,
+.product-page .status-dot,
+.product-page .product-status-dot,
+.product-page .product-live-dot,
+.product-page .live-pulse i,
+.product-page .inbox-state i,
+.product-page .status-dot::before {
+  background: var(--product-signal) !important;
+}
+
+.product-page .control-trace span,
+.product-page .intent-pulse i {
+  background-image: none !important;
+}
+
+.product-page [data-status="success"],
+.product-page [data-status="live"],
+.product-page [data-state="success"],
+.product-page [data-state="live"],
+.product-page .is-success,
+.product-page .is-live,
+.product-page .state-succeeded,
+.product-page .state-resolved,
+.product-page .status-succeeded,
+.product-page .status-resolved {
+  color: var(--product-signal) !important;
+  border-color: var(--product-signal) !important;
+}
+
+.product-page [data-status="warning"],
+.product-page [data-status="danger"],
+.product-page [data-status="error"],
+.product-page [data-state="warning"],
+.product-page [data-state="danger"],
+.product-page [data-state="error"],
+.product-page .is-warning,
+.product-page .is-danger,
+.product-page .is-error,
+.product-page .state-retrying,
+.product-page .state-acknowledged,
+.product-page .state-failed,
+.product-page .state-open,
+.product-page .status-failed,
+.product-page .status-open {
+  color: var(--product-text) !important;
+  border-color: var(--product-line-strong) !important;
+  background: color-mix(in oklab, var(--product-text) 7%, transparent) !important;
+}
+
+.product-page .billing-alert,
+.product-page .quota-card.is-over,
+.product-page .graph-editor-tool-source--custom,
+.product-page .graph-editor-tool-source--function {
+  border-color: var(--product-line-strong) !important;
+  background: color-mix(in oklab, var(--product-text) 7%, transparent) !important;
+  color: var(--product-text) !important;
+}
+
+/* React Flow ships its own light/dark defaults. Rebind them so the builder
+   does not become a separate rainbow surface when its graph is mounted. */
+.product-page .react-flow {
+  --xy-edge-stroke-default: var(--product-line-strong);
+  --xy-edge-stroke-selected-default: var(--product-signal);
+  --xy-connectionline-stroke-default: var(--product-signal);
+  --xy-minimap-background-color-default: var(--product-panel);
+  --xy-minimap-mask-background-color-default: color-mix(in oklab, var(--product-text) 10%, transparent);
+  --xy-minimap-node-background-color-default: var(--product-panel-raised);
+  --xy-background-color-default: var(--product-black);
+  --xy-background-pattern-dots-color-default: var(--product-line-strong);
+  --xy-background-pattern-lines-color-default: var(--product-line);
+  --xy-background-pattern-cross-color-default: var(--product-line);
+  --xy-node-color-default: var(--product-text);
+  --xy-node-border-default: 1px solid var(--product-line-strong);
+  --xy-node-background-color-default: var(--product-panel-raised);
+  --xy-node-group-background-color-default: color-mix(in oklab, var(--product-text) 6%, transparent);
+  --xy-node-boxshadow-hover-default: 0 0 0 2px color-mix(in oklab, var(--product-signal) 20%, transparent);
+  --xy-node-boxshadow-selected-default: 0 0 0 1px var(--product-signal);
+  --xy-handle-background-color-default: var(--product-signal);
+  --xy-handle-border-color-default: var(--product-black);
+  --xy-selection-background-color-default: color-mix(in oklab, var(--product-signal) 12%, transparent);
+  --xy-selection-border-default: 1px dotted var(--product-signal);
+  --xy-controls-button-background-color-default: var(--product-panel-raised);
+  --xy-controls-button-background-color-hover-default: var(--product-hover-tint);
+  --xy-controls-button-color-default: var(--product-text);
+  --xy-controls-button-color-hover-default: var(--product-signal);
+  --xy-controls-button-border-color-default: var(--product-line);
+  --xy-edge-label-background-color-default: var(--product-panel);
+  --xy-edge-label-color-default: var(--product-text);
+  --xy-resize-background-color-default: var(--product-signal);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .product-page *,
+  .product-page *::before,
+  .product-page *::after {
+    transition-duration: 0.01ms !important;
+    animation-duration: 0.01ms !important;
+  }
+}
