@@ -1,6 +1,7 @@
 package com.holos.provider.crm;
 
 import jakarta.persistence.EntityNotFoundException;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.stereotype.Component;
 
@@ -23,7 +24,29 @@ public class TenantRoutedCrmSyncPort implements CrmSyncPort {
     private final LeadSquaredCrmClient leadSquaredCrmClient;
     private final HubSpotCrmClient hubSpotCrmClient;
     private final SalesforceCrmClient salesforceCrmClient;
+    private final ZendeskCrmClient zendeskCrmClient;
+    private final FreshdeskCrmClient freshdeskCrmClient;
 
+    @Autowired
+    public TenantRoutedCrmSyncPort(
+            CrmConnectionRepository connectionRepository,
+            ZohoCrmClient zohoCrmClient,
+            LeadSquaredCrmClient leadSquaredCrmClient,
+            HubSpotCrmClient hubSpotCrmClient,
+            SalesforceCrmClient salesforceCrmClient,
+            ZendeskCrmClient zendeskCrmClient,
+            FreshdeskCrmClient freshdeskCrmClient
+    ) {
+        this.connectionRepository = connectionRepository;
+        this.zohoCrmClient = zohoCrmClient;
+        this.leadSquaredCrmClient = leadSquaredCrmClient;
+        this.hubSpotCrmClient = hubSpotCrmClient;
+        this.salesforceCrmClient = salesforceCrmClient;
+        this.zendeskCrmClient = zendeskCrmClient;
+        this.freshdeskCrmClient = freshdeskCrmClient;
+    }
+
+    /** Compatibility constructor for provider-routing unit tests that predate the support desk adapters. */
     public TenantRoutedCrmSyncPort(
             CrmConnectionRepository connectionRepository,
             ZohoCrmClient zohoCrmClient,
@@ -31,11 +54,8 @@ public class TenantRoutedCrmSyncPort implements CrmSyncPort {
             HubSpotCrmClient hubSpotCrmClient,
             SalesforceCrmClient salesforceCrmClient
     ) {
-        this.connectionRepository = connectionRepository;
-        this.zohoCrmClient = zohoCrmClient;
-        this.leadSquaredCrmClient = leadSquaredCrmClient;
-        this.hubSpotCrmClient = hubSpotCrmClient;
-        this.salesforceCrmClient = salesforceCrmClient;
+        this(connectionRepository, zohoCrmClient, leadSquaredCrmClient, hubSpotCrmClient,
+                salesforceCrmClient, null, null);
     }
 
     @Override
@@ -49,6 +69,22 @@ public class TenantRoutedCrmSyncPort implements CrmSyncPort {
             case LEADSQUARED -> leadSquaredCrmClient.sync(connection, interaction);
             case HUBSPOT -> hubSpotCrmClient.sync(connection, interaction);
             case SALESFORCE -> salesforceCrmClient.sync(connection, interaction);
+            case ZENDESK -> requireZendesk().sync(connection, interaction);
+            case FRESHDESK -> requireFreshdesk().sync(connection, interaction);
         }
+    }
+
+    private ZendeskCrmClient requireZendesk() {
+        if (zendeskCrmClient == null) {
+            throw new IllegalStateException("Zendesk CRM client is not configured");
+        }
+        return zendeskCrmClient;
+    }
+
+    private FreshdeskCrmClient requireFreshdesk() {
+        if (freshdeskCrmClient == null) {
+            throw new IllegalStateException("Freshdesk CRM client is not configured");
+        }
+        return freshdeskCrmClient;
     }
 }

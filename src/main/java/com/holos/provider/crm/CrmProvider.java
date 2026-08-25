@@ -8,5 +8,7 @@ public enum CrmProvider {
     ZOHO,
     LEADSQUARED,
     HUBSPOT,
-    SALESFORCE
+    SALESFORCE,
+    ZENDESK,
+    FRESHDESK
 }

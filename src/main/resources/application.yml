@@ -276,10 +276,17 @@ agent:
     # (official BSP) for India, Twilio's WhatsApp Business API for Global.
     whatsapp: ${WHATSAPP_PROVIDER:mock}
     # mock (default): logs only, syncs nothing. tenant-routed: real Zoho/LeadSquared/HubSpot/
-    # Salesforce sync via TenantRoutedCrmSyncPort, keyed by each tenant's own CrmConnection --
+    # Salesforce/Zendesk/Freshdesk sync via TenantRoutedCrmSyncPort, keyed by each tenant's own
+    # CrmConnection --
     # not market-routed like sms/whatsapp above, since which CRM a tenant uses is their own
     # choice, not something derivable from TenantMarketProfile.
     crm: ${CRM_PROVIDER:mock}
+    # mock (default): calendar endpoints return safe illustrative slots. tenant-routed: use each
+    # tenant's encrypted-at-rest connection shape for Google Calendar, Calendly, or Cal.com.
+    calendar: ${CALENDAR_PROVIDER:mock}
+    # mock (default): query endpoints never call a vendor. tenant-routed: enable the read-only
+    # Notion, Airtable, Google Sheets, PostgreSQL, BigQuery, and MongoDB adapters.
+    datasource: ${DATASOURCE_PROVIDER:mock}
     # mock (default): logs only, creates no real Razorpay customer or invoice. razorpay: real
     # RealRazorpayGatewayPort via com.holos.billing.RazorpayClient. Distinct from
     # agent.provider.payment above, which is in-call customer bill-pay (BBPS), not this --
