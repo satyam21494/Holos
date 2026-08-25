@@ -9,6 +9,8 @@ import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
+import org.springframework.beans.factory.ObjectProvider;
+import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -18,16 +20,19 @@ public class TelephonyStreamLifecycleService {
 
     private final TelephonyStreamLifecycleRepository repository;
     private final EventPublisher eventPublisher;
+    /** Self-reference via the Spring proxy, not {@code this} — see {@link #retrying} for why. */
+    private final ObjectProvider<TelephonyStreamLifecycleService> self;
 
     public TelephonyStreamLifecycleService(
             TelephonyStreamLifecycleRepository repository,
-            EventPublisher eventPublisher
+            EventPublisher eventPublisher,
+            ObjectProvider<TelephonyStreamLifecycleService> self
     ) {
         this.repository = repository;
         this.eventPublisher = eventPublisher;
+        this.self = self;
     }
 
-    @Transactional
     public TelephonyStreamLifecycle started(
             String tenantId,
             String sessionId,
@@ -36,11 +41,10 @@ public class TelephonyStreamLifecycleService {
             Instant occurredAt,
             String providerEventId
     ) {
-        return transition(tenantId, sessionId, provider, streamId, StreamLifecycleStatus.STARTED,
-                null, null, occurredAt, providerEventId);
+        return retrying(() -> self.getObject().applyTransition(tenantId, sessionId, provider, streamId,
+                StreamLifecycleStatus.STARTED, null, null, occurredAt, providerEventId));
     }
 
-    @Transactional
     public TelephonyStreamLifecycle stopped(
             String tenantId,
             String sessionId,
@@ -51,11 +55,10 @@ public class TelephonyStreamLifecycleService {
             Instant occurredAt,
             String providerEventId
     ) {
-        return transition(tenantId, sessionId, provider, streamId, StreamLifecycleStatus.STOPPED,
-                durationMillis, reason, occurredAt, providerEventId);
+        return retrying(() -> self.getObject().applyTransition(tenantId, sessionId, provider, streamId,
+                StreamLifecycleStatus.STOPPED, durationMillis, reason, occurredAt, providerEventId));
     }
 
-    @Transactional
     public TelephonyStreamLifecycle failed(
             String tenantId,
             String sessionId,
@@ -66,14 +69,13 @@ public class TelephonyStreamLifecycleService {
             Instant occurredAt,
             String providerEventId
     ) {
-        return transition(tenantId, sessionId, provider, streamId, StreamLifecycleStatus.FAILED,
-                durationMillis, reason, occurredAt, providerEventId);
+        return retrying(() -> self.getObject().applyTransition(tenantId, sessionId, provider, streamId,
+                StreamLifecycleStatus.FAILED, durationMillis, reason, occurredAt, providerEventId));
     }
 
-    @Transactional
     public TelephonyStreamLifecycle callback(String tenantId, RecordStreamLifecycleCallbackRequest request) {
         Objects.requireNonNull(request, "request");
-        return transition(
+        return retrying(() -> self.getObject().applyTransition(
                 tenantId,
                 request.sessionId().trim(),
                 request.provider(),
@@ -83,11 +85,31 @@ public class TelephonyStreamLifecycleService {
                 request.reason(),
                 request.occurredAt() == null ? Instant.now() : request.occurredAt(),
                 request.providerEventId()
-        );
+        ));
     }
 
-    /** Applies a provider webhook to an already-known stream without trusting a tenant id from it. */
-    @Transactional
+    /**
+     * Retries {@code attempt} exactly once if it fails on the unique-constraint race two
+     * concurrent callbacks can hit when both see "no existing row" for a brand-new stream and both
+     * try to insert one — see the L1 finding in docs/post-pr60-production-readiness-review.md. Goes
+     * through the Spring proxy ({@link #self}, not {@code this}) for both the original attempt and
+     * the retry, so each runs in its own genuinely fresh transaction and persistence context —
+     * calling {@code this.applyTransition(...)} directly would be self-invocation, which bypasses
+     * the {@code @Transactional} proxy entirely and would retry inside the same (potentially
+     * flush-corrupted) transaction the failed insert just ran in.
+     */
+    private TelephonyStreamLifecycle retrying(java.util.function.Supplier<TelephonyStreamLifecycle> attempt) {
+        try {
+            return attempt.get();
+        } catch (DataIntegrityViolationException raceLostToConcurrentInsert) {
+            return attempt.get();
+        }
+    }
+
+    /** Applies a provider webhook to an already-known stream without trusting a tenant id from it.
+     * Not itself {@code @Transactional}: {@link #callback} already establishes its own (retryable)
+     * transaction, and wrapping this in one too would nest it inside via REQUIRED propagation,
+     * defeating {@link #retrying}'s fresh-transaction-per-attempt guarantee. */
     public TelephonyStreamLifecycle providerCallback(RecordStreamLifecycleCallbackRequest request) {
         Objects.requireNonNull(request, "request");
         TelephonyStreamLifecycle lifecycle = repository.findByProviderAndStreamId(
@@ -128,7 +150,11 @@ public class TelephonyStreamLifecycleService {
         return repository.findByTenantIdAndProviderAndStreamId(tenantId, provider, streamId.trim());
     }
 
-    private TelephonyStreamLifecycle transition(
+    /** {@code public} (not {@code private}) purely so {@link #retrying} can call it through the
+     * Spring proxy via {@link #self} rather than via {@code this} — see that method's own javadoc.
+     * Not meant to be called directly by anything outside this class. */
+    @Transactional
+    public TelephonyStreamLifecycle applyTransition(
             String tenantId,
             String sessionId,
             VoiceProvider provider,
@@ -163,11 +189,22 @@ public class TelephonyStreamLifecycleService {
                 tenantId, sessionId.trim(), provider, streamId.trim(), nextStatus, occurredAt,
                 durationMillis, reason, cleanEventId
         ));
-        boolean shouldPublish = existing.isEmpty();
-        if (existing.isPresent()) {
+        // A brand-new row always publishes. For an existing one, both facts matter and neither
+        // alone is enough: applyCallback's own return value — now actually consulted, closing the
+        // L3 finding in docs/post-pr60-production-readiness-review.md — says whether the callback
+        // was applied at all (false when a terminal stream was asked to move to a *different*
+        // status); the before/after comparison says whether the status value actually changed
+        // (false on an idempotent same-status resend, which applyCallback still "applies" —
+        // updating callbackCount/lastEventAt — without that being a transition worth publishing).
+        // A rejected callback can never have changed the status, so this is redundant today, but
+        // it stops being redundant the moment applyCallback's own blocked-cases logic changes.
+        boolean shouldPublish;
+        if (existing.isEmpty()) {
+            shouldPublish = true;
+        } else {
             StreamLifecycleStatus previous = lifecycle.getStatus();
-            lifecycle.applyCallback(nextStatus, occurredAt, durationMillis, reason, cleanEventId);
-            shouldPublish = previous != lifecycle.getStatus();
+            boolean applied = lifecycle.applyCallback(nextStatus, occurredAt, durationMillis, reason, cleanEventId);
+            shouldPublish = applied && previous != lifecycle.getStatus();
         }
         TelephonyStreamLifecycle saved = repository.save(lifecycle);
         if (shouldPublish) {
