@@ -95,6 +95,60 @@ class TenantRoutedCrmSyncPortTest {
     }
 
     @Test
+    void routesAZendeskConnectionToTheZendeskClientOnly() {
+        CrmConnectionRepository connectionRepository = mock(CrmConnectionRepository.class);
+        ZendeskCrmClient zendeskCrmClient = mock(ZendeskCrmClient.class);
+        FreshdeskCrmClient freshdeskCrmClient = mock(FreshdeskCrmClient.class);
+        CrmConnection connection = new CrmConnection(
+                "acme-support", CrmProvider.ZENDESK, "token", null, "https://acme.zendesk.com");
+        when(connectionRepository.findByTenantIdAndEnabledTrue("acme-support")).thenReturn(Optional.of(connection));
+        TenantRoutedCrmSyncPort port = new TenantRoutedCrmSyncPort(
+                connectionRepository, mock(ZohoCrmClient.class), mock(LeadSquaredCrmClient.class),
+                mock(HubSpotCrmClient.class), mock(SalesforceCrmClient.class), zendeskCrmClient, freshdeskCrmClient);
+        CrmInteraction interaction = new CrmInteraction("acme-support", "+15550002222", "Jordan", "summary", Instant.now());
+
+        port.syncInteraction(interaction);
+
+        verify(zendeskCrmClient).sync(connection, interaction);
+        verify(freshdeskCrmClient, never()).sync(any(), any());
+    }
+
+    @Test
+    void routesAFreshdeskConnectionToTheFreshdeskClientOnly() {
+        CrmConnectionRepository connectionRepository = mock(CrmConnectionRepository.class);
+        ZendeskCrmClient zendeskCrmClient = mock(ZendeskCrmClient.class);
+        FreshdeskCrmClient freshdeskCrmClient = mock(FreshdeskCrmClient.class);
+        CrmConnection connection = new CrmConnection(
+                "acme-support", CrmProvider.FRESHDESK, "key", null, "https://acme.freshdesk.com");
+        when(connectionRepository.findByTenantIdAndEnabledTrue("acme-support")).thenReturn(Optional.of(connection));
+        TenantRoutedCrmSyncPort port = new TenantRoutedCrmSyncPort(
+                connectionRepository, mock(ZohoCrmClient.class), mock(LeadSquaredCrmClient.class),
+                mock(HubSpotCrmClient.class), mock(SalesforceCrmClient.class), zendeskCrmClient, freshdeskCrmClient);
+        CrmInteraction interaction = new CrmInteraction("acme-support", "+15550002222", "Jordan", "summary", Instant.now());
+
+        port.syncInteraction(interaction);
+
+        verify(freshdeskCrmClient).sync(connection, interaction);
+        verify(zendeskCrmClient, never()).sync(any(), any());
+    }
+
+    @Test
+    void aZendeskConnectionWithoutTheClientConfiguredFailsClearlyRatherThanNullPointering() {
+        CrmConnectionRepository connectionRepository = mock(CrmConnectionRepository.class);
+        CrmConnection connection = new CrmConnection(
+                "acme-support-nocfg", CrmProvider.ZENDESK, "token", null, "https://acme.zendesk.com");
+        when(connectionRepository.findByTenantIdAndEnabledTrue("acme-support-nocfg")).thenReturn(Optional.of(connection));
+        TenantRoutedCrmSyncPort port = new TenantRoutedCrmSyncPort(
+                connectionRepository, mock(ZohoCrmClient.class), mock(LeadSquaredCrmClient.class),
+                mock(HubSpotCrmClient.class), mock(SalesforceCrmClient.class));
+
+        assertThatThrownBy(() -> port.syncInteraction(
+                new CrmInteraction("acme-support-nocfg", "+15550002222", "Jordan", "summary", Instant.now())))
+                .isInstanceOf(IllegalStateException.class)
+                .hasMessageContaining("Zendesk");
+    }
+
+    @Test
     void aTenantWithNoConnectionFailsWithARealErrorNotASilentNoOp() {
         CrmConnectionRepository connectionRepository = mock(CrmConnectionRepository.class);
         when(connectionRepository.findByTenantIdAndEnabledTrue("no-crm-tenant")).thenReturn(Optional.empty());

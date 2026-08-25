@@ -33,6 +33,14 @@ public class FreshdeskCrmClient {
         this.httpClient = HttpClient.newBuilder().connectTimeout(Duration.ofSeconds(10)).build();
     }
 
+    /**
+     * Freshdesk's {@code POST /api/v2/tickets} takes the requester's identity as top-level fields
+     * ({@code name}/{@code phone}/{@code email}), not a nested {@code requester} object — that shape
+     * is Zendesk's, not Freshdesk's, and Freshdesk silently ignores unrecognized keys rather than
+     * rejecting the request, so the earlier nested version would "succeed" while dropping the
+     * customer's identity from every ticket it created. See the H3 finding in
+     * {@code docs/post-pr60-production-readiness-review.md}.
+     */
     public void sync(CrmConnection connection, CrmInteraction interaction) {
         String endpoint = resolveBaseUrl(connection) + "/api/v2/tickets";
         Map<String, Object> body = new LinkedHashMap<>();
@@ -41,9 +49,8 @@ public class FreshdeskCrmClient {
         body.put("priority", 2);
         body.put("status", 2);
         body.put("source", 1);
-        body.put("requester", Map.of(
-                "name", safe(interaction.customerName(), "Customer"),
-                "phone", interaction.customerPhoneNumber()));
+        body.put("name", safe(interaction.customerName(), "Customer"));
+        body.put("phone", interaction.customerPhoneNumber());
         send(endpoint, body, connection);
     }
 

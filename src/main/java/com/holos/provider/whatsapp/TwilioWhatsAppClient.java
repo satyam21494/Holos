@@ -88,8 +88,26 @@ public class TwilioWhatsAppClient {
             case TEXT -> base + "&Body=" + encode(message.body());
             case MEDIA -> base + (message.body() == null || message.body().isBlank() ? "" : "&Body=" + encode(message.body()))
                     + "&MediaUrl=" + encode(requireValue(message.mediaUrl(), "mediaUrl"));
-            case TEMPLATE, BUTTONS, LIST -> {
+            case TEMPLATE -> {
                 String contentSid = requireValue(message.templateName(), "templateName");
+                String variables = writeVariables(message.templateVariables());
+                yield base + "&ContentSid=" + encode(contentSid)
+                        + (message.templateVariables().isEmpty() ? "" : "&ContentVariables=" + encode(variables));
+            }
+            case BUTTONS, LIST -> {
+                // Unlike Gupshup, Twilio cannot send ad-hoc structured content — even inside an open
+                // customer session, a quick-reply/list message must reference a pre-approved Content
+                // Template (see this class's own javadoc). WhatsAppDeliveryService.resolveTemplate
+                // makes supplying one optional-but-possible for exactly this reason; when none was
+                // supplied, fail clearly here rather than attempting an unsupported payload Twilio
+                // would just reject with a far less actionable error.
+                if (message.templateName() == null || message.templateName().isBlank()) {
+                    throw new IllegalArgumentException(
+                            "Twilio WhatsApp requires a pre-approved Content Template (templateId/templateName) "
+                                    + "for BUTTONS/LIST messages — register one and resend, or route this send "
+                                    + "through a provider that supports ad-hoc structured content.");
+                }
+                String contentSid = message.templateName();
                 String variables = writeVariables(message.templateVariables());
                 yield base + "&ContentSid=" + encode(contentSid)
                         + (message.templateVariables().isEmpty() ? "" : "&ContentVariables=" + encode(variables));
