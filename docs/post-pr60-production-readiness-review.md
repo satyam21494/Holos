@@ -1,6 +1,6 @@
 # Post-PR #60 production-readiness review
 
-> **Status (2026-08-25): C1, C2, C3, H1, H2, and H3 are fixed** — see "Fixed"
+> **Status (2026-08-26): C1, C2, C3, H1, H2, H3, and H4 are fixed** — see "Fixed"
 > notes inline under each finding below. Everything else in this document is
 > still open.
 
@@ -288,6 +288,27 @@ per-case result save, so a mid-batch failure marks that one case failed
 without losing the run or prior results. Add a test that forces a mid-batch
 exception and asserts the run + prior results survive.
 
+**Fixed.** `runBatch` is no longer `@Transactional` at all — every write it
+causes now goes through a new `SimulationRunPersistence` collaborator bean,
+whose `startRun`/`saveResult`/`completeRun` are each `@Transactional(REQUIRES_NEW)`
+and commit independently. This has to be a *separate bean*, not just more
+`@Transactional` methods added to `SimulationService` itself: Spring's
+transaction proxy only intercepts calls that go through the bean proxy, and
+`SimulationService` calling them on `this` from within its own class would be
+self-invocation — which silently bypasses `REQUIRES_NEW` entirely (a real,
+easy-to-miss Spring gotcha, called out explicitly in both classes' javadoc so
+it isn't reintroduced later). Each test case now runs inside `runOneCase`,
+which never throws — any failure reading the case's turns, executing it, or
+saving its result is caught and turned into its own failed
+`SimulationTestResult`, so the batch loop always proceeds to the next case.
+New test: `SimulationRunDurabilityTest`, a real `@SpringBootTest` (a
+Mockito-only unit test can't prove this — `REQUIRES_NEW` only does anything
+through a real transaction-manager-backed proxy) that runs three cases with
+`FlowTestSessionService` mocked to throw on the middle one, and asserts the
+run completes with 2 passed/1 failed, all three results are independently
+queryable afterward, and the run row itself persisted with status
+`COMPLETED` — not lost, not `FAILED`.
+
 ### H5. Live-call `operator` identity is client-supplied, not authenticated
 `LiveCallController.java:46,52,58,64`
 
@@ -363,7 +384,7 @@ paths, as one consistent follow-up.
 
 1. ~~**C1, C2, H2** — the three authorization gaps.~~ **Done** — PR #65.
 2. ~~**C3, H1, H3** — the three "feature is silently broken/insecure for a subset of users" bugs (Twilio WhatsApp buttons/lists, unauthenticated delivery webhooks, Freshdesk payload).~~ **Done.**
-3. **H4** — the simulation durability fix, since "durable simulation panel" is the feature's own stated promise. *(next up)*
-4. **H5, H6** — the audit-trail identity fixes, bundled together since they're the same shape of bug in two places.
+3. ~~**H4** — the simulation durability fix.~~ **Done.**
+4. **H5, H6** — the audit-trail identity fixes, bundled together since they're the same shape of bug in two places. *(next up)*
 5. **M1–M10** — triage as a batch; M8 (theme color collapse) needs a product decision before a code fix, not just a patch.
 6. **L1–L7** — track as follow-ups; none block production on their own.
