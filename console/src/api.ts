@@ -163,6 +163,40 @@ export interface AgentBehaviorConfigDto {
   piiHandling?: PiiHandling | null;
 }
 
+// --- Vibe Agent Studio: prompt-to-governed-flow proposals ---
+
+/** A proposal is intentionally independent of agent versions. It is reviewable and auditable
+ * before it can create a DRAFT; nothing generated here is ever deployed directly. */
+export type VibeGenerationStatus = "VALIDATED" | "APPLIED" | "REJECTED";
+
+export interface VibeFlowGenerationDto {
+  generationId: string;
+  agentId: string;
+  baseVersionId: string | null;
+  objective: string;
+  context: string | null;
+  title: string;
+  summary: string;
+  graph: FlowGraphDto;
+  toolBindings: string[];
+  safetyNotes: string[];
+  provider: string;
+  status: VibeGenerationStatus;
+  createdBy: string | null;
+  createdAt: string;
+  appliedBy: string | null;
+  appliedVersionId: string | null;
+  appliedAt: string | null;
+  rejectedBy: string | null;
+  rejectionReason: string | null;
+  rejectedAt: string | null;
+}
+
+export interface VibeFlowApplyDto {
+  generation: VibeFlowGenerationDto;
+  version: AgentVersionDto;
+}
+
 export class ApiError extends Error {
   constructor(message: string) {
     super(message);
@@ -346,6 +380,55 @@ export function publishVersion(
       body: JSON.stringify({ publishedBy }),
     },
   );
+}
+
+function vibeGenerationPath(tenantId: string, agentId: string): string {
+  return `/api/v1/tenants/${encodeURIComponent(tenantId)}/agents/${encodeURIComponent(agentId)}/vibe/generations`;
+}
+
+export function listVibeFlowGenerations(tenantId: string, agentId: string): Promise<VibeFlowGenerationDto[]> {
+  return request(vibeGenerationPath(tenantId, agentId));
+}
+
+export function generateVibeFlow(
+  tenantId: string,
+  agentId: string,
+  payload: {
+    objective: string;
+    context?: string | null;
+    baseVersionId?: string | null;
+    toolBindings?: string[];
+    requestedBy?: string | null;
+  },
+): Promise<VibeFlowGenerationDto> {
+  return request(vibeGenerationPath(tenantId, agentId), {
+    method: "POST",
+    body: JSON.stringify(payload),
+  });
+}
+
+export function applyVibeFlow(
+  tenantId: string,
+  agentId: string,
+  generationId: string,
+  appliedBy?: string | null,
+): Promise<VibeFlowApplyDto> {
+  return request(`${vibeGenerationPath(tenantId, agentId)}/${encodeURIComponent(generationId)}/apply`, {
+    method: "POST",
+    body: JSON.stringify({ appliedBy: appliedBy || null }),
+  });
+}
+
+export function rejectVibeFlow(
+  tenantId: string,
+  agentId: string,
+  generationId: string,
+  payload?: { rejectedBy?: string | null; reason?: string | null },
+): Promise<VibeFlowGenerationDto> {
+  return request(`${vibeGenerationPath(tenantId, agentId)}/${encodeURIComponent(generationId)}/reject`, {
+    method: "POST",
+    body: JSON.stringify(payload ?? {}),
+  });
 }
 
 export interface TenantPhoneNumberDto {

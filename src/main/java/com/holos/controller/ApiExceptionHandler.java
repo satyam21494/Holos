@@ -5,6 +5,8 @@ import com.holos.agent.FlowGraphValidationException;
 import com.holos.bankapi.BankApiException;
 import com.holos.auth.CustomerAuthenticationException;
 import com.holos.conductor.AgentDraftUnavailableException;
+import com.holos.vibe.VibeFlowGenerationStateException;
+import com.holos.vibe.VibeFlowGenerationUnavailableException;
 import com.holos.knowledgebase.UrlFetchException;
 import com.holos.provider.telephony.CredentialEncryptionUnavailableException;
 import com.holos.tenant.context.TenantAccessDeniedException;
@@ -159,6 +161,22 @@ public class ApiExceptionHandler {
     ProblemDetail handleAgentDraftUnavailable(AgentDraftUnavailableException exception) {
         ProblemDetail problem = ProblemDetail.forStatusAndDetail(HttpStatus.SERVICE_UNAVAILABLE, exception.getMessage());
         problem.setTitle("Agent drafting is not configured");
+        decorate(problem);
+        return problem;
+    }
+
+    @ExceptionHandler(VibeFlowGenerationUnavailableException.class)
+    ProblemDetail handleVibeGenerationUnavailable(VibeFlowGenerationUnavailableException exception) {
+        ProblemDetail problem = ProblemDetail.forStatusAndDetail(HttpStatus.SERVICE_UNAVAILABLE, exception.getMessage());
+        problem.setTitle("Vibe Studio is unavailable");
+        decorate(problem);
+        return problem;
+    }
+
+    @ExceptionHandler(VibeFlowGenerationStateException.class)
+    ProblemDetail handleVibeGenerationState(VibeFlowGenerationStateException exception) {
+        ProblemDetail problem = ProblemDetail.forStatusAndDetail(HttpStatus.CONFLICT, exception.getMessage());
+        problem.setTitle("Vibe proposal state conflict");
         decorate(problem);
         return problem;
     }

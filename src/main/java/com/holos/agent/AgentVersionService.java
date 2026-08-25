@@ -337,7 +337,12 @@ public class AgentVersionService {
         }
     }
 
-    private List<String> validateToolBindings(AgentDefinition agentDefinition, List<String> requested) {
+    /**
+     * Normalizes a requested tool allowlist through the same tenant and industry checks used when a
+     * version is written. Vibe Studio calls this before a proposal is persisted, so a generated
+     * review card cannot advertise a tool the later apply step would reject.
+     */
+    public List<String> validateToolBindings(AgentDefinition agentDefinition, List<String> requested) {
         if (requested == null || requested.isEmpty()) {
             return List.of();
         }

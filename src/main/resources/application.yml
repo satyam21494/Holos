@@ -102,6 +102,17 @@ springdoc:
     path: /swagger-ui.html
 
 agent:
+  vibe-studio:
+    # deterministic works locally without credentials. Set provider=openai plus OPENAI_API_KEY to
+    # use the constrained OpenAI workflow selector; either path still emits only registered flows.
+    provider: ${VIBE_STUDIO_PROVIDER:deterministic}
+    max-objective-characters: ${VIBE_STUDIO_MAX_OBJECTIVE_CHARACTERS:4000}
+    max-context-characters: ${VIBE_STUDIO_MAX_CONTEXT_CHARACTERS:4000}
+    timeout: ${VIBE_STUDIO_TIMEOUT:20s}
+    openai:
+      api-key: ${VIBE_STUDIO_OPENAI_API_KEY:${OPENAI_API_KEY:}}
+      model: ${VIBE_STUDIO_OPENAI_MODEL:gpt-4.1-mini}
+      url: ${VIBE_STUDIO_OPENAI_URL:https://api.openai.com/v1/chat/completions}
   public-base-url: ${PUBLIC_BASE_URL:http://localhost:8080}
   bank-name: ${BANK_NAME:Holos}
   bank-api:

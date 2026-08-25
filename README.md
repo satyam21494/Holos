@@ -21,6 +21,8 @@ This project is a Spring Boot scaffold with explicit banking safety boundaries:
 - Production readiness assets: PostgreSQL, Redis, Kafka-compatible Redpanda, Docker Compose, Kubernetes manifests, Terraform skeleton, Prometheus, Grafana, CI/CD, and security notes.
 - Verification and escalation guardrails before account data or risky account actions.
 - Transcript redaction for cards, long numeric identifiers, email addresses, OTPs, PINs, and CVVs.
+- Vibe Agent Studio: plain-language, policy-bounded flow proposals that require explicit review
+  before creating a new draft version.
 
 ## Architecture
 
@@ -78,6 +80,14 @@ https://holos.co.in/actuator/prometheus
 The root page is the public Holos product site. It links into the browser voice lab, the operations dashboard, API documentation, health, and metrics.
 
 Production base URL: `https://holos.co.in`
+
+## Vibe Agent Studio
+
+The Agent Builder includes a review-first no-code path from an intended customer outcome to a
+validated flow draft. It is bounded by the tenant's permitted workflows and tools; it cannot
+execute free-form generated code or publish directly. See
+[docs/vibe-agent-studio.md](</Users/satyamsingh/Documents/AI Voice Agents/docs/vibe-agent-studio.md>)
+for its API lifecycle, safety model, and optional model-provider configuration.
 
 ## IntelliJ Setup
 

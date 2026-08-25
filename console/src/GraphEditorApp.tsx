@@ -55,6 +55,7 @@ import { SimulationPanel } from "./SimulationPanel";
 import { StatusToast, type Status } from "./StatusToast";
 import { OnboardingOverlay } from "./OnboardingOverlay";
 import { ShortcutsModal } from "./ShortcutsModal";
+import { VibeStudioPanel } from "./VibeStudioPanel";
 import type { AutosaveStatus } from "./costEstimate";
 
 const ONBOARDING_KEY = "holos-graph-editor-onboarded";
@@ -145,6 +146,7 @@ function GraphEditorAppInner() {
   const [showShortcuts, setShowShortcuts] = useState(false);
   const [showTestPanel, setShowTestPanel] = useState(false);
   const [showSimulationPanel, setShowSimulationPanel] = useState(false);
+  const [showVibeStudio, setShowVibeStudio] = useState(false);
   const [showOnboarding, setShowOnboarding] = useState(
     () => typeof window !== "undefined" && window.localStorage.getItem(ONBOARDING_KEY) !== "1",
   );
@@ -441,6 +443,55 @@ function GraphEditorAppInner() {
     [tenantId],
   );
 
+  const hydrateVersion = useCallback((version: AgentVersionDto) => {
+    autosaveArmed.current = false;
+    setAgentType(version.agentType);
+    setPromptText(version.promptText ?? "");
+    if (version.agentType === "CONVERSATION_FLOW" && version.graph) {
+      const laid = layoutGraph(version.graph);
+      setNodes(laid.nodes.map((node) => {
+        const data = node.data as unknown as PhaseNodeData;
+        if (!data.toolName) {
+          return node;
+        }
+        const tool = tools.find((candidate) => candidate.toolName === data.toolName);
+        return tool
+          ? { ...node, data: { ...data, source: tool.source, description: tool.description } }
+          : node;
+      }));
+      setEdges(laid.edges);
+    } else {
+      setNodes([]);
+      setEdges([]);
+    }
+    setInspectorNodeId(null);
+    setInspectorEdgeId(null);
+    setVoiceId(version.voiceId ?? "");
+    setLanguageCode(version.languageCode ?? "");
+    setLlmModel(version.llmModel ?? "");
+    setWelcomeMessage(version.welcomeMessage ?? "");
+    setWhoSpeaksFirst(version.whoSpeaksFirst ?? "");
+    setPauseBeforeSpeakingMs(version.pauseBeforeSpeakingMs != null ? String(version.pauseBeforeSpeakingMs) : "");
+    setInterruptionSensitivity(version.interruptionSensitivity != null ? String(version.interruptionSensitivity) : "");
+    setReminderIntervalSeconds(version.reminderIntervalSeconds != null ? String(version.reminderIntervalSeconds) : "");
+    setReminderCount(version.reminderCount != null ? String(version.reminderCount) : "");
+    setVoicemailDetectionEnabled(version.voicemailDetectionEnabled ?? false);
+    setIvrHangupEnabled(version.ivrHangupEnabled ?? false);
+    setDataRetentionPolicy(version.dataRetentionPolicy ?? "");
+    setPiiHandling(version.piiHandling ?? "");
+    setDynamicVariables(
+      version.dynamicVariables
+        ? Object.entries(version.dynamicVariables).map(([key, value]) => ({ key, value }))
+        : [],
+    );
+    setToolBindings(version.toolBindings ?? []);
+    setAutosaveStatus("idle");
+    // Re-arm only after the loaded state has committed; it is never an autosaved user mutation.
+    window.setTimeout(() => {
+      autosaveArmed.current = true;
+    }, 0);
+  }, [tools]);
+
   const handleLoadVersion = useCallback(async () => {
     if (!versionId) {
       setStatus({ kind: "error", message: "Select a version to load first." });
@@ -449,57 +500,7 @@ function GraphEditorAppInner() {
     setStatus({ kind: "busy", message: "Loading version…" });
     try {
       const version = await getVersion(tenantId.trim(), agentId, versionId);
-      autosaveArmed.current = false;
-      setAgentType(version.agentType);
-      setPromptText(version.promptText ?? "");
-      if (version.agentType === "CONVERSATION_FLOW" && version.graph) {
-        const laid = layoutGraph(version.graph);
-        setNodes(laid.nodes.map((node) => {
-          const data = node.data as unknown as PhaseNodeData;
-          if (!data.toolName) {
-            return node;
-          }
-          const tool = tools.find((candidate) => candidate.toolName === data.toolName);
-          return tool
-            ? { ...node, data: { ...data, source: tool.source, description: tool.description } }
-            : node;
-        }));
-        setEdges(laid.edges);
-      } else {
-        setNodes([]);
-        setEdges([]);
-      }
-      setInspectorNodeId(null);
-      setInspectorEdgeId(null);
-      setVoiceId(version.voiceId ?? "");
-      setLanguageCode(version.languageCode ?? "");
-      setLlmModel(version.llmModel ?? "");
-      setWelcomeMessage(version.welcomeMessage ?? "");
-      setWhoSpeaksFirst(version.whoSpeaksFirst ?? "");
-      setPauseBeforeSpeakingMs(version.pauseBeforeSpeakingMs != null ? String(version.pauseBeforeSpeakingMs) : "");
-      setInterruptionSensitivity(
-        version.interruptionSensitivity != null ? String(version.interruptionSensitivity) : "",
-      );
-      setReminderIntervalSeconds(
-        version.reminderIntervalSeconds != null ? String(version.reminderIntervalSeconds) : "",
-      );
-      setReminderCount(version.reminderCount != null ? String(version.reminderCount) : "");
-      setVoicemailDetectionEnabled(version.voicemailDetectionEnabled ?? false);
-      setIvrHangupEnabled(version.ivrHangupEnabled ?? false);
-      setDataRetentionPolicy(version.dataRetentionPolicy ?? "");
-      setPiiHandling(version.piiHandling ?? "");
-      setDynamicVariables(
-        version.dynamicVariables
-          ? Object.entries(version.dynamicVariables).map(([key, value]) => ({ key, value }))
-          : [],
-      );
-      setToolBindings(version.toolBindings ?? []);
-      setAutosaveStatus("idle");
-      // Deferred to the next tick so the state updates above land before autosave re-arms —
-      // otherwise the effect below could fire on this very load as if it were a user edit.
-      window.setTimeout(() => {
-        autosaveArmed.current = true;
-      }, 0);
+      hydrateVersion(version);
       setStatus({
         kind: "success",
         message: `Loaded version ${version.versionNumber} (${version.status}) — ${version.agentType === "SINGLE_PROMPT" ? "prompt editor" : "canvas"} ready.`,
@@ -507,7 +508,14 @@ function GraphEditorAppInner() {
     } catch (error) {
       setStatus({ kind: "error", message: error instanceof ApiError ? error.message : String(error) });
     }
-  }, [tenantId, agentId, versionId, tools]);
+  }, [tenantId, agentId, versionId, hydrateVersion]);
+
+  const handleVibeApplied = useCallback((created: AgentVersionDto) => {
+    setVersions((current) => [created, ...current.filter((version) => version.versionId !== created.versionId)]);
+    setVersionId(created.versionId);
+    hydrateVersion(created);
+    setShowVibeStudio(false);
+  }, [hydrateVersion]);
 
   const handleSaveAsNewVersion = useCallback(async () => {
     if (!tenantId.trim() || !agentId) {
@@ -802,6 +810,15 @@ function GraphEditorAppInner() {
             <button type="button" onClick={loadExample} className="graph-editor-toolbar-ghost" disabled={agentType !== "CONVERSATION_FLOW"}>
               Load example
             </button>
+            <button
+              type="button"
+              className="graph-editor-toolbar-ghost"
+              onClick={() => setShowVibeStudio((current) => !current)}
+              disabled={!tenantId.trim() || !agentId}
+              title={!tenantId.trim() || !agentId ? "Select an agent first" : "Open Vibe Agent Studio"}
+            >
+              Vibe Studio
+            </button>
             <div className="graph-editor-toolbar-spacer" />
             <button
               type="button"
@@ -827,6 +844,21 @@ function GraphEditorAppInner() {
           </div>
 
           <TriggerBar tenantId={tenantId.trim()} agentId={agentId} />
+
+          <AnimatePresence initial={false}>
+            {showVibeStudio && tenantId.trim() && agentId && (
+              <VibeStudioPanel
+                tenantId={tenantId.trim()}
+                agentId={agentId}
+                baseVersionId={versionId}
+                availableTools={availableTools}
+                currentToolBindings={toolBindings}
+                onApplied={handleVibeApplied}
+                onStatus={setStatus}
+                onClose={() => setShowVibeStudio(false)}
+              />
+            )}
+          </AnimatePresence>
 
           <div className="graph-editor-canvas" ref={canvasRef}>
             {agentType === "SINGLE_PROMPT" ? (
