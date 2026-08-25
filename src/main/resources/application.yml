@@ -386,6 +386,16 @@ holos:
       max-per-recipient-hour: ${SMS_FRAUD_MAX_PER_RECIPIENT_HOUR:5}
       max-per-tenant-minute: ${SMS_FRAUD_MAX_PER_TENANT_MINUTE:120}
       max-same-message-hour: ${SMS_FRAUD_MAX_SAME_MESSAGE_HOUR:3}
+  otp:
+    challenge-ttl: ${OTP_CHALLENGE_TTL:3m}
+    max-attempts: ${OTP_MAX_ATTEMPTS:5}
+    max-challenges-per-destination-hour: ${OTP_FRAUD_MAX_PER_DESTINATION_HOUR:5}
+    max-challenges-per-tenant-minute: ${OTP_FRAUD_MAX_PER_TENANT_MINUTE:120}
+    autofill-enabled: ${OTP_AUTOFILL_ENABLED:true}
+    autofill-origin: ${OTP_AUTOFILL_ORIGIN:}
+    sms-template: ${OTP_SMS_TEMPLATE:Your Holos verification code is {code}. It expires in {minutes} minutes.}
+    whatsapp-template-name: ${OTP_WHATSAPP_TEMPLATE_NAME:holos_otp}
+    pepper: ${OTP_PEPPER:}
 
 ---
 spring:

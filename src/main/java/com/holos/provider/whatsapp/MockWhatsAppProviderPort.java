@@ -18,8 +18,8 @@ public class MockWhatsAppProviderPort implements WhatsAppProviderPort {
     @Override
     public void send(WhatsAppMessage message) {
         log.info(
-                "WhatsApp message not sent (no provider configured) tenantId={} to={} bodyLength={}",
-                message.tenantId(), message.toPhoneNumber(), message.body().length()
+                "WhatsApp message not sent (no provider configured) tenantId={} to={} type={} bodyLength={}",
+                message.tenantId(), message.toPhoneNumber(), message.messageType(), message.body().length()
         );
     }
 }

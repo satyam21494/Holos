@@ -83,6 +83,28 @@ class TwilioWhatsAppClientTest {
                 .hasMessageContaining("63003");
     }
 
+    @Test
+    void sendsMediaAndApprovedContentTemplateFieldsWithoutFlatteningPayloads() throws Exception {
+        AtomicReference<String> receivedBody = new AtomicReference<>();
+        server.createContext("/", exchange -> {
+            receivedBody.set(readBody(exchange.getRequestBody()));
+            byte[] payload = "{\"sid\":\"MM123\",\"status\":\"queued\"}".getBytes(StandardCharsets.UTF_8);
+            exchange.sendResponseHeaders(201, payload.length);
+            try (OutputStream out = exchange.getResponseBody()) { out.write(payload); }
+        });
+        server.start();
+        resolveBaseUrl();
+        TwilioWhatsAppClient client = new TwilioWhatsAppClient(new ObjectMapper(), properties(), baseUrl);
+
+        client.send(WhatsAppMessage.media("tenant", "+15550002222", "Statement", "https://cdn.example/statement.pdf", "application/pdf"));
+        assertThat(receivedBody.get()).contains("MediaUrl=https%3A%2F%2Fcdn.example%2Fstatement.pdf").contains("Body=Statement");
+
+        client.send(WhatsAppMessage.template("tenant", "+15550002222", "HX123", "en",
+                java.util.Map.of("1", "654321"), "Your code is 654321"));
+        assertThat(receivedBody.get()).contains("ContentSid=HX123").contains("ContentVariables=");
+        assertThat(receivedBody.get()).doesNotContain("Body=Your+code");
+    }
+
     private AgentProperties properties() {
         AgentProperties properties = new AgentProperties();
         AgentProperties.Twilio twilio = properties.getVoice().getTwilio();

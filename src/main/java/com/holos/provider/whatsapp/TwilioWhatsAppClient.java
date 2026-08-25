@@ -57,10 +57,7 @@ public class TwilioWhatsAppClient {
     public void send(WhatsAppMessage message) {
         AgentProperties.Twilio twilio = properties.getVoice().getTwilio();
         String endpoint = (baseUrl + "/2010-04-01/Accounts/%s/Messages.json").formatted(twilio.getAccountSid());
-        String form = "To=%s&From=%s&Body=%s".formatted(
-                encode("whatsapp:" + message.toPhoneNumber()),
-                encode("whatsapp:" + twilio.getWhatsappFromNumber()),
-                encode(message.body()));
+        String form = formBody(message, twilio);
         String credentials = Base64.getEncoder().encodeToString(
                 (twilio.getAccountSid() + ":" + twilio.getAuthToken()).getBytes(StandardCharsets.UTF_8));
 
@@ -82,6 +79,35 @@ public class TwilioWhatsAppClient {
             Thread.currentThread().interrupt();
             throw new IllegalStateException("Twilio WhatsApp API call interrupted", ex);
         }
+    }
+
+    private String formBody(WhatsAppMessage message, AgentProperties.Twilio twilio) {
+        String base = "To=%s&From=%s".formatted(
+                encode("whatsapp:" + message.toPhoneNumber()), encode("whatsapp:" + twilio.getWhatsappFromNumber()));
+        return switch (message.messageType()) {
+            case TEXT -> base + "&Body=" + encode(message.body());
+            case MEDIA -> base + (message.body() == null || message.body().isBlank() ? "" : "&Body=" + encode(message.body()))
+                    + "&MediaUrl=" + encode(requireValue(message.mediaUrl(), "mediaUrl"));
+            case TEMPLATE, BUTTONS, LIST -> {
+                String contentSid = requireValue(message.templateName(), "templateName");
+                String variables = writeVariables(message.templateVariables());
+                yield base + "&ContentSid=" + encode(contentSid)
+                        + (message.templateVariables().isEmpty() ? "" : "&ContentVariables=" + encode(variables));
+            }
+        };
+    }
+
+    private String writeVariables(java.util.Map<String, String> variables) {
+        try {
+            return objectMapper.writeValueAsString(variables);
+        } catch (IOException exception) {
+            throw new IllegalStateException("Unable to encode Twilio WhatsApp template variables", exception);
+        }
+    }
+
+    private String requireValue(String value, String field) {
+        if (value == null || value.isBlank()) throw new IllegalArgumentException(field + " is required for Twilio WhatsApp messages");
+        return value;
     }
 
     private String encode(String value) {

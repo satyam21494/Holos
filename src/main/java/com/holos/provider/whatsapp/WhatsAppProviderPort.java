@@ -4,4 +4,9 @@ package com.holos.provider.whatsapp;
 public interface WhatsAppProviderPort {
 
     void send(WhatsAppMessage message);
+
+    default WhatsAppSendResult sendWithResult(WhatsAppMessage message) {
+        send(message);
+        return new WhatsAppSendResult(null, "ACCEPTED");
+    }
 }

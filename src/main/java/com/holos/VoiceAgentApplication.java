@@ -6,6 +6,7 @@ import com.holos.config.BankApiProperties;
 import com.holos.config.CustomerAuthProperties;
 import com.holos.config.IciciBankApiProperties;
 import com.holos.config.OutboxRelayProperties;
+import com.holos.otp.MultiChannelOtpProperties;
 import org.springframework.boot.SpringApplication;
 import org.springframework.boot.autoconfigure.SpringBootApplication;
 import org.springframework.boot.context.properties.EnableConfigurationProperties;
@@ -19,7 +20,8 @@ import org.springframework.scheduling.annotation.EnableScheduling;
         IciciBankApiProperties.class,
         CustomerAuthProperties.class,
         OutboxRelayProperties.class,
-        CampaignDispatcherProperties.class
+        CampaignDispatcherProperties.class,
+        MultiChannelOtpProperties.class
 })
 public class VoiceAgentApplication {
 

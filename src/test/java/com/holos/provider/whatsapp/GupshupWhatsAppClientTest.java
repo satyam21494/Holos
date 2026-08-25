@@ -13,6 +13,8 @@ import java.net.InetSocketAddress;
 import java.net.URLDecoder;
 import java.nio.charset.StandardCharsets;
 import java.util.concurrent.atomic.AtomicReference;
+import java.util.List;
+import java.util.Map;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -83,6 +85,34 @@ class GupshupWhatsAppClientTest {
         assertThatThrownBy(() -> client.send(new WhatsAppMessage("torrent-power", "+919000000000", "Hello")))
                 .isInstanceOf(WhatsAppApiException.class)
                 .hasMessageContaining("invalid source");
+    }
+
+    @Test
+    void translatesTemplateMediaButtonsAndListsIntoProviderPayloads() throws Exception {
+        AtomicReference<String> receivedBody = new AtomicReference<>();
+        server.createContext("/", exchange -> {
+            receivedBody.set(URLDecoder.decode(readBody(exchange.getRequestBody()), StandardCharsets.UTF_8));
+            byte[] payload = "{\"status\":\"submitted\"}".getBytes(StandardCharsets.UTF_8);
+            exchange.sendResponseHeaders(202, payload.length);
+            try (OutputStream out = exchange.getResponseBody()) { out.write(payload); }
+        });
+        server.start();
+        resolveBaseUrl();
+        GupshupWhatsAppClient client = new GupshupWhatsAppClient(new ObjectMapper(), properties(), baseUrl);
+
+        client.send(WhatsAppMessage.template("tenant", "+919000000000", "holos_otp", "en",
+                Map.of("code", "654321"), "Your code is 654321"));
+        assertThat(receivedBody.get()).contains("\"type\":\"template\"").contains("holos_otp").contains("654321");
+
+        client.send(WhatsAppMessage.media("tenant", "+919000000000", "Your statement", "https://cdn.example/statement.pdf", "application/pdf"));
+        assertThat(receivedBody.get()).contains("\"type\":\"document\"").contains("statement.pdf");
+
+        client.send(WhatsAppMessage.buttons("tenant", "+919000000000", "Choose one", List.of(new WhatsAppButton("yes", "Yes"))));
+        assertThat(receivedBody.get()).contains("\"type\":\"quick_reply\"").contains("Yes");
+
+        client.send(WhatsAppMessage.list("tenant", "+919000000000", "Choose a plan", List.of(
+                new WhatsAppListSection("Plans", List.of(new WhatsAppListItem("basic", "Basic", "For small teams"))))));
+        assertThat(receivedBody.get()).contains("\"type\":\"list\"").contains("For small teams");
     }
 
     private GupshupProperties properties() {
