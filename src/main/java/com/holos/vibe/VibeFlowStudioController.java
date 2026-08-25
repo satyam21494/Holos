@@ -1,8 +1,10 @@
 package com.holos.vibe;
 
+import com.holos.security.AuthenticatedActor;
 import jakarta.validation.Valid;
 import java.util.List;
 import org.springframework.http.HttpStatus;
+import org.springframework.security.core.Authentication;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
@@ -11,7 +13,15 @@ import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.ResponseStatus;
 import org.springframework.web.bind.annotation.RestController;
 
-/** Review-first API for prompt-to-flow authoring inside Agent Builder. */
+/**
+ * Review-first API for prompt-to-flow authoring inside Agent Builder.
+ *
+ * <p>{@code requestedBy}/{@code appliedBy}/{@code rejectedBy} are resolved from the caller's real
+ * {@link Authentication} via {@link AuthenticatedActor}, not trusted as plain request fields — see
+ * the H6 finding in {@code docs/post-pr60-production-readiness-review.md}. Status itself
+ * (VALIDATED/APPLIED/REJECTED) was never client-forgeable — this closes the remaining gap, which
+ * was the audit trail for exactly the human-review gate this feature's safety story depends on.
+ */
 @RestController
 @RequestMapping("/api/v1/tenants/{tenantId}/agents/{agentId}/vibe/generations")
 public class VibeFlowStudioController {
@@ -27,9 +37,13 @@ public class VibeFlowStudioController {
     public VibeFlowGenerationResponse generate(
             @PathVariable String tenantId,
             @PathVariable String agentId,
-            @Valid @RequestBody VibeFlowGenerateRequest request
+            @Valid @RequestBody VibeFlowGenerateRequest request,
+            Authentication authentication
     ) {
-        return studio.generate(tenantId, agentId, request);
+        VibeFlowGenerateRequest resolved = new VibeFlowGenerateRequest(
+                request.objective(), request.context(), request.baseVersionId(), request.toolBindings(),
+                AuthenticatedActor.resolve(authentication, request.requestedBy()));
+        return studio.generate(tenantId, agentId, resolved);
     }
 
     @GetMapping
@@ -49,9 +63,12 @@ public class VibeFlowStudioController {
             @PathVariable String tenantId,
             @PathVariable String agentId,
             @PathVariable String generationId,
-            @Valid @RequestBody VibeFlowApplyRequest request
+            @Valid @RequestBody VibeFlowApplyRequest request,
+            Authentication authentication
     ) {
-        return studio.apply(tenantId, agentId, generationId, request);
+        VibeFlowApplyRequest resolved = new VibeFlowApplyRequest(
+                AuthenticatedActor.resolve(authentication, request.appliedBy()));
+        return studio.apply(tenantId, agentId, generationId, resolved);
     }
 
     @PostMapping("/{generationId}/reject")
@@ -59,8 +76,11 @@ public class VibeFlowStudioController {
             @PathVariable String tenantId,
             @PathVariable String agentId,
             @PathVariable String generationId,
-            @Valid @RequestBody VibeFlowRejectRequest request
+            @Valid @RequestBody VibeFlowRejectRequest request,
+            Authentication authentication
     ) {
-        return studio.reject(tenantId, agentId, generationId, request);
+        VibeFlowRejectRequest resolved = new VibeFlowRejectRequest(
+                AuthenticatedActor.resolve(authentication, request.rejectedBy()), request.reason());
+        return studio.reject(tenantId, agentId, generationId, resolved);
     }
 }

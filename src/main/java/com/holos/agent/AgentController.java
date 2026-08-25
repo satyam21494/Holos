@@ -1,10 +1,12 @@
 package com.holos.agent;
 
+import com.holos.security.AuthenticatedActor;
 import com.holos.security.rbac.TenantAdminAuthorization;
 import jakarta.validation.Valid;
 import java.util.List;
 import org.springframework.http.HttpStatus;
 import org.springframework.security.access.prepost.PreAuthorize;
+import org.springframework.security.core.Authentication;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
@@ -143,6 +145,12 @@ public class AgentController {
      * validating one, and the one place in this controller where the RBAC line between "authoring
      * an agent" and "administering the tenant" actually falls. Everything else in this controller
      * stays open to {@code AGENT_DESIGNER}, unchanged from before this slice.
+     *
+     * <p>{@code promotedBy}/{@code publishedBy} below are resolved from the caller's real
+     * {@link Authentication} via {@link AuthenticatedActor}, not trusted as a plain request field —
+     * see the H6 finding in {@code docs/post-pr60-production-readiness-review.md}: the audit trail
+     * for exactly the action this RBAC split exists to protect was previously whatever name the
+     * caller felt like sending.
      */
     @PreAuthorize("#request.target().name() != 'PRODUCTION' or " + TenantAdminAuthorization.EXPRESSION)
     @PostMapping("/{agentId}/versions/{versionId}/promote")
@@ -150,11 +158,13 @@ public class AgentController {
             @PathVariable String tenantId,
             @PathVariable String agentId,
             @PathVariable String versionId,
-            @Valid @RequestBody AgentVersionPromoteRequest request
+            @Valid @RequestBody AgentVersionPromoteRequest request,
+            Authentication authentication
     ) {
         AgentDefinition agent = agentVersionService.requireAgent(tenantId, agentId);
         AgentVersion version = agentVersionService.requireVersion(agent, versionId);
-        AgentVersion promoted = agentVersionService.promote(version, request.target(), request.promotedBy());
+        AgentVersion promoted = agentVersionService.promote(
+                version, request.target(), AuthenticatedActor.resolve(authentication, request.promotedBy()));
         return response(promoted);
     }
 
@@ -166,11 +176,13 @@ public class AgentController {
             @PathVariable String tenantId,
             @PathVariable String agentId,
             @PathVariable String versionId,
-            @Valid @RequestBody AgentVersionPublishRequest request
+            @Valid @RequestBody AgentVersionPublishRequest request,
+            Authentication authentication
     ) {
         AgentDefinition agent = agentVersionService.requireAgent(tenantId, agentId);
         AgentVersion version = agentVersionService.requireVersion(agent, versionId);
-        return response(agentVersionService.publish(version, request.publishedBy()));
+        return response(agentVersionService.publish(
+                version, AuthenticatedActor.resolve(authentication, request.publishedBy())));
     }
 
     private FlowGraph graphOrNull(AgentVersion version) {

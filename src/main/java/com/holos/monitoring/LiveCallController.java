@@ -1,7 +1,9 @@
 package com.holos.monitoring;
 
+import com.holos.security.AuthenticatedActor;
 import com.holos.security.rbac.TenantAdminAuthorization;
 import org.springframework.security.access.prepost.PreAuthorize;
+import org.springframework.security.core.Authentication;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
@@ -29,6 +31,10 @@ import java.util.concurrent.TimeUnit;
  * already correctly enforced in {@code LiveCallMonitoringService#session} before this fix; the gap
  * being closed here is that any authenticated member of the tenant — not just an admin/operator —
  * could call these four regardless of role.
+ *
+ * <p>{@code operator} on all four is likewise resolved from the caller's real
+ * {@link Authentication} via {@link AuthenticatedActor} rather than trusted as a plain request
+ * parameter (H5) — the query parameter now only matters when security is disabled.
  */
 @RestController
 @RequestMapping("/api/v1/tenants/{tenantId}/calls")
@@ -53,29 +59,33 @@ public class LiveCallController {
     @PostMapping("/{sessionId}/takeover")
     @PreAuthorize(TenantAdminAuthorization.EXPRESSION)
     public LiveCallView takeover(@PathVariable String tenantId, @PathVariable String sessionId,
-                                 @RequestParam(defaultValue = "operator") String operator) {
-        return monitoringService.takeover(tenantId, sessionId, operator);
+                                 @RequestParam(defaultValue = "operator") String operator,
+                                 Authentication authentication) {
+        return monitoringService.takeover(tenantId, sessionId, AuthenticatedActor.resolve(authentication, operator));
     }
 
     @PostMapping("/{sessionId}/transfer")
     @PreAuthorize(TenantAdminAuthorization.EXPRESSION)
     public LiveCallView transfer(@PathVariable String tenantId, @PathVariable String sessionId,
-                                 @RequestParam(defaultValue = "operator") String operator) {
-        return monitoringService.transfer(tenantId, sessionId, operator);
+                                 @RequestParam(defaultValue = "operator") String operator,
+                                 Authentication authentication) {
+        return monitoringService.transfer(tenantId, sessionId, AuthenticatedActor.resolve(authentication, operator));
     }
 
     @PostMapping("/{sessionId}/accept")
     @PreAuthorize(TenantAdminAuthorization.EXPRESSION)
     public LiveCallView accept(@PathVariable String tenantId, @PathVariable String sessionId,
-                               @RequestParam(defaultValue = "operator") String operator) {
-        return monitoringService.accept(tenantId, sessionId, operator);
+                               @RequestParam(defaultValue = "operator") String operator,
+                               Authentication authentication) {
+        return monitoringService.accept(tenantId, sessionId, AuthenticatedActor.resolve(authentication, operator));
     }
 
     @PostMapping("/{sessionId}/resume")
     @PreAuthorize(TenantAdminAuthorization.EXPRESSION)
     public LiveCallView resume(@PathVariable String tenantId, @PathVariable String sessionId,
-                               @RequestParam(defaultValue = "operator") String operator) {
-        return monitoringService.resume(tenantId, sessionId, operator);
+                               @RequestParam(defaultValue = "operator") String operator,
+                               Authentication authentication) {
+        return monitoringService.resume(tenantId, sessionId, AuthenticatedActor.resolve(authentication, operator));
     }
 
     @GetMapping(value = "/stream", produces = MediaType.TEXT_EVENT_STREAM_VALUE)

@@ -55,6 +55,9 @@ class TenantRoleEnforcementTest {
     @Autowired
     private ObjectMapper objectMapper;
 
+    @Autowired
+    private com.holos.service.BankingVoiceAgentService bankingVoiceAgentService;
+
     private OAuth2AuthenticationToken principal(String tenantId, String role) {
         DefaultOAuth2User user = new DefaultOAuth2User(
                 List.of(new SimpleGrantedAuthority("ROLE_" + role)), Map.of("sub", "user@example.com"), "sub");
@@ -235,5 +238,105 @@ class TenantRoleEnforcementTest {
         // would be 403 before the handler ever runs, the same convention used elsewhere in this test.
         mockMvc.perform(post("/api/v1/tenants/" + tenant + "/calls/no-such-session/takeover").with(admin))
                 .andExpect(status().isNotFound());
+    }
+
+    /**
+     * The H6 fix: {@code promotedBy} is now resolved from the authenticated principal, not trusted
+     * as a plain request field. {@code principal(...)} always authenticates as subject
+     * {@code user@example.com} regardless of the {@code promotedBy} the request body claims — this
+     * proves the forged value never reaches the persisted audit trail.
+     */
+    @Test
+    void promotedByIsTheAuthenticatedPrincipalNotWhateverTheRequestBodyClaims() throws Exception {
+        String tenant = "rbac-enforce-promoted-by-actor";
+        onboard(tenant);
+        var admin = authentication(principal(tenant, "TENANT_ADMIN"));
+
+        String agentBody = mockMvc.perform(post("/api/v1/tenants/" + tenant + "/agents")
+                        .with(admin)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(objectMapper.writeValueAsString(new AgentDefinitionCreateRequest("Actor Agent", "retail"))))
+                .andExpect(status().isCreated())
+                .andReturn().getResponse().getContentAsString();
+        String agentId = objectMapper.readTree(agentBody).path("agentId").asText();
+
+        String versionBody = mockMvc.perform(post("/api/v1/tenants/" + tenant + "/agents/" + agentId + "/versions")
+                        .with(admin)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(objectMapper.writeValueAsString(
+                                new com.holos.agent.AgentVersionCreateRequest(
+                                        AgentType.SINGLE_PROMPT, "You are a helpful agent.", null, null, null, null,
+                                        null, null, null, null, null, null, null, null, null, null, null))))
+                .andExpect(status().isCreated())
+                .andReturn().getResponse().getContentAsString();
+        String versionId = objectMapper.readTree(versionBody).path("versionId").asText();
+
+        mockMvc.perform(post("/api/v1/tenants/" + tenant + "/agents/" + agentId + "/versions/" + versionId + "/promote")
+                        .with(admin)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(objectMapper.writeValueAsString(
+                                new AgentVersionPromoteRequest(AgentVersionStatus.STAGING, "attacker@forged.example"))))
+                .andExpect(status().isOk())
+                .andExpect(org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath(
+                        "$.promotedBy", org.hamcrest.Matchers.is("user@example.com")));
+    }
+
+    /** The H5 fix, live-call side — see {@link #promotedByIsTheAuthenticatedPrincipalNotWhateverTheRequestBodyClaims}
+     * for the same fix on the agent-promotion path. */
+    @Test
+    void takeoverOperatorIsTheAuthenticatedPrincipalNotTheQueryParameter() throws Exception {
+        String tenant = "rbac-enforce-operator-actor";
+        onboard(tenant);
+        var admin = authentication(principal(tenant, "TENANT_ADMIN"));
+        bankingVoiceAgentService.startSession("rbac-operator-call", "+15551234567", "", "VOICE", tenant);
+
+        mockMvc.perform(post("/api/v1/tenants/" + tenant + "/calls/rbac-operator-call/takeover")
+                        .with(admin)
+                        .param("operator", "attacker@forged.example"))
+                .andExpect(status().isOk())
+                .andExpect(org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath(
+                        "$.operatorUser", org.hamcrest.Matchers.is("user@example.com")));
+    }
+
+    /** The H6 fix, Vibe Agent Studio side — {@code requestedBy}/{@code appliedBy} are resolved from
+     * the authenticated principal exactly like {@code promotedBy}. */
+    @Test
+    void vibeStudioRequestedByAndAppliedByAreTheAuthenticatedPrincipalNotWhateverTheRequestBodyClaims() throws Exception {
+        String tenant = "rbac-enforce-vibe-actor";
+        onboard(tenant);
+        var admin = authentication(principal(tenant, "TENANT_ADMIN"));
+
+        String agentBody = mockMvc.perform(post("/api/v1/tenants/" + tenant + "/agents")
+                        .with(admin)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(objectMapper.writeValueAsString(new AgentDefinitionCreateRequest("Vibe Actor Agent", "utilities"))))
+                .andExpect(status().isCreated())
+                .andReturn().getResponse().getContentAsString();
+        String agentId = objectMapper.readTree(agentBody).path("agentId").asText();
+
+        String generationPath = "/api/v1/tenants/" + tenant + "/agents/" + agentId + "/vibe/generations";
+        String generatedBody = mockMvc.perform(post(generationPath)
+                        .with(admin)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("""
+                                {
+                                  "objective": "Report a power outage and route unresolved cases to support.",
+                                  "context": "Residential electricity support in India",
+                                  "requestedBy": "attacker@forged.example"
+                                }
+                                """))
+                .andExpect(status().isCreated())
+                .andExpect(org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath(
+                        "$.createdBy", org.hamcrest.Matchers.is("user@example.com")))
+                .andReturn().getResponse().getContentAsString();
+        String generationId = objectMapper.readTree(generatedBody).path("generationId").asText();
+
+        mockMvc.perform(post(generationPath + "/" + generationId + "/apply")
+                        .with(admin)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"appliedBy\":\"attacker@forged.example\"}"))
+                .andExpect(status().isOk())
+                .andExpect(org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath(
+                        "$.generation.appliedBy", org.hamcrest.Matchers.is("user@example.com")));
     }
 }
