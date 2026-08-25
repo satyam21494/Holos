@@ -11,6 +11,7 @@ import java.net.http.HttpResponse;
 import java.nio.charset.StandardCharsets;
 import java.time.Duration;
 import java.util.Base64;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Component;
 
 @Component
@@ -19,6 +20,7 @@ public class HttpPlivoSipClient implements PlivoSipClient {
     private final HttpClient httpClient;
     private final String baseUrl;
 
+    @Autowired
     public HttpPlivoSipClient(ObjectMapper objectMapper, AgentProperties properties) {
         this(objectMapper, properties.getVoice().getPlivo().getBaseUrl());
     }

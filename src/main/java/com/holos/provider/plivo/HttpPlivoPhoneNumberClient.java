@@ -15,6 +15,7 @@ import java.util.ArrayList;
 import java.util.Base64;
 import java.util.List;
 import java.util.StringJoiner;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Component;
 
 @Component
@@ -24,6 +25,7 @@ public class HttpPlivoPhoneNumberClient implements PlivoPhoneNumberClient {
     private final HttpClient httpClient;
     private final String baseUrl;
 
+    @Autowired
     public HttpPlivoPhoneNumberClient(ObjectMapper objectMapper, AgentProperties properties) {
         this(objectMapper, properties.getVoice().getPlivo().getBaseUrl());
     }
