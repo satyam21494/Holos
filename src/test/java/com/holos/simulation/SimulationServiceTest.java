@@ -48,8 +48,13 @@ class SimulationServiceTest {
     @BeforeEach
     void setUp() {
         objectMapper = new ObjectMapper();
+        // Not a Spring-managed bean here (no proxy), so SimulationRunPersistence's own
+        // @Transactional(REQUIRES_NEW) annotations are inert — fine for this unit test, which
+        // asserts business outcomes, not transaction demarcation. See
+        // SimulationRunDurabilityTest for the real, Spring-context durability proof.
         service = new SimulationService(
                 personaRepository, testCaseRepository, runRepository, resultRepository,
+                new SimulationRunPersistence(runRepository, resultRepository),
                 agentVersionService, flowTestSessionService, new TranscriptRedactor(), objectMapper);
         lenient().when(agentVersionService.requireAgent(TENANT, AGENT)).thenReturn(agent);
         lenient().when(candidate.getAgentType()).thenReturn(AgentType.CONVERSATION_FLOW);
@@ -58,7 +63,17 @@ class SimulationServiceTest {
         lenient().when(baseline.getVersionId()).thenReturn("version-baseline");
         lenient().when(agentVersionService.requireVersion(agent, "version-candidate")).thenReturn(candidate);
         lenient().when(agentVersionService.requireVersion(agent, "version-baseline")).thenReturn(baseline);
-        lenient().when(runRepository.save(any(SimulationTestRun.class))).thenAnswer(invocation -> invocation.getArgument(0));
+        // A real map standing in for the run table, so SimulationRunPersistence.completeRun's own
+        // find-then-mutate round trip (needed now that it runs in its own transaction rather than
+        // reusing the in-memory `run` reference runBatch already held) resolves correctly.
+        java.util.Map<String, SimulationTestRun> savedRuns = new java.util.HashMap<>();
+        lenient().when(runRepository.save(any(SimulationTestRun.class))).thenAnswer(invocation -> {
+            SimulationTestRun run = invocation.getArgument(0);
+            savedRuns.put(run.getRunId(), run);
+            return run;
+        });
+        lenient().when(runRepository.findByTenantIdAndRunId(anyString(), anyString()))
+                .thenAnswer(invocation -> java.util.Optional.ofNullable(savedRuns.get(invocation.getArgument(1, String.class))));
         lenient().when(resultRepository.save(any(SimulationTestResult.class))).thenAnswer(invocation -> invocation.getArgument(0));
     }
 

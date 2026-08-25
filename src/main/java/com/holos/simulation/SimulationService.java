@@ -29,6 +29,7 @@ public class SimulationService {
     private final SimulationTestCaseRepository testCaseRepository;
     private final SimulationTestRunRepository runRepository;
     private final SimulationTestResultRepository resultRepository;
+    private final SimulationRunPersistence runPersistence;
     private final AgentVersionService agentVersionService;
     private final FlowTestSessionService flowTestSessionService;
     private final TranscriptRedactor transcriptRedactor;
@@ -39,6 +40,7 @@ public class SimulationService {
             SimulationTestCaseRepository testCaseRepository,
             SimulationTestRunRepository runRepository,
             SimulationTestResultRepository resultRepository,
+            SimulationRunPersistence runPersistence,
             AgentVersionService agentVersionService,
             FlowTestSessionService flowTestSessionService,
             TranscriptRedactor transcriptRedactor,
@@ -48,6 +50,7 @@ public class SimulationService {
         this.testCaseRepository = testCaseRepository;
         this.runRepository = runRepository;
         this.resultRepository = resultRepository;
+        this.runPersistence = runPersistence;
         this.agentVersionService = agentVersionService;
         this.flowTestSessionService = flowTestSessionService;
         this.transcriptRedactor = transcriptRedactor;
@@ -97,7 +100,14 @@ public class SimulationService {
         return SimulationTestCaseResponse.from(requireTestCase(tenantId, testCaseId), objectMapper);
     }
 
-    @Transactional
+    /**
+     * Deliberately NOT {@code @Transactional}: every write this method causes goes through
+     * {@link #runPersistence}'s own {@code REQUIRES_NEW}-scoped methods, each committed
+     * independently, specifically so that one test case's failure — a flaky LLM/tool call,
+     * malformed stored turns, even a DB error saving that one result — can never roll back the run
+     * row or any other case's already-saved result. See {@link SimulationRunPersistence}'s own
+     * javadoc for why a wrapping {@code @Transactional} here would silently defeat that.
+     */
     public SimulationTestRunResponse runBatch(String tenantId, CreateSimulationRunRequest request) {
         AgentDefinition agent = agentVersionService.requireAgent(tenantId, request.agentId());
         AgentVersion candidate = requireFlowVersion(agent, request.candidateVersionId());
@@ -108,38 +118,53 @@ public class SimulationService {
             throw new IllegalArgumentException("At least one simulation test case is required.");
         }
 
-        SimulationTestRun run = runRepository.save(new SimulationTestRun(
-                tenantId, request.agentId(), candidate.getVersionId(), baseline == null ? null : baseline.getVersionId(), cases.size()));
+        SimulationTestRun run = runPersistence.startRun(
+                tenantId, request.agentId(), candidate.getVersionId(),
+                baseline == null ? null : baseline.getVersionId(), cases.size());
+
         int passed = 0;
-        try {
-            for (SimulationTestCase testCase : cases) {
-                List<SimulationTurnSpec> turns = readTurns(testCase);
-                SimulationExecution candidateExecution = execute(tenantId, request.agentId(), candidate.getVersionId(), turns);
-                SimulationExecution baselineExecution = baseline == null ? null
-                        : execute(tenantId, request.agentId(), baseline.getVersionId(), turns);
-                Boolean baselinePassed = baselineExecution == null ? null : baselineExecution.passed();
-                boolean regression = baselinePassed != null && baselinePassed && !candidateExecution.passed();
-                String expectedStatuses = turns.stream()
-                        .map(SimulationTurnSpec::expectedStatus)
-                        .filter(Objects::nonNull)
-                        .collect(Collectors.joining(" -> "));
-                SimulationTestResult result = new SimulationTestResult(
-                        tenantId, run.getRunId(), testCase.getTestCaseId(), candidate.getVersionId(),
-                        baseline == null ? null : baseline.getVersionId(), candidateExecution.passed(), baselinePassed,
-                        regression, expectedStatuses.isBlank() ? null : expectedStatuses, candidateExecution.actualStatus(),
-                        candidateExecution.failureReason(), writeJson(candidateExecution.transcript()),
-                        baselineExecution == null ? null : writeJson(baselineExecution.transcript()),
-                        candidateExecution.durationMs());
-                resultRepository.save(result);
-                if (candidateExecution.passed()) passed++;
+        for (SimulationTestCase testCase : cases) {
+            if (runOneCase(tenantId, request.agentId(), run.getRunId(), testCase, candidate, baseline)) {
+                passed++;
             }
-            run.complete(passed, cases.size() - passed);
-            runRepository.save(run);
-            return SimulationTestRunResponse.from(run);
+        }
+        SimulationTestRun completed = runPersistence.completeRun(tenantId, run.getRunId(), passed, cases.size() - passed);
+        return SimulationTestRunResponse.from(completed);
+    }
+
+    /** Never throws — any failure while running or persisting one case is caught here and turned
+     * into a failed {@link SimulationTestResult} of its own, so the batch loop in {@link #runBatch}
+     * always proceeds to the next case regardless of what this one did. */
+    private boolean runOneCase(
+            String tenantId, String agentId, String runId, SimulationTestCase testCase,
+            AgentVersion candidate, AgentVersion baseline
+    ) {
+        String baselineVersionId = baseline == null ? null : baseline.getVersionId();
+        try {
+            List<SimulationTurnSpec> turns = readTurns(testCase);
+            SimulationExecution candidateExecution = execute(tenantId, agentId, candidate.getVersionId(), turns);
+            SimulationExecution baselineExecution = baseline == null ? null
+                    : execute(tenantId, agentId, baselineVersionId, turns);
+            Boolean baselinePassed = baselineExecution == null ? null : baselineExecution.passed();
+            boolean regression = baselinePassed != null && baselinePassed && !candidateExecution.passed();
+            String expectedStatuses = turns.stream()
+                    .map(SimulationTurnSpec::expectedStatus)
+                    .filter(Objects::nonNull)
+                    .collect(Collectors.joining(" -> "));
+            runPersistence.saveResult(new SimulationTestResult(
+                    tenantId, runId, testCase.getTestCaseId(), candidate.getVersionId(), baselineVersionId,
+                    candidateExecution.passed(), baselinePassed, regression,
+                    expectedStatuses.isBlank() ? null : expectedStatuses, candidateExecution.actualStatus(),
+                    candidateExecution.failureReason(), writeJson(candidateExecution.transcript()),
+                    baselineExecution == null ? null : writeJson(baselineExecution.transcript()),
+                    candidateExecution.durationMs()));
+            return candidateExecution.passed();
         } catch (RuntimeException exception) {
-            run.fail(exception.getMessage() == null ? exception.getClass().getSimpleName() : exception.getMessage());
-            runRepository.save(run);
-            throw exception;
+            String message = exception.getMessage() == null ? exception.getClass().getSimpleName() : exception.getMessage();
+            runPersistence.saveResult(new SimulationTestResult(
+                    tenantId, runId, testCase.getTestCaseId(), candidate.getVersionId(), baselineVersionId,
+                    false, null, false, null, null, "Execution error: " + message, writeJson(List.of()), null, 0));
+            return false;
         }
     }
 
