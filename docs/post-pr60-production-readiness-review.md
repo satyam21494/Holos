@@ -1,10 +1,10 @@
 # Post-PR #60 production-readiness review
 
-> **Status (2026-08-26): all 3 CRITICAL and all 6 HIGH findings are fixed
-> (C1–C3, H1–H6), plus M1–M7 and M10 of the 10 MEDIUM findings.** M8/M9 are
-> open pending a product/design decision (not a code fix — see the MEDIUM
-> section). All 7 LOW findings remain open, tracked but non-blocking. See
-> "Fixed" notes inline under each finding below.
+> **Status (2026-08-26): every finding in this document is closed except
+> M8/M9,** which are open pending a product/design decision (not a code
+> fix — see the MEDIUM section). That's all 3 CRITICAL, all 6 HIGH, 8 of 10
+> MEDIUM, and all 7 LOW findings fixed, documented, or confirmed as needing
+> no change. See "Fixed" notes inline under each finding below.
 
 **Scope:** every commit merged to `main` between PR #60 (`30497e7`) and the current
 tip (`cb25f47`) — 21 commits, 463 files, ~21.8k lines added. This is a large,
@@ -459,13 +459,23 @@ call — happy to implement either direction once decided.
 
 ## LOW
 
-- **L1** — `TelephonyStreamLifecycleService.transition` has no handling for a `DataIntegrityViolationException` on the unique-constraint race when two concurrent callbacks both see "no existing row" for a brand-new stream. Untested. (`TelephonyStreamLifecycleService.java:159-166`)
-- **L2** — `providerCallback()` (the "trust the stream, not a client-supplied tenant id" defense) is dead code — nothing wires an inbound webhook controller into it yet. Fine as scaffolding, but zero coverage today. (`TelephonyStreamLifecycleService.java:90-99`)
-- **L3** — `applyCallback`'s boolean return value is unused by its only caller — not a bug, but a footgun for a future caller who assumes it's authoritative.
-- **L4** — No test coverage for `OpenAiVibeFlowGenerator.parse()`'s malformed/adversarial-output branches (non-textual content, unparseable JSON, out-of-allowlist workflow key). The code itself fails closed correctly; the gap is coverage, not behavior.
-- **L5** — CRM abstraction naming drift: `CrmProvider`/`CrmSyncPort` now cover Zendesk/Freshdesk support-desk ticketing under an interface and Javadoc that still describes only "CRM." Docs already say "CRM and support desks" — code identifiers haven't caught up.
-- **L6** — `ConversationController` has no `@PreAuthorize` at all, unlike `BillingController`. Plausibly intentional (read/write meant for `SUPPORT_AGENT`), matching `AgentController`'s own unguarded-at-class-level pattern — flagged for a consistency check, not a clear bug.
-- **L7** — Hardcoded `#07090b` in `setup-shell.css`/`operate.css` for text-on-signal-button — confirmed consistent with a pre-existing pattern already in `product-shell.css`, not a new regression.
+> **Status (2026-08-26): all 7 LOW findings closed** — L1-L4 and L6 with real
+> fixes/tests, L5 with a javadoc-only fix, L7 confirmed as needing no change.
+> Details below.
+
+- **L1 — Fixed.** `TelephonyStreamLifecycleService.transition` has no handling for a `DataIntegrityViolationException` on the unique-constraint race when two concurrent callbacks both see "no existing row" for a brand-new stream. Untested. (`TelephonyStreamLifecycleService.java:159-166`)
+  `started`/`stopped`/`failed`/`callback` now go through a new `retrying(...)` wrapper that catches `DataIntegrityViolationException` and retries the whole operation exactly once. Critically, both the original attempt and the retry go through a self-injected `ObjectProvider<TelephonyStreamLifecycleService>` (the Spring proxy), not `this` — the renamed-and-now-`public` `applyTransition` (formerly private `transition`) stays `@Transactional`, so each attempt gets its own genuinely fresh transaction and persistence context rather than retrying inside a possibly flush-corrupted one. New test: a race that loses on the first insert retries once and folds onto the winner's row.
+- **L2 — Fixed (coverage only; no wiring added).** `providerCallback()` (the "trust the stream, not a client-supplied tenant id" defense) is dead code — nothing wires an inbound webhook controller into it yet. Fine as scaffolding, but zero coverage today. (`TelephonyStreamLifecycleService.java:90-99`)
+  Added tests proving it resolves the real tenant from the known stream (not a client-supplied one) and fails clearly for an unknown stream rather than guessing. Still not wired into any controller — that's separate, real feature work (an actual inbound Plivo/Twilio raw-stream webhook), not attempted here.
+- **L3 — Fixed.** `applyCallback`'s boolean return value is unused by its only caller — not a bug, but a footgun for a future caller who assumes it's authoritative.
+  `applyTransition` now actually consults it (`applied && previous != status-after`) rather than deriving "did this change" purely from a separate before/after comparison. The two facts aren't quite the same thing (a rejected callback can never have changed status, so today this is logically redundant) but consulting both is what makes the return value meaningful for whoever reads this code next, and protects against `applyCallback`'s own blocked-cases logic changing later without this call site's assumption being revisited. New tests: a rejected callback on a terminal stream doesn't publish; an idempotent same-status resend updates metadata but doesn't publish either.
+- **L4 — Fixed.** No test coverage for `OpenAiVibeFlowGenerator.parse()`'s malformed/adversarial-output branches (non-textual content, unparseable JSON, out-of-allowlist workflow key). The code itself fails closed correctly; the gap is coverage, not behavior.
+  New `OpenAiVibeFlowGeneratorTest` (this class had zero tests of any kind before, not just for the failure branches) — 8 cases against a real local `HttpServer`: happy path, non-200 status, non-textual content, unparseable inner JSON, malformed envelope, out-of-allowlist workflow key, blank API key, and title/summary/safety-notes bounding. All pass against the existing implementation unchanged — confirms the fail-closed behavior was already correct, exactly as the finding said.
+- **L5 — Fixed (javadoc only).** CRM abstraction naming drift: `CrmProvider`/`CrmSyncPort` now cover Zendesk/Freshdesk support-desk ticketing under an interface and Javadoc that still describes only "CRM." Docs already say "CRM and support desks" — code identifiers haven't caught up.
+  Updated both classes' javadoc to name support-desk ticketing explicitly and cross-reference each other. No rename of the interface/enum itself — that's a larger, separately-worth-doing refactor (tracked, not done here) once more support-desk providers exist to justify it.
+- **L6 — Investigated, documented, no code change.** `ConversationController` has no `@PreAuthorize` at all, unlike `BillingController`. Plausibly intentional (read/write meant for `SUPPORT_AGENT`), matching `AgentController`'s own unguarded-at-class-level pattern — flagged for a consistency check, not a clear bug.
+  Confirmed intentional: this matches `AgentController`'s own established split (open to any authenticated tenant member for authoring/operating work, `@PreAuthorize` only on the one genuinely tenant-admin-tier action). Conversation session/message read-write is operational work, not tenant administration — nothing in this controller rises to the bar that would warrant gating it. Added a class-level javadoc note explaining this explicitly so it isn't re-flagged as an oversight.
+- **L7 — No change needed.** Hardcoded `#07090b` in `setup-shell.css`/`operate.css` for text-on-signal-button — confirmed consistent with a pre-existing pattern already in `product-shell.css`, not a new regression.
 
 ---
 
@@ -490,4 +500,6 @@ call — happy to implement either direction once decided.
 3. ~~**H4** — the simulation durability fix.~~ **Done.**
 4. ~~**H5, H6** — the audit-trail identity fixes.~~ **Done.**
 5. ~~**M1–M7, M10**~~ **Done.** M8/M9 remain open — need your product/design call before any code change (see the MEDIUM section for the specific question).
-6. **L1–L7** — track as follow-ups; none block production on their own. *(next up, if wanted)*
+6. ~~**L1–L7**~~ **Done.**
+
+Nothing left to do in this document except M8/M9.

@@ -14,6 +14,16 @@ import org.springframework.web.bind.annotation.ResponseStatus;
 import org.springframework.web.bind.annotation.RestController;
 import org.springframework.web.server.ResponseStatusException;
 
+/**
+ * Unguarded at class level, same as {@code AgentController} — deliberate, not the gap the L6
+ * finding in {@code docs/post-pr60-production-readiness-review.md} raised the question about.
+ * Reading and writing conversation sessions/messages is operational work naturally suited to
+ * {@code SUPPORT_AGENT} (and {@code AGENT_DESIGNER}, for testing an agent's own conversations), not
+ * tenant administration — the same "authoring/operating a tenant's agent" vs. "administering the
+ * tenant itself" split {@code TenantAdminAuthorization}'s own javadoc draws, and the reason
+ * {@code AgentController} only gates its one genuinely admin-tier action (promoting to PRODUCTION)
+ * rather than the whole controller. Nothing here rises to that bar.
+ */
 @RestController
 @RequestMapping("/api/v1/tenants/{tenantId}/conversations")
 public class ConversationController {
