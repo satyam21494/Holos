@@ -1,6 +1,6 @@
 # Post-PR #60 production-readiness review
 
-> **Status (2026-08-26): C1, C2, C3, H1, H2, H3, and H4 are fixed** — see "Fixed"
+> **Status (2026-08-26): C1, C2, C3, H1, H2, H3, H4, H5, and H6 are fixed** — see "Fixed"
 > notes inline under each finding below. Everything else in this document is
 > still open.
 
@@ -320,6 +320,8 @@ trusted even after the authorization gap is closed.
 **Fix:** derive `operator` from the authenticated principal (same fix shape as
 H6 below), not a request parameter.
 
+**Fixed** — see H6 below for the shared mechanism; both landed together.
+
 ### H6. `appliedBy`/`rejectedBy` on Vibe Agent Studio are client-supplied
 `src/main/java/com/holos/vibe/VibeFlowStudioService.java:107,153,167`
 
@@ -334,6 +336,30 @@ since Vibe Studio explicitly markets itself as "review-first."
 **Fix:** derive `appliedBy`/`rejectedBy` from the authenticated principal
 across both `VibeFlowStudioService` and `AgentController`'s promote/publish
 paths, as one consistent follow-up.
+
+**Fixed, across all three call sites in one pass.** New shared helper
+`com.holos.security.AuthenticatedActor.resolve(authentication, suppliedFallback)`:
+when a real, server-verified `Authentication` is present (not null, not
+anonymous), its name always wins over whatever the client sent; the
+client-supplied value is used only as a fallback when security is disabled
+(`agent.security.enabled=false`), where there's no real identity to derive
+from — the same bypass `TenantAdminAuthorization` already grants at the
+authorization layer, now mirrored here for audit identity. Wired into:
+- `LiveCallController` — `operator` on all four mutating endpoints (H5).
+- `AgentController.promote`/`.publish` — `promotedBy`/`publishedBy` (the
+  "systemic, not newly introduced" half of H6, closed as the doc's own
+  recommendation suggested, alongside Vibe Studio rather than left open).
+- `VibeFlowStudioController.generate`/`.apply`/`.reject` — `requestedBy`/
+  `appliedBy`/`rejectedBy` (H6's original target).
+
+None of the underlying services changed — each controller resolves the actor
+and passes the resolved value through, so `VibeFlowStudioService`'s own
+`actor(...)` fallback-to-`"vibe-studio"` defaulting for a still-blank value is
+untouched. New tests in `TenantRoleEnforcementTest`: a forged `promotedBy` in
+a promote request is discarded in favor of the authenticated principal's real
+name; same for `operator` on live-call takeover and for `requestedBy`/
+`appliedBy` on Vibe Studio generate/apply — each asserts the response reflects
+the real identity, not the attacker-supplied one.
 
 ---
 
@@ -385,6 +411,6 @@ paths, as one consistent follow-up.
 1. ~~**C1, C2, H2** — the three authorization gaps.~~ **Done** — PR #65.
 2. ~~**C3, H1, H3** — the three "feature is silently broken/insecure for a subset of users" bugs (Twilio WhatsApp buttons/lists, unauthenticated delivery webhooks, Freshdesk payload).~~ **Done.**
 3. ~~**H4** — the simulation durability fix.~~ **Done.**
-4. **H5, H6** — the audit-trail identity fixes, bundled together since they're the same shape of bug in two places. *(next up)*
-5. **M1–M10** — triage as a batch; M8 (theme color collapse) needs a product decision before a code fix, not just a patch.
+4. ~~**H5, H6** — the audit-trail identity fixes.~~ **Done.**
+5. **M1–M10** — triage as a batch; M8 (theme color collapse) needs a product decision before a code fix, not just a patch. *(next up)*
 6. **L1–L7** — track as follow-ups; none block production on their own.
