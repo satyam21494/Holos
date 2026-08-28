@@ -272,7 +272,13 @@ public class SecurityConfig {
                                 "/voice/exotel/inbound",
                                 "/voice/exotel/status",
                                 "/openai/realtime/incoming",
-                                "/media-stream/**"
+                                "/media-stream/**",
+                                // Platform-level callback URL, not a per-tenant one -- configured
+                                // once in the Razorpay Dashboard. Protected by
+                                // RazorpayWebhookController's own HMAC signature check, the same
+                                // "no tenant principal to authenticate as" reasoning as the
+                                // telephony callbacks above, not by Spring Security.
+                                "/webhooks/razorpay"
                         ).permitAll()
                         .requestMatchers(
                                 "/",

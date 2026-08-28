@@ -30,6 +30,25 @@ public class TelephonySignatureValidator {
         );
     }
 
+    /**
+     * Razorpay's own webhook scheme (confirmed against Razorpay's published docs, not assumed to
+     * match Twilio's): {@code HMAC-SHA256(webhook_secret, raw_request_body)}, hex-encoded (not
+     * base64, unlike {@link #isValidTwilioSignature}), delivered in the {@code X-Razorpay-Signature}
+     * header. {@code rawBody} must be the exact, unparsed request body — Razorpay's docs explicitly
+     * warn against re-serializing a parsed body before computing this, since even whitespace/key-
+     * order differences would change the digest.
+     */
+    public boolean isValidRazorpaySignature(String rawBody, String signature, String webhookSecret) {
+        if (isBlank(rawBody) || isBlank(signature) || isBlank(webhookSecret)) {
+            return false;
+        }
+        String expected = hmacHex("HmacSHA256", webhookSecret, rawBody);
+        return MessageDigest.isEqual(
+                expected.getBytes(StandardCharsets.UTF_8),
+                signature.getBytes(StandardCharsets.UTF_8)
+        );
+    }
+
     public boolean isValidSharedSecret(String expectedSecret, String actualSecret) {
         if (isBlank(expectedSecret) || isBlank(actualSecret)) {
             return false;
@@ -59,6 +78,22 @@ public class TelephonySignatureValidator {
             return java.util.Base64.getEncoder().encodeToString(mac.doFinal(value.getBytes(StandardCharsets.UTF_8)));
         } catch (Exception ex) {
             throw new IllegalStateException("Unable to validate telephony signature", ex);
+        }
+    }
+
+    private String hmacHex(String algorithm, String secret, String value) {
+        try {
+            Mac mac = Mac.getInstance(algorithm);
+            mac.init(new SecretKeySpec(secret.getBytes(StandardCharsets.UTF_8), algorithm));
+            byte[] digest = mac.doFinal(value.getBytes(StandardCharsets.UTF_8));
+            StringBuilder hex = new StringBuilder(digest.length * 2);
+            for (byte b : digest) {
+                hex.append(Character.forDigit((b >> 4) & 0xF, 16));
+                hex.append(Character.forDigit(b & 0xF, 16));
+            }
+            return hex.toString();
+        } catch (Exception ex) {
+            throw new IllegalStateException("Unable to validate webhook signature", ex);
         }
     }
 

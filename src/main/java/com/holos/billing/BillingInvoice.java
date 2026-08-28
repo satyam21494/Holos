@@ -46,6 +46,13 @@ public class BillingInvoice {
     @Column(name = "razorpay_short_url", length = 500)
     private String razorpayShortUrl;
 
+    /** Set only by {@link #markPaid}, i.e. only once a real Razorpay webhook confirms payment. */
+    @Column(name = "razorpay_payment_id", length = 80)
+    private String razorpayPaymentId;
+
+    @Column(name = "paid_at")
+    private Instant paidAt;
+
     @Enumerated(EnumType.STRING)
     @Column(nullable = false, length = 20)
     private BillingInvoiceStatus status;
@@ -113,6 +120,14 @@ public class BillingInvoice {
         return razorpayShortUrl;
     }
 
+    public String getRazorpayPaymentId() {
+        return razorpayPaymentId;
+    }
+
+    public Instant getPaidAt() {
+        return paidAt;
+    }
+
     public BillingInvoiceStatus getStatus() {
         return status;
     }
@@ -125,6 +140,18 @@ public class BillingInvoice {
 
     public void markFailed() {
         this.status = BillingInvoiceStatus.FAILED;
+    }
+
+    /** Idempotent: a re-delivered webhook (Razorpay retries on any non-2xx, and can deliver more
+     * than once even on success) calling this a second time for the same invoice is a no-op, not an
+     * error -- {@code paidAt} stays the first-seen timestamp rather than sliding forward. */
+    public void markPaid(String razorpayPaymentId) {
+        if (this.status == BillingInvoiceStatus.PAID) {
+            return;
+        }
+        this.razorpayPaymentId = razorpayPaymentId;
+        this.paidAt = Instant.now();
+        this.status = BillingInvoiceStatus.PAID;
     }
 
     public Instant getCreatedAt() {

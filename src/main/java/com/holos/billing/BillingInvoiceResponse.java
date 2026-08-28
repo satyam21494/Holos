@@ -10,6 +10,8 @@ public record BillingInvoiceResponse(
         String currency,
         String razorpayInvoiceId,
         String razorpayShortUrl,
+        String razorpayPaymentId,
+        Instant paidAt,
         BillingInvoiceStatus status,
         Instant createdAt
 ) {
@@ -18,7 +20,7 @@ public record BillingInvoiceResponse(
         return new BillingInvoiceResponse(
                 invoice.getId(), invoice.getPeriodStart(), invoice.getPeriodEnd(), invoice.getAmountPaise(),
                 invoice.getCurrency(), invoice.getRazorpayInvoiceId(), invoice.getRazorpayShortUrl(),
-                invoice.getStatus(), invoice.getCreatedAt()
+                invoice.getRazorpayPaymentId(), invoice.getPaidAt(), invoice.getStatus(), invoice.getCreatedAt()
         );
     }
 }

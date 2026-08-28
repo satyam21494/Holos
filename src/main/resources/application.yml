@@ -322,6 +322,12 @@ agent:
     key-id: ${RAZORPAY_KEY_ID:}
     key-secret: ${RAZORPAY_KEY_SECRET:}
     base-url: ${RAZORPAY_BASE_URL:https://api.razorpay.com}
+  razorpay-webhook:
+    # From Razorpay Dashboard -> Settings -> Webhooks when creating the webhook pointed at
+    # POST {publicUrl}/webhooks/razorpay -- a different secret from key-id/key-secret above.
+    # RazorpayWebhookController rejects every request when this is blank; there is no "disabled"
+    # mode, unlike the other webhook properties in this file (see RazorpayWebhookProperties).
+    webhook-secret: ${RAZORPAY_WEBHOOK_SECRET:}
   security:
     enabled: ${APP_SECURITY_ENABLED:true}
     require-verified-customer-for-account-data: true
