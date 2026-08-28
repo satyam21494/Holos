@@ -283,8 +283,11 @@ agent:
     # Twilio (Global tenants) sends via MarketRoutedSmsProviderPort, keyed by each tenant's own
     # market (agent.market.tenants.<tenantId>: INDIA|GLOBAL, unconfigured tenants default INDIA).
     sms: ${SMS_PROVIDER:mock}
-    # Same market-routing shape as sms above, via MarketRoutedWhatsAppProviderPort: Gupshup
-    # (official BSP) for India, Twilio's WhatsApp Business API for Global.
+    # mock (default): logs only. market-routed: Gupshup (official BSP) for India tenants, Twilio's
+    # WhatsApp Business API for Global tenants, via MarketRoutedWhatsAppProviderPort. meta-direct:
+    # skip both BSPs and call Meta's own WhatsApp Cloud API directly via MetaWhatsAppCloudApiClient
+    # (see agent.meta-whatsapp below) — lower cost, no BSP support SLA, requires the deployment's
+    # own Meta Business Manager verification and template approval.
     whatsapp: ${WHATSAPP_PROVIDER:mock}
     # mock (default): logs only, syncs nothing. tenant-routed: real Zoho/LeadSquared/HubSpot/
     # Salesforce/Zendesk/Freshdesk sync via TenantRoutedCrmSyncPort, keyed by each tenant's own
@@ -307,6 +310,14 @@ agent:
     api-key: ${GUPSHUP_API_KEY:}
     source-number: ${GUPSHUP_SOURCE_NUMBER:}
     app-name: ${GUPSHUP_APP_NAME:}
+  meta-whatsapp:
+    # Meta Business Manager -> WhatsApp Manager -> API Setup: a permanent token for a System User
+    # with whatsapp_business_messaging permission (not a short-lived user token), and the phone
+    # number's own numeric Phone Number ID (not the phone number itself).
+    access-token: ${META_WHATSAPP_ACCESS_TOKEN:}
+    phone-number-id: ${META_WHATSAPP_PHONE_NUMBER_ID:}
+    business-account-id: ${META_WHATSAPP_BUSINESS_ACCOUNT_ID:}
+    api-version: ${META_WHATSAPP_API_VERSION:v20.0}
   razorpay:
     key-id: ${RAZORPAY_KEY_ID:}
     key-secret: ${RAZORPAY_KEY_SECRET:}
