@@ -278,6 +278,7 @@ public class BankingVoiceAgentService {
                         : trafficRouter.select(eligible, session.getSessionId());
                 if (production.isPresent()) {
                     session.setAgentVersionId(production.get().getVersionId());
+                    session.setLlmModel(production.get().getLlmModel());
                     log.info(
                             "Using tenant agent's PRODUCTION prompt for session={} tenant={} agent={} version={}",
                             session.getSessionId(), session.getTenantId(), agentId, production.get().getVersionId()

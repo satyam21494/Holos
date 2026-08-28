@@ -58,6 +58,19 @@ public class CallSession {
      * entry on "by agent" QA sampling. */
     private String agentVersionId;
 
+    /** The resolved {@code AgentVersion.llmModel} for whichever version {@link #agentVersionId}
+     * names, if that version set one -- {@code null} means "use the platform default"
+     * ({@code AgentVoiceConfig.UNSET}'s own meaning). Set alongside {@link #agentVersionId} by
+     * {@code BankingVoiceAgentService.resolveSystemInstructions}, the same one place that already
+     * resolves the version this call runs. Read by {@code OpenAiRealtimeSessionClient.startSession}
+     * to pick which model this call's WebSocket actually connects to -- before this field existed,
+     * {@code AgentVersion.llmModel} was captured on every version but nothing in the runtime ever
+     * read it back, so every call ran the one platform-wide {@code agent.realtime.openai-model}
+     * regardless of what a tenant configured per agent. Not persisted to {@code call_sessions} --
+     * unlike {@link #agentVersionId}, there is no compliance/attribution need for this one to
+     * survive a process restart; it only needs to exist for the life of the live call. */
+    private String llmModel;
+
     /** True only once the actual consent-disclosure TwiML/ExoML (the {@code <Say>} telling the
      * caller the call may be recorded) has genuinely been returned for this call --
      * {@code VoiceCallController.twimlFor} is the one place that sets this, since reaching that
@@ -376,6 +389,14 @@ public class CallSession {
 
     public void setAgentVersionId(String agentVersionId) {
         this.agentVersionId = agentVersionId;
+    }
+
+    public String getLlmModel() {
+        return llmModel;
+    }
+
+    public void setLlmModel(String llmModel) {
+        this.llmModel = llmModel;
     }
 
     public boolean isConsentDisclosed() {

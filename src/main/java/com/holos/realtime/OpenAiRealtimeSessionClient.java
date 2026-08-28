@@ -93,13 +93,13 @@ public class OpenAiRealtimeSessionClient implements RealtimeSessionClient {
         }
 
         sessions.put(session.getSessionId(), session);
-        URI endpoint = URI.create(properties.getRealtime().getOpenaiUrl()
-                + "?model=" + properties.getRealtime().getOpenaiModel());
+        String model = resolveModel(session);
+        URI endpoint = URI.create(properties.getRealtime().getOpenaiUrl() + "?model=" + model);
 
         httpClient.newWebSocketBuilder()
                 .connectTimeout(Duration.ofSeconds(10))
                 .header("Authorization", "Bearer " + apiKey)
-                .buildAsync(endpoint, new Listener(session.getSessionId(), systemInstructions))
+                .buildAsync(endpoint, new Listener(session.getSessionId(), systemInstructions, model))
                 .whenComplete((socket, error) -> {
                     if (error != null) {
                         recordProvider(sample, "connect_failure");
@@ -109,10 +109,23 @@ public class OpenAiRealtimeSessionClient implements RealtimeSessionClient {
                         recordProvider(sample, "success");
                         sockets.put(session.getSessionId(), socket);
                         flushPending(session.getSessionId(), socket);
-                        log.info("Connected to OpenAI Realtime session={} model={}",
-                                session.getSessionId(), properties.getRealtime().getOpenaiModel());
+                        log.info("Connected to OpenAI Realtime session={} model={}", session.getSessionId(), model);
                     }
                 });
+    }
+
+    /** {@code AgentVersion.llmModel}, resolved onto {@link CallSession#getLlmModel()} by
+     * {@code BankingVoiceAgentService.resolveSystemInstructions} before this ever runs, wins over
+     * the platform-wide {@code agent.realtime.openai-model} default -- the actual fix for the
+     * long-standing gap where that field was captured on every agent version but nothing in the
+     * runtime ever read it back. Blank/null (a version that never set one, or a session that never
+     * resolved to a tenant agent version at all -- the platform-default banking demo path) falls
+     * back to the platform default exactly as before this existed. */
+    private String resolveModel(CallSession session) {
+        String perAgentModel = session.getLlmModel();
+        return perAgentModel != null && !perAgentModel.isBlank()
+                ? perAgentModel
+                : properties.getRealtime().getOpenaiModel();
     }
 
     @Override
@@ -156,12 +169,12 @@ public class OpenAiRealtimeSessionClient implements RealtimeSessionClient {
         log.info("OpenAI realtime session ended session={}", session.getSessionId());
     }
 
-    private ObjectNode sessionUpdate(String systemInstructions) {
+    private ObjectNode sessionUpdate(String systemInstructions, String model) {
         ObjectNode root = objectMapper.createObjectNode();
         root.put("type", "session.update");
         ObjectNode session = root.putObject("session");
         session.put("type", "realtime");
-        session.put("model", properties.getRealtime().getOpenaiModel());
+        session.put("model", model);
         session.putArray("output_modalities").add("audio");
         session.put("instructions", systemInstructions);
 
@@ -456,16 +469,18 @@ public class OpenAiRealtimeSessionClient implements RealtimeSessionClient {
     private final class Listener implements WebSocket.Listener {
         private final String sessionId;
         private final String instructions;
+        private final String model;
         private final StringBuilder textBuffer = new StringBuilder();
 
-        private Listener(String sessionId, String instructions) {
+        private Listener(String sessionId, String instructions, String model) {
             this.sessionId = sessionId;
             this.instructions = instructions;
+            this.model = model;
         }
 
         @Override
         public void onOpen(WebSocket webSocket) {
-            webSocket.sendText(write(sessionUpdate(instructions)), true);
+            webSocket.sendText(write(sessionUpdate(instructions, model)), true);
             WebSocket.Listener.super.onOpen(webSocket);
         }
 

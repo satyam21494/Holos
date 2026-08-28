@@ -10,19 +10,21 @@ class ModelCatalogServiceTest {
 
     private final ModelCatalogService service = new ModelCatalogService();
 
+    /** Both OpenAI Realtime models are LIVE now that OpenAiRealtimeSessionClient.resolveModel
+     * reads AgentVersion.llmModel via CallSession.getLlmModel() (any string a version sets), not
+     * just the platform-wide default -- every TEXT_LLM entry stays PLANNED, since those still need
+     * a cascading STT/LLM/TTS pipeline this codebase doesn't have. */
     @Test
-    void exactlyOneModelIsLiveMatchingWhatTheRuntimeActuallyRuns() {
+    void exactlyTheSpeechToSpeechModelsAreLiveMatchingWhatTheRuntimeCanActuallyRun() {
         ModelCatalogResponse catalog = service.catalog();
 
-        long liveCount = catalog.models().stream()
-                .filter(model -> model.integrationStatus() == ModelIntegrationStatus.LIVE)
-                .count();
-
-        assertThat(liveCount).isEqualTo(1);
         assertThat(catalog.models())
                 .filteredOn(model -> model.integrationStatus() == ModelIntegrationStatus.LIVE)
                 .extracting(ModelCatalogEntry::modelId)
-                .containsExactly("gpt-realtime-1.5");
+                .containsExactlyInAnyOrder("gpt-realtime-1.5", "gpt-realtime-mini");
+        assertThat(catalog.models())
+                .filteredOn(model -> model.integrationStatus() == ModelIntegrationStatus.LIVE)
+                .allSatisfy(model -> assertThat(model.category()).isEqualTo(ModelCategory.SPEECH_TO_SPEECH));
     }
 
     @Test

@@ -243,7 +243,7 @@ export function AgentSidebar(props: AgentSidebarProps) {
             />
           </label>
           <p className="sidebar-hint">
-            Only the LIVE model actually drives a call today — see the{" "}
+            Only LIVE models can actually drive a call today — see the{" "}
             <a href="/models" target="_blank" rel="noopener noreferrer">full model catalog</a> for
             why the rest are listed as planned.
           </p>
