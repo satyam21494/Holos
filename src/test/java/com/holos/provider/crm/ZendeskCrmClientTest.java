@@ -13,15 +13,18 @@ import java.io.OutputStream;
 import java.net.InetSocketAddress;
 import java.nio.charset.StandardCharsets;
 import java.time.Instant;
+import java.util.List;
+import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.concurrent.atomic.AtomicReference;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 
 /** Against a real local {@code HttpServer}, not a mock — the same discipline every other HTTP CRM
- * client in this codebase follows. Previously untested (see H3 in
- * {@code docs/post-pr60-production-readiness-review.md}), unlike its Zoho/HubSpot/Salesforce/
- * LeadSquared siblings. */
+ * client in this codebase follows. Two calls now, matching Zendesk's own confirmed contract (see
+ * {@link ZendeskCrmClient}'s own javadoc): upsert the requester via {@code create_or_update} keyed
+ * on {@code external_id} (Zendesk has no phone-based match), then create the ticket referencing that
+ * requester by {@code requester_id} rather than an inline object. */
 class ZendeskCrmClientTest {
 
     private HttpServer server;
@@ -39,15 +42,24 @@ class ZendeskCrmClientTest {
     }
 
     @Test
-    void syncCreatesATicketWrappedInATicketEnvelopeWithAPrivateComment() throws Exception {
-        AtomicReference<String> receivedPath = new AtomicReference<>();
+    void syncUpsertsTheRequesterByExternalIdThenCreatesATicketReferencingItsRealId() throws Exception {
+        List<String> receivedPaths = new CopyOnWriteArrayList<>();
         AtomicReference<String> receivedAuth = new AtomicReference<>();
-        AtomicReference<String> receivedBody = new AtomicReference<>();
+        AtomicReference<String> userBody = new AtomicReference<>();
+        AtomicReference<String> ticketBody = new AtomicReference<>();
         server.createContext("/", exchange -> {
-            receivedPath.set(exchange.getRequestURI().getPath());
+            String path = exchange.getRequestURI().getPath();
+            receivedPaths.add(path);
             receivedAuth.set(exchange.getRequestHeaders().getFirst("Authorization"));
-            receivedBody.set(readBody(exchange.getRequestBody()));
-            byte[] payload = "{\"ticket\":{\"id\":42}}".getBytes(StandardCharsets.UTF_8);
+            String responseBody;
+            if (path.endsWith("/users/create_or_update")) {
+                userBody.set(readBody(exchange.getRequestBody()));
+                responseBody = "{\"user\":{\"id\":8929981612030}}";
+            } else {
+                ticketBody.set(readBody(exchange.getRequestBody()));
+                responseBody = "{\"ticket\":{\"id\":42}}";
+            }
+            byte[] payload = responseBody.getBytes(StandardCharsets.UTF_8);
             exchange.sendResponseHeaders(201, payload.length);
             try (OutputStream out = exchange.getResponseBody()) {
                 out.write(payload);
@@ -62,19 +74,27 @@ class ZendeskCrmClientTest {
 
         client.sync(connection, interaction);
 
-        assertThat(receivedPath.get()).isEqualTo("/api/v2/tickets.json");
+        assertThat(receivedPaths)
+                .contains("/api/v2/users/create_or_update")
+                .contains("/api/v2/tickets.json");
         assertThat(receivedAuth.get()).isEqualTo("Bearer zendesk-token");
 
-        JsonNode ticket = objectMapper.readTree(receivedBody.get()).path("ticket");
-        assertThat(ticket.path("requester").path("name").asText()).isEqualTo("Priya");
-        assertThat(ticket.path("requester").path("phone").asText()).isEqualTo("+919000000000");
+        JsonNode user = objectMapper.readTree(userBody.get()).path("user");
+        assertThat(user.path("name").asText()).isEqualTo("Priya");
+        assertThat(user.path("phone").asText()).isEqualTo("+919000000000");
+        assertThat(user.path("external_id").asText()).isEqualTo("+919000000000");
+
+        JsonNode ticket = objectMapper.readTree(ticketBody.get()).path("ticket");
+        assertThat(ticket.path("requester_id").asLong()).isEqualTo(8929981612030L);
         assertThat(ticket.path("comment").path("body").asText()).isEqualTo("Called about a card block");
         assertThat(ticket.path("comment").path("public").asBoolean()).isFalse();
     }
 
     @Test
-    void syncThrowsOnANonSuccessStatusInsteadOfSilentlyFailing() throws Exception {
+    void syncThrowsWhenTheRequesterUpsertFailsBeforeEverAttemptingATicket() throws Exception {
+        List<String> receivedPaths = new CopyOnWriteArrayList<>();
         server.createContext("/", exchange -> {
+            receivedPaths.add(exchange.getRequestURI().getPath());
             byte[] payload = "{}".getBytes(StandardCharsets.UTF_8);
             exchange.sendResponseHeaders(422, payload.length);
             try (OutputStream out = exchange.getResponseBody()) {
@@ -90,6 +110,38 @@ class ZendeskCrmClientTest {
 
         assertThatThrownBy(() -> client.sync(connection, interaction))
                 .isInstanceOf(CrmApiException.class);
+        assertThat(receivedPaths).containsExactly("/api/v2/users/create_or_update");
+    }
+
+    @Test
+    void syncThrowsWhenTicketCreationFailsAfterARealRequesterWasAlreadyUpserted() throws Exception {
+        server.createContext("/", exchange -> {
+            String path = exchange.getRequestURI().getPath();
+            int status;
+            String responseBody;
+            if (path.endsWith("/users/create_or_update")) {
+                status = 201;
+                responseBody = "{\"user\":{\"id\":8929981612030}}";
+            } else {
+                status = 422;
+                responseBody = "{\"description\":\"Comment body cannot be blank\"}";
+            }
+            byte[] payload = responseBody.getBytes(StandardCharsets.UTF_8);
+            exchange.sendResponseHeaders(status, payload.length);
+            try (OutputStream out = exchange.getResponseBody()) {
+                out.write(payload);
+            }
+        });
+        server.start();
+        resolveBaseUrl();
+        ZendeskCrmClient client = new ZendeskCrmClient(objectMapper, baseUrl);
+        CrmConnection connection = new CrmConnection("acme-bank", CrmProvider.ZENDESK, "zendesk-token", null, baseUrl);
+        CrmInteraction interaction = new CrmInteraction(
+                "acme-bank", "+919000000000", "Priya", "summary", Instant.now());
+
+        assertThatThrownBy(() -> client.sync(connection, interaction))
+                .isInstanceOf(CrmApiException.class)
+                .hasMessageContaining("Comment body cannot be blank");
     }
 
     private void resolveBaseUrl() {
