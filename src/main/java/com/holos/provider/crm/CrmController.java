@@ -47,7 +47,8 @@ public class CrmController {
     @PutMapping("/connection")
     public CrmConnectionResponse connect(@PathVariable String tenantId, @RequestBody ConnectCrmRequest request) {
         CrmConnection connection = connectionService.connect(
-                tenantId, request.provider(), request.accessToken(), request.secondaryCredential(), request.apiDomain());
+                tenantId, request.provider(), request.accessToken(), request.secondaryCredential(),
+                request.apiDomain(), request.activityConfig());
         return CrmConnectionResponse.from(connection);
     }
 

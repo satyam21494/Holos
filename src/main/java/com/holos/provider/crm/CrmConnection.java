@@ -47,6 +47,16 @@ public class CrmConnection {
     @Column(name = "api_domain", length = 500)
     private String apiDomain;
 
+    /** Provider-specific, optional config beyond the three fields above — currently only
+     * LeadSquared uses it: the numeric {@code ActivityEvent} code (from LeadSquared's own
+     * {@code ActivityTypes.Get} API or Settings > Customization > Custom Activities & Scores) that
+     * {@link LeadSquaredCrmClient} posts call/message summaries under. Genuinely per-account, not a
+     * constant Holos can hardcode — see the migration that added this column. Null means
+     * {@link LeadSquaredCrmClient} upserts the lead but skips activity logging, matching this
+     * class's existing behavior before this field existed. */
+    @Column(name = "activity_config", length = 200)
+    private String activityConfig;
+
     @Column(nullable = false)
     private boolean enabled;
 
@@ -63,11 +73,23 @@ public class CrmConnection {
             String secondaryCredential,
             String apiDomain
     ) {
+        this(tenantId, provider, accessToken, secondaryCredential, apiDomain, null);
+    }
+
+    public CrmConnection(
+            String tenantId,
+            CrmProvider provider,
+            String accessToken,
+            String secondaryCredential,
+            String apiDomain,
+            String activityConfig
+    ) {
         this.tenantId = Objects.requireNonNull(tenantId, "tenantId");
         this.provider = Objects.requireNonNull(provider, "provider");
         this.accessToken = Objects.requireNonNull(accessToken, "accessToken");
         this.secondaryCredential = secondaryCredential;
         this.apiDomain = apiDomain;
+        this.activityConfig = activityConfig;
         this.enabled = true;
     }
 
@@ -102,6 +124,10 @@ public class CrmConnection {
 
     public String getApiDomain() {
         return apiDomain;
+    }
+
+    public String getActivityConfig() {
+        return activityConfig;
     }
 
     public boolean isEnabled() {
