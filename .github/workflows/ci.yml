@@ -33,6 +33,57 @@ jobs:
       - name: Package
         run: mvn -DskipTests package
 
+      # Runs before the image is even built, not after -- scan-type: fs scans the checked-out
+      # source tree (dependency manifests, Dockerfile, etc.), not a built container image, so it
+      # never needed to wait for one. Moved ahead of login/build/push (was previously last) so a
+      # failing scan actually blocks those steps by GitHub Actions' own default "skip after a
+      # failed step" behavior, instead of running after a vulnerable image had already been pushed
+      # to the registry as `latest` -- a scan that can only fail *after* the harm it exists to
+      # prevent already happened was not a real gate no matter what exit-code said.
+      - name: Vulnerability scan
+        uses: aquasecurity/trivy-action@v0.35.0
+        with:
+          scan-type: fs
+          scan-ref: .
+          format: sarif
+          output: trivy-results.sarif
+          severity: CRITICAL,HIGH
+          ignore-unfixed: true
+          # The actual C1/blocking-gate fix: previously unset, so Trivy always exited 0 regardless
+          # of findings -- a CRITICAL/HIGH CVE was recorded in the SARIF upload but never failed
+          # the job. '1' fails this step (and, by default, the job) when severity:
+          # CRITICAL,HIGH finds anything not already covered by ignore-unfixed.
+          exit-code: "1"
+
+      - name: Upload vulnerability scan
+        if: always()
+        # continue-on-error, not a required/blocking step: pull_request-triggered workflows run
+        # with a read-only GITHUB_TOKEN unless the repo's own Settings > Actions > General >
+        # "Workflow permissions" is set to read-and-write -- a repo-admin setting this workflow's
+        # own `permissions:` block above cannot override, no matter how it's declared here. Until
+        # that setting changes, this upload will keep failing with "Resource not accessible by
+        # integration" on every PR; that failure should not block an otherwise-green test run.
+        # `if: always()` (not the job-failure default) is deliberate here specifically: the SARIF
+        # report from a *failing* scan is exactly the one an operator most needs uploaded, so this
+        # step must still run when the step above it fails, unlike everything below it.
+        continue-on-error: true
+        uses: github/codeql-action/upload-sarif@v3
+        with:
+          sarif_file: trivy-results.sarif
+
+      - name: Generate SBOM
+        uses: anchore/sbom-action@v0
+        with:
+          path: .
+          format: spdx-json
+          output-file: sbom.spdx.json
+
+      - name: Upload SBOM
+        uses: actions/upload-artifact@v4
+        with:
+          name: sbom
+          path: sbom.spdx.json
+
       - name: Log in to GitHub Container Registry
         if: github.event_name == 'push'
         uses: docker/login-action@v3
@@ -57,42 +108,6 @@ jobs:
           push: ${{ github.event_name == 'push' }}
           tags: ${{ steps.meta.outputs.tags }}
           labels: ${{ steps.meta.outputs.labels }}
-
-      - name: Vulnerability scan
-        uses: aquasecurity/trivy-action@v0.35.0
-        with:
-          scan-type: fs
-          scan-ref: .
-          format: sarif
-          output: trivy-results.sarif
-          severity: CRITICAL,HIGH
-          ignore-unfixed: true
-
-      - name: Upload vulnerability scan
-        if: always()
-        # continue-on-error, not a required/blocking step: pull_request-triggered workflows run
-        # with a read-only GITHUB_TOKEN unless the repo's own Settings > Actions > General >
-        # "Workflow permissions" is set to read-and-write -- a repo-admin setting this workflow's
-        # own `permissions:` block above cannot override, no matter how it's declared here. Until
-        # that setting changes, this upload will keep failing with "Resource not accessible by
-        # integration" on every PR; that failure should not block an otherwise-green test run.
-        continue-on-error: true
-        uses: github/codeql-action/upload-sarif@v3
-        with:
-          sarif_file: trivy-results.sarif
-
-      - name: Generate SBOM
-        uses: anchore/sbom-action@v0
-        with:
-          path: .
-          format: spdx-json
-          output-file: sbom.spdx.json
-
-      - name: Upload SBOM
-        uses: actions/upload-artifact@v4
-        with:
-          name: sbom
-          path: sbom.spdx.json
 
   infra-validate:
     runs-on: ubuntu-latest

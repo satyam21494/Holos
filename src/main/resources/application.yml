@@ -331,7 +331,11 @@ agent:
   security:
     enabled: ${APP_SECURITY_ENABLED:true}
     require-verified-customer-for-account-data: true
-    record-pii-in-logs: false
+    # Same env var PiiRedactingMessageConverter reads directly (it can't use Spring's Environment --
+    # Logback instantiates it before the Spring context exists). false (default): every log message
+    # is passed through PiiRedactionPatterns.redact before it's written. true: an explicit,
+    # operator-set opt-out (e.g. local debugging), never the default.
+    record-pii-in-logs: ${RECORD_PII_IN_LOGS:false}
     service-api-key-header: ${SERVICE_API_KEY_HEADER:X-Service-Api-Key}
     service-api-key: ${SERVICE_API_KEY:}
     cors-allowed-origins: ${CORS_ALLOWED_ORIGINS:http://localhost:8080}

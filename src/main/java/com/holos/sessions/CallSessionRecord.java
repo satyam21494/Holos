@@ -126,6 +126,21 @@ public class CallSessionRecord {
     @Column(nullable = false)
     private boolean legalHold;
 
+    @Column(name = "legal_hold_reason", length = 500)
+    private String legalHoldReason;
+
+    @Column(name = "legal_hold_set_at")
+    private Instant legalHoldSetAt;
+
+    @Column(name = "legal_hold_set_by", length = 120)
+    private String legalHoldSetBy;
+
+    @Column(name = "legal_hold_released_at")
+    private Instant legalHoldReleasedAt;
+
+    @Column(name = "legal_hold_released_by", length = 120)
+    private String legalHoldReleasedBy;
+
     @Column
     private Instant exportRequestedAt;
 
@@ -289,6 +304,63 @@ public class CallSessionRecord {
         return legalHold;
     }
 
+    public String getLegalHoldReason() {
+        return legalHoldReason;
+    }
+
+    public Instant getLegalHoldSetAt() {
+        return legalHoldSetAt;
+    }
+
+    public String getLegalHoldSetBy() {
+        return legalHoldSetBy;
+    }
+
+    public Instant getLegalHoldReleasedAt() {
+        return legalHoldReleasedAt;
+    }
+
+    public String getLegalHoldReleasedBy() {
+        return legalHoldReleasedBy;
+    }
+
+    public Instant getExportRequestedAt() {
+        return exportRequestedAt;
+    }
+
+    public Instant getDeletionRequestedAt() {
+        return deletionRequestedAt;
+    }
+
+    /**
+     * Found while wiring real deletion fulfillment (D2 in {@code docs/production-launch-roadmap.md}):
+     * {@code legalHold} had a getter and a real consumer ({@link #markDeletionRequested}'s own
+     * refusal check) but no way to ever become {@code true} anywhere in this codebase — the
+     * refusal path existed but could never actually trigger. This is that missing half, with the
+     * audit trail a real legal-hold workflow needs: who placed it, when, and why — the same
+     * "derive the actor from the real authenticated principal, never trust a client-supplied
+     * field for it" discipline {@code AuthenticatedActor} already establishes for agent-version
+     * promotion and live-call takeover.
+     *
+     * <p>Idempotent on an already-held session: re-placing a hold updates the reason but does not
+     * clear a prior release record, so the full place → release → place-again history keeps
+     * making sense on read rather than a second hold silently erasing evidence of the first.
+     */
+    public void placeLegalHold(String reason, String actor, Instant at) {
+        this.legalHold = true;
+        this.legalHoldReason = reason;
+        this.legalHoldSetAt = at;
+        this.legalHoldSetBy = actor;
+    }
+
+    /** The other half — holds aren't permanent; an investigation ends, a dispute resolves, and a
+     * session that was refusing deletion needs a real, audited way to stop doing that again. */
+    public void releaseLegalHold(String actor, Instant at) {
+        this.legalHold = false;
+        this.legalHoldReleasedAt = at;
+        this.legalHoldReleasedBy = actor;
+    }
+
     public void applyRetentionUntil(Instant retentionUntil) {
         if (this.retentionUntil == null) {
             this.retentionUntil = retentionUntil;
@@ -305,6 +377,20 @@ public class CallSessionRecord {
         }
         this.deletionRequestedAt = requestedAt;
         return true;
+    }
+
+    /** The actual fulfillment half of a deletion request — {@link #markDeletionRequested} alone
+     * only timestamps that a request was received, which is what {@code ComplianceService} did
+     * before this existed (a real, previously-open gap: D2 in {@code docs/production-launch-roadmap.md}).
+     * Called only after {@code markDeletionRequested} returns {@code true} (never on a legal-hold
+     * session). {@code callerPhoneNumber}/{@code customerId} are {@code nullable = false} columns,
+     * so this overwrites them with a fixed tombstone rather than nulling them — irreversible, but
+     * the row itself (and its id, timestamps, and outcome fields) survives, matching the same
+     * "erase the personal data, keep the audit trail" shape {@code CallTranscriptEntry#redact}
+     * uses for the same reason. */
+    public void redactPii() {
+        this.callerPhoneNumber = "[DELETED]";
+        this.customerId = "[DELETED]";
     }
 
     public CallSession toCallSession(PersistedCallSessionState state) {

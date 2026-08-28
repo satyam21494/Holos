@@ -107,6 +107,16 @@ public class CallRecordingMetadata {
         this.deletionRequestedAt = requestedAt;
     }
 
+    /** The actual fulfillment half of a deletion request — see {@code CallSessionRecord.redactPii}'s
+     * own javadoc for the full reasoning (D2 in {@code docs/production-launch-roadmap.md}).
+     * {@code storageUri} is the one field on this row that actually points at customer content (the
+     * recording itself, wherever it's stored); clearing it here doesn't delete the underlying
+     * object at that URI -- this codebase has no storage-provider deletion client for that, a real,
+     * separate gap -- but it does stop this row from being a live pointer to it. */
+    public void redact() {
+        this.storageUri = null;
+    }
+
     public Long getId() { return id; }
     public String getTenantId() { return tenantId; }
     public String getSessionId() { return sessionId; }
