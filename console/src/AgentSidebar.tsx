@@ -5,6 +5,7 @@ import type {
   AgentVersionDto,
   AgentVersionStatus,
   DataRetentionPolicy,
+  ModelCatalogEntryDto,
   PiiHandling,
   WhoSpeaksFirst,
 } from "./api";
@@ -60,6 +61,9 @@ export interface AgentSidebarProps {
   onLanguageCodeChange: (value: string) => void;
   llmModel: string;
   onLlmModelChange: (value: string) => void;
+  /** Null while GET /api/v1/models hasn't resolved yet (or failed) -- the Model field falls back
+   * to a plain text input in that case rather than an empty, useless dropdown. */
+  modelCatalog: ModelCatalogEntryDto[] | null;
 
   promoteTarget: AgentVersionStatus;
   onPromoteTargetChange: (value: AgentVersionStatus) => void;
@@ -232,13 +236,18 @@ export function AgentSidebar(props: AgentSidebarProps) {
           </label>
           <label className="sidebar-field">
             Model
-            <input
+            <ModelSelect
               value={props.llmModel}
-              onChange={(e) => props.onLlmModelChange(e.target.value)}
-              placeholder="workspace default"
+              onChange={props.onLlmModelChange}
+              catalog={props.modelCatalog}
             />
           </label>
-          <CostEstimateRow voiceId={props.voiceId} llmModel={props.llmModel} />
+          <p className="sidebar-hint">
+            Only the LIVE model actually drives a call today — see the{" "}
+            <a href="/models" target="_blank" rel="noopener noreferrer">full model catalog</a> for
+            why the rest are listed as planned.
+          </p>
+          <CostEstimateRow llmModel={props.llmModel} catalog={props.modelCatalog} />
         </details>
 
         <div className="sidebar-field-row">
@@ -470,13 +479,71 @@ function AutosaveIndicator({ status }: { status: AutosaveStatus }) {
   return <span className={`sidebar-autosave sidebar-autosave-${status}`}>{AUTOSAVE_LABEL[status]}</span>;
 }
 
-/** Illustrative only — see costEstimate.ts's own comment. Not a quote from any provider. */
-function CostEstimateRow({ voiceId, llmModel }: { voiceId: string; llmModel: string }) {
-  const estimate = estimateCallCost(voiceId, llmModel);
+/** Model picker backed by the real GET /api/v1/models catalog — falls back to a plain text input
+ * (the old behavior) if the catalog hasn't loaded, so this never blocks editing on a slow/failed
+ * fetch. LIVE entries are selectable; PLANNED ones are shown but disabled, since selecting one
+ * today would silently do nothing at runtime (see ModelIntegrationStatus's own javadoc). */
+function ModelSelect({
+  value,
+  onChange,
+  catalog,
+}: {
+  value: string;
+  onChange: (value: string) => void;
+  catalog: ModelCatalogEntryDto[] | null;
+}) {
+  if (!catalog || catalog.length === 0) {
+    return (
+      <input value={value} onChange={(e) => onChange(e.target.value)} placeholder="workspace default" />
+    );
+  }
+  const live = catalog.filter((model) => model.integrationStatus === "LIVE");
+  const planned = catalog.filter((model) => model.integrationStatus === "PLANNED");
+  // A value not present in the catalog (hand-typed before this dropdown existed, or a value from
+  // an older catalog build) stays selectable and visible rather than silently discarded.
+  const isKnown = catalog.some((model) => model.modelId === value);
+  return (
+    <select value={value} onChange={(e) => onChange(e.target.value)}>
+      <option value="">Workspace default</option>
+      {!isKnown && value.trim() && <option value={value}>{value} (custom)</option>}
+      {live.length > 0 && (
+        <optgroup label="Live">
+          {live.map((model) => (
+            <option key={model.modelId} value={model.modelId}>
+              {model.displayName}
+            </option>
+          ))}
+        </optgroup>
+      )}
+      {planned.length > 0 && (
+        <optgroup label="Planned — not yet wired to a call">
+          {planned.map((model) => (
+            <option key={model.modelId} value={model.modelId} disabled>
+              {model.displayName}
+            </option>
+          ))}
+        </optgroup>
+      )}
+    </select>
+  );
+}
+
+function CostEstimateRow({ llmModel, catalog }: { llmModel: string; catalog: ModelCatalogEntryDto[] | null }) {
+  const estimate = estimateCallCost(llmModel, catalog);
+  if (!estimate) {
+    return null;
+  }
+  const range =
+    estimate.lowUsd === estimate.highUsd
+      ? `$${estimate.lowUsd.toFixed(3)}`
+      : `$${estimate.lowUsd.toFixed(3)}–$${estimate.highUsd.toFixed(3)}`;
   return (
     <p className="sidebar-hint sidebar-cost-estimate">
-      ~${estimate.costPerMinuteUsd.toFixed(3)}/min · ~{estimate.latencyMs}ms turn latency
-      <span className="sidebar-cost-estimate-caveat"> (illustrative, not metered)</span>
+      {estimate.displayName}: ~{range}/min (AI model only, sourced —{" "}
+      <a href="/models" target="_blank" rel="noopener noreferrer">telephony shown separately</a>)
+      {estimate.integrationStatus === "PLANNED" && (
+        <span className="sidebar-cost-estimate-caveat"> — planned, not live</span>
+      )}
     </p>
   );
 }

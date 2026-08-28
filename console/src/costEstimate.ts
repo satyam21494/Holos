@@ -1,51 +1,48 @@
 /**
- * Illustrative per-minute cost/latency estimate shown next to the voice/model fields — a static
- * rate table, not a call to any billing or provider API. Numbers are rounded, published industry
- * ballpark figures (STT + LLM + TTS blended per minute of talk time), meant to give a builder a
- * feel for "this configuration is roughly X" while they pick a model, not an invoice. There is no
- * backend for this yet; if/when Holos meters real per-tenant usage, that should replace this, not
- * extend it.
+ * Looks up the real, sourced per-minute figure from the backend model catalog
+ * (com.holos.models.ModelCatalogService / GET /api/v1/models) — not a guessed rate table. This
+ * file used to hold its own invented LLM_RATES/VOICE_RATE numbers; that was exactly the "fabricate
+ * a plausible-looking rate table" move docs/production-readiness-delta.md already documented this
+ * codebase refusing to make on the backend, so it shouldn't have stood here on the frontend either.
+ * Now it's a pure lookup against the real catalog the Model dropdown in AgentSidebar is built from.
  */
+
+import type { ModelCatalogEntryDto } from "./api";
 
 export type AutosaveStatus = "idle" | "pending" | "saving" | "saved" | "error";
 
-interface ModelRate {
-  costPerMinuteUsd: number;
-  latencyMs: number;
-}
-
-const LLM_RATES: Record<string, ModelRate> = {
-  default: { costPerMinuteUsd: 0.045, latencyMs: 650 },
-  "gpt-4o": { costPerMinuteUsd: 0.06, latencyMs: 550 },
-  "gpt-4o-mini": { costPerMinuteUsd: 0.02, latencyMs: 350 },
-  "gpt-4.1": { costPerMinuteUsd: 0.075, latencyMs: 700 },
-  "claude-sonnet": { costPerMinuteUsd: 0.055, latencyMs: 600 },
-  "claude-haiku": { costPerMinuteUsd: 0.018, latencyMs: 320 },
-};
-
-// Flat, provider-agnostic — this table isn't trying to price specific voice vendors, only to give
-// a directionally-useful number, so every non-empty voiceId gets the same "you picked a specific
-// voice" premium over the platform default.
-const VOICE_RATE: ModelRate = { costPerMinuteUsd: 0.018, latencyMs: 150 };
-const DEFAULT_VOICE_RATE: ModelRate = { costPerMinuteUsd: 0.012, latencyMs: 120 };
-
-function llmRateFor(llmModel: string): ModelRate {
-  const key = llmModel.trim().toLowerCase();
-  if (!key) return LLM_RATES.default;
-  const match = Object.keys(LLM_RATES).find((k) => key.includes(k));
-  return match ? LLM_RATES[match] : LLM_RATES.default;
-}
-
 export interface CallCostEstimate {
-  costPerMinuteUsd: number;
-  latencyMs: number;
+  displayName: string;
+  integrationStatus: ModelCatalogEntryDto["integrationStatus"];
+  lowUsd: number;
+  highUsd: number;
 }
 
-export function estimateCallCost(voiceId: string, llmModel: string): CallCostEstimate {
-  const llm = llmRateFor(llmModel);
-  const voice = voiceId.trim() ? VOICE_RATE : DEFAULT_VOICE_RATE;
+/**
+ * Blank `llmModel` means "workspace default", which today is always whichever single catalog entry
+ * is LIVE (see ModelCatalogService's own javadoc on why there's only ever one). A non-blank value
+ * is matched by modelId against the dropdown-populated catalog; returns null if the catalog hasn't
+ * loaded yet or the value doesn't match any known entry (a hand-typed value predating this dropdown,
+ * for instance) — callers should render nothing rather than guess in that case.
+ */
+export function estimateCallCost(
+  llmModel: string,
+  catalog: ModelCatalogEntryDto[] | null,
+): CallCostEstimate | null {
+  if (!catalog || catalog.length === 0) {
+    return null;
+  }
+  const key = llmModel.trim().toLowerCase();
+  const entry = key
+    ? catalog.find((model) => model.modelId.toLowerCase() === key)
+    : catalog.find((model) => model.integrationStatus === "LIVE");
+  if (!entry) {
+    return null;
+  }
   return {
-    costPerMinuteUsd: llm.costPerMinuteUsd + voice.costPerMinuteUsd,
-    latencyMs: llm.latencyMs + voice.latencyMs,
+    displayName: entry.displayName,
+    integrationStatus: entry.integrationStatus,
+    lowUsd: entry.aiCostPerMinute.lowUsd,
+    highUsd: entry.aiCostPerMinute.highUsd,
   };
 }
