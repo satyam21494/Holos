@@ -23,9 +23,8 @@ public class ComplianceController {
 
     @PostMapping("/api/v1/admin/compliance/export-requests")
     @PreAuthorize("hasAnyRole('ADMIN','AUDITOR')")
-    public ComplianceRequestAccepted requestExport(@RequestParam String sessionId) {
-        int affectedRows = complianceService.requestExport(sessionId);
-        return new ComplianceRequestAccepted(sessionId, "EXPORT_REQUEST_RECORDED", affectedRows);
+    public DataSubjectExportResponse requestExport(@RequestParam String sessionId) {
+        return complianceService.requestExport(sessionId);
     }
 
     @PostMapping("/api/v1/admin/compliance/deletion-requests")

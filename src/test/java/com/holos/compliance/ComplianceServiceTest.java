@@ -1,0 +1,123 @@
+package com.holos.compliance;
+
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
+
+import com.holos.domain.CallSession;
+import com.holos.sessions.CallRecordingMetadata;
+import com.holos.sessions.CallRecordingMetadataRepository;
+import com.holos.sessions.CallSessionRecord;
+import com.holos.sessions.CallSessionRepository;
+import com.holos.sessions.CallTranscriptEntryRepository;
+import com.holos.sessions.DurableCallSessionPersistence;
+import jakarta.persistence.EntityNotFoundException;
+import java.time.Instant;
+import org.junit.jupiter.api.Test;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.boot.test.context.SpringBootTest;
+
+/** Real repository writes throughout, the same "seed real, assert real" discipline this
+ * codebase's other API/service tests already follow -- no test existed for
+ * {@link ComplianceService} before this at all, unlike the rest of the compliance surface. */
+@SpringBootTest
+class ComplianceServiceTest {
+
+    @Autowired
+    private ComplianceService complianceService;
+
+    @Autowired
+    private DurableCallSessionPersistence persistence;
+
+    @Autowired
+    private CallSessionRepository sessionRepository;
+
+    @Autowired
+    private CallTranscriptEntryRepository transcriptRepository;
+
+    @Autowired
+    private CallRecordingMetadataRepository recordingRepository;
+
+    @Test
+    void requestExportReturnsTheRealSessionTranscriptAndRecordingsNotJustAnAcknowledgement() {
+        CallSession session = new CallSession("compliance-export-1", "+15551234567");
+        session.appendRedactedTranscript("customer", "Please block my card");
+        session.appendRedactedTranscript("agent", "I sent a one-time code.");
+        persistence.saveActive(session);
+        persistence.complete(session, Instant.now());
+        recordingRepository.save(new CallRecordingMetadata(
+                "compliance-export-1", "TWILIO", "RE123", "s3://recordings/re123.wav", 42L, true));
+
+        DataSubjectExportResponse export = complianceService.requestExport("compliance-export-1");
+
+        assertThat(export.sessionId()).isEqualTo("compliance-export-1");
+        assertThat(export.session().callerPhoneNumber()).isEqualTo("+15551234567");
+        assertThat(export.transcript()).hasSize(2);
+        assertThat(export.transcript().get(0).text()).isEqualTo("Please block my card");
+        assertThat(export.recordings()).hasSize(1);
+        assertThat(export.recordings().get(0).storageUri()).isEqualTo("s3://recordings/re123.wav");
+
+        // Still marks the request, same as before this fix -- the compliance report's own
+        // counters and any future SLA-timing audit depend on this surviving unchanged.
+        CallSessionRecord record = sessionRepository.findBySessionId("compliance-export-1").orElseThrow();
+        assertThat(record.getExportRequestedAt()).isNotNull();
+    }
+
+    @Test
+    void requestExportForAnUnknownSessionThrowsRatherThanReturningAnEmptyExport() {
+        assertThatThrownBy(() -> complianceService.requestExport("compliance-export-never-existed"))
+                .isInstanceOf(EntityNotFoundException.class);
+    }
+
+    @Test
+    void requestDeletionActuallyRedactsTheTranscriptAndSessionPiiNotJustTimestampsThem() {
+        CallSession session = new CallSession("compliance-deletion-1", "+15559998888");
+        session.appendRedactedTranscript("customer", "My account number is 90019001");
+        persistence.saveActive(session);
+        persistence.complete(session, Instant.now());
+        recordingRepository.save(new CallRecordingMetadata(
+                "compliance-deletion-1", "TWILIO", "RE999", "s3://recordings/re999.wav", 10L, true));
+
+        int affected = complianceService.requestDeletion("compliance-deletion-1");
+
+        assertThat(affected).isEqualTo(3); // session + 1 transcript entry + 1 recording
+
+        CallSessionRecord record = sessionRepository.findBySessionId("compliance-deletion-1").orElseThrow();
+        assertThat(record.getCallerPhoneNumber()).isEqualTo("[DELETED]");
+        assertThat(record.getCustomerId()).isEqualTo("[DELETED]");
+        assertThat(record.getDeletionRequestedAt()).isNotNull();
+
+        var entries = transcriptRepository.findBySessionIdOrderBySequenceNumberAsc("compliance-deletion-1");
+        assertThat(entries).hasSize(1);
+        assertThat(entries.get(0).getRedactedText()).isEqualTo("[DELETED]");
+
+        var recordings = recordingRepository.findBySessionIdOrderByCreatedAtDesc("compliance-deletion-1");
+        assertThat(recordings).hasSize(1);
+        assertThat(recordings.get(0).getStorageUri()).isNull();
+    }
+
+    @Test
+    void requestDeletionRefusesAndRedactsNothingWhenTheSessionIsUnderLegalHold() {
+        CallSession session = new CallSession("compliance-deletion-hold", "+15557776666");
+        session.appendRedactedTranscript("customer", "This call is under a fraud investigation hold");
+        persistence.saveActive(session);
+        persistence.complete(session, Instant.now());
+        CallSessionRecord record = sessionRepository.findBySessionId("compliance-deletion-hold").orElseThrow();
+        record.setLegalHold(true);
+        sessionRepository.save(record);
+
+        int affected = complianceService.requestDeletion("compliance-deletion-hold");
+
+        assertThat(affected).isZero();
+        CallSessionRecord afterAttempt = sessionRepository.findBySessionId("compliance-deletion-hold").orElseThrow();
+        assertThat(afterAttempt.getCallerPhoneNumber()).isEqualTo("+15557776666");
+        assertThat(afterAttempt.getDeletionRequestedAt()).isNull();
+        var entries = transcriptRepository.findBySessionIdOrderBySequenceNumberAsc("compliance-deletion-hold");
+        assertThat(entries).hasSize(1);
+        assertThat(entries.get(0).getRedactedText()).isEqualTo("This call is under a fraud investigation hold");
+    }
+
+    @Test
+    void requestDeletionForAnUnknownSessionAffectsNothingRatherThanThrowing() {
+        assertThat(complianceService.requestDeletion("compliance-deletion-never-existed")).isZero();
+    }
+}

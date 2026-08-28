@@ -289,6 +289,25 @@ public class CallSessionRecord {
         return legalHold;
     }
 
+    public Instant getExportRequestedAt() {
+        return exportRequestedAt;
+    }
+
+    public Instant getDeletionRequestedAt() {
+        return deletionRequestedAt;
+    }
+
+    /** Found while wiring real deletion fulfillment (D2 in
+     * {@code docs/production-launch-roadmap.md}): {@code legalHold} had a getter and a real
+     * consumer ({@link #markDeletionRequested}'s own refusal check) but no way to ever become
+     * {@code true} anywhere in this codebase — the refusal path existed but could never actually
+     * trigger. This is the minimal completion needed to make that path real and testable; a real
+     * admin-facing "place this session on legal hold" endpoint (who can set it, an audit trail for
+     * when/why) is separate, not-yet-built scope this setter alone does not claim to cover. */
+    public void setLegalHold(boolean legalHold) {
+        this.legalHold = legalHold;
+    }
+
     public void applyRetentionUntil(Instant retentionUntil) {
         if (this.retentionUntil == null) {
             this.retentionUntil = retentionUntil;
@@ -305,6 +324,20 @@ public class CallSessionRecord {
         }
         this.deletionRequestedAt = requestedAt;
         return true;
+    }
+
+    /** The actual fulfillment half of a deletion request — {@link #markDeletionRequested} alone
+     * only timestamps that a request was received, which is what {@code ComplianceService} did
+     * before this existed (a real, previously-open gap: D2 in {@code docs/production-launch-roadmap.md}).
+     * Called only after {@code markDeletionRequested} returns {@code true} (never on a legal-hold
+     * session). {@code callerPhoneNumber}/{@code customerId} are {@code nullable = false} columns,
+     * so this overwrites them with a fixed tombstone rather than nulling them — irreversible, but
+     * the row itself (and its id, timestamps, and outcome fields) survives, matching the same
+     * "erase the personal data, keep the audit trail" shape {@code CallTranscriptEntry#redact}
+     * uses for the same reason. */
+    public void redactPii() {
+        this.callerPhoneNumber = "[DELETED]";
+        this.customerId = "[DELETED]";
     }
 
     public CallSession toCallSession(PersistedCallSessionState state) {

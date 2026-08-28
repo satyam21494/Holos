@@ -104,4 +104,13 @@ public class CallTranscriptEntry {
     public void markDeletionRequested(Instant requestedAt) {
         this.deletionRequestedAt = requestedAt;
     }
+
+    /** The actual fulfillment half of a deletion request — see {@code CallSessionRecord.redactPii}'s
+     * own javadoc for the full reasoning (D2 in {@code docs/production-launch-roadmap.md}).
+     * {@code redactedText} is {@code nullable = false}, so this overwrites it with a fixed
+     * tombstone rather than nulling it; the row (sequence number, speaker, timestamps) survives so
+     * a call's turn-by-turn shape stays intelligible in history even once its content is gone. */
+    public void redact() {
+        this.redactedText = "[DELETED]";
+    }
 }

@@ -1,0 +1,23 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!--
+  Otherwise identical to Spring Boot's own default logging bootstrap (base.xml: console/file
+  appenders, the LOG_LEVEL_PATTERN/PID/color conventions, the logging.pattern.level and
+  logging.level properties application.yml already sets). The one addition: the message conversion
+  words are overridden to PiiRedactingMessageConverter before base.xml's own appenders (which use
+  those conversion words in their pattern layouts) are defined. conversionRule declarations must
+  precede their use, which is why this file exists at all rather than relying on Spring Boot's
+  fully default, config-file-free logging setup. See PiiRedactingMessageConverter's own javadoc for
+  what this closes: agent.security.record-pii-in-logs previously had zero real consumers.
+-->
+<configuration>
+    <!-- All three of Logback's own aliases for the same MessageConverter. Spring Boot's default
+         CONSOLE_LOG_PATTERN/FILE_LOG_PATTERN use %m specifically, not %msg or %message, so missing
+         this one would have meant this override never actually applied to real log output despite
+         looking correct and compiling cleanly. Caught only by triggering a real request and
+         grepping the real log line for it, not by any test or by reading the XML. -->
+    <conversionRule conversionWord="m" converterClass="com.holos.observability.PiiRedactingMessageConverter"/>
+    <conversionRule conversionWord="msg" converterClass="com.holos.observability.PiiRedactingMessageConverter"/>
+    <conversionRule conversionWord="message" converterClass="com.holos.observability.PiiRedactingMessageConverter"/>
+
+    <include resource="org/springframework/boot/logging/logback/base.xml"/>
+</configuration>
