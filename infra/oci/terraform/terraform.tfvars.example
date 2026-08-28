@@ -29,7 +29,16 @@ postgres_host            = "replace-me"
 postgres_port            = 5432
 postgres_database        = "voice_agent"
 postgres_username        = "voice_agent"
-redis_host               = "replace-me"
-redis_port               = 6379
-kafka_bootstrap_servers  = "replace-me:9092"
-stream_pool_name         = "bank-voice-agent-events"
+
+# Only consumed by managed-services.tf's oci_psql_db_system resource when
+# create_managed_postgres = true above. Leave postgres_admin_password out of this file --
+# pass it as TF_VAR_postgres_admin_password or a CI secret, never committed here.
+postgres_db_version            = "16"
+postgres_shape                 = "PostgreSQL.VM.Standard.E4.Flex.2.32GB"
+postgres_backup_start          = "02:00"
+postgres_backup_retention_days = 30
+postgres_pitr_restore_days     = 7
+redis_host                     = "replace-me"
+redis_port                     = 6379
+kafka_bootstrap_servers        = "replace-me:9092"
+stream_pool_name               = "bank-voice-agent-events"

@@ -123,6 +123,46 @@ variable "postgres_username" {
   default = "voice_agent"
 }
 
+# The variables below configure the oci_psql_db_system resource itself (managed-services.tf),
+# consumed only when create_managed_postgres = true.
+
+variable "postgres_db_version" {
+  description = "Must be a version OCI Database with PostgreSQL actually supports -- 14, 15, or 16 as of this writing."
+  type        = string
+  default     = "16"
+}
+
+variable "postgres_shape" {
+  description = "A real OCI PostgreSQL shape name (distinct from Compute/OKE shape names), e.g. \"PostgreSQL.VM.Standard.E4.Flex.2.32GB\" -- verify against the current /shapes API output for the target region before applying, shape availability varies by region."
+  type        = string
+  default     = "PostgreSQL.VM.Standard.E4.Flex.2.32GB"
+}
+
+variable "postgres_admin_password" {
+  description = "The db system administrator password. Required (Terraform will fail at apply, not silently proceed) whenever create_managed_postgres = true. Pass via TF_VAR_postgres_admin_password or a CI secret, never committed to terraform.tfvars."
+  type        = string
+  sensitive   = true
+  default     = ""
+}
+
+variable "postgres_backup_start" {
+  description = "24-hour \"HH:MM\" UTC time the daily backup window starts, per OCI's own oci_psql_db_system example."
+  type        = string
+  default     = "02:00"
+}
+
+variable "postgres_backup_retention_days" {
+  description = "How many days a backup is retained after the db system itself is deleted -- the actual RPO-relevant knob. 30 matches infra/on-prem/backup.sh's own default retention for consistency across both deployment paths."
+  type        = number
+  default     = 30
+}
+
+variable "postgres_pitr_restore_days" {
+  description = "Point-in-time recovery window in days -- how far back a restore can target between daily backups, not just to the last daily snapshot. Keep independently verified against OCI's own documented maximum before relying on a value here for a real RPO commitment."
+  type        = number
+  default     = 7
+}
+
 variable "redis_host" {
   type    = string
   default = ""
