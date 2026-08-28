@@ -52,4 +52,27 @@ class DurableCallSessionPersistenceTest {
                 .extracting("sessionId")
                 .doesNotContain("durable-call-1");
     }
+
+    /** Proves the real wiring, not just {@link RedactedTextEncryptionConverter}'s own unit tests:
+     * {@code saveMissingTranscriptEntries} calls {@code ensureConfigured()} before writing any
+     * line, so a missing key surfaces here, at the service boundary, not as an opaque 500 from
+     * inside Hibernate. */
+    @Test
+    void savingATranscriptWithoutAConfiguredEncryptionKeyFailsClosed() {
+        String previousKey = System.getProperty("TRANSCRIPT_ENCRYPTION_KEY");
+        System.clearProperty("TRANSCRIPT_ENCRYPTION_KEY");
+        try {
+            CallSession session = new CallSession("durable-call-no-key", "+15551234567");
+            session.appendRedactedTranscript("customer", "Please block my card");
+
+            assertThat(org.assertj.core.api.Assertions.catchThrowable(() -> persistence.saveActive(session)))
+                    .isInstanceOf(TranscriptEncryptionUnavailableException.class);
+            assertThat(transcriptEntryRepository.findBySessionIdOrderBySequenceNumberAsc("durable-call-no-key"))
+                    .isEmpty();
+        } finally {
+            if (previousKey != null) {
+                System.setProperty("TRANSCRIPT_ENCRYPTION_KEY", previousKey);
+            }
+        }
+    }
 }

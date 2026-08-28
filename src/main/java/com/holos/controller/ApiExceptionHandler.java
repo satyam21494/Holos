@@ -10,6 +10,7 @@ import com.holos.vibe.VibeFlowGenerationStateException;
 import com.holos.vibe.VibeFlowGenerationUnavailableException;
 import com.holos.knowledgebase.UrlFetchException;
 import com.holos.provider.telephony.CredentialEncryptionUnavailableException;
+import com.holos.sessions.TranscriptEncryptionUnavailableException;
 import com.holos.tenant.context.TenantAccessDeniedException;
 import jakarta.persistence.EntityNotFoundException;
 import jakarta.validation.ConstraintViolationException;
@@ -150,6 +151,18 @@ public class ApiExceptionHandler {
         ProblemDetail problem =
                 ProblemDetail.forStatusAndDetail(HttpStatus.SERVICE_UNAVAILABLE, exception.getMessage());
         problem.setTitle("Credential encryption is not configured");
+        decorate(problem);
+        return problem;
+    }
+
+    /** 503, not 500: same reasoning as {@link #handleCredentialEncryptionUnavailable} -- the
+     * deployment is missing {@code TRANSCRIPT_ENCRYPTION_KEY}, not something the caller did
+     * wrong. */
+    @ExceptionHandler(TranscriptEncryptionUnavailableException.class)
+    ProblemDetail handleTranscriptEncryptionUnavailable(TranscriptEncryptionUnavailableException exception) {
+        ProblemDetail problem =
+                ProblemDetail.forStatusAndDetail(HttpStatus.SERVICE_UNAVAILABLE, exception.getMessage());
+        problem.setTitle("Transcript encryption is not configured");
         decorate(problem);
         return problem;
     }

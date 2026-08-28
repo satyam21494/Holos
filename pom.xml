@@ -247,6 +247,25 @@
                 <groupId>org.springframework.boot</groupId>
                 <artifactId>spring-boot-maven-plugin</artifactId>
             </plugin>
+            <!-- Fixed, non-secret, test-only keys for the two fail-closed encryption converters
+                 (EncryptedCredentialConverter, RedactedTextEncryptionConverter): both read these
+                 via System.getenv/getProperty directly, not Spring's Environment, since they're
+                 plain (non-Spring-managed) JPA @Converters. Set once here instead of relying on
+                 whichever test class happens to System.setProperty one first and leaks it forward
+                 to the rest of the fork: that worked by accident for
+                 PROVIDER_CREDENTIAL_ENCRYPTION_KEY before this, and would have been exactly as
+                 fragile for TRANSCRIPT_ENCRYPTION_KEY once RedactedTextEncryptionConverter also
+                 started failing closed. -->
+            <plugin>
+                <groupId>org.apache.maven.plugins</groupId>
+                <artifactId>maven-surefire-plugin</artifactId>
+                <configuration>
+                    <systemPropertyVariables>
+                        <PROVIDER_CREDENTIAL_ENCRYPTION_KEY>ZGV2LW9ubHkta2V5LW5vdC1mb3ItcHJvZHVjdGlvbiE=</PROVIDER_CREDENTIAL_ENCRYPTION_KEY>
+                        <TRANSCRIPT_ENCRYPTION_KEY>N6yArx7dCv467MLv4v2JWp4N/pCU68uwbGtX/AumeFs=</TRANSCRIPT_ENCRYPTION_KEY>
+                    </systemPropertyVariables>
+                </configuration>
+            </plugin>
             <!-- Compiles proto/media.proto (repo root, shared with media-runtime/) into the
                  generated gRPC Java stubs. See docs/holos-rebuild-plan.md §7. -->
             <plugin>
