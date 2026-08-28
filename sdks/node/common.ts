@@ -143,8 +143,14 @@ export const toPathString = function (url: URL) {
  * @export
  */
 export const createRequestFunction = function (axiosArgs: RequestArgs, globalAxios: AxiosInstance, BASE_PATH: string, configuration?: Configuration) {
-    return <T = unknown, R = AxiosResponse<T>>(axios: AxiosInstance = globalAxios, basePath: string = BASE_PATH) => {
+    // Explicit return type: newer axios ships an internal "unique symbol" branded type on
+    // AxiosInstance#request that TS can no longer infer through without this annotation (axios
+    // 1.6.1 -> 1.20.0 bump for the CVE remediation in docs/production-launch-roadmap.md's C3/F4).
+    return <T = unknown, R = AxiosResponse<T>>(axios: AxiosInstance = globalAxios, basePath: string = BASE_PATH): Promise<R> => {
         const axiosRequestArgs = {...axiosArgs.options, url: (axios.defaults.baseURL ? '' : configuration?.basePath ?? basePath) + axiosArgs.url};
-        return axios.request<T, R>(axiosRequestArgs);
+        // axios.request's own return type is branded through an internal AxiosResponseResult<...>
+        // type that doesn't structurally unify with this SDK's caller-supplied R -- the cast is
+        // the same shape as this generator's own upstream fix for the same axios typings change.
+        return axios.request<T, R>(axiosRequestArgs) as unknown as Promise<R>;
     };
 }

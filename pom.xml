@@ -7,7 +7,7 @@
     <parent>
         <groupId>org.springframework.boot</groupId>
         <artifactId>spring-boot-starter-parent</artifactId>
-        <version>3.3.5</version>
+        <version>3.5.16</version>
         <relativePath/>
     </parent>
 
@@ -23,7 +23,7 @@
              node_modules with no registry access). See the exec-maven-plugin block below. -->
         <frontend.skip>false</frontend.skip>
         <springdoc.version>2.6.0</springdoc.version>
-        <grpc.version>1.68.1</grpc.version>
+        <grpc.version>1.75.0</grpc.version>
         <protobuf.version>3.25.5</protobuf.version>
         <!-- Runtime protobuf-java version, deliberately newer than ${protobuf.version} (the protoc
              compiler used to generate media.proto's Java stubs). io.livekit:livekit-server's own
@@ -41,6 +41,29 @@
                 <groupId>com.google.protobuf</groupId>
                 <artifactId>protobuf-java</artifactId>
                 <version>${protobuf-java.runtime.version}</version>
+            </dependency>
+            <!-- The three overrides below are CVEs the spring-boot-starter-parent:3.5.16 BOM
+                 doesn't yet manage a fix for as of this pass (see docs/production-launch-roadmap.md
+                 C3/F4): pinned directly here rather than waiting on the next Boot patch release. -->
+            <dependency>
+                <!-- CVE-2026-59901, HIGH. BOM manages 4.1.135.Final; fixed in 4.1.136.Final. -->
+                <groupId>io.netty</groupId>
+                <artifactId>netty-codec</artifactId>
+                <version>4.1.137.Final</version>
+            </dependency>
+            <dependency>
+                <!-- CVE-2026-54291, HIGH. BOM manages 42.7.11; fixed in 42.7.12. -->
+                <groupId>org.postgresql</groupId>
+                <artifactId>postgresql</artifactId>
+                <version>42.7.13</version>
+            </dependency>
+            <dependency>
+                <!-- CVE-2025-14813, CRITICAL. Transitive via spring-security-saml2-service-provider
+                     -> opensaml-security-api, which still pins 1.72; not part of any Spring-managed
+                     BOM at all. Fixed in 1.80.2/1.81.1/1.84: pinned to latest stable. -->
+                <groupId>org.bouncycastle</groupId>
+                <artifactId>bcprov-jdk18on</artifactId>
+                <version>1.85.2</version>
             </dependency>
         </dependencies>
     </dependencyManagement>
