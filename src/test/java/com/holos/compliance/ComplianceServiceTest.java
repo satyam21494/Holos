@@ -163,4 +163,12 @@ class ComplianceServiceTest {
         assertThatThrownBy(() -> complianceService.placeLegalHold("compliance-hold-never-existed", "reason", "actor"))
                 .isInstanceOf(EntityNotFoundException.class);
     }
+
+    @Test
+    void reportSaysCallRecordingCaptureIsNotImplementedSoAZeroCountCantBeMisreadAsACleanBaseline() {
+        // No test seeds a CallRecordingMetadata row here on purpose -- the whole point of D4 is
+        // that "0 recordings" alone can't be told apart from "recording isn't built." The report
+        // has to say so explicitly rather than leaving that zero to be misread either way.
+        assertThat(complianceService.report().callRecordingCaptureImplemented()).isFalse();
+    }
 }

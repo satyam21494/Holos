@@ -44,10 +44,21 @@ public class ComplianceService {
                 recordingMetadataRepository.count(),
                 recordingMetadataRepository.countByConsentCaptured(true),
                 recordingMetadataRepository.countByEncryptedStorage(true),
+                CALL_RECORDING_CAPTURE_IMPLEMENTED,
                 outboxEventRepository.countByImmutableHashIsNotNull(),
                 outboxEventRepository.count()
         );
     }
+
+    /**
+     * Hardcoded {@code false}, not derived from any table: no code path today tells a telephony
+     * provider to actually record a call, so there is no "captured this many, of a real total"
+     * ratio to compute. Flip this to {@code true} only once real call recording is built (D4 in
+     * {@code docs/production-launch-roadmap.md}) -- until then it exists purely so
+     * {@link ComplianceReport#recordingMetadataEntries()} reading {@code 0} can't be misread as "no
+     * recordings happened" instead of "recording isn't built."
+     */
+    private static final boolean CALL_RECORDING_CAPTURE_IMPLEMENTED = false;
 
     /**
      * Actually fulfills the export, not just timestamps that one was requested — the previously
