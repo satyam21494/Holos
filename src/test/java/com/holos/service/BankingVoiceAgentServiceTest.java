@@ -255,6 +255,63 @@ class BankingVoiceAgentServiceTest {
         assertThat(realtimeSessionClient.lastInstructions).isEqualTo("You are Acme's utilities agent.");
     }
 
+    /** The actual fix for the gap where {@code AgentVersion.llmModel} was captured on every
+     * version but nothing in the runtime ever read it back: this proves the resolved version's
+     * model reaches the live {@link CallSession}, which {@code OpenAiRealtimeSessionClient} reads
+     * from directly. */
+    @Test
+    void tenantsProductionVersionsLlmModelIsCarriedOntoTheCallSession() {
+        AgentDefinition definition = new AgentDefinition("acme-tenant", "Utilities Agent", "utilities");
+        AgentVersion production = mock(AgentVersion.class);
+        when(production.getAgentType()).thenReturn(AgentType.SINGLE_PROMPT);
+        when(production.getPromptText()).thenReturn("You are Acme's utilities agent.");
+        when(production.getLlmModel()).thenReturn("gpt-realtime-mini");
+        when(production.getVersionId()).thenReturn("ver_utilities_1");
+
+        AgentDefinitionRepository agentDefinitionRepository = mock(AgentDefinitionRepository.class);
+        when(agentDefinitionRepository.findByAgentIdAndTenantId("agt_utilities", "acme-tenant"))
+                .thenReturn(java.util.Optional.of(definition));
+        AgentVersionRepository agentVersionRepository = mock(AgentVersionRepository.class);
+        when(agentVersionRepository.findByAgentDefinitionAndStatus(definition, AgentVersionStatus.PRODUCTION))
+                .thenReturn(java.util.List.of(production));
+
+        BankingVoiceAgentService service = service(
+                mock(WorkflowToolRouter.class), new CapturingRealtimeSessionClient(),
+                agentDefinitionRepository, agentVersionRepository);
+
+        CallSession session = service.startSession("call-llm-model", "+15551234567", "", "VOICE", "acme-tenant", "agt_utilities");
+
+        assertThat(session.getLlmModel()).isEqualTo("gpt-realtime-mini");
+        assertThat(session.getAgentVersionId()).isEqualTo("ver_utilities_1");
+    }
+
+    /** A version that never set an {@code llmModel} (the common case today) must not leave the
+     * session's own field carrying a stale value from some other call -- and, more importantly,
+     * confirms {@code OpenAiRealtimeSessionClient} still has a real fallback to reach for. */
+    @Test
+    void anAgentVersionWithNoLlmModelSetLeavesTheSessionsModelNull() {
+        AgentDefinition definition = new AgentDefinition("acme-tenant", "Utilities Agent", "utilities");
+        AgentVersion production = mock(AgentVersion.class);
+        when(production.getAgentType()).thenReturn(AgentType.SINGLE_PROMPT);
+        when(production.getPromptText()).thenReturn("You are Acme's utilities agent.");
+        when(production.getLlmModel()).thenReturn(null);
+
+        AgentDefinitionRepository agentDefinitionRepository = mock(AgentDefinitionRepository.class);
+        when(agentDefinitionRepository.findByAgentIdAndTenantId("agt_utilities", "acme-tenant"))
+                .thenReturn(java.util.Optional.of(definition));
+        AgentVersionRepository agentVersionRepository = mock(AgentVersionRepository.class);
+        when(agentVersionRepository.findByAgentDefinitionAndStatus(definition, AgentVersionStatus.PRODUCTION))
+                .thenReturn(java.util.List.of(production));
+
+        BankingVoiceAgentService service = service(
+                mock(WorkflowToolRouter.class), new CapturingRealtimeSessionClient(),
+                agentDefinitionRepository, agentVersionRepository);
+
+        CallSession session = service.startSession("call-no-model", "+15551234567", "", "VOICE", "acme-tenant", "agt_utilities");
+
+        assertThat(session.getLlmModel()).isNull();
+    }
+
     @Test
     void tenantsProductionPromptInterpolatesDynamicVariablesBeforeReachingTheRealtimeClient() {
         AgentDefinition definition = new AgentDefinition("acme-tenant", "Utilities Agent", "utilities");

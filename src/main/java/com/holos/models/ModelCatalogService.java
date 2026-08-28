@@ -63,18 +63,18 @@ public class ModelCatalogService {
                                 OPENAI, "gpt-realtime-1.5", "GPT Realtime 1.5",
                                 SPEECH_TO_SPEECH, LIVE,
                                 new CostPerMinuteEstimate(0.06, 0.11, OPENAI_REALTIME_SOURCE),
-                                "Holos's actual default today (agent.realtime.openai-model), set once "
-                                        + "platform-wide via REALTIME_PROVIDER=openai -- not yet selectable "
-                                        + "per tenant or per agent despite AgentVersion.llmModel existing as "
-                                        + "a field; nothing in the runtime reads that column yet."
+                                "Holos's platform-wide default (agent.realtime.openai-model) when an "
+                                        + "agent version sets no llmModel of its own -- OpenAiRealtimeSessionClient "
+                                        + "reads AgentVersion.llmModel via CallSession.getLlmModel() first and "
+                                        + "only falls back to this when that's unset."
                         ),
                         new ModelCatalogEntry(
                                 OPENAI, "gpt-realtime-mini", "GPT Realtime Mini",
-                                SPEECH_TO_SPEECH, PLANNED,
+                                SPEECH_TO_SPEECH, LIVE,
                                 new CostPerMinuteEstimate(0.02, 0.05, OPENAI_REALTIME_MINI_SOURCE),
-                                "Reachable today only by changing the platform-wide "
-                                        + "OPENAI_REALTIME_MODEL env var (same single-model-for-everyone "
-                                        + "limitation as gpt-realtime-1.5 above) -- not yet a per-tenant choice."
+                                "Selectable per agent version via its own llmModel field -- "
+                                        + "OpenAiRealtimeSessionClient.resolveModel uses whatever string a "
+                                        + "version sets, not just the platform default."
                         ),
                         new ModelCatalogEntry(
                                 OPENAI, "gpt-5", "GPT-5",
