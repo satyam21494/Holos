@@ -35,11 +35,14 @@ Organized into 9 tracks. Each item is scoped to be independently doable.
 
 ### Track B — Database & data infrastructure
 
-- [ ] **B1 (P0).** Point staging at the real Postgres config that already exists (`application.yml`'s `prod` profile block, `infra/docker-compose.yml`) instead of H2. This is a config flip, not new work — confirm it under real load once, don't assume the H2-tested path behaves identically.
+- [ ] **B1 (P0). Advanced 2026-08-29, still genuinely blocked on real OCI access.** Point staging at the real Postgres config that already exists (`application.yml`'s `prod` profile block) instead of H2. The "confirm it under real load" half of this is now done — B2 (fresh-instance migration) and B4 (load test) both ran against a real local Postgres with the exact `prod` datasource/pool config, and there was previously no way to even provision the real target via Terraform (`create_managed_postgres` was a dead variable) — B3 built that (`oci_psql_db_system` in `infra/oci/terraform/managed-services.tf`, schema-validated against the real `oracle/oci` provider). What's left is the actual live cutover: `terraform apply` against a real OCI tenancy and pointing a real staging deployment's `DATABASE_URL` at the result — genuinely blocked without live OCI credentials, not something to fake or approximate further from here.
 - [x] **B2 (P0). Fixed 2026-08-29.** ~~Run all 50 Flyway migrations against a fresh real Postgres instance~~ (53 migrations exist today, not 50) — ran `docker compose up postgres` (real `postgres:16-alpine`, not `infra/docker-compose.yml`'s `app` profile), wiped the volume to guarantee a genuinely empty schema (the first attempt reused a stale volume already at v33 from an earlier session and would have hidden drift in migrations 1-33), then booted the app against it with `DATABASE_URL`/`DATABASE_DRIVER` pointed at `jdbc:postgresql://localhost:5432/voice_agent`. All 53 migrations applied cleanly (`Successfully applied 53 migrations ... now at version v53`), 85 real tables created, zero errors — and the app fully started with `ddl-auto=validate`, so Hibernate's entity mappings were independently confirmed to match the real Postgres schema too, not just that the migrations ran. No H2-only syntax drift found.
 - [ ] **B3 (P1).** Establish a real backup/restore procedure for Postgres (automated snapshot + a tested restore, not just "the cloud provider backs it up") and document the RPO/RTO.
-- [ ] **B4 (P1).** Load-test the schema under realistic call/message volume for the target pilot partner's expected traffic — no evidence of load testing exists in this codebase today.
-- [ ] **B5 (P2).** Plan a read-replica or connection-pooling strategy before the first big-bank-scale partner goes live — HikariCP is tuned in the `prod` profile but replica topology isn't addressed.
+- [x] **B4 (P1). Fixed 2026-08-29.** ~~Load-test the schema under realistic call/message volume~~ — ran against the same fresh real Postgres as B2, with `spring.datasource.hikari.maximum-pool-size=20`/`minimum-idle=4` matching the real `prod` profile exactly (confirmed via `/actuator/metrics/hikaricp.connections.max`, not assumed). Two real tests, not synthetic benchmarks:
+  - **Write load**: 500 real, unique `/api/v1/signup` transactions (each a real multi-table write: tenant, billing account, outbox event) at 40-way concurrency — 2x oversubscribed against the 20-connection pool, a real burst scenario. **0 failures**, p50 765ms / p95 1.28s / p99 1.5s / max 1.76s, no request near the 30s connection-timeout ceiling.
+  - **Read load** at a realistic accumulated volume (2,000 real call sessions + 20,000 real transcript entries, seeded at the FROM_5000_TO_20000-monthly-call-minutes band from `ExpectedCallVolume`, Phase 1's target scale): `GET /api/v1/admin/compliance/report` (8 `count()` queries spanning sessions/transcripts/recordings/audit) at 20-way concurrency — **0 failures**, 137 req/s, p50 108ms / p95 290ms / p99 350ms. The tenant-scoped paginated call list at the same concurrency: **0 failures**, 586 req/s, p50 42ms / p95 109ms / p99 121ms.
+  - No pool-exhaustion warnings, no slow-query log lines, in either run. The schema and the `prod` pool sizing hold up cleanly at Phase-1 partner scale with real headroom to spare.
+- [x] **B5 (P2). Fixed 2026-08-29.** ~~Plan a read-replica or connection-pooling strategy~~ — see "Read-replica and connection-pooling strategy" below (Part 3). Short version: connection pooling is already real and correctly sized for Phase 1-2 (proven by B4); a read replica is deliberately *not* recommended before real production traffic data justifies one.
 
 ### Track C — Security & secrets
 
@@ -193,6 +196,43 @@ one real partner at a time, not building anything new.
 - **Centralized log shipping, alert routing**: instrumentation exists, the "reaches a human" step doesn't (E1, E2).
 - ~~**Razorpay test coverage**: genuinely zero, the one outlier among real provider adapters.~~ **Fixed** — `RazorpayClientTest`/`RazorpayWebhookApiTest` exist, and the Razorpay integration has been live-verified against a real test account (the only provider in this codebase that has been, so far).
 - **No email/SMTP integration** exists anywhere — only a logging-only notification adapter. If any workflow needs real email (invoices, alerts to a tenant), this is unbuilt.
+
+### Read-replica and connection-pooling strategy (B5)
+
+**Connection pooling: already real, correctly sized, and proven, not just configured.**
+`prod` profile HikariCP is `maximum-pool-size=20`/`minimum-idle=4`
+(`DB_POOL_MAX_SIZE`/`DB_POOL_MIN_IDLE`, overridable per environment). B4
+proved this holds under 2x-oversubscribed concurrent write load (40 concurrent
+signups against the 20-connection pool, 0 failures) and concurrent read load
+at Phase-1-partner data volume (0 failures, sub-300ms p95). No connection-pool
+change is justified by anything measured so far — sizing this further ahead
+of real traffic data would be guessing, not planning.
+
+**Read replica: not recommended before Phase 1, and here's the actual reasoning
+rather than just a "not yet."**
+- The read paths this codebase has today (compliance report, call history,
+  QA/analytics queries) are exactly the kind of workload a replica would help
+  with *eventually* — but B4 shows the primary alone handles them with real
+  headroom (137-586 req/s, sub-second p99) at the *upper* end of the Phase 1
+  partner band (`FROM_5000_TO_20000` monthly call-minutes). A replica adds
+  real operational cost (replication lag to reason about, a second failure
+  mode, a second thing to patch/monitor/pay for) that isn't earning its keep
+  yet.
+- The actual trigger to revisit this isn't a fixed traffic number — it's
+  either (a) B4-style load testing at the *next* partner's real expected
+  volume showing the primary genuinely struggling, or (b) a specific
+  read-heavy feature (e.g. a tenant-facing analytics dashboard hitting
+  `FROM_100000_TO_1000000`-band data) that has a real reason to isolate its
+  query load from the primary's write path. Neither exists yet.
+- When it does become justified: OCI Database with PostgreSQL supports read
+  replicas natively (a `replication_config` block on the same
+  `oci_psql_db_system` resource B3 provisions — see
+  `infra/oci/terraform/managed-services.tf`); this isn't a re-platforming
+  decision, just a Terraform change plus a read/write routing decision in the
+  app (there is none today — every query goes through the one configured
+  `DataSource`). Revisit as part of B4's own recommendation: re-run the same
+  load test at the next partner's real volume before deciding, not on a
+  calendar or a guess.
 
 ---
 

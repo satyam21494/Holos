@@ -11,12 +11,26 @@ needed to run the platform on Oracle Kubernetes Engine (OKE).
 - OKE cluster with private worker nodes.
 - OCI Load Balancer for HTTPS and WebSocket traffic.
 - Optional OCI Streaming stream pool for Kafka-compatible audit events.
-- Integration points for OCI PostgreSQL, OCI Cache, OCI Vault, Object Storage,
-  and OCI Logging.
+- Optional OCI Database with PostgreSQL system (`create_managed_postgres`),
+  private-subnet-only, with a real daily backup policy and point-in-time
+  recovery window (see "Managed Postgres backup and recovery" below) — not
+  the app's own `docker-compose.yml`/`infra/on-prem` Postgres, which is
+  local-dev/self-hosted only.
+- Integration points for OCI Cache, OCI Vault, Object Storage, and OCI Logging.
 
-The PostgreSQL and Redis values are intentionally external inputs for now. Set
-`create_managed_postgres` and `create_managed_redis` only after the target OCI
-shapes, private endpoints, backups, and network security policies are approved.
+The Redis value is still an external input for now — `create_managed_redis`
+exists as a variable but nothing yet provisions OCI Cache from it, the same
+gap `create_managed_postgres` had until this pass; that remains open,
+separate follow-up work (Track B in `docs/production-launch-roadmap.md` is
+Postgres-only). Set `create_managed_postgres` to `true` once the target OCI
+shape, private endpoint design, and backup policy defaults in
+`terraform.tfvars.example` have been reviewed for the actual target region —
+`postgres_shape`'s default in particular should be checked against that
+region's real `/shapes` output before applying, shape availability varies by
+region and was not independently verified against a real OCI tenancy in this
+pass (no live OCI credentials were available to do so; the resource's schema
+was verified against the real `oracle/oci` provider via `terraform validate`
+instead).
 
 ## Prerequisites
 
@@ -51,6 +65,49 @@ terraform -chdir=infra/oci/terraform apply -var-file=terraform.tfvars
 Before using CI for production, configure the Terraform state in OCI Object
 Storage using the S3-compatible backend or another approved remote backend.
 Do not use a local runner state for concurrent production changes.
+
+## Managed Postgres backup and recovery
+
+Once `create_managed_postgres = true`, `managed-services.tf` provisions a real
+OCI Database with PostgreSQL system (`oci_psql_db_system`) in the private
+subnet, with a backup policy configured — not left at whatever OCI defaults
+to, and not "the cloud provider backs it up" left unconfigured (the previous
+state of this file: `create_managed_postgres` existed as a variable with
+nothing that ever consumed it).
+
+**What's actually configured** (`terraform.tfvars.example` defaults, override
+per-environment):
+- **Daily backups**, starting `02:00` UTC (`postgres_backup_start`).
+- **30-day retention** after the db system is deleted (`postgres_backup_retention_days`)
+  — matches `infra/on-prem/backup.sh`'s own default retention, so both
+  deployment paths carry the same stated policy rather than two different
+  numbers with no reason for the difference.
+- **7-day point-in-time recovery window** (`postgres_pitr_restore_days`) — a
+  restore can target any point in the last 7 days, not just the last daily
+  snapshot.
+
+**RPO/RTO, stated plainly, not assumed:**
+- **RPO ≈ up to 24 hours** between daily backups for a disaster that needs a
+  full restore-from-backup; **RPO ≈ seconds-to-minutes** for anything covered
+  by the PITR window instead (i.e. almost everything short of losing the
+  backup service itself), since PITR replays the write-ahead log up to the
+  requested timestamp rather than only landing on the last snapshot.
+- **RTO is not yet measured against a real OCI restore.** Unlike B2 (Flyway
+  migrations) and the `infra/on-prem/backup.sh`/`restore.sh` pair, this
+  policy was verified for correctness (`terraform validate` against the real
+  `oracle/oci` v8.23.0 provider schema — every argument name and nested block
+  here is confirmed to match, not guessed) but **not** exercised against a
+  live db system, since no OCI tenancy credentials were available in this
+  pass. Before relying on this for a real RPO/RTO commitment to a partner,
+  actually provision a test db system, trigger a restore (`oci_psql_backup`
+  or the PITR path), and time it — the same "verify against the real thing,
+  not just the config" discipline this session applied everywhere else it had
+  live credentials to do so.
+- `postgres_shape`'s default (`PostgreSQL.VM.Standard.E4.Flex.2.32GB`) should
+  be checked against the target region's real `/shapes` API output before the
+  first apply — shape availability varies by OCI region and this default was
+  taken from Oracle's own published example, not confirmed available in
+  `ap-mumbai-1` specifically.
 
 ## OKE deployment
 

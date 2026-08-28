@@ -27,3 +27,12 @@ output "private_subnet_id" {
 output "stream_pool_id" {
   value = try(oci_streaming_stream_pool.events[0].id, null)
 }
+
+output "managed_postgres_db_system_id" {
+  value = try(oci_psql_db_system.postgres[0].id, null)
+}
+
+output "managed_postgres_endpoint" {
+  description = "Copy fqdn/port into postgres_host/postgres_port (or production.env's POSTGRES_HOST/POSTGRES_PORT) once created -- Terraform provisions the db system, the app still reads its connection details from env vars, not from Terraform state directly."
+  value       = try(data.oci_psql_db_system_connection_detail.postgres[0].primary_db_endpoint, null)
+}
