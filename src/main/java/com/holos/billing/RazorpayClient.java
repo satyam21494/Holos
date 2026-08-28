@@ -76,7 +76,12 @@ public class RazorpayClient {
         body.put("currency", currency);
         body.put("description", description);
         if (notes != null && !notes.isBlank()) {
-            body.put("notes", notes);
+            // Razorpay's own API rejects a plain string here with 400 BAD_REQUEST_ERROR
+            // ("Notes should be provided as a dictionary") -- confirmed against the real test API,
+            // not assumed. `notes` is free text describing the metered usage behind this invoice
+            // (see BillingInvoiceService.generateInvoice), so it goes under one fixed key rather
+            // than being parsed into multiple note entries.
+            body.put("notes", Map.of("usage", notes));
         }
 
         JsonNode response = send("POST", "/v1/invoices", body);

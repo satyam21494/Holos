@@ -100,7 +100,10 @@ class RazorpayClientTest {
                 .contains("\"customer_id\":\"cust_live1\"")
                 .contains("\"amount\":499900")
                 .contains("\"currency\":\"INR\"")
-                .contains("\"notes\":\"STT: 120 min; LLM: 4200 tokens\"");
+                // Razorpay's own API rejects a plain string here (confirmed against the live API:
+                // 400 BAD_REQUEST_ERROR "Notes should be provided as a dictionary") -- must be an
+                // object.
+                .contains("\"notes\":{\"usage\":\"STT: 120 min; LLM: 4200 tokens\"}");
     }
 
     @Test
