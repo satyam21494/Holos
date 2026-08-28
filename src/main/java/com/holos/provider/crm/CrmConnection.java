@@ -17,11 +17,13 @@ import java.util.Objects;
  * codebase infers from {@code TenantMarketProfile} the way SMS/WhatsApp carrier selection is.
  *
  * <p>{@link #secondaryCredential} and {@link #apiDomain} carry different real meanings per
- * {@link #provider} — see the migration that created this table for the full mapping. Most
- * notably: a {@link CrmProvider#SALESFORCE} connection requires {@link #secondaryCredential} to
- * name a real, org-admin-provisioned External ID field API name (e.g. {@code Phone_Number__c}) —
- * Salesforce's upsert-by-external-id endpoint has no built-in phone-number match, unlike Zoho's
- * {@code duplicate_check_fields} or LeadSquared's default email/phone matching.
+ * {@link #provider} — see the migration that created this table for the full mapping.
+ * {@link #secondaryCredential} is LeadSquared's secretKey; unused for Zoho/HubSpot/Salesforce, all
+ * three of which resolve an existing record by searching/querying a standard phone field (Zoho's
+ * {@code Leads/search}, HubSpot's CRM Search API, Salesforce's ordinary SOQL {@code query}) rather
+ * than an upsert-by-special-field call that would need the tenant's own CRM admin to pre-configure
+ * something beyond an access token — see each client's own javadoc for why that upsert-shaped
+ * alternative was deliberately not used.
  */
 @Entity
 @Table(name = "crm_connection")
@@ -47,6 +49,16 @@ public class CrmConnection {
     @Column(name = "api_domain", length = 500)
     private String apiDomain;
 
+    /** Provider-specific, optional config beyond the three fields above — currently only
+     * LeadSquared uses it: the numeric {@code ActivityEvent} code (from LeadSquared's own
+     * {@code ActivityTypes.Get} API or Settings > Customization > Custom Activities & Scores) that
+     * {@link LeadSquaredCrmClient} posts call/message summaries under. Genuinely per-account, not a
+     * constant Holos can hardcode — see the migration that added this column. Null means
+     * {@link LeadSquaredCrmClient} upserts the lead but skips activity logging, matching this
+     * class's existing behavior before this field existed. */
+    @Column(name = "activity_config", length = 200)
+    private String activityConfig;
+
     @Column(nullable = false)
     private boolean enabled;
 
@@ -63,11 +75,23 @@ public class CrmConnection {
             String secondaryCredential,
             String apiDomain
     ) {
+        this(tenantId, provider, accessToken, secondaryCredential, apiDomain, null);
+    }
+
+    public CrmConnection(
+            String tenantId,
+            CrmProvider provider,
+            String accessToken,
+            String secondaryCredential,
+            String apiDomain,
+            String activityConfig
+    ) {
         this.tenantId = Objects.requireNonNull(tenantId, "tenantId");
         this.provider = Objects.requireNonNull(provider, "provider");
         this.accessToken = Objects.requireNonNull(accessToken, "accessToken");
         this.secondaryCredential = secondaryCredential;
         this.apiDomain = apiDomain;
+        this.activityConfig = activityConfig;
         this.enabled = true;
     }
 
@@ -102,6 +126,10 @@ public class CrmConnection {
 
     public String getApiDomain() {
         return apiDomain;
+    }
+
+    public String getActivityConfig() {
+        return activityConfig;
     }
 
     public boolean isEnabled() {

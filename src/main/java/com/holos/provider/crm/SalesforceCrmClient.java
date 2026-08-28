@@ -16,16 +16,22 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Component;
 
 /**
- * Salesforce's real REST API — {@code PATCH /services/data/v{version}/sobjects/Lead/{externalIdField}/{externalIdValue}}
- * (the other Global leg of {@link TenantRoutedCrmSyncPort}, alongside {@link HubSpotCrmClient}).
+ * Salesforce's real REST API — SOQL-query-then-create-or-update against
+ * {@code /services/data/v{version}/sobjects/Lead} (the other Global leg of
+ * {@link TenantRoutedCrmSyncPort}, alongside {@link HubSpotCrmClient}).
  *
- * <p><b>A real, named prerequisite, not silently assumed.</b> Salesforce's "sObject Rows by
- * External ID" upsert resource has no built-in phone-number match the way Zoho's
- * {@code duplicate_check_fields} or LeadSquared's default matching do — it upserts strictly by a
- * custom field the org admin has already created and marked "External ID" (e.g.
- * {@code Phone_Number__c}), confirmed against Salesforce's own published REST API reference.
- * {@link CrmConnection#getSecondaryCredential()} must name that field's real API name; there is no
- * safe default to fall back to, since Salesforce ships no such field out of the box.
+ * <p>Deliberately not Salesforce's "sObject Rows by External ID" upsert resource, despite that
+ * being the more obvious "upsert" call — confirmed by reading Salesforce's own docs that it has no
+ * built-in phone-number match; it upserts strictly by a custom field the tenant's own org admin
+ * would have to create and mark "External ID" first (e.g. {@code Phone_Number__c}), since
+ * Salesforce ships no such field out of the box. That's a real prerequisite beyond an access
+ * token — exactly what a tenant bringing only their own token should never have to do. Standard
+ * SOQL has no such requirement: {@code Phone} is a real standard field on every Lead, queryable via
+ * the ordinary {@code /services/data/v{version}/query} resource with no org-side setup at all. So
+ * this client queries {@code SELECT Id FROM Lead WHERE Phone = '...'} first, then creates or
+ * updates by the real record id the query returns — {@code POST .../sobjects/Lead} to create,
+ * {@code PATCH .../sobjects/Lead/{id}} to update, both Salesforce's standard single-object
+ * endpoints, both confirmed against Salesforce's own published REST API reference.
  */
 @Component
 public class SalesforceCrmClient {
@@ -57,9 +63,7 @@ public class SalesforceCrmClient {
     }
 
     private String upsertLead(HttpClient client, CrmConnection connection, CrmInteraction interaction) {
-        String externalIdField = connection.getSecondaryCredential();
-        String endpoint = "%s/services/data/%s/sobjects/Lead/%s/%s".formatted(
-                resolveBaseUrl(connection), API_VERSION, externalIdField, encode(interaction.customerPhoneNumber()));
+        String existingId = queryLeadIdByPhone(client, connection, interaction);
 
         Map<String, Object> record = new LinkedHashMap<>();
         record.put("LastName", interaction.customerName() == null || interaction.customerName().isBlank()
@@ -67,27 +71,33 @@ public class SalesforceCrmClient {
         record.put("Company", "Unknown");
         record.put("Phone", interaction.customerPhoneNumber());
 
-        HttpResponse<String> response = send(client, "PATCH", endpoint, record, connection);
-        if (response.statusCode() == 204) {
-            // Update: Salesforce returns no body, so the lead id has to come from a follow-up
-            // lookup by the same external id -- the one extra call this shape requires.
-            return lookupLeadId(client, connection, externalIdField, interaction);
+        if (existingId != null) {
+            String endpoint = "%s/services/data/%s/sobjects/Lead/%s"
+                    .formatted(resolveBaseUrl(connection), API_VERSION, existingId);
+            send(client, "PATCH", endpoint, record, connection);
+            return existingId;
         }
+
+        String endpoint = "%s/services/data/%s/sobjects/Lead".formatted(resolveBaseUrl(connection), API_VERSION);
+        HttpResponse<String> response = send(client, "POST", endpoint, record, connection);
         try {
             return objectMapper.readTree(response.body()).path("id").asText();
         } catch (IOException ex) {
-            throw new IllegalStateException("Unable to parse Salesforce upsert response", ex);
+            throw new IllegalStateException("Unable to parse Salesforce create response", ex);
         }
     }
 
-    private String lookupLeadId(HttpClient client, CrmConnection connection, String externalIdField, CrmInteraction interaction) {
-        String endpoint = "%s/services/data/%s/sobjects/Lead/%s/%s".formatted(
-                resolveBaseUrl(connection), API_VERSION, externalIdField, encode(interaction.customerPhoneNumber()));
+    private String queryLeadIdByPhone(HttpClient client, CrmConnection connection, CrmInteraction interaction) {
+        String soql = "SELECT Id FROM Lead WHERE Phone = '%s' LIMIT 1".formatted(escapeSoql(interaction.customerPhoneNumber()));
+        String endpoint = "%s/services/data/%s/query?q=%s"
+                .formatted(resolveBaseUrl(connection), API_VERSION, encode(soql));
         HttpResponse<String> response = send(client, "GET", endpoint, null, connection);
         try {
-            return objectMapper.readTree(response.body()).path("Id").asText();
+            JsonNode json = objectMapper.readTree(response.body());
+            JsonNode records = json.path("records");
+            return records.isArray() && !records.isEmpty() ? records.get(0).path("Id").asText() : null;
         } catch (IOException ex) {
-            throw new IllegalStateException("Unable to parse Salesforce lookup response", ex);
+            throw new IllegalStateException("Unable to parse Salesforce query response", ex);
         }
     }
 
@@ -135,6 +145,12 @@ public class SalesforceCrmClient {
 
     private String encode(String value) {
         return URLEncoder.encode(value == null ? "" : value, StandardCharsets.UTF_8);
+    }
+
+    /** SOQL string literals escape a single quote as {@code \'} — the customer phone number is the
+     * only caller-influenced value ever interpolated into a SOQL string here. */
+    private String escapeSoql(String value) {
+        return value == null ? "" : value.replace("\\", "\\\\").replace("'", "\\'");
     }
 
     private String errorMessage(int statusCode, String body) {

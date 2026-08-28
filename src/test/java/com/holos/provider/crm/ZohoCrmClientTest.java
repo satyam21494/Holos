@@ -13,19 +13,21 @@ import java.net.InetSocketAddress;
 import java.nio.charset.StandardCharsets;
 import java.time.Instant;
 import java.util.List;
+import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.concurrent.atomic.AtomicReference;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 
 /** Against a real local {@code HttpServer}, not a mock — the same "test the wire contract, not a
- * reimplementation" discipline every other HTTP client in this codebase already follows. */
+ * reimplementation" discipline every other HTTP client in this codebase already follows.
+ * Search-then-create-or-update now, not {@code duplicate_check_fields} upsert (see
+ * {@link ZohoCrmClient}'s own javadoc for why: that endpoint needs a tenant-side unique-field
+ * pre-configuration a token-only integration should never require). */
 class ZohoCrmClientTest {
 
     private HttpServer server;
     private String baseUrl;
-    private final List<String> receivedPaths = new java.util.concurrent.CopyOnWriteArrayList<>();
-    private final List<String> receivedBodies = new java.util.concurrent.CopyOnWriteArrayList<>();
     private final ObjectMapper objectMapper = new ObjectMapper();
 
     @BeforeEach
@@ -39,15 +41,22 @@ class ZohoCrmClientTest {
     }
 
     @Test
-    void syncUpsertsTheLeadByMobileThenAddsANote() throws Exception {
-        AtomicReference<String> receivedAuth = new AtomicReference<>();
+    void syncCreatesANewLeadWhenSearchFindsNoExistingOne() throws Exception {
+        List<String> paths = new CopyOnWriteArrayList<>();
+        AtomicReference<String> createBody = new AtomicReference<>();
         server.createContext("/", exchange -> {
-            receivedPaths.add(exchange.getRequestURI().getPath());
-            receivedBodies.add(readBody(exchange.getRequestBody()));
-            receivedAuth.set(exchange.getRequestHeaders().getFirst("Authorization"));
-            byte[] payload = ("{\"data\":[{\"code\":\"SUCCESS\",\"action\":\"insert\","
-                    + "\"details\":{\"id\":\"5725767000000524157\"},\"status\":\"success\"}]}")
-                    .getBytes(StandardCharsets.UTF_8);
+            String path = exchange.getRequestURI().getPath();
+            paths.add(path);
+            String responseBody;
+            if (path.endsWith("/search")) {
+                responseBody = "{\"data\":[]}";
+            } else if (path.endsWith("/Notes")) {
+                responseBody = "{\"data\":[{\"code\":\"SUCCESS\"}]}";
+            } else {
+                createBody.set(readBody(exchange.getRequestBody()));
+                responseBody = "{\"data\":[{\"code\":\"SUCCESS\",\"details\":{\"id\":\"5725767000000524157\"}}]}";
+            }
+            byte[] payload = responseBody.getBytes(StandardCharsets.UTF_8);
             exchange.sendResponseHeaders(200, payload.length);
             try (OutputStream out = exchange.getResponseBody()) {
                 out.write(payload);
@@ -61,18 +70,91 @@ class ZohoCrmClientTest {
         client.sync(connection, new CrmInteraction(
                 "acme-bank", "+919000000000", "Priya", "Balance inquiry, verified via OTP", Instant.now()));
 
-        assertThat(receivedPaths).containsExactly("/crm/v6/Leads/upsert", "/crm/v6/Leads/5725767000000524157/Notes");
-        assertThat(receivedAuth.get()).isEqualTo("Zoho-oauthtoken zoho-token");
-        assertThat(receivedBodies.get(0))
+        assertThat(paths).anyMatch(p -> p.contains("/Leads/search"));
+        assertThat(paths).contains("/crm/v6/Leads", "/crm/v6/Leads/5725767000000524157/Notes");
+        assertThat(createBody.get())
                 .contains("\"Mobile\":\"+919000000000\"")
                 .contains("\"Last_Name\":\"Priya\"")
-                .contains("\"duplicate_check_fields\":[\"Mobile\"]");
-        assertThat(receivedBodies.get(1)).contains("\"Note_Content\":\"Balance inquiry, verified via OTP\"");
+                .doesNotContain("duplicate_check_fields");
+    }
+
+    @Test
+    void syncUpdatesTheExistingLeadWhenSearchFindsOne() throws Exception {
+        List<String> paths = new CopyOnWriteArrayList<>();
+        AtomicReference<String> updateBody = new AtomicReference<>();
+        server.createContext("/", exchange -> {
+            String path = exchange.getRequestURI().getPath();
+            paths.add(path);
+            String responseBody;
+            if (path.endsWith("/search")) {
+                responseBody = "{\"data\":[{\"id\":\"5725767000000999999\"}]}";
+            } else if (path.endsWith("/Notes")) {
+                responseBody = "{\"data\":[{\"code\":\"SUCCESS\"}]}";
+            } else {
+                updateBody.set(readBody(exchange.getRequestBody()));
+                responseBody = "{\"data\":[{\"code\":\"SUCCESS\",\"details\":{\"id\":\"5725767000000999999\"}}]}";
+            }
+            byte[] payload = responseBody.getBytes(StandardCharsets.UTF_8);
+            exchange.sendResponseHeaders(200, payload.length);
+            try (OutputStream out = exchange.getResponseBody()) {
+                out.write(payload);
+            }
+        });
+        server.start();
+        resolveBaseUrl();
+        ZohoCrmClient client = new ZohoCrmClient(objectMapper, baseUrl);
+        CrmConnection connection = new CrmConnection("acme-bank", CrmProvider.ZOHO, "zoho-token", null, baseUrl);
+
+        client.sync(connection, new CrmInteraction(
+                "acme-bank", "+919000000000", "Priya", "Second call", Instant.now()));
+
+        assertThat(paths).contains("/crm/v6/Leads/5725767000000999999", "/crm/v6/Leads/5725767000000999999/Notes");
+        assertThat(updateBody.get()).contains("\"Mobile\":\"+919000000000\"");
+    }
+
+    @Test
+    void aBareNoContentSearchResponseIsTreatedAsNoExistingLead() throws Exception {
+        List<String> paths = new CopyOnWriteArrayList<>();
+        server.createContext("/", exchange -> {
+            String path = exchange.getRequestURI().getPath();
+            paths.add(path);
+            if (path.endsWith("/search")) {
+                exchange.sendResponseHeaders(204, -1);
+                exchange.close();
+                return;
+            }
+            String responseBody = path.endsWith("/Notes")
+                    ? "{\"data\":[{\"code\":\"SUCCESS\"}]}"
+                    : "{\"data\":[{\"code\":\"SUCCESS\",\"details\":{\"id\":\"new-lead-id\"}}]}";
+            byte[] payload = responseBody.getBytes(StandardCharsets.UTF_8);
+            exchange.sendResponseHeaders(200, payload.length);
+            try (OutputStream out = exchange.getResponseBody()) {
+                out.write(payload);
+            }
+        });
+        server.start();
+        resolveBaseUrl();
+        ZohoCrmClient client = new ZohoCrmClient(objectMapper, baseUrl);
+        CrmConnection connection = new CrmConnection("acme-bank", CrmProvider.ZOHO, "zoho-token", null, baseUrl);
+
+        client.sync(connection, new CrmInteraction(
+                "acme-bank", "+919000000000", "Priya", "summary", Instant.now()));
+
+        assertThat(paths).contains("/crm/v6/Leads");
     }
 
     @Test
     void syncThrowsOnANonSuccessStatusInsteadOfSilentlyFailing() throws Exception {
         server.createContext("/", exchange -> {
+            String path = exchange.getRequestURI().getPath();
+            if (path.endsWith("/search")) {
+                byte[] payload = "{\"data\":[]}".getBytes(StandardCharsets.UTF_8);
+                exchange.sendResponseHeaders(200, payload.length);
+                try (OutputStream out = exchange.getResponseBody()) {
+                    out.write(payload);
+                }
+                return;
+            }
             byte[] payload = "{\"data\":[{\"message\":\"invalid mobile number\"}]}".getBytes(StandardCharsets.UTF_8);
             exchange.sendResponseHeaders(400, payload.length);
             try (OutputStream out = exchange.getResponseBody()) {

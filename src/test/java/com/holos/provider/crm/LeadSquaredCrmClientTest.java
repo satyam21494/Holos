@@ -12,6 +12,8 @@ import java.io.OutputStream;
 import java.net.InetSocketAddress;
 import java.nio.charset.StandardCharsets;
 import java.time.Instant;
+import java.util.List;
+import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.concurrent.atomic.AtomicReference;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
@@ -108,6 +110,118 @@ class LeadSquaredCrmClientTest {
                 "acme-bank", "+919000000000", "Priya", "summary", Instant.now())))
                 .isInstanceOf(CrmApiException.class)
                 .hasMessageContaining("invalid access key");
+    }
+
+    @Test
+    void syncWithAnActivityConfigPostsTheLeadThenLogsAnActivityAgainstItsRealProspectId() throws Exception {
+        List<String> receivedPaths = new CopyOnWriteArrayList<>();
+        AtomicReference<String> activityBody = new AtomicReference<>();
+        server.createContext("/", exchange -> {
+            String path = exchange.getRequestURI().getPath();
+            receivedPaths.add(path);
+            String responseBody;
+            if (path.endsWith("Lead.CreateOrUpdate")) {
+                responseBody = "{\"Status\":\"Success\",\"Message\":{\"Id\":\"prospect-abc\",\"AffectedRows\":1}}";
+            } else {
+                activityBody.set(readBody(exchange.getRequestBody()));
+                responseBody = "{\"Status\":\"Success\",\"Message\":{\"Id\":\"activity-xyz\"}}";
+            }
+            byte[] payload = responseBody.getBytes(StandardCharsets.UTF_8);
+            exchange.sendResponseHeaders(200, payload.length);
+            try (OutputStream out = exchange.getResponseBody()) {
+                out.write(payload);
+            }
+        });
+        server.start();
+        resolveBaseUrl();
+        LeadSquaredCrmClient client = new LeadSquaredCrmClient(objectMapper, baseUrl);
+        CrmConnection connection = new CrmConnection(
+                "acme-bank", CrmProvider.LEADSQUARED, "my-access-key", "my-secret-key", baseUrl, "163");
+        Instant occurredAt = Instant.parse("2026-08-29T10:15:30Z");
+
+        client.sync(connection, new CrmInteraction(
+                "acme-bank", "+919000000000", "Priya", "Balance inquiry resolved", occurredAt));
+
+        assertThat(receivedPaths)
+                .contains("/v2/LeadManagement.svc/Lead.CreateOrUpdate")
+                .contains("/v2/ProspectActivity.svc/Create");
+        assertThat(activityBody.get())
+                .contains("\"RelatedProspectId\":\"prospect-abc\"")
+                .contains("\"ActivityEvent\":163")
+                .contains("\"ActivityNote\":\"Balance inquiry resolved\"")
+                .contains("\"ActivityDateTime\":\"2026-08-29 10:15:30\"");
+    }
+
+    @Test
+    void syncWithNoActivityConfigOnlyUpsertsTheLeadExactlyLikeBeforeActivityLoggingExisted() throws Exception {
+        List<String> receivedPaths = new CopyOnWriteArrayList<>();
+        server.createContext("/", exchange -> {
+            receivedPaths.add(exchange.getRequestURI().getPath());
+            byte[] payload = "{\"Status\":\"Success\",\"Message\":{\"Id\":\"prospect-abc\"}}".getBytes(StandardCharsets.UTF_8);
+            exchange.sendResponseHeaders(200, payload.length);
+            try (OutputStream out = exchange.getResponseBody()) {
+                out.write(payload);
+            }
+        });
+        server.start();
+        resolveBaseUrl();
+        LeadSquaredCrmClient client = new LeadSquaredCrmClient(objectMapper, baseUrl);
+        CrmConnection connection = new CrmConnection(
+                "acme-bank", CrmProvider.LEADSQUARED, "my-access-key", "my-secret-key", baseUrl);
+
+        client.sync(connection, new CrmInteraction(
+                "acme-bank", "+919000000000", "Priya", "Balance inquiry", Instant.now()));
+
+        assertThat(receivedPaths).containsExactly("/v2/LeadManagement.svc/Lead.CreateOrUpdate");
+    }
+
+    @Test
+    void anActivityLoggingFailureDoesNotFailTheSyncSinceTheLeadUpsertAlreadySucceeded() throws Exception {
+        server.createContext("/", exchange -> {
+            String path = exchange.getRequestURI().getPath();
+            int status;
+            String responseBody;
+            if (path.endsWith("Lead.CreateOrUpdate")) {
+                status = 200;
+                responseBody = "{\"Status\":\"Success\",\"Message\":{\"Id\":\"prospect-abc\"}}";
+            } else {
+                status = 400;
+                responseBody = "{\"ExceptionMessage\":\"Invalid ActivityEvent\"}";
+            }
+            byte[] payload = responseBody.getBytes(StandardCharsets.UTF_8);
+            exchange.sendResponseHeaders(status, payload.length);
+            try (OutputStream out = exchange.getResponseBody()) {
+                out.write(payload);
+            }
+        });
+        server.start();
+        resolveBaseUrl();
+        LeadSquaredCrmClient client = new LeadSquaredCrmClient(objectMapper, baseUrl);
+        CrmConnection connection = new CrmConnection(
+                "acme-bank", CrmProvider.LEADSQUARED, "my-access-key", "my-secret-key", baseUrl, "999999");
+
+        // Does not throw -- the lead upsert (the important half) already succeeded.
+        client.sync(connection, new CrmInteraction(
+                "acme-bank", "+919000000000", "Priya", "Balance inquiry", Instant.now()));
+    }
+
+    @Test
+    void aNonNumericActivityConfigDoesNotFailTheSyncEither() throws Exception {
+        server.createContext("/", exchange -> {
+            byte[] payload = "{\"Status\":\"Success\",\"Message\":{\"Id\":\"prospect-abc\"}}".getBytes(StandardCharsets.UTF_8);
+            exchange.sendResponseHeaders(200, payload.length);
+            try (OutputStream out = exchange.getResponseBody()) {
+                out.write(payload);
+            }
+        });
+        server.start();
+        resolveBaseUrl();
+        LeadSquaredCrmClient client = new LeadSquaredCrmClient(objectMapper, baseUrl);
+        CrmConnection connection = new CrmConnection(
+                "acme-bank", CrmProvider.LEADSQUARED, "my-access-key", "my-secret-key", baseUrl, "not-a-number");
+
+        client.sync(connection, new CrmInteraction(
+                "acme-bank", "+919000000000", "Priya", "Balance inquiry", Instant.now()));
     }
 
     private void resolveBaseUrl() {

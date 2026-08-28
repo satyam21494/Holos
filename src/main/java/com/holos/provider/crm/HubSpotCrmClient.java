@@ -15,16 +15,20 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Component;
 
 /**
- * HubSpot's real CRM API — {@code POST /crm/v3/objects/contacts/batch/upsert} (one leg of the
- * Global side of {@link TenantRoutedCrmSyncPort}, alongside {@link SalesforceCrmClient}). Matches
- * on {@code idProperty: "phone"} — confirmed against HubSpot's own published API reference that
- * {@code idProperty} accepts any unique property, not only {@code email}.
+ * HubSpot's real CRM API — search-then-create-or-update against {@code /crm/v3/objects/contacts}
+ * (one leg of the Global side of {@link TenantRoutedCrmSyncPort}, alongside
+ * {@link SalesforceCrmClient}).
  *
- * <p><b>A real, named prerequisite, not silently assumed.</b> HubSpot's {@code phone} property is
- * not unique by default; matching on it via {@code idProperty} requires the tenant's own HubSpot
- * portal admin to have marked it (or a custom phone field) as a unique property first. Without
- * that, HubSpot rejects the upsert rather than silently creating duplicate contacts — an honest
- * failure this client does not attempt to route around.
+ * <p>Deliberately not HubSpot's own {@code contacts/batch/upsert} + {@code idProperty: "phone"}
+ * endpoint, despite that being the more obvious "upsert" call — confirmed by reading HubSpot's own
+ * docs that {@code idProperty} only works on a property the tenant's own HubSpot portal admin has
+ * separately marked as unique first (HubSpot rejects the call otherwise). That's a real
+ * prerequisite beyond an access token — exactly what a tenant bringing only their own token should
+ * never have to do. The CRM Search API has no such requirement (confirmed against its own docs:
+ * {@code phone} is filterable with no uniqueness constraint), so this client searches by
+ * {@code phone} first, then creates or updates by the real contact id search returns —
+ * {@code POST /crm/v3/objects/contacts} to create, {@code PATCH /crm/v3/objects/contacts/{id}} to
+ * update, both HubSpot's standard single-object endpoints.
  */
 @Component
 public class HubSpotCrmClient {
@@ -57,23 +61,33 @@ public class HubSpotCrmClient {
     }
 
     private String upsertContact(CrmConnection connection, CrmInteraction interaction) {
-        String endpoint = baseUrl + "/crm/v3/objects/contacts/batch/upsert";
-
         Map<String, Object> properties = new LinkedHashMap<>();
         properties.put("phone", interaction.customerPhoneNumber());
         if (interaction.customerName() != null && !interaction.customerName().isBlank()) {
             properties.put("firstname", interaction.customerName());
         }
 
-        Map<String, Object> input = new LinkedHashMap<>();
-        input.put("id", interaction.customerPhoneNumber());
-        input.put("idProperty", "phone");
-        input.put("properties", properties);
+        String existingId = searchContact(connection, interaction);
+        if (existingId != null) {
+            send(baseUrl + "/crm/v3/objects/contacts/" + existingId, "PATCH",
+                    Map.of("properties", properties), connection);
+            return existingId;
+        }
 
-        Map<String, Object> body = Map.of("inputs", List.of(input));
+        JsonNode json = send(baseUrl + "/crm/v3/objects/contacts", "POST",
+                Map.of("properties", properties), connection);
+        return json.path("id").asText();
+    }
 
-        JsonNode json = send(endpoint, body, connection);
-        return json.path("results").path(0).path("id").asText();
+    private String searchContact(CrmConnection connection, CrmInteraction interaction) {
+        String endpoint = baseUrl + "/crm/v3/objects/contacts/search";
+        Map<String, Object> filter = Map.of(
+                "propertyName", "phone", "operator", "EQ", "value", interaction.customerPhoneNumber());
+        Map<String, Object> body = Map.of("filterGroups", List.of(Map.of("filters", List.of(filter))));
+
+        JsonNode json = send(endpoint, "POST", body, connection);
+        JsonNode results = json.path("results");
+        return results.isArray() && !results.isEmpty() ? results.get(0).path("id").asText() : null;
     }
 
     private void addNote(CrmConnection connection, String contactId, CrmInteraction interaction) {
@@ -95,20 +109,22 @@ public class HubSpotCrmClient {
         body.put("properties", properties);
         body.put("associations", List.of(association));
 
-        send(endpoint, body, connection);
+        send(endpoint, "POST", body, connection);
     }
 
-    private JsonNode send(String endpoint, Map<String, Object> body, CrmConnection connection) {
+    private JsonNode send(String endpoint, String method, Map<String, Object> body, CrmConnection connection) {
         try {
             String requestBody = objectMapper.writeValueAsString(body);
-            HttpRequest request = HttpRequest.newBuilder(URI.create(endpoint))
+            HttpRequest.Builder builder = HttpRequest.newBuilder(URI.create(endpoint))
                     .timeout(Duration.ofSeconds(20))
                     .header("Authorization", "Bearer " + connection.getAccessToken())
-                    .header("Content-Type", "application/json")
-                    .POST(HttpRequest.BodyPublishers.ofString(requestBody))
-                    .build();
+                    .header("Content-Type", "application/json");
+            builder = switch (method) {
+                case "PATCH" -> builder.method("PATCH", HttpRequest.BodyPublishers.ofString(requestBody));
+                default -> builder.POST(HttpRequest.BodyPublishers.ofString(requestBody));
+            };
 
-            HttpResponse<String> response = httpClient.send(request, HttpResponse.BodyHandlers.ofString());
+            HttpResponse<String> response = httpClient.send(builder.build(), HttpResponse.BodyHandlers.ofString());
             if (response.statusCode() < 200 || response.statusCode() >= 300) {
                 throw new CrmApiException(response.statusCode(), errorMessage(response.statusCode(), response.body()));
             }

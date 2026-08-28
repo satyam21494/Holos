@@ -26,13 +26,15 @@ public class CrmConnectionService {
      * real reconnect-to-a-different-provider test, not by inspection. */
     @Transactional
     public CrmConnection connect(
-            String tenantId, CrmProvider provider, String accessToken, String secondaryCredential, String apiDomain
+            String tenantId, CrmProvider provider, String accessToken, String secondaryCredential,
+            String apiDomain, String activityConfig
     ) {
         repository.findByTenantId(tenantId).ifPresent(existing -> {
             repository.delete(existing);
             repository.flush();
         });
-        return repository.save(new CrmConnection(tenantId, provider, accessToken, secondaryCredential, apiDomain));
+        return repository.save(
+                new CrmConnection(tenantId, provider, accessToken, secondaryCredential, apiDomain, activityConfig));
     }
 
     public Optional<CrmConnection> find(String tenantId) {

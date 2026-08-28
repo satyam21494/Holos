@@ -10,6 +10,7 @@ public record CrmConnectionResponse(
         CrmProvider provider,
         String maskedAccessToken,
         String apiDomain,
+        String activityConfig,
         boolean enabled,
         Instant createdAt
 ) {
@@ -19,6 +20,7 @@ public record CrmConnectionResponse(
                 connection.getProvider(),
                 mask(connection.getAccessToken()),
                 connection.getApiDomain(),
+                connection.getActivityConfig(),
                 connection.isEnabled(),
                 connection.getCreatedAt()
         );

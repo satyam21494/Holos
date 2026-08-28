@@ -13,19 +13,21 @@ import java.net.InetSocketAddress;
 import java.nio.charset.StandardCharsets;
 import java.time.Instant;
 import java.util.List;
+import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.concurrent.atomic.AtomicReference;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 
 /** Against a real local {@code HttpServer}, not a mock — the same "test the wire contract, not a
- * reimplementation" discipline every other HTTP client in this codebase already follows. */
+ * reimplementation" discipline every other HTTP client in this codebase already follows.
+ * Search-then-create-or-update now, not {@code idProperty} upsert (see {@link HubSpotCrmClient}'s
+ * own javadoc for why: that endpoint needs a tenant-side unique-property pre-configuration a
+ * token-only integration should never require). */
 class HubSpotCrmClientTest {
 
     private HttpServer server;
     private String baseUrl;
-    private final List<String> receivedPaths = new java.util.concurrent.CopyOnWriteArrayList<>();
-    private final List<String> receivedBodies = new java.util.concurrent.CopyOnWriteArrayList<>();
     private final ObjectMapper objectMapper = new ObjectMapper();
 
     @BeforeEach
@@ -39,13 +41,28 @@ class HubSpotCrmClientTest {
     }
 
     @Test
-    void syncUpsertsTheContactByPhoneThenAddsANoteAssociatedToIt() throws Exception {
+    void syncCreatesANewContactWhenSearchFindsNone() throws Exception {
+        List<String> paths = new CopyOnWriteArrayList<>();
         AtomicReference<String> receivedAuth = new AtomicReference<>();
+        AtomicReference<String> searchBody = new AtomicReference<>();
+        AtomicReference<String> createBody = new AtomicReference<>();
+        AtomicReference<String> noteBody = new AtomicReference<>();
         server.createContext("/", exchange -> {
-            receivedPaths.add(exchange.getRequestURI().getPath());
-            receivedBodies.add(readBody(exchange.getRequestBody()));
+            String path = exchange.getRequestURI().getPath();
+            paths.add(path);
             receivedAuth.set(exchange.getRequestHeaders().getFirst("Authorization"));
-            byte[] payload = "{\"results\":[{\"id\":\"contact-789\"}]}".getBytes(StandardCharsets.UTF_8);
+            String responseBody;
+            if (path.endsWith("/contacts/search")) {
+                searchBody.set(readBody(exchange.getRequestBody()));
+                responseBody = "{\"total\":0,\"results\":[]}";
+            } else if (path.endsWith("/notes")) {
+                noteBody.set(readBody(exchange.getRequestBody()));
+                responseBody = "{\"id\":\"note-1\"}";
+            } else {
+                createBody.set(readBody(exchange.getRequestBody()));
+                responseBody = "{\"id\":\"contact-789\"}";
+            }
+            byte[] payload = responseBody.getBytes(StandardCharsets.UTF_8);
             exchange.sendResponseHeaders(200, payload.length);
             try (OutputStream out = exchange.getResponseBody()) {
                 out.write(payload);
@@ -59,22 +76,68 @@ class HubSpotCrmClientTest {
         client.sync(connection, new CrmInteraction(
                 "acme-global", "+15550002222", "Jordan", "Card block completed", Instant.now()));
 
-        assertThat(receivedPaths).containsExactly(
-                "/crm/v3/objects/contacts/batch/upsert", "/crm/v3/objects/notes");
+        assertThat(paths).containsExactly(
+                "/crm/v3/objects/contacts/search", "/crm/v3/objects/contacts", "/crm/v3/objects/notes");
         assertThat(receivedAuth.get()).isEqualTo("Bearer hubspot-token");
-        assertThat(receivedBodies.get(0))
-                .contains("\"idProperty\":\"phone\"")
+        assertThat(searchBody.get())
+                .contains("\"propertyName\":\"phone\"")
+                .contains("\"value\":\"+15550002222\"");
+        assertThat(createBody.get())
+                .doesNotContain("idProperty")
                 .contains("\"phone\":\"+15550002222\"");
-        assertThat(receivedBodies.get(1))
+        assertThat(noteBody.get())
                 .contains("\"hs_note_body\":\"Card block completed\"")
                 .contains("\"associationTypeId\":202")
                 .contains("\"id\":\"contact-789\"");
     }
 
     @Test
+    void syncUpdatesTheExistingContactWhenSearchFindsOne() throws Exception {
+        List<String> paths = new CopyOnWriteArrayList<>();
+        AtomicReference<String> updateBody = new AtomicReference<>();
+        server.createContext("/", exchange -> {
+            String path = exchange.getRequestURI().getPath();
+            paths.add(path);
+            String responseBody;
+            if (path.endsWith("/contacts/search")) {
+                responseBody = "{\"total\":1,\"results\":[{\"id\":\"existing-contact\"}]}";
+            } else if (path.endsWith("/notes")) {
+                responseBody = "{\"id\":\"note-1\"}";
+            } else {
+                updateBody.set(readBody(exchange.getRequestBody()));
+                responseBody = "{\"id\":\"existing-contact\"}";
+            }
+            byte[] payload = responseBody.getBytes(StandardCharsets.UTF_8);
+            exchange.sendResponseHeaders(200, payload.length);
+            try (OutputStream out = exchange.getResponseBody()) {
+                out.write(payload);
+            }
+        });
+        server.start();
+        resolveBaseUrl();
+        HubSpotCrmClient client = new HubSpotCrmClient(objectMapper, baseUrl);
+        CrmConnection connection = new CrmConnection("acme-global", CrmProvider.HUBSPOT, "hubspot-token", null, null);
+
+        client.sync(connection, new CrmInteraction(
+                "acme-global", "+15550002222", "Jordan", "Second call", Instant.now()));
+
+        assertThat(paths).contains("/crm/v3/objects/contacts/existing-contact");
+        assertThat(updateBody.get()).contains("\"phone\":\"+15550002222\"");
+    }
+
+    @Test
     void syncThrowsOnANonSuccessStatusInsteadOfSilentlyFailing() throws Exception {
         server.createContext("/", exchange -> {
-            byte[] payload = "{\"message\":\"phone is not a unique property\"}".getBytes(StandardCharsets.UTF_8);
+            String path = exchange.getRequestURI().getPath();
+            if (path.endsWith("/contacts/search")) {
+                byte[] payload = "{\"total\":0,\"results\":[]}".getBytes(StandardCharsets.UTF_8);
+                exchange.sendResponseHeaders(200, payload.length);
+                try (OutputStream out = exchange.getResponseBody()) {
+                    out.write(payload);
+                }
+                return;
+            }
+            byte[] payload = "{\"message\":\"Property values were not valid\"}".getBytes(StandardCharsets.UTF_8);
             exchange.sendResponseHeaders(400, payload.length);
             try (OutputStream out = exchange.getResponseBody()) {
                 out.write(payload);
@@ -88,7 +151,7 @@ class HubSpotCrmClientTest {
         assertThatThrownBy(() -> client.sync(connection, new CrmInteraction(
                 "acme-global", "+15550002222", "Jordan", "summary", Instant.now())))
                 .isInstanceOf(CrmApiException.class)
-                .hasMessageContaining("phone is not a unique property");
+                .hasMessageContaining("Property values were not valid");
     }
 
     private void resolveBaseUrl() {
