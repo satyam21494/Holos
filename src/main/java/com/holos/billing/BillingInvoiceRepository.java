@@ -9,4 +9,8 @@ public interface BillingInvoiceRepository extends JpaRepository<BillingInvoice, 
     List<BillingInvoice> findByTenantIdOrderByCreatedAtDesc(String tenantId);
 
     Optional<BillingInvoice> findByIdAndTenantId(Long id, String tenantId);
+
+    /** The lookup {@code RazorpayWebhookService} uses -- a webhook event carries only Razorpay's own
+     * invoice id, never Holos's internal one. */
+    Optional<BillingInvoice> findByRazorpayInvoiceId(String razorpayInvoiceId);
 }
