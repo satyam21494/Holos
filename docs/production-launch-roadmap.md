@@ -2,7 +2,7 @@
 
 **Goal:** go from "code that works in CI against fake servers" to "real operations,"
 starting with a low-friction small partner and working up to enterprise/bank-scale
-integrations (ICICI-class). This document lists every action item first, then
+integrations. This document lists every action item first, then
 gives the staged rollout plan those items map onto, then the grounded current-state
 evidence behind each claim.
 
@@ -29,8 +29,8 @@ Organized into 9 tracks. Each item is scoped to be independently doable.
 - [x] **A4 (P1). Fixed.** ~~Add integration test coverage for `RealRazorpayGatewayPort`/`RazorpayClient`~~ — `RazorpayClientTest`/`RazorpayWebhookApiTest` now exist, and were actually run against a real Razorpay test account (not just a local fake server), which caught a real bug (`notes` needed to be a JSON dictionary, not a string) before it could have shipped.
 - [ ] **A5 (P1).** Once the first small provider is stable in production, add the second provider in the same category (e.g., if Gupshup/WhatsApp went first, bring up Twilio/WhatsApp for Global-market tenants) and repeat A2's live-sandbox proof for it.
 - [ ] **A6 (P1).** Stand up a recurring (weekly or per-deploy) synthetic-transaction check against each live provider in use — one real SMS, one real WhatsApp send, one real CRM write, checked automatically — so a vendor-side API change is caught before a customer hits it.
-- [ ] **A7 (P2).** Begin the ICICI Bank onboarding process (see `docs/icici-bank-integration.md`) — this is pure external process, not code: API subscription, credentials, certificates, IP allowlisting, sandbox customer data from ICICI's developer portal. The adapter code (balance/block-card/loan-EMI, all three ICICI portal APIs) is already built and contract-tested; nothing here is blocked on engineering.
-- [ ] **A8 (P2).** For any other bank/NBFC partner besides ICICI, use the generic `BANK_API_VENDOR=generic` OAuth2 adapter (`docs/bank-api-integration.md`) rather than building a bank-specific one — confirm their API matches the canonical contract (customer lookup, balance, card actions) before committing to a custom adapter.
+- [x] **A7 (P2). Superseded 2026-08-29.** ~~Begin the ICICI Bank onboarding process~~ — the ICICI-specific adapter code (balance/block-card/loan-EMI, hybrid RSA/AES payload codec, its own config/properties class and docs) has been removed for now, per an explicit decision to focus on the vendor-agnostic path instead (recoverable from git history if ICICI is revisited later). Onboarding any bank/NBFC partner, ICICI included, now goes through A8's generic adapter.
+- [ ] **A8 (P2).** For any bank/NBFC partner, use the generic `BANK_API_PROVIDER=http` adapter (`docs/bank-api-integration.md`) — a single vendor-agnostic, JSONPath-configurable adapter (bearer/API-key/OAuth2 auth, mTLS, bounded retries) that any partner's real API maps onto without a bank-specific adapter. Build a bank-specific adapter only once a specific partner's real contract genuinely can't be expressed that way (bespoke envelope, non-standard crypto) — confirm that against their real API first, not before trying the generic path.
 - [ ] **A9 (P2).** If pursuing the utilities/discom vertical as a channel (per `docs/data-access-compliance.md`), start the Data Processing Agreement conversation with a target discom's legal/DPO in parallel with — not after — the CERT-In-empanelled VAPT (§ Track D covers the VAPT itself). The DPA is the actual unlock; the VAPT is what gets you in the room to sign it.
 
 ### Track B — Database & data infrastructure
@@ -88,7 +88,7 @@ acting, since compliance requirements can move.
 - [ ] **G1 (P0).** Flip `agent.provider.billing` from `mock` to real Razorpay for the pilot partner and place one real transaction (small amount, refundable) through the live path.
 - [ ] **G2 (P0).** Confirm the invoice/usage-metering pipeline (`docs/production-readiness-delta.md` describes self-serve signup + Razorpay billing as built) produces a correct real invoice for a real tenant's real usage before the first paying customer.
 - [ ] **G3 (P1).** Decide who owns dunning/failed-payment handling and confirm it's actually implemented, not just the happy path.
-- [ ] **G4 (P2).** Enterprise contracts (ICICI-scale) will likely need invoice terms/PO-based billing rather than self-serve Razorpay — confirm with the specific partner rather than assuming.
+- [ ] **G4 (P2).** Large-bank-scale enterprise contracts will likely need invoice terms/PO-based billing rather than self-serve Razorpay — confirm with the specific partner rather than assuming.
 
 ### Track H — Support operations
 
@@ -101,7 +101,7 @@ acting, since compliance requirements can move.
 - [ ] **I1 (P0).** Terms of Service / Master Services Agreement for the pilot partner — confirm this exists or is in progress; not something engineering can unblock.
 - [ ] **I2 (P0).** Data Processing Agreement for the pilot partner if any personal data flows through Holos (it will) — see A9/D8 for the discom-specific version of this; every partner needs some form of this.
 - [ ] **I3 (P1).** Confirm liability/indemnity terms are settled before a real bank-adjacent workflow (balance inquiry, card block) goes live with real customer data.
-- [ ] **I4 (P2).** For ICICI-scale partners specifically, expect their own vendor security questionnaire and possibly SOC 2 / ISO 27001 ask — confirm what's actually required before investing in a certification that isn't asked for.
+- [ ] **I4 (P2).** For large-bank-scale partners specifically, expect their own vendor security questionnaire and possibly SOC 2 / ISO 27001 ask — confirm what's actually required before investing in a certification that isn't asked for.
 
 ---
 
@@ -119,12 +119,12 @@ PRs (#65-#70) as the current quality bar.
 
 ### Phase 1 — First real small-scale partner (recommended: the discom/utilities path, or a small NBFC on the generic bank adapter)
 **Why small tech first, concretely:** the codebase already has two genuinely
-low-friction real-integration paths that don't require ICICI-style
+low-friction real-integration paths that don't require big-bank-style
 certificates/allowlisting:
 1. **A utilities/discom partner** (per `docs/data-access-compliance.md`) — the
    platform's utilities industry module is already built, and the blocker is a
    DPA conversation, not code.
-2. **A small NBFC or fintech using the generic `BANK_API_VENDOR=generic` OAuth2
+2. **A small NBFC or fintech using the generic `BANK_API_PROVIDER=http`
    adapter** (per `docs/bank-api-integration.md`) — any partner with a
    reasonably standard REST core-banking API works without custom adapter code.
 
@@ -147,19 +147,19 @@ Once Phase 1 is stable in production for real traffic:
 - Load-test at the partner's real traffic ceiling (**B4, F3**).
 - Fill remaining P1 items across Tracks C-F.
 
-### Phase 3 — Enterprise / big-bank readiness (ICICI-class)
+### Phase 3 — Enterprise / big-bank readiness
 Only start this once Phase 1-2 have proven the operational muscle (on-call
 actually works, alerts actually route, a real incident has actually been
-handled once). The engineering work for ICICI specifically is **already done**
-(three portal APIs, contract-tested) — this phase is almost entirely:
-- **A7**: the external ICICI onboarding process itself (subscription, certs, IP allowlisting, sandbox data).
+handled once). No bank-specific adapter exists today (see A7/A8) — this phase
+is almost entirely:
+- **A8**: map the real big-bank partner's API onto the generic adapter first;
+  build a bank-specific adapter only if their contract genuinely needs one.
 - **C5-C6, D8-D9, I3-I4**: the harder security/compliance/legal bar a bank-scale partner's own vendor review will demand.
 - Everything remaining in Tracks A-I at P2.
 
 ### Phase 4 — Steady-state operations
 - E5 (real SLOs), ongoing rotation (C4), ongoing chaos testing (F5), and
-  whatever the next partner after ICICI needs that isn't covered by the
-  generic adapter.
+  whatever the next partner needs that isn't covered by the generic adapter.
 
 ---
 
@@ -177,7 +177,7 @@ mocked, what's aspirational-only, verified against the code on 2026-08-26.
 - **DLT registration**: a real, tested, correctly-gated state machine (confirmed further by the post-PR60 review's M6 fix).
 - **SSO**: real SAML2/OIDC via Spring Security, tenant-scoped, off by default.
 - **Test discipline**: 213 test files, ~1138+ tests passing in CI on every push (per this session's own verification runs) — genuinely mature for a pre-launch product.
-- **Bank integration**: ICICI's three retail APIs are fully coded and contract-tested; a generic OAuth2 adapter exists for any other bank/NBFC.
+- **Bank integration**: a single vendor-agnostic, JSONPath-configurable HTTP adapter (bearer/API-key/OAuth2 auth, mTLS, bounded retries, idempotent card blocking) exists for any bank/NBFC partner. No bank-specific adapter exists today — a bank-specific ICICI adapter existed in an earlier revision and was removed 2026-08-29 in favor of this generic-first path (see A7/A8; recoverable from git history if a specific bank's contract genuinely needs one).
 
 ### What's mocked by default (correctly, but needs flipping for real ops)
 SMS, WhatsApp, CRM, billing, most OpenAI-backed features (post-call extraction,

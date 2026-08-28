@@ -11,10 +11,12 @@ This project is a Spring Boot scaffold with explicit banking safety boundaries:
 - Provider boundary for OpenAI Realtime, OpenAI SIP, Twilio Media Streams, or another voice provider.
 - Banking intent routing for balances, card blocks, loans, branches, fraud, and escalation.
 - Complete banking workflows: card block, balance inquiry, and loan/EMI inquiry.
-- Provider-switchable core banking integration with mock/generic HTTP adapters,
-  ICICI-specific workflow adapters, API keys, hybrid RSA/AES payload protection,
-  OAuth2, mTLS, bounded retries, idempotent card blocking, and configurable
-  response mappings.
+- Provider-switchable core banking integration with mock/generic HTTP adapters:
+  a single vendor-agnostic, JSONPath-configurable adapter (bearer/API-key/OAuth2
+  auth, mTLS, bounded retries, idempotent card blocking) that any bank/NBFC
+  partner's API maps onto without a bank-specific adapter. (A bank-specific
+  ICICI adapter existed in an earlier revision; removed for now — see git
+  history if reviving it.)
 - Risk-based authentication with IAM/KYC lookup, OTP, device/call risk, voice-biometric assertions, durable short-lived proofs, and human step-up.
 - AI orchestration with intent detection, prompt policy, tool-style workflow routing, call memory, transcript redaction, and human handoff rules.
 - Core backend foundation: Flyway migrations, OpenAPI docs, actuator health/metrics, request correlation, transactional outbox, Docker, and CI.
@@ -130,9 +132,9 @@ Every protected workflow requires a verified `authenticationSessionId` tied to t
 The default `BANK_API_PROVIDER=mock` uses local responses. Set
 `BANK_API_PROVIDER=http` only after adding sandbox configuration. See
 [docs/bank-api-integration.md](</Users/satyamsingh/Documents/AI Voice Agents/docs/bank-api-integration.md>)
-for the canonical provider boundary. The implemented ICICI APIs, encrypted
-payload flow, configuration, and UAT checklist are in
-[docs/icici-bank-integration.md](</Users/satyamsingh/Documents/AI Voice Agents/docs/icici-bank-integration.md>).
+for the canonical, vendor-agnostic provider boundary — the same generic adapter
+any bank/NBFC partner's API maps onto. (A bank-specific ICICI adapter and its
+own doc existed in an earlier revision; removed for now.)
 
 The complete authentication flow is documented in [docs/customer-authentication.md](</Users/satyamsingh/Documents/AI Voice Agents/docs/customer-authentication.md>).
 
@@ -295,9 +297,12 @@ POST /openai/realtime/incoming
 2. Use WebSocket when your backend needs direct control over the media path. OpenAI's current WebSocket docs show server-side realtime sessions over `wss://api.openai.com/v1/realtime?model=gpt-realtime-2.1`.
 3. Implement `OpenAiRealtimeSessionClient` with signed webhook verification, realtime session update events, tool calls for bank APIs, and audio chunk forwarding.
 4. Map the implemented IAM/KYC, OTP, device-risk, and voice-biometric HTTP adapters to the bank sandbox contracts.
-5. For ICICI, activate `SPRING_PROFILES_ACTIVE=icici`, complete
-   `.env.icici.example`, and certify API IDs 209, 210, and 618 in UAT; branch,
-   fraud, identity, ticketing, and CRM remain separate provider integrations.
+5. For any bank/NBFC partner, set `BANK_API_PROVIDER=http` and configure the
+   generic adapter's endpoints/auth/response-mapping against that partner's
+   real API contract (see [docs/bank-api-integration.md](</Users/satyamsingh/Documents/AI Voice Agents/docs/bank-api-integration.md>)) —
+   confirm their API matches the canonical shape before considering a
+   bank-specific adapter. Branch, fraud, identity, ticketing, and CRM remain
+   separate provider integrations.
 6. Add call recording consent, retention policy, audit trails, PCI/PII controls, and human takeover workflows before going live.
 
 ## Production Readiness

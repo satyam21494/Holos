@@ -117,7 +117,6 @@ agent:
   bank-name: ${BANK_NAME:Holos}
   bank-api:
     provider: ${BANK_API_PROVIDER:mock}
-    vendor: ${BANK_API_VENDOR:generic}
     base-url: ${BANK_API_BASE_URL:}
     channel: ${BANK_API_CHANNEL:AI_VOICE}
     http:
