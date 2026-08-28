@@ -1,0 +1,28 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8"><script>try{if(localStorage.getItem("holos-theme")==="light"){document.documentElement.setAttribute("data-theme","light")}}catch(e){}</script><meta name="viewport" content="width=device-width, initial-scale=1"><title>Models & pricing — Holos</title>
+  <link rel="stylesheet" href="/assets/foundation.css?v=20260828a"><link rel="stylesheet" href="/assets/product-shell.css?v=20260828a"><link rel="stylesheet" href="/assets/models.css?v=20260828a"><link rel="stylesheet" href="/assets/authenticated-theme.css?v=20260828a"><script defer src="/assets/lucide-0.468.0.min.js"></script><script defer src="/assets/session.js?v=20260828a"></script><script defer src="/assets/models.js?v=20260828a"></script>
+</head>
+<body class="product-page models-page"><a class="skip-link" href="#models-main">Skip to models</a><header class="product-header"><div class="product-header-inner"><a class="product-brand" href="/operations"><span class="brand-symbol" aria-hidden="true"><i></i><i></i><i></i></span><span>Holos</span><small>Models & pricing</small></a><nav class="product-nav" aria-label="Product navigation"><a href="/admin/dashboard"><i data-lucide="layout-dashboard"></i><span>Dashboard</span></a><a href="/operations"><i data-lucide="activity"></i><span>Operations</span></a><a href="/billing"><i data-lucide="credit-card"></i><span>Billing</span></a><a class="is-current" href="/models" aria-current="page"><i data-lucide="cpu"></i><span>Models</span></a><a href="/settings"><i data-lucide="settings"></i><span>Settings</span></a></nav><div class="product-header-meta"><div class="session-slot" data-session-slot></div><button class="theme-toggle" type="button" data-theme-toggle aria-label="Switch theme"><span aria-hidden="true">◐</span></button></div></div></header>
+<main class="models-main" id="models-main">
+  <header class="models-heading">
+    <div><p class="product-kicker">CONTROL PLANE / MODELS</p><h1>What your agent runs on, and what it costs.</h1><p>Every model Holos can put behind an agent, its integration status, and a sourced per-minute cost estimate — AI model and telephony shown separately, the way the two actually vary.</p></div>
+  </header>
+  <section class="models-alert" id="models-alert" hidden></section>
+  <section id="live-section">
+    <div class="section-head"><div><p class="product-kicker">RUNS TODAY</p><h2>Live models</h2></div></div>
+    <div id="live-grid" class="models-grid"></div>
+  </section>
+  <section id="planned-section">
+    <div class="section-head"><div><p class="product-kicker">NOT YET WIRED</p><h2>Planned models</h2></div><span class="mono">reference pricing only</span></div>
+    <div id="planned-grid" class="models-grid"></div>
+  </section>
+  <section id="telephony-section">
+    <div class="section-head"><div><p class="product-kicker">SEPARATE LINE ITEM</p><h2>Telephony estimate</h2></div></div>
+    <div id="telephony-grid" class="telephony-grid"></div>
+  </section>
+  <p id="disclaimer" class="models-disclaimer"></p>
+</main>
+</body>
+</html>

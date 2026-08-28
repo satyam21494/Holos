@@ -149,6 +149,38 @@ export interface AgentVoiceConfigDto {
   llmModel?: string | null;
 }
 
+/** Mirrors com.holos.models — the platform-wide model catalog, not tenant-scoped. */
+export type ModelCategory = "SPEECH_TO_SPEECH" | "TEXT_LLM";
+export type ModelProviderName = "OPENAI" | "ANTHROPIC" | "GOOGLE";
+export type ModelIntegrationStatus = "LIVE" | "PLANNED";
+
+export interface CostPerMinuteEstimateDto {
+  lowUsd: number;
+  highUsd: number;
+  source: string;
+}
+
+export interface ModelCatalogEntryDto {
+  provider: ModelProviderName;
+  modelId: string;
+  displayName: string;
+  category: ModelCategory;
+  integrationStatus: ModelIntegrationStatus;
+  aiCostPerMinute: CostPerMinuteEstimateDto;
+  notes: string;
+}
+
+export interface TelephonyCostEstimateDto {
+  market: "INDIA" | "GLOBAL";
+  costPerMinute: CostPerMinuteEstimateDto;
+}
+
+export interface ModelCatalogResponseDto {
+  models: ModelCatalogEntryDto[];
+  telephonyEstimates: TelephonyCostEstimateDto[];
+  disclaimer: string;
+}
+
 /** Mirrors com.holos.agent.AgentBehaviorConfig — every field null means "unset" (UNSET). */
 export interface AgentBehaviorConfigDto {
   welcomeMessage?: string | null;
@@ -224,6 +256,11 @@ async function request<T>(url: string, init?: RequestInit): Promise<T> {
 
 export function listAgents(tenantId: string): Promise<AgentDefinitionDto[]> {
   return request(`/api/v1/tenants/${encodeURIComponent(tenantId)}/agents`);
+}
+
+/** Not tenant-scoped -- one catalog for every tenant, see com.holos.models.ModelCatalogController. */
+export function fetchModelCatalog(): Promise<ModelCatalogResponseDto> {
+  return request("/api/v1/models");
 }
 
 export function createAgent(tenantId: string, name: string, industry: string): Promise<AgentDefinitionDto> {

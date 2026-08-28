@@ -324,8 +324,15 @@ public class SecurityConfig {
                                 "/sms-registration", "/sms-registration.html",
                                 "/settings", "/settings.html",
                                 "/integrations", "/integrations.html",
+                                "/models", "/models.html",
                                 "/admin/graph-editor", "/graph-editor.html"
                         )
+                        .hasAnyRole("PLATFORM_ADMIN", "TENANT_ADMIN", "AGENT_DESIGNER",
+                                "ADMIN", "OPERATOR", "AUDITOR")
+                        // The model catalog itself: same tenant-facing product-surface roles as the
+                        // page above, but not tenant-scoped -- one catalog for every tenant, so this
+                        // stays out of the /api/v1/tenants/** rule below.
+                        .requestMatchers("/api/v1/models")
                         .hasAnyRole("PLATFORM_ADMIN", "TENANT_ADMIN", "AGENT_DESIGNER",
                                 "ADMIN", "OPERATOR", "AUDITOR")
                         .requestMatchers("/swagger-ui.html", "/swagger-ui/**", "/api-docs/**")

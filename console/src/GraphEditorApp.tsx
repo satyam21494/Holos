@@ -22,6 +22,7 @@ import {
   createAgent,
   createConversationFlowVersion,
   createSinglePromptVersion,
+  fetchModelCatalog,
   getVersion,
   listAgentTools,
   listAgents,
@@ -37,6 +38,7 @@ import {
   type CustomToolCreateRequest,
   type DataRetentionPolicy,
   type EdgeCondition,
+  type ModelCatalogEntryDto,
   type PiiHandling,
   type ToolCatalogDto,
   type WhoSpeaksFirst,
@@ -94,6 +96,9 @@ function GraphEditorAppInner() {
   const [promptText, setPromptText] = useState("");
   const [availableTools, setAvailableTools] = useState<AgentToolDto[]>([]);
   const [tools, setTools] = useState<ToolCatalogDto[]>([]);
+  // Not tenant-scoped, so fetched once on mount below rather than alongside per-tenant loads like
+  // `tools` above. Null (not []) while unresolved -- ModelSelect tells that apart from "loaded, empty".
+  const [modelCatalog, setModelCatalog] = useState<ModelCatalogEntryDto[] | null>(null);
   const [toolBindings, setToolBindings] = useState<string[]>([]);
 
   const [customToolForm, setCustomToolForm] = useState<CustomToolCreateRequest>({
@@ -640,6 +645,23 @@ function GraphEditorAppInner() {
     }
   }, [tenantId, agentId, versionId, promotedBy, selectedVersion]);
 
+  // Loaded once, not per-tenant -- the model catalog is the same for every workspace. A failed
+  // fetch leaves modelCatalog null; ModelSelect falls back to a plain text input rather than
+  // blocking the sidebar on it.
+  useEffect(() => {
+    let cancelled = false;
+    fetchModelCatalog()
+      .then((catalog) => {
+        if (!cancelled) setModelCatalog(catalog.models);
+      })
+      .catch(() => {
+        /* ModelSelect's null-catalog fallback covers this; no user-facing error needed for it. */
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, []);
+
   /**
    * Autosave: behavior/compliance/dynamic-variable edits (and graph/voice edits alongside them)
    * write onto the loaded DRAFT in place via PUT, debounced so every keystroke doesn't fire a
@@ -762,6 +784,7 @@ function GraphEditorAppInner() {
           onLanguageCodeChange={setLanguageCode}
           llmModel={llmModel}
           onLlmModelChange={setLlmModel}
+          modelCatalog={modelCatalog}
           promoteTarget={promoteTarget}
           onPromoteTargetChange={setPromoteTarget}
           promotedBy={promotedBy}
