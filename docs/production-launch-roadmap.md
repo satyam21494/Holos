@@ -72,7 +72,7 @@ acting, since compliance requirements can move.
 - [ ] **E1 (P0).** Wire Prometheus alert rules (`infra/observability/alerts.yml`, real and already defined) to an actual on-call notification path (PagerDuty, Opsgenie, or even a monitored Slack channel to start) — right now alerts fire into nothing.
 - [ ] **E2 (P0).** Stand up centralized log shipping (satisfies D6 too) — pick a destination (CloudWatch, Loki, whatever the deploy target supports) and flip `LOG_DESTINATION`/`centralized-log-shipping-enabled` on.
 - [ ] **E3 (P1).** Write a first-incident runbook: what "the SMS provider is down" or "a tenant's live calls are failing" actually looks like in the dashboards that already exist (`infra/observability/grafana/`), and what the first three steps are.
-- [ ] **E4 (P1).** Decide on distributed tracing — `docs/technology-stack.md` claims OpenTelemetry is "already wired," which was not independently confirmed in this pass. Verify, and if it's not actually wired, either wire it or stop claiming it in docs.
+- [x] **E4 (P1). Confirmed real 2026-08-29 — no fix needed.** `docs/technology-stack.md`'s "OpenTelemetry (already wired)" claim was independently verified, not just re-read: config is real (`micrometer-tracing-bridge-otel`/`opentelemetry-exporter-otlp` in `pom.xml`; `management.tracing.enabled=true`, sampling probability 1.0, a real OTLP endpoint in `application.yml`), and live-verified against a real running server — with no OTel collector listening on `localhost:4318`, the log shows the OTel SDK's `BatchSpanProcessor` actually firing on its export timer and failing to connect (`Failed to export spans ... Connection refused`), which only happens if real spans are being captured for real requests. Point a real OTel collector at the configured endpoint and traces show up; nothing left to wire.
 - [ ] **E5 (P2).** Set up real SLO/error-budget tracking once there's enough real traffic to make it meaningful — premature before Phase 1 traffic exists.
 
 ### Track F — Testing & quality gates
@@ -173,7 +173,7 @@ mocked, what's aspirational-only, verified against the code on 2026-08-26.
 - **`ProviderCredentialsValidator`** fails the app at boot if `market-routed` mode is selected without credentials — a real fail-fast guard, not just documentation.
 - **Database**: Postgres is a first-class, already-configured target (`prod` profile, HikariCP tuning, `infra/docker-compose.yml`), not H2-only. 50 Flyway migrations exist.
 - **Deployment infra**: real `Dockerfile`, `infra/k8s/` manifests (Deployment/Service/Ingress/HPA/PDB/NetworkPolicy), `infra/oci/terraform/`, and working CI (`mvn test` on every push) plus a manual deploy-to-OCI GitHub Actions workflow.
-- **Observability**: real Micrometer/Prometheus metrics, a real provisioned Grafana dashboard, real Prometheus alert rules — the gap is routing those alerts to a human (E1), not the instrumentation itself.
+- **Observability**: real Micrometer/Prometheus metrics, a real provisioned Grafana dashboard, real Prometheus alert rules, and real OpenTelemetry distributed tracing (live-verified 2026-08-29 — see E4) — the gap is routing alerts to a human (E1) and shipping logs centrally (E2), not the instrumentation itself.
 - **DLT registration**: a real, tested, correctly-gated state machine (confirmed further by the post-PR60 review's M6 fix).
 - **SSO**: real SAML2/OIDC via Spring Security, tenant-scoped, off by default.
 - **Test discipline**: 217 test files, 1190 tests passing in CI on every push (re-verified 2026-08-29 via a real full-suite run, not carried forward from an earlier count) — genuinely mature for a pre-launch product.
@@ -190,8 +190,7 @@ one real partner at a time, not building anything new.
 ### What's aspirational or has a known gap
 - **AWS Secrets Manager**: real Terraform exists but is marked legacy/superseded by an OCI target; no in-app SDK call to any secrets API was found — the actual runtime path is "env var populated by cluster-level secret sync," which is fine but should be verified end-to-end (C2), not assumed from the Terraform's existence.
 - ~~**Consent capture, data-subject fulfillment, transcript-encryption fail-closed, call recording**: all flagged critical/high in `docs/dpdp-cert-in-readiness.md` and confirmed still open in this pass (D1-D4).~~ **Fixed except the recording feature itself** — D1-D3 are all closed (D1/D3 were stale claims, already fixed elsewhere; D2 and its C1 duplicate were genuinely fixed 2026-08-29). D4's *labeling* gap is fixed (a zero recording count can no longer be misread as a clean baseline); real call recording capture remains unbuilt and is real, separate follow-up work.
-- **Centralized log shipping, alert routing, distributed tracing**: instrumentation exists, the "reaches a human" or "actually verified wired" step doesn't (E1, E2, E4).
-- **OpenTelemetry "already wired"** (claimed in `docs/technology-stack.md`): not independently confirmed in this pass — verify before relying on it.
+- **Centralized log shipping, alert routing**: instrumentation exists, the "reaches a human" step doesn't (E1, E2).
 - ~~**Razorpay test coverage**: genuinely zero, the one outlier among real provider adapters.~~ **Fixed** — `RazorpayClientTest`/`RazorpayWebhookApiTest` exist, and the Razorpay integration has been live-verified against a real test account (the only provider in this codebase that has been, so far).
 - **No email/SMTP integration** exists anywhere — only a logging-only notification adapter. If any workflow needs real email (invoices, alerts to a tenant), this is unbuilt.
 
