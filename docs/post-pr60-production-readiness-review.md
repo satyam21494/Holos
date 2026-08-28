@@ -379,7 +379,7 @@ the real identity, not the attacker-supplied one.
 | M4 | `FlowGraphToolNodeExecutor.successorOf` ignores `FlowEdge.when()` and always takes the first outgoing edge regardless of the tool's actual result status — `FlowGraphInterpreter` resolves this correctly elsewhere, this executor doesn't. Breaks any tool node built with conditional branching. | `FlowGraphToolNodeExecutor.java:203-208` | **Fixed** |
 | M5 | `WhatsAppDelivery.receipt()` allows status to regress (e.g. DELIVERED → an earlier state) on a replayed/out-of-order webhook — `SmsDelivery.receipt()`, added in the same PR pair, correctly guards against this. Inconsistent discipline between two ledgers built together. | `WhatsAppDelivery.java:42` vs `SmsDelivery.java:40-44` | **Fixed** |
 | M6 | The new direct SMS send path (`SmsDeliveryService`) never checks `TenantDltRegistrationService` before sending — a tenant with no completed DLT registration can still attempt an India SMS through this newer, more direct path, unlike the compliance-gate convention `TenantDltRegistrationController` establishes elsewhere. | `SmsDeliveryService.java:16-21` | **Fixed** |
-| M7 | Zendesk requester payload sends `phone` with no `email` — Zendesk's standard ticket-requester path typically expects `name`+`email`; phone-only requester creation generally needs Talk/Text channel provisioning. Unverified against a live/sandbox Zendesk instance. | `ZendeskCrmClient.java:40-42` | **Documented, not changed** — see note below |
+| M7 | Zendesk requester payload sends `phone` with no `email` — Zendesk's standard ticket-requester path typically expects `name`+`email`; phone-only requester creation generally needs Talk/Text channel provisioning. Unverified against a live/sandbox Zendesk instance. | `ZendeskCrmClient.java:40-42` | **Fixed (2026-08-29)** — see note below |
 | M8 | `authenticated-theme.css` (loaded last, equal specificity) redefines `--product-amber`/`--product-coral`/`--product-danger` to `var(--product-text)` on every authenticated page — collapsing warning/danger/error UI states to plain text color app-wide. May be intentional ("monochrome except signal") but silently defeats the distinct-palette system `b15ba87` built one commit earlier. **Needs an explicit decision, not a silent fix.** | `authenticated-theme.css:68-70` | **Open — needs your call** |
 | M9 | Three parallel CSS token systems now coexist for the same pages (`product-shell.css`, `workspace-shell.css`, `authenticated-theme.css`), each defining different hex values for same-named tokens, resolved only by `<link>` order. Design-system fragmentation risk, not a bug today. | `workspace-shell.css:9-87`, `authenticated-theme.css:9-100` | **Open — needs your call** |
 | M10 | Scope creep: the commit titled "Add SMS provider delivery results and call metadata fields" also introduces an entire call-queue subsystem, a supervisor-control subsystem, and a generic SMS workflow engine — none of which are "call metadata." Each looks individually reasonable on inspection, but this is worth flagging for review-scoping discipline going forward. | `67305b1` (multiple files) | **Acknowledged** — retrospective commit-hygiene note, not a bug; no code change applies |
@@ -438,11 +438,23 @@ nonexistent for this service): no registration → blocked; an in-progress
 normally; a GLOBAL-market tenant bypasses the gate entirely without even
 querying the registration repository.
 
-**M7** — Left unchanged. `CrmInteraction` carries no email field to send even
-if the payload were changed, and confirming Zendesk's actual requirement
-needs a live/sandbox Zendesk instance this environment doesn't have. Added a
-javadoc note on `ZendeskCrmClient.sync` documenting the gap explicitly so it
-isn't mistaken for an oversight.
+**M7 — fixed (2026-08-29).** Read Zendesk's own developer docs
+(developer.zendesk.com) directly rather than continuing to guess. Two real
+findings: the ticket-creation `requester` object's documented shape really is
+`{name, email}` — `phone` was never a valid field there, confirming the
+original suspicion — and `POST /api/v2/users/create_or_update` (Zendesk's own
+upsert endpoint) matches an existing user "by e-mail address or external ID"
+only, with no phone-based match at all. Fix: `ZendeskCrmClient` now upserts
+the requester via `create_or_update` keyed on `external_id` set to the
+customer's phone number (the same "no native phone match, key off a
+platform-owned field" shape `SalesforceCrmClient` already uses via a custom
+External ID field), then creates the ticket referencing that requester's real
+id via `requester_id` — a confirmed, documented, optional integer ticket
+field — instead of the ambiguous inline object. `ZendeskCrmClientTest`
+rewritten for the two-call flow. Still not verified against a live/sandbox
+Zendesk instance (none available in this environment) — built and tested
+against Zendesk's documented contract, the same rigor applied to the
+LeadSquared activity-logging gap closed the same way.
 
 **M8/M9 — deliberately not touched.** Both are visual/design-system
 questions the original finding itself flagged as needing a decision, not a
