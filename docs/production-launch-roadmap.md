@@ -45,7 +45,7 @@ Organized into 9 tracks. Each item is scoped to be independently doable.
 
 - [x] **C1 (P0). Fixed 2026-08-29.** ~~Fix the silent-plaintext-fallback gap~~ — `RedactedTextEncryptionConverter` now fails closed (`TranscriptEncryptionUnavailableException`, mapped to a `503`), the same pattern `EncryptedCredentialConverter` already used for provider credentials. `DurableCallSessionPersistence` calls `ensureConfigured()` before writing any transcript line.
 - [ ] **C2 (P0).** Decide and implement the real secrets path for production: the Terraform/K8s tooling for AWS Secrets Manager + External Secrets Operator (or the OCI Vault equivalent referenced in `infra/oci/README.md`) exists as infrastructure automation, but no verification was done in this pass that it's actually wired end-to-end and tested. Confirm one real deploy pulls `PROVIDER_CREDENTIAL_ENCRYPTION_KEY`/`TRANSCRIPT_ENCRYPTION_KEY`/vendor credentials from the real secrets store, not a `.env` file.
-- [x] **C3 (P1). Fixed 2026-08-29.** ~~Make the Trivy/SBOM vulnerability scan a blocking gate~~ — `exit-code: "1"` set, and the scan moved to run *before* the image build/push (it scans the filesystem, not a built image, so it never needed to run after) so a failing scan actually blocks the vulnerable image from reaching the registry, not just marks a CI run red after the fact. **Real, pre-existing finding surfaced by this change**: a local dry-run with the same config found 49 CRITICAL/HIGH CVEs in `pom.xml`'s dependency tree and 13 in `sdks/node/package-lock.json` — the next CI run on this branch (or main, once merged) will go red on these until they're actually remediated (dependency upgrades), which is real, separate follow-up work this change does not attempt. That's the point of the gate, not a bug in it — see the PR for the exact breakdown.
+- [x] **C3 (P1). Fixed 2026-08-29.** ~~Make the Trivy/SBOM vulnerability scan a blocking gate~~ — `exit-code: "1"` set, and the scan moved to run *before* the image build/push (it scans the filesystem, not a built image, so it never needed to run after) so a failing scan actually blocks the vulnerable image from reaching the registry, not just marks a CI run red after the fact. **The 62 pre-existing CRITICAL/HIGH CVEs this gate surfaced (49 in `pom.xml`, 13 in `sdks/node/package-lock.json`) were themselves remediated 2026-08-29**: `spring-boot-starter-parent` 3.3.5 → 3.5.16, `grpc.version` 1.68.1 → 1.75.0, plus three direct pins the Boot BOM didn't cover yet (`netty-codec`, `postgresql`, `bcprov-jdk18on`); `axios` 1.6.1 → 1.20.0 on the Node side. Re-scanned with the exact CI command: 62 findings → 0.
 - [ ] **C4 (P1).** Decide on and implement credential rotation for provider secrets (Twilio/Exotel/Razorpay/etc.) — encrypted storage exists, a rotation *process* does not appear to.
 - [ ] **C5 (P2).** Before enterprise/bank-scale: mTLS between services if the target partner's security review requires it (several of the pre-production checklists in `docs/security-and-compliance.md` and `docs/milestone-6-production-readiness.md` call this out; verify against the actual partner's requirements rather than building speculatively).
 - [ ] **C6 (P2).** WAF in front of public endpoints, if not already covered by the cloud load balancer's own offering.
@@ -77,10 +77,10 @@ acting, since compliance requirements can move.
 
 ### Track F — Testing & quality gates
 
-- [ ] **F1 (P0).** Do the live-sandbox proof from A2 for every provider before it carries real traffic — this is the test category that's structurally missing (all 1138+ existing tests are unit/contract tests against fake servers, which is good discipline but not sufficient alone).
+- [ ] **F1 (P0).** Do the live-sandbox proof from A2 for every provider before it carries real traffic — this is the test category that's structurally missing (all 1190 existing tests are unit/contract tests against fake servers, which is good discipline but not sufficient alone).
 - [x] **F2 (P1). Fixed** (cross-listed with A4).
 - [ ] **F3 (P1).** Add a load/soak test for the pilot partner's expected call volume (cross-listed with B4).
-- [ ] **F4 (P1).** Make the CI vulnerability scan blocking (cross-listed with C3).
+- [x] **F4 (P1). Fixed (cross-listed with C3).**
 - [ ] **F5 (P2).** Add chaos/failure-injection testing for the provider-down case (what happens when Twilio/Exotel/Razorpay 500s or times out mid-call) before enterprise-scale — partial coverage likely exists per-adapter's own error handling, but no systematic failure-injection suite was found.
 
 ### Track G — Billing & commercial readiness
@@ -176,7 +176,7 @@ mocked, what's aspirational-only, verified against the code on 2026-08-26.
 - **Observability**: real Micrometer/Prometheus metrics, a real provisioned Grafana dashboard, real Prometheus alert rules — the gap is routing those alerts to a human (E1), not the instrumentation itself.
 - **DLT registration**: a real, tested, correctly-gated state machine (confirmed further by the post-PR60 review's M6 fix).
 - **SSO**: real SAML2/OIDC via Spring Security, tenant-scoped, off by default.
-- **Test discipline**: 213 test files, ~1138+ tests passing in CI on every push (per this session's own verification runs) — genuinely mature for a pre-launch product.
+- **Test discipline**: 217 test files, 1190 tests passing in CI on every push (re-verified 2026-08-29 via a real full-suite run, not carried forward from an earlier count) — genuinely mature for a pre-launch product.
 - **Bank integration**: a single vendor-agnostic, JSONPath-configurable HTTP adapter (bearer/API-key/OAuth2 auth, mTLS, bounded retries, idempotent card blocking) exists for any bank/NBFC partner. No bank-specific adapter exists today — a bank-specific ICICI adapter existed in an earlier revision and was removed 2026-08-29 in favor of this generic-first path (see A7/A8; recoverable from git history if a specific bank's contract genuinely needs one).
 
 ### What's mocked by default (correctly, but needs flipping for real ops)
