@@ -1,0 +1,12 @@
+-- LeadSquared's "post an activity on a lead" API (ProspectActivity.svc/Create) requires an
+-- ActivityEvent numeric code, and that code is genuinely per-account: LeadSquared's own
+-- ActivityTypes.Get API docs confirm custom activity event codes are "configured in your account,"
+-- not a fixed constant across every account (a placeholder value like 201 in LeadSquared's own
+-- sample payload is illustrative, not portable -- confirmed by reading their docs directly, not
+-- assumed). So this cannot be hardcoded in LeadSquaredCrmClient; it has to be something the tenant
+-- supplies once, the same way apiDomain/secondaryCredential already are.
+--
+-- Named generically (not "leadsquared_activity_event_code") to match how secondary_credential and
+-- api_domain already carry different per-provider meanings on this same table -- see
+-- CrmConnection's own javadoc.
+ALTER TABLE crm_connection ADD COLUMN activity_config VARCHAR(200);

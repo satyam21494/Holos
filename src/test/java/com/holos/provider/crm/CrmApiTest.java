@@ -30,7 +30,7 @@ class CrmApiTest {
     void connectingReturnsAMaskedAccessTokenNeverTheRealOne() throws Exception {
         String tenant = "crm-api-connect";
         ConnectCrmRequest request = new ConnectCrmRequest(
-                CrmProvider.ZOHO, "abcdefgh1234", null, "https://www.zohoapis.in");
+                CrmProvider.ZOHO, "abcdefgh1234", null, "https://www.zohoapis.in", null);
 
         mockMvc.perform(put("/api/v1/tenants/" + tenant + "/crm/connection")
                         .contentType(MediaType.APPLICATION_JSON)
@@ -47,13 +47,13 @@ class CrmApiTest {
         mockMvc.perform(put("/api/v1/tenants/" + tenant + "/crm/connection")
                         .contentType(MediaType.APPLICATION_JSON)
                         .content(objectMapper.writeValueAsString(
-                                new ConnectCrmRequest(CrmProvider.ZOHO, "zoho-token", null, "https://www.zohoapis.in"))))
+                                new ConnectCrmRequest(CrmProvider.ZOHO, "zoho-token", null, "https://www.zohoapis.in", null))))
                 .andExpect(status().isOk());
 
         mockMvc.perform(put("/api/v1/tenants/" + tenant + "/crm/connection")
                         .contentType(MediaType.APPLICATION_JSON)
                         .content(objectMapper.writeValueAsString(
-                                new ConnectCrmRequest(CrmProvider.HUBSPOT, "hubspot-token", null, null))))
+                                new ConnectCrmRequest(CrmProvider.HUBSPOT, "hubspot-token", null, null, null))))
                 .andExpect(status().isOk());
 
         mockMvc.perform(get("/api/v1/tenants/" + tenant + "/crm/connection"))
@@ -79,7 +79,7 @@ class CrmApiTest {
         mockMvc.perform(put("/api/v1/tenants/" + tenant + "/crm/connection")
                         .contentType(MediaType.APPLICATION_JSON)
                         .content(objectMapper.writeValueAsString(
-                                new ConnectCrmRequest(CrmProvider.SALESFORCE, "sf-token", "Phone_Number__c", "https://acme.my.salesforce.com"))))
+                                new ConnectCrmRequest(CrmProvider.SALESFORCE, "sf-token", "Phone_Number__c", "https://acme.my.salesforce.com", null))))
                 .andExpect(status().isOk());
 
         mockMvc.perform(get("/api/v1/tenants/" + tenant + "/crm/connection"))
