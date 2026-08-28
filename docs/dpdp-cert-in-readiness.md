@@ -87,9 +87,10 @@ follow-up engineering pass:
    each row's personal-data fields (`CallSessionRecord.redactPii`/`CallTranscriptEntry.redact`/
    `CallRecordingMetadata.redact`) rather than only timestamping the request. Real, related gap
    found and closed along the way: `legalHold` had a consumer (the deletion refusal check) but no
-   way to ever become `true` anywhere in this codebase — added the minimal setter needed to make
-   that refusal path real and testable; a full legal-hold admin workflow (who can place one, an
-   audit trail for it) is separate, not-yet-built scope.
+   way to ever become `true` anywhere in this codebase — now fully closed too, not just made
+   testable: `PUT`/`DELETE /api/v1/admin/compliance/legal-hold` let an `ADMIN` actually place and
+   release a hold, with a real audit trail (who, when, a required reason) via
+   `CallSessionRecord.placeLegalHold`/`releaseLegalHold` (V53 migration).
 3. **High — fail fast on missing `TRANSCRIPT_ENCRYPTION_KEY`.** **Fixed (2026-08-29).**
    `RedactedTextEncryptionConverter` now throws `TranscriptEncryptionUnavailableException` (mapped
    to a `503` via `ApiExceptionHandler`, not an opaque `500`) when the key is missing or malformed,

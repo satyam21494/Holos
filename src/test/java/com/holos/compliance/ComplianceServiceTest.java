@@ -101,9 +101,7 @@ class ComplianceServiceTest {
         session.appendRedactedTranscript("customer", "This call is under a fraud investigation hold");
         persistence.saveActive(session);
         persistence.complete(session, Instant.now());
-        CallSessionRecord record = sessionRepository.findBySessionId("compliance-deletion-hold").orElseThrow();
-        record.setLegalHold(true);
-        sessionRepository.save(record);
+        complianceService.placeLegalHold("compliance-deletion-hold", "Fraud investigation in progress", "auditor-1");
 
         int affected = complianceService.requestDeletion("compliance-deletion-hold");
 
@@ -119,5 +117,50 @@ class ComplianceServiceTest {
     @Test
     void requestDeletionForAnUnknownSessionAffectsNothingRatherThanThrowing() {
         assertThat(complianceService.requestDeletion("compliance-deletion-never-existed")).isZero();
+    }
+
+    @Test
+    void placingALegalHoldRecordsWhoWhenAndWhy() {
+        CallSession session = new CallSession("compliance-hold-place", "+15551112222");
+        persistence.saveActive(session);
+        persistence.complete(session, Instant.now());
+
+        CallSessionRecord held = complianceService.placeLegalHold(
+                "compliance-hold-place", "Ongoing fraud investigation, case #4471", "auditor-priya");
+
+        assertThat(held.isLegalHold()).isTrue();
+        assertThat(held.getLegalHoldReason()).isEqualTo("Ongoing fraud investigation, case #4471");
+        assertThat(held.getLegalHoldSetBy()).isEqualTo("auditor-priya");
+        assertThat(held.getLegalHoldSetAt()).isNotNull();
+    }
+
+    @Test
+    void releasingALegalHoldRecordsWhoAndWhenAndActuallyUnblocksDeletion() {
+        CallSession session = new CallSession("compliance-hold-release", "+15553334444");
+        session.appendRedactedTranscript("customer", "Case closed, no fraud found");
+        persistence.saveActive(session);
+        persistence.complete(session, Instant.now());
+        complianceService.placeLegalHold("compliance-hold-release", "Fraud investigation", "auditor-priya");
+
+        CallSessionRecord released = complianceService.releaseLegalHold("compliance-hold-release", "auditor-jordan");
+
+        assertThat(released.isLegalHold()).isFalse();
+        assertThat(released.getLegalHoldReleasedBy()).isEqualTo("auditor-jordan");
+        assertThat(released.getLegalHoldReleasedAt()).isNotNull();
+        // The reason/setBy/setAt from the original hold survive the release -- a real audit trail,
+        // not a flag that forgets its own history the moment it flips back.
+        assertThat(released.getLegalHoldReason()).isEqualTo("Fraud investigation");
+        assertThat(released.getLegalHoldSetBy()).isEqualTo("auditor-priya");
+
+        int affected = complianceService.requestDeletion("compliance-hold-release");
+        assertThat(affected).isGreaterThan(0);
+        CallSessionRecord deleted = sessionRepository.findBySessionId("compliance-hold-release").orElseThrow();
+        assertThat(deleted.getCallerPhoneNumber()).isEqualTo("[DELETED]");
+    }
+
+    @Test
+    void placingALegalHoldOnAnUnknownSessionThrows() {
+        assertThatThrownBy(() -> complianceService.placeLegalHold("compliance-hold-never-existed", "reason", "actor"))
+                .isInstanceOf(EntityNotFoundException.class);
     }
 }

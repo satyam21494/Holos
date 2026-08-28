@@ -126,6 +126,21 @@ public class CallSessionRecord {
     @Column(nullable = false)
     private boolean legalHold;
 
+    @Column(name = "legal_hold_reason", length = 500)
+    private String legalHoldReason;
+
+    @Column(name = "legal_hold_set_at")
+    private Instant legalHoldSetAt;
+
+    @Column(name = "legal_hold_set_by", length = 120)
+    private String legalHoldSetBy;
+
+    @Column(name = "legal_hold_released_at")
+    private Instant legalHoldReleasedAt;
+
+    @Column(name = "legal_hold_released_by", length = 120)
+    private String legalHoldReleasedBy;
+
     @Column
     private Instant exportRequestedAt;
 
@@ -289,6 +304,26 @@ public class CallSessionRecord {
         return legalHold;
     }
 
+    public String getLegalHoldReason() {
+        return legalHoldReason;
+    }
+
+    public Instant getLegalHoldSetAt() {
+        return legalHoldSetAt;
+    }
+
+    public String getLegalHoldSetBy() {
+        return legalHoldSetBy;
+    }
+
+    public Instant getLegalHoldReleasedAt() {
+        return legalHoldReleasedAt;
+    }
+
+    public String getLegalHoldReleasedBy() {
+        return legalHoldReleasedBy;
+    }
+
     public Instant getExportRequestedAt() {
         return exportRequestedAt;
     }
@@ -297,15 +332,33 @@ public class CallSessionRecord {
         return deletionRequestedAt;
     }
 
-    /** Found while wiring real deletion fulfillment (D2 in
-     * {@code docs/production-launch-roadmap.md}): {@code legalHold} had a getter and a real
-     * consumer ({@link #markDeletionRequested}'s own refusal check) but no way to ever become
-     * {@code true} anywhere in this codebase — the refusal path existed but could never actually
-     * trigger. This is the minimal completion needed to make that path real and testable; a real
-     * admin-facing "place this session on legal hold" endpoint (who can set it, an audit trail for
-     * when/why) is separate, not-yet-built scope this setter alone does not claim to cover. */
-    public void setLegalHold(boolean legalHold) {
-        this.legalHold = legalHold;
+    /**
+     * Found while wiring real deletion fulfillment (D2 in {@code docs/production-launch-roadmap.md}):
+     * {@code legalHold} had a getter and a real consumer ({@link #markDeletionRequested}'s own
+     * refusal check) but no way to ever become {@code true} anywhere in this codebase — the
+     * refusal path existed but could never actually trigger. This is that missing half, with the
+     * audit trail a real legal-hold workflow needs: who placed it, when, and why — the same
+     * "derive the actor from the real authenticated principal, never trust a client-supplied
+     * field for it" discipline {@code AuthenticatedActor} already establishes for agent-version
+     * promotion and live-call takeover.
+     *
+     * <p>Idempotent on an already-held session: re-placing a hold updates the reason but does not
+     * clear a prior release record, so the full place → release → place-again history keeps
+     * making sense on read rather than a second hold silently erasing evidence of the first.
+     */
+    public void placeLegalHold(String reason, String actor, Instant at) {
+        this.legalHold = true;
+        this.legalHoldReason = reason;
+        this.legalHoldSetAt = at;
+        this.legalHoldSetBy = actor;
+    }
+
+    /** The other half — holds aren't permanent; an investigation ends, a dispute resolves, and a
+     * session that was refusing deletion needs a real, audited way to stop doing that again. */
+    public void releaseLegalHold(String actor, Instant at) {
+        this.legalHold = false;
+        this.legalHoldReleasedAt = at;
+        this.legalHoldReleasedBy = actor;
     }
 
     public void applyRetentionUntil(Instant retentionUntil) {

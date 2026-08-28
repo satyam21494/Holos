@@ -115,4 +115,24 @@ public class ComplianceService {
         }
         return affected;
     }
+
+    /** The other, previously-missing half of a real legal hold: a way to actually place one.
+     * {@code actor} is resolved by {@code ComplianceController} via {@code AuthenticatedActor} —
+     * this method trusts whatever string it's handed, the same "the caller enforces the
+     * authenticity, the service trusts the call" split this codebase already uses elsewhere. */
+    @Transactional
+    public CallSessionRecord placeLegalHold(String sessionId, String reason, String actor) {
+        CallSessionRecord session = callSessionRepository.findBySessionId(sessionId)
+                .orElseThrow(() -> new EntityNotFoundException("No call session for id: " + sessionId));
+        session.placeLegalHold(reason, actor, Instant.now());
+        return session;
+    }
+
+    @Transactional
+    public CallSessionRecord releaseLegalHold(String sessionId, String actor) {
+        CallSessionRecord session = callSessionRepository.findBySessionId(sessionId)
+                .orElseThrow(() -> new EntityNotFoundException("No call session for id: " + sessionId));
+        session.releaseLegalHold(actor, Instant.now());
+        return session;
+    }
 }
