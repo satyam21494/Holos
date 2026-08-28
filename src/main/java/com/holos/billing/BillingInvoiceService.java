@@ -6,6 +6,8 @@ import jakarta.persistence.EntityNotFoundException;
 import java.time.Instant;
 import java.util.List;
 import java.util.stream.Collectors;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -18,6 +20,8 @@ import org.springframework.transaction.annotation.Transactional;
  */
 @Service
 public class BillingInvoiceService {
+
+    private static final Logger log = LoggerFactory.getLogger(BillingInvoiceService.class);
 
     private final BillingInvoiceRepository invoiceRepository;
     private final TenantBillingAccountRepository accountRepository;
@@ -56,6 +60,10 @@ public class BillingInvoiceService {
             result = gateway.createInvoice(account.getRazorpayCustomerId(), description, amountPaise, currency, usageNotes);
             status = BillingInvoiceStatus.ISSUED;
         } catch (RazorpayApiException exception) {
+            // Logged, not swallowed -- a FAILED row with no reason anywhere is undebuggable, which
+            // is exactly what let a real bug (notes sent as a string; Razorpay requires a
+            // dictionary) go unnoticed until tested against the live API.
+            log.warn("Razorpay invoice creation failed for tenant={}: {}", tenantId, exception.getMessage());
             result = new RazorpayInvoiceResult(null, null);
             status = BillingInvoiceStatus.FAILED;
         }
@@ -87,6 +95,8 @@ public class BillingInvoiceService {
                     invoice.getAmountPaise(), invoice.getCurrency(), usageNotes);
             invoice.markIssued(result.razorpayInvoiceId(), result.shortUrl());
         } catch (RazorpayApiException exception) {
+            log.warn("Razorpay invoice retry failed for tenant={} invoiceId={}: {}",
+                    tenantId, invoiceId, exception.getMessage());
             invoice.markFailed();
         }
         return invoice;
