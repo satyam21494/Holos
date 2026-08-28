@@ -118,6 +118,14 @@ public class DurableCallSessionPersistence implements CallSessionPersistence {
 
     private void saveMissingTranscriptEntries(CallSession session) {
         List<String> transcript = session.getRedactedTranscript();
+        if (transcript.isEmpty()) {
+            return;
+        }
+        // Fails fast, before any line is written, so a misconfigured deployment finds out from one
+        // clear exception rather than a partially-written transcript and an opaque 500 buried
+        // inside Hibernate's JpaSystemException -- the same reasoning
+        // TenantTelephonyCredentialService already applies to EncryptedCredentialConverter.
+        RedactedTextEncryptionConverter.ensureConfigured();
         int persisted = transcriptRepository.countBySessionId(session.getSessionId());
         for (int index = persisted; index < transcript.size(); index++) {
             String line = transcript.get(index);

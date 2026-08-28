@@ -17,13 +17,26 @@ class EncryptedCredentialConverterTest {
 
     private final EncryptedCredentialConverter converter = new EncryptedCredentialConverter();
 
-    // Both directions, not just @AfterEach: another test class's @BeforeAll running earlier in the
-    // same JVM (surefire reuses forks by default) could leave this property set before this class's
-    // own tests even start, silently defeating the "fails without a key" assertion below.
+    private String previousKey;
+
+    // Saved and restored, not just cleared: pom.xml sets PROVIDER_CREDENTIAL_ENCRYPTION_KEY as a
+    // systemPropertyVariable for every test run, and unconditionally clearing it in @AfterEach
+    // would permanently wipe that default for every test class that reuses this same fork
+    // afterward -- see RedactedTextEncryptionConverterTest's own comment for the sibling case this
+    // was copied from.
     @BeforeEach
-    @AfterEach
     void clearKey() {
+        previousKey = System.getProperty("PROVIDER_CREDENTIAL_ENCRYPTION_KEY");
         System.clearProperty("PROVIDER_CREDENTIAL_ENCRYPTION_KEY");
+    }
+
+    @AfterEach
+    void restoreKey() {
+        if (previousKey != null) {
+            System.setProperty("PROVIDER_CREDENTIAL_ENCRYPTION_KEY", previousKey);
+        } else {
+            System.clearProperty("PROVIDER_CREDENTIAL_ENCRYPTION_KEY");
+        }
     }
 
     @Test
