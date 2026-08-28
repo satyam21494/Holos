@@ -41,7 +41,7 @@ Holos is a conversation operating system, not a banking-only bot. One governed r
 ## Constraints
 
 - The public OCI host currently serves the static site; backend product routes require a deployed Spring application before they work publicly.
-- Telephony and ICICI live UAT depend on external credentials, certificates, allowlisting, contracts, and sandbox data.
+- Telephony and any real bank/NBFC integration's live UAT depend on external credentials, certificates, allowlisting, contracts, and sandbox data.
 - Do not invent customer logos, testimonials, adoption numbers, latency benchmarks, or compliance certifications.
 - Public product statements must distinguish implemented capabilities from provider configuration still required.
 

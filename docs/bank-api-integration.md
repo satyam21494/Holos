@@ -3,16 +3,19 @@
 The application separates transport mode from bank-specific contracts:
 
 - `BANK_API_PROVIDER=mock` keeps local development free and deterministic.
-- `BANK_API_PROVIDER=http` activates downstream HTTP transport.
-- `BANK_API_VENDOR=generic` uses the canonical configurable contract below.
-- `BANK_API_VENDOR=icici` selects the ICICI-specific balance, card-block, and
-  loan adapters.
+- `BANK_API_PROVIDER=http` activates downstream HTTP transport, using a
+  single vendor-agnostic adapter (see the canonical contract below).
 
 The workflow services depend only on narrow domain interfaces. Switching providers does not change the REST APIs, AI tool routing, persistence, or audit events.
 
-The implemented ICICI contract, security envelope, configuration, and onboarding
-checklist are documented in
-[icici-bank-integration.md](</Users/satyamsingh/Documents/AI Voice Agents/docs/icici-bank-integration.md>).
+There is deliberately no bank-specific adapter today — a bank-specific ICICI
+adapter existed in an earlier revision and has been removed for now (see git
+history if reviving it). Onboard any bank/NBFC partner, ICICI included, by
+mapping their real API onto the generic adapter's configurable
+endpoints/auth/response-mapping below; build a bank-specific adapter only if
+their contract genuinely can't be expressed that way (bespoke request/response
+envelope, non-standard crypto, etc.) — confirm that before committing to one,
+not before trying the generic path first.
 
 ## Enable A Sandbox
 
@@ -20,7 +23,6 @@ Keep `BANK_API_PROVIDER=mock` until the sandbox details are known. Then configur
 
 ```text
 BANK_API_PROVIDER=http
-BANK_API_VENDOR=generic
 BANK_API_BASE_URL=https://sandbox.bank.example
 BANK_API_AUTH_TYPE=oauth2
 BANK_API_OAUTH2_TOKEN_URL=https://identity.bank.example/oauth/token
@@ -33,10 +35,9 @@ Do not commit credentials. Put them in the local `.env`, IntelliJ run configurat
 
 The HTTP provider validates required configuration during startup. It will not silently fall back to mock responses.
 
-For ICICI, start from `.env.icici.example` and activate the `icici` Spring
-profile. Customer authentication has an independent provider switch so the
-three core banking APIs can be tested while caller lookup and step-up contracts
-remain mocked in controlled development.
+Customer authentication has an independent provider switch so the three core
+banking APIs can be tested while caller lookup and step-up contracts remain
+mocked in controlled development.
 
 ## Canonical Provider Contract
 
@@ -264,5 +265,4 @@ src/main/java/com/bankvoiceagent/card/HttpBankCardClient.java
 src/main/java/com/bankvoiceagent/loan/HttpBankLoanClient.java
 src/test/java/com/bankvoiceagent/bankapi/BankApiHttpClientsTest.java
 src/test/java/com/bankvoiceagent/auth/CustomerAuthenticationServiceTest.java
-docs/icici-bank-integration.md
 ```

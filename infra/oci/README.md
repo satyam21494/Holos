@@ -94,6 +94,8 @@ your approved deployment system:
 - TLS certificate and private key for `holos.co.in`.
 - Container registry image reference.
 
-The bank integration remains disabled until the ICICI UAT prerequisites are
-approved: API subscriptions and key, certificates, IP allowlisting, sanitized
-sandbox data, and confirmed response mappings.
+The bank integration remains disabled until a real bank/NBFC partner's UAT
+prerequisites are approved: API subscription and credentials, certificates
+(if mTLS is required), IP allowlisting, sanitized sandbox data, and confirmed
+response mappings against the generic adapter (`agent.bank-api.*`, see
+[docs/bank-api-integration.md](</Users/satyamsingh/Documents/AI Voice Agents/docs/bank-api-integration.md>)).

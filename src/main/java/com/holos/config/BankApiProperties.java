@@ -7,8 +7,6 @@ import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.NotNull;
 import jakarta.validation.constraints.Pattern;
 import java.time.Duration;
-import java.net.URI;
-import java.net.URISyntaxException;
 import org.springframework.boot.context.properties.ConfigurationProperties;
 import org.springframework.validation.annotation.Validated;
 
@@ -19,10 +17,6 @@ public class BankApiProperties {
     @NotBlank
     @Pattern(regexp = "mock|http", message = "must be mock or http")
     private String provider = "mock";
-
-    @NotBlank
-    @Pattern(regexp = "generic|icici", message = "must be generic or icici")
-    private String vendor = "generic";
 
     private String baseUrl = "";
 
@@ -50,14 +44,6 @@ public class BankApiProperties {
 
     public void setProvider(String provider) {
         this.provider = provider;
-    }
-
-    public String getVendor() {
-        return vendor;
-    }
-
-    public void setVendor(String vendor) {
-        this.vendor = vendor;
     }
 
     public String getBaseUrl() {
@@ -109,15 +95,6 @@ public class BankApiProperties {
             require(auth.oauth2.clientId, "BANK_API_OAUTH2_CLIENT_ID");
             require(auth.oauth2.clientSecret, "BANK_API_OAUTH2_CLIENT_SECRET");
         }
-        if ("icici".equalsIgnoreCase(vendor)) {
-            requireHttps(baseUrl);
-            require(auth.apiKey, "BANK_API_API_KEY");
-            if (!"apikey".equalsIgnoreCase(auth.apiKeyHeader)) {
-                throw new IllegalStateException(
-                        "BANK_API_API_KEY_HEADER must be apikey for ICICI Bank API requests."
-                );
-            }
-        }
         if (tls.mtlsEnabled) {
             require(tls.keyStorePath, "BANK_API_KEY_STORE_PATH");
             require(tls.keyStorePassword, "BANK_API_KEY_STORE_PASSWORD");
@@ -127,22 +104,6 @@ public class BankApiProperties {
     private static void require(String value, String environmentVariable) {
         if (value == null || value.isBlank()) {
             throw new IllegalStateException(environmentVariable + " is required when BANK_API_PROVIDER=http.");
-        }
-    }
-
-    private static void requireHttps(String value) {
-        try {
-            URI uri = new URI(value);
-            if (!"https".equalsIgnoreCase(uri.getScheme())) {
-                throw new IllegalStateException(
-                        "BANK_API_BASE_URL must use HTTPS for ICICI Bank API requests."
-                );
-            }
-        } catch (URISyntaxException exception) {
-            throw new IllegalStateException(
-                    "BANK_API_BASE_URL must be a valid HTTPS URL for ICICI Bank API requests.",
-                    exception
-            );
         }
     }
 
