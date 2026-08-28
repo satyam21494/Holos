@@ -17,11 +17,13 @@ import java.util.Objects;
  * codebase infers from {@code TenantMarketProfile} the way SMS/WhatsApp carrier selection is.
  *
  * <p>{@link #secondaryCredential} and {@link #apiDomain} carry different real meanings per
- * {@link #provider} — see the migration that created this table for the full mapping. Most
- * notably: a {@link CrmProvider#SALESFORCE} connection requires {@link #secondaryCredential} to
- * name a real, org-admin-provisioned External ID field API name (e.g. {@code Phone_Number__c}) —
- * Salesforce's upsert-by-external-id endpoint has no built-in phone-number match, unlike Zoho's
- * {@code duplicate_check_fields} or LeadSquared's default email/phone matching.
+ * {@link #provider} — see the migration that created this table for the full mapping.
+ * {@link #secondaryCredential} is LeadSquared's secretKey; unused for Zoho/HubSpot/Salesforce, all
+ * three of which resolve an existing record by searching/querying a standard phone field (Zoho's
+ * {@code Leads/search}, HubSpot's CRM Search API, Salesforce's ordinary SOQL {@code query}) rather
+ * than an upsert-by-special-field call that would need the tenant's own CRM admin to pre-configure
+ * something beyond an access token — see each client's own javadoc for why that upsert-shaped
+ * alternative was deliberately not used.
  */
 @Entity
 @Table(name = "crm_connection")
