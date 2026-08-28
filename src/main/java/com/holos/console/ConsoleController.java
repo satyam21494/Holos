@@ -79,4 +79,9 @@ public class ConsoleController {
     public String billing() {
         return "redirect:/billing.html";
     }
+
+    @GetMapping("/models")
+    public String models() {
+        return "redirect:/models.html";
+    }
 }
