@@ -29,14 +29,14 @@
   --lg-primitive-type-lg: 20px;
   --lg-primitive-type-xl: 28px;
   --lg-primitive-type-display: 38px;
-  --lg-primitive-radius-sm: 5px;
-  --lg-primitive-radius-md: 7px;
-  --lg-primitive-radius-lg: 10px;
-  --lg-primitive-radius-xl: 12px;
-  --lg-primitive-blur-interactive: 14px;
-  --lg-primitive-blur-structural: 22px;
-  --lg-primitive-blur-thick: 24px;
-  --lg-primitive-saturation: 1.22;
+  --lg-primitive-radius-sm: 6px;
+  --lg-primitive-radius-md: 9px;
+  --lg-primitive-radius-lg: 16px;
+  --lg-primitive-radius-xl: 20px;
+  --lg-primitive-blur-interactive: 18px;
+  --lg-primitive-blur-structural: 32px;
+  --lg-primitive-blur-thick: 40px;
+  --lg-primitive-saturation: 1.36;
   --lg-primitive-duration-press: 150ms;
   --lg-primitive-duration-hover: 180ms;
   --lg-primitive-duration-selection: 220ms;
@@ -65,15 +65,15 @@
   --lg-success: var(--lg-primitive-success);
   --lg-warning: var(--lg-primitive-warning);
   --lg-danger: var(--lg-primitive-danger);
-  --lg-glass-structural: color-mix(in oklab, var(--lg-content) 76%, transparent);
-  --lg-glass-interactive: color-mix(in oklab, var(--lg-content-raised) 82%, transparent);
-  --lg-glass-thick: color-mix(in oklab, var(--lg-content-raised) 92%, transparent);
-  --lg-glass-clear: color-mix(in oklab, var(--lg-content-raised) 44%, transparent);
-  --lg-glass-edge: color-mix(in oklab, var(--lg-text) 17%, transparent);
-  --lg-glass-edge-hover: color-mix(in oklab, var(--lg-text) 28%, transparent);
-  --lg-glass-highlight: color-mix(in oklab, var(--lg-text) 11%, transparent);
-  --lg-glass-shadow: 0 18px 46px rgba(0, 0, 0, .24), inset 0 1px 0 color-mix(in oklab, var(--lg-text) 9%, transparent);
-  --lg-glass-shadow-float: 0 24px 64px rgba(0, 0, 0, .34), inset 0 1px 0 color-mix(in oklab, var(--lg-text) 12%, transparent);
+  --lg-glass-structural: color-mix(in oklab, var(--lg-content) 56%, transparent);
+  --lg-glass-interactive: color-mix(in oklab, var(--lg-content-raised) 68%, transparent);
+  --lg-glass-thick: color-mix(in oklab, var(--lg-content-raised) 82%, transparent);
+  --lg-glass-clear: color-mix(in oklab, var(--lg-content-raised) 38%, transparent);
+  --lg-glass-edge: color-mix(in oklab, var(--lg-text) 34%, transparent);
+  --lg-glass-edge-hover: color-mix(in oklab, var(--lg-text) 48%, transparent);
+  --lg-glass-highlight: color-mix(in oklab, var(--lg-text) 23%, transparent);
+  --lg-glass-shadow: 0 20px 54px rgba(0, 0, 0, .28), inset 0 1px 0 color-mix(in oklab, var(--lg-text) 28%, transparent), inset 0 -1px 0 rgba(0, 0, 0, .34);
+  --lg-glass-shadow-float: 0 28px 76px rgba(0, 0, 0, .4), inset 0 1px 0 color-mix(in oklab, var(--lg-text) 34%, transparent), inset 0 -1px 0 rgba(0, 0, 0, .38);
 
   /* Material variants. Regular is the default; Clear is media-only. */
   --lg-variant-regular-fill: var(--lg-glass-structural);
@@ -96,16 +96,16 @@
 
   /* Component tokens */
   --lg-header-fill: var(--lg-glass-structural);
-  --lg-sidebar-fill: color-mix(in oklab, var(--lg-content) 80%, transparent);
+  --lg-sidebar-fill: color-mix(in oklab, var(--lg-content) 62%, transparent);
   --lg-toolbar-fill: var(--lg-glass-interactive);
   --lg-inspector-fill: var(--lg-glass-thick);
-  --lg-control-fill: color-mix(in oklab, var(--lg-content-raised) 78%, transparent);
-  --lg-control-fill-hover: color-mix(in oklab, var(--lg-content-hover) 90%, transparent);
+  --lg-control-fill: color-mix(in oklab, var(--lg-content-raised) 70%, transparent);
+  --lg-control-fill-hover: color-mix(in oklab, var(--lg-content-hover) 82%, transparent);
   --lg-selection-fill: color-mix(in oklab, var(--lg-action) 13%, var(--lg-content-raised));
   --lg-content-border: var(--lg-divider);
   --lg-control-border: var(--lg-divider-strong);
   --lg-radius-content: var(--lg-primitive-radius-md);
-  --lg-radius-control: 6px;
+  --lg-radius-control: 10px;
   --lg-radius-structural: var(--lg-primitive-radius-lg);
   --lg-blur-structural: var(--lg-primitive-blur-structural);
   --lg-blur-interactive: var(--lg-primitive-blur-interactive);
@@ -133,7 +133,7 @@
   --lg-component-clear-glass: var(--lg-glass-clear);
   --lg-component-clear-text: var(--lg-primitive-warm-white);
   --lg-component-clear-blur: var(--lg-primitive-blur-interactive);
-  --lg-component-data-panel: var(--lg-content);
+  --lg-component-data-panel: color-mix(in oklab, var(--lg-content) 94%, transparent);
   --lg-component-table-surface: var(--lg-content);
   --lg-component-graph-node: var(--lg-content-raised);
 
@@ -201,15 +201,16 @@
   --lg-danger: #8c1d32;
   --lg-divider: color-mix(in oklab, var(--lg-text) 14%, transparent);
   --lg-divider-strong: color-mix(in oklab, var(--lg-text) 25%, transparent);
-  --lg-glass-structural: color-mix(in oklab, var(--lg-content) 73%, transparent);
-  --lg-glass-interactive: color-mix(in oklab, var(--lg-content-raised) 79%, transparent);
-  --lg-glass-thick: color-mix(in oklab, var(--lg-content-raised) 91%, transparent);
-  --lg-glass-clear: color-mix(in oklab, var(--lg-content-raised) 51%, transparent);
-  --lg-glass-edge: color-mix(in oklab, var(--lg-text) 18%, transparent);
-  --lg-glass-edge-hover: color-mix(in oklab, var(--lg-text) 31%, transparent);
+  --lg-glass-structural: color-mix(in oklab, var(--lg-content) 62%, transparent);
+  --lg-glass-interactive: color-mix(in oklab, var(--lg-content-raised) 70%, transparent);
+  --lg-glass-thick: color-mix(in oklab, var(--lg-content-raised) 84%, transparent);
+  --lg-glass-clear: color-mix(in oklab, var(--lg-content-raised) 46%, transparent);
+  --lg-glass-edge: color-mix(in oklab, var(--lg-text) 25%, transparent);
+  --lg-glass-edge-hover: color-mix(in oklab, var(--lg-text) 40%, transparent);
   --lg-glass-highlight: rgba(255, 255, 255, .62);
-  --lg-glass-shadow: 0 18px 42px rgba(39, 37, 29, .12), inset 0 1px 0 rgba(255, 255, 255, .82);
-  --lg-glass-shadow-float: 0 26px 64px rgba(39, 37, 29, .18), inset 0 1px 0 rgba(255, 255, 255, .9);
+  --lg-glass-shadow: 0 20px 52px rgba(39, 37, 29, .14), inset 0 1px 0 rgba(255, 255, 255, .9), inset 0 -1px 0 rgba(61, 59, 51, .14);
+  --lg-glass-shadow-float: 0 28px 72px rgba(39, 37, 29, .2), inset 0 1px 0 rgba(255, 255, 255, .94), inset 0 -1px 0 rgba(61, 59, 51, .16);
+  --lg-component-data-panel: color-mix(in oklab, var(--lg-content) 92%, transparent);
   --lg-component-button-prominent-text: var(--lg-primitive-warm-white);
   --workspace-canvas: var(--lg-canvas);
   --workspace-surface: var(--lg-content);
@@ -283,19 +284,39 @@
   overflow-x: clip;
 }
 
-.product-page,
-.product-page::before,
-.product-page::after {
-  background-image: none !important;
+.product-page {
+  background-color: var(--lg-canvas);
+  background-image:
+    linear-gradient(118deg, transparent 0 13%, rgba(94, 221, 255, .1) 29%, transparent 48%),
+    linear-gradient(246deg, transparent 4%, rgba(217, 255, 82, .075) 30%, transparent 55%),
+    linear-gradient(165deg, rgba(255, 111, 125, .07), transparent 34% 64%, rgba(241, 184, 75, .075));
+  background-attachment: fixed;
+}
+
+[data-theme="light"] .product-page {
+  background-image:
+    linear-gradient(118deg, transparent 0 13%, rgba(66, 153, 178, .13) 29%, transparent 48%),
+    linear-gradient(246deg, transparent 4%, rgba(151, 178, 58, .11) 30%, transparent 55%),
+    linear-gradient(165deg, rgba(190, 91, 104, .08), transparent 34% 64%, rgba(185, 133, 56, .09));
 }
 
 .product-page::before {
-  display: none !important;
+  display: block !important;
+  z-index: 0;
+  background:
+    linear-gradient(90deg, rgba(255, 255, 255, .025), transparent 18% 82%, rgba(255, 255, 255, .018)),
+    linear-gradient(180deg, transparent 0 54%, rgba(0, 0, 0, .22));
+  pointer-events: none;
+}
+
+.product-page > * {
+  position: relative;
+  z-index: 1;
 }
 
 .product-page::after {
   height: 2px;
-  background: var(--lg-action) !important;
+  background: linear-gradient(90deg, var(--lg-warning), var(--lg-danger) 34%, #5edcff 68%, var(--lg-action)) !important;
 }
 
 .product-page :focus-visible {
@@ -475,7 +496,10 @@
   isolation: isolate;
   border: 1px solid var(--lg-glass-edge-active);
   border-radius: var(--lg-radius);
-  background: var(--lg-glass-fill) !important;
+  background:
+    linear-gradient(145deg, var(--lg-glass-highlight), transparent 29%),
+    linear-gradient(180deg, color-mix(in oklab, var(--lg-text) 5%, transparent), transparent 38%, rgba(0, 0, 0, .12)),
+    var(--lg-glass-fill) !important;
   box-shadow: var(--lg-glass-shadow);
   -webkit-backdrop-filter: blur(var(--lg-glass-blur)) saturate(var(--lg-glass-saturation));
   backdrop-filter: blur(var(--lg-glass-blur)) saturate(var(--lg-glass-saturation));
@@ -498,14 +522,14 @@
 .product-page .glass-control-group {
   --lg-glass-fill: var(--lg-component-toolbar-glass);
   --lg-glass-blur: var(--lg-blur-interactive);
-  --lg-radius: 8px;
-  box-shadow: 0 12px 32px rgba(0, 0, 0, .18), inset 0 1px 0 color-mix(in oklab, var(--lg-text) 8%, transparent);
+  --lg-radius: 12px;
+  box-shadow: 0 14px 36px rgba(0, 0, 0, .22), inset 0 1px 0 color-mix(in oklab, var(--lg-text) 25%, transparent), inset 0 -1px 0 rgba(0, 0, 0, .22);
 }
 
 .product-page .glass-overlay {
   --lg-glass-fill: var(--lg-component-inspector-glass);
   --lg-glass-blur: var(--lg-primitive-blur-thick);
-  --lg-radius: 12px;
+  --lg-radius: var(--lg-primitive-radius-xl);
   box-shadow: var(--lg-glass-shadow-float);
 }
 
@@ -1313,7 +1337,7 @@
   .product-page .glass-child,
   .product-page :is(button, [role="button"], [role="tab"], summary),
   .product-page :is(.status-toast, dialog, .onboarding-card, .shortcuts-card) {
-    transition: opacity 120ms linear !important;
+    transition: none !important;
   }
 
   .product-page :is(.glass-interactive, button, [role="button"], [role="tab"], summary, .agent-sidebar, .phase-node, [data-product-reveal]):hover,
@@ -1553,6 +1577,24 @@
   .product-page .graph-editor-toolbar-menu {
     left: 0;
     transform: none;
+  }
+
+  .product-page .operate-context-bar[data-lg-toolbar="three-zone"] {
+    grid-template-columns: minmax(0, 1fr) auto;
+  }
+
+  .product-page .operate-context-leading[data-lg-toolbar-zone="leading"] {
+    grid-column: 1 / -1;
+    width: 100%;
+    justify-self: stretch;
+  }
+
+  .product-page .operate-context-status[data-lg-toolbar-zone="center"] {
+    justify-self: start;
+  }
+
+  .product-page .operate-context-trailing[data-lg-toolbar-zone="trailing"] {
+    justify-self: end;
   }
 }
 
