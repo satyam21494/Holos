@@ -369,7 +369,7 @@
   }
 
   function mountKnowledgePreview() {
-    if (window.location.pathname !== "/knowledge") return;
+    if (window.location.pathname.replace(/\.html$/, "") !== "/knowledge") return;
     window.setTimeout(function () {
       var row = document.querySelector("#kb-rows [data-kb]");
       if (row) row.click();
@@ -430,7 +430,7 @@
       button.addEventListener("click", function () { selectDemoAgent(item.agentId, button); });
       grid.appendChild(button);
     });
-    root.parentNode.insertBefore(section, root);
+    root.insertAdjacentElement("afterend", section);
     // The graph editor intentionally opens with a first-run explainer. In the
     // local preview, open its safe example graph so the populated builder is
     // visible immediately rather than obscured by onboarding.

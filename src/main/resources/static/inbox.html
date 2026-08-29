@@ -9,20 +9,22 @@
   <link rel="stylesheet" href="/assets/product-shell.css?v=20260825a">
   <link rel="stylesheet" href="/assets/inbox.css?v=20260825a">
   <link rel="stylesheet" href="/assets/authenticated-theme.css?v=20260825b">
+  <link rel="stylesheet" href="/assets/liquid-glass.css?v=20260830d">
   <script defer src="/assets/lucide-0.468.0.min.js"></script>
-  <script defer src="/assets/session.js?v=20260825a"></script>
+  <script defer src="/assets/liquid-glass.js?v=20260830d"></script>
+  <script defer src="/assets/session.js?v=20260830a"></script>
   <script defer src="/assets/inbox.js?v=20260825a"></script>
 </head>
 <body class="product-page inbox-page">
   <a class="skip-link" href="#inbox-main">Skip to inbox</a>
   <header class="product-header"><div class="product-header-inner">
-    <a class="product-brand" href="/operations" aria-label="Holos home"><span class="brand-symbol" aria-hidden="true"><i></i><i></i><i></i></span><span>Holos</span><small>Unified inbox</small></a>
+    <a class="product-brand" href="/operations.html" aria-label="Holos home"><span class="brand-symbol" aria-hidden="true"><i></i><i></i><i></i></span><span>Holos</span><small>Unified inbox</small></a>
     <nav class="product-nav" aria-label="Product navigation">
-      <a href="/admin/dashboard"><i data-lucide="layout-dashboard"></i><span>Dashboard</span></a>
-      <a href="/console"><i data-lucide="phone-outgoing"></i><span>Setup</span></a>
-      <a href="/operations"><i data-lucide="activity"></i><span>Operations</span></a>
-      <a class="is-current" href="/inbox" aria-current="page"><i data-lucide="inbox"></i><span>Inbox</span></a>
-      <a href="/billing"><i data-lucide="credit-card"></i><span>Billing</span></a>
+      <a href="/dashboard.html"><i data-lucide="layout-dashboard"></i><span>Dashboard</span></a>
+      <a href="/console.html"><i data-lucide="phone-outgoing"></i><span>Setup</span></a>
+      <a href="/operations.html"><i data-lucide="activity"></i><span>Operations</span></a>
+      <a class="is-current" href="/inbox.html" aria-current="page"><i data-lucide="inbox"></i><span>Inbox</span></a>
+      <a href="/billing.html"><i data-lucide="credit-card"></i><span>Billing</span></a>
     </nav>
     <div class="product-header-meta"><div class="session-slot" data-session-slot></div><button class="theme-toggle" type="button" data-theme-toggle aria-label="Switch theme"><span aria-hidden="true">◐</span></button></div>
   </div></header>
@@ -31,7 +33,7 @@
       <div><p class="product-kicker">CONVERSATIONS / ALL CHANNELS</p><h1>One customer history.</h1><p>Voice, chat, SMS, WhatsApp, and campaign touchpoints in one operator view. Messages are redacted before they are stored.</p></div>
       <div class="inbox-workspace"><label for="tenant-id">Workspace</label><input id="tenant-id" placeholder="workspace-id" autocomplete="off"><button id="load" class="product-button product-button--signal" type="button">Refresh</button></div>
     </header>
-    <section class="inbox-toolbar" aria-label="Conversation filters"><div class="channel-tabs" role="tablist"><button class="is-active" data-channel="" type="button">All</button><button data-channel="VOICE" type="button">Voice</button><button data-channel="CHAT" type="button">Chat</button><button data-channel="SMS" type="button">SMS</button><button data-channel="WHATSAPP" type="button">WhatsApp</button><button data-channel="CAMPAIGN" type="button">Campaigns</button></div><label class="inbox-search"><i data-lucide="search"></i><input id="search" placeholder="Search customer, intent, session" autocomplete="off"></label><button id="new-session" class="product-button" type="button"><i data-lucide="plus"></i> New session</button></section>
+    <section class="inbox-toolbar" aria-label="Conversation filters" data-lg-toolbar="three-zone"><div class="channel-tabs" role="tablist" data-lg-toolbar-zone="leading"><button class="is-active" data-channel="" type="button">All</button><button data-channel="VOICE" type="button">Voice</button><button data-channel="CHAT" type="button">Chat</button><button data-channel="SMS" type="button">SMS</button><button data-channel="WHATSAPP" type="button">WhatsApp</button><button data-channel="CAMPAIGN" type="button">Campaigns</button></div><label class="inbox-search" data-lg-toolbar-zone="center"><i data-lucide="search"></i><input id="search" placeholder="Search customer, intent, session" autocomplete="off"></label><button id="new-session" class="product-button" type="button" data-lg-toolbar-zone="trailing"><i data-lucide="plus"></i><span>New session</span></button></section>
     <section class="inbox-grid">
       <aside class="inbox-list-panel"><header><div><span class="panel-kicker">UNIFIED HISTORY</span><h2 id="session-count">0 sessions</h2></div><span id="list-state" class="inbox-state"><i></i> Ready</span></header><div id="session-list" class="session-list"><div class="inbox-empty">No conversations loaded.</div></div></aside>
       <section class="conversation-panel" id="conversation-panel"><div class="inbox-empty"><i data-lucide="messages-square"></i><h2>Select a session</h2><p>Choose a conversation to inspect its redacted transcript and reply.</p></div></section>

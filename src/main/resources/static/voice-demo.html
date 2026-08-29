@@ -14,12 +14,14 @@
   <link rel="stylesheet" href="/assets/workspace-shell.css?v=20260824a">
   <link rel="stylesheet" href="/assets/workspace-demo.css?v=20260824a">
   <link rel="stylesheet" href="/assets/authenticated-theme.css?v=20260825b">
+  <link rel="stylesheet" href="/assets/liquid-glass.css?v=20260830d">
   <script defer src="/assets/lucide-0.468.0.min.js"></script>
+  <script defer src="/assets/liquid-glass.js?v=20260830d"></script>
   <script defer src="/assets/workspace-demo.js?v=20260824a"></script>
   <script defer src="/assets/site.js?v=20260809j"></script>
   <script defer src="/assets/setup-shell.js?v=20260824d"></script>
   <script defer src="/assets/product-motion.js?v=20260809j"></script>
-  <script defer src="/assets/workspace-shell.js?v=20260824a"></script>
+  <script defer src="/assets/workspace-shell.js?v=20260830a"></script>
   <script defer src="/assets/voice-demo.js?v=20260809j"></script>
 </head>
 <body class="product-page workspace-page voice-page setup-page setup-page--voice" data-media-endpoint="/media-stream" data-voice-state="disconnected">
@@ -33,15 +35,15 @@
       <small>Voice lab</small>
     </a>
     <nav class="product-nav" aria-label="Product navigation">
-      <a href="/admin/dashboard"><i data-lucide="layout-dashboard"></i><span>Dashboard</span></a>
-      <a href="/console"><i data-lucide="phone-outgoing"></i><span>Setup</span></a>
-      <a href="/knowledge"><i data-lucide="book-open"></i><span>Knowledge</span></a>
-      <a href="/operations"><i data-lucide="activity"></i><span>Operations</span></a>
-      <a href="/sms-registration"><i data-lucide="message-square"></i><span>SMS</span></a>
-      <a href="/integrations"><i data-lucide="plug"></i><span>Integrations</span></a>
-      <a href="/settings"><i data-lucide="settings"></i><span>Settings</span></a>
+      <a href="/dashboard.html"><i data-lucide="layout-dashboard"></i><span>Dashboard</span></a>
+      <a href="/console.html"><i data-lucide="phone-outgoing"></i><span>Setup</span></a>
+      <a href="/knowledge.html"><i data-lucide="book-open"></i><span>Knowledge</span></a>
+      <a href="/operations.html"><i data-lucide="activity"></i><span>Operations</span></a>
+      <a href="/sms-registration.html"><i data-lucide="message-square"></i><span>SMS</span></a>
+      <a href="/integrations.html"><i data-lucide="plug"></i><span>Integrations</span></a>
+      <a href="/settings.html"><i data-lucide="settings"></i><span>Settings</span></a>
       <a href="/graph-editor.html"><i data-lucide="workflow"></i><span>Agent builder</span></a>
-      <a href="/voice/demo"><i data-lucide="audio-lines"></i><span>Voice lab</span></a>
+      <a href="/voice-demo.html"><i data-lucide="audio-lines"></i><span>Voice lab</span></a>
       <a href="/api-docs.html"><i data-lucide="braces"></i><span>API</span></a>
     </nav>
     <div class="product-header-meta">
@@ -83,17 +85,16 @@
   </aside>
 
   <section class="voice-workspace product-panel" aria-labelledby="voice-demo-heading" data-product-reveal>
-    <div class="voice-commandbar">
-      <div class="voice-title">
+    <div class="voice-commandbar" data-lg-toolbar="three-zone">
+      <div class="voice-title" data-lg-toolbar-zone="leading">
         <span class="product-kicker">Realtime conversation surface</span>
         <h1 id="voice-demo-heading">Holos Voice Demo</h1>
         <p>Browser speech / WebSocket runtime</p>
       </div>
-      <div class="voice-controls">
-        <div class="connection-state" aria-live="polite">
-          <i class="status-dot" id="voiceStatusDot"></i>
-          <span id="status">Disconnected</span>
-        </div>
+      <div class="voice-toolbar-status" data-lg-toolbar-zone="center">
+        <div class="connection-state" aria-live="polite"><i class="status-dot" id="voiceStatusDot"></i><span id="status">Disconnected</span></div>
+      </div>
+      <div class="voice-controls" data-lg-toolbar-zone="trailing">
         <button class="product-button product-button--signal" id="connect" type="button">Connect <i data-lucide="plug-zap"></i></button>
         <button class="product-icon-button" id="listen" type="button" disabled aria-label="Start voice input" title="Start voice input">
           <i data-lucide="mic"></i>
@@ -113,9 +114,11 @@
 
     <div class="transcript-stage">
       <div class="signal-rail" aria-label="Voice signal">
-        <span class="signal-rail-label"><i class="product-status-dot"></i> Live audio signal</span>
         <div class="voice-wave" id="voiceWave" aria-hidden="true"></div>
-        <span class="signal-rail-label trailing">16 kHz / mono</span>
+        <div class="voice-media-overlay glass-clear" data-glass-over-media="true" data-glass-variant="clear">
+          <span class="signal-rail-label"><i class="product-status-dot"></i> Live audio signal</span>
+          <span class="signal-rail-label trailing">16 kHz / mono</span>
+        </div>
       </div>
 
       <div class="transcript" id="transcript" aria-live="polite">
@@ -207,7 +210,7 @@
 
     <div class="settings-foot">
       <span><i data-lucide="shield-check"></i> Policy trace enabled</span>
-      <a href="/admin/dashboard">Open operations <i data-lucide="arrow-right"></i></a>
+      <a href="/dashboard.html">Open operations <i data-lucide="arrow-right"></i></a>
     </div>
   </aside>
 </main>

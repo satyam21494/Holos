@@ -1,0 +1,1737 @@
+/*
+ * Holos Liquid Glass
+ *
+ * A web material system for authenticated product surfaces. The hierarchy is
+ * intentionally strict: content stays opaque; navigation and controls own the
+ * glass. Tokens flow primitive -> semantic -> component.
+ */
+
+/* Primitive tokens */
+.product-page {
+  --lg-primitive-black: #090909;
+  --lg-primitive-warm-white: #f7f6f0;
+  --lg-primitive-signal: #d9ff52;
+  --lg-primitive-success: #62d6a5;
+  --lg-primitive-warning: #f1b84b;
+  --lg-primitive-danger: #ff6f7d;
+
+  --lg-primitive-space-1: 4px;
+  --lg-primitive-space-2: 8px;
+  --lg-primitive-space-3: 12px;
+  --lg-primitive-space-4: 16px;
+  --lg-primitive-space-5: 20px;
+  --lg-primitive-space-6: 24px;
+  --lg-primitive-space-8: 32px;
+  --lg-primitive-space-10: 40px;
+  --lg-primitive-type-xs: 12px;
+  --lg-primitive-type-sm: 14px;
+  --lg-primitive-type-md: 16px;
+  --lg-primitive-type-lg: 20px;
+  --lg-primitive-type-xl: 28px;
+  --lg-primitive-type-display: 38px;
+  --lg-primitive-radius-sm: 5px;
+  --lg-primitive-radius-md: 7px;
+  --lg-primitive-radius-lg: 10px;
+  --lg-primitive-radius-xl: 12px;
+  --lg-primitive-blur-interactive: 14px;
+  --lg-primitive-blur-structural: 22px;
+  --lg-primitive-blur-thick: 24px;
+  --lg-primitive-saturation: 1.22;
+  --lg-primitive-duration-press: 150ms;
+  --lg-primitive-duration-hover: 180ms;
+  --lg-primitive-duration-selection: 220ms;
+  --lg-primitive-duration-inspector: 280ms;
+  --lg-primitive-ease-standard: cubic-bezier(.2, 0, 0, 1);
+  --lg-primitive-ease-emphasized: cubic-bezier(.2, .8, .2, 1);
+
+  --lg-primitive-neutral-950: color-mix(in oklab, var(--lg-primitive-black) 96%, var(--lg-primitive-warm-white));
+  --lg-primitive-neutral-900: color-mix(in oklab, var(--lg-primitive-black) 91%, var(--lg-primitive-warm-white));
+  --lg-primitive-neutral-850: color-mix(in oklab, var(--lg-primitive-black) 86%, var(--lg-primitive-warm-white));
+  --lg-primitive-neutral-800: color-mix(in oklab, var(--lg-primitive-black) 81%, var(--lg-primitive-warm-white));
+  --lg-primitive-neutral-700: color-mix(in oklab, var(--lg-primitive-black) 70%, var(--lg-primitive-warm-white));
+
+  /* Semantic tokens */
+  --lg-canvas: var(--lg-primitive-black);
+  --lg-content: var(--lg-primitive-neutral-900);
+  --lg-content-raised: var(--lg-primitive-neutral-850);
+  --lg-content-hover: var(--lg-primitive-neutral-800);
+  --lg-text: var(--lg-primitive-warm-white);
+  --lg-text-muted: color-mix(in oklab, var(--lg-text) 68%, transparent);
+  --lg-text-dim: color-mix(in oklab, var(--lg-text) 46%, transparent);
+  --lg-divider: color-mix(in oklab, var(--lg-text) 13%, transparent);
+  --lg-divider-strong: color-mix(in oklab, var(--lg-text) 23%, transparent);
+  --lg-focus: var(--lg-primitive-signal);
+  --lg-action: var(--lg-primitive-signal);
+  --lg-success: var(--lg-primitive-success);
+  --lg-warning: var(--lg-primitive-warning);
+  --lg-danger: var(--lg-primitive-danger);
+  --lg-glass-structural: color-mix(in oklab, var(--lg-content) 76%, transparent);
+  --lg-glass-interactive: color-mix(in oklab, var(--lg-content-raised) 82%, transparent);
+  --lg-glass-thick: color-mix(in oklab, var(--lg-content-raised) 92%, transparent);
+  --lg-glass-clear: color-mix(in oklab, var(--lg-content-raised) 44%, transparent);
+  --lg-glass-edge: color-mix(in oklab, var(--lg-text) 17%, transparent);
+  --lg-glass-edge-hover: color-mix(in oklab, var(--lg-text) 28%, transparent);
+  --lg-glass-highlight: color-mix(in oklab, var(--lg-text) 11%, transparent);
+  --lg-glass-shadow: 0 18px 46px rgba(0, 0, 0, .24), inset 0 1px 0 color-mix(in oklab, var(--lg-text) 9%, transparent);
+  --lg-glass-shadow-float: 0 24px 64px rgba(0, 0, 0, .34), inset 0 1px 0 color-mix(in oklab, var(--lg-text) 12%, transparent);
+
+  /* Material variants. Regular is the default; Clear is media-only. */
+  --lg-variant-regular-fill: var(--lg-glass-structural);
+  --lg-variant-regular-edge: var(--lg-glass-edge);
+  --lg-variant-regular-blur: var(--lg-primitive-blur-structural);
+  --lg-variant-regular-saturation: var(--lg-primitive-saturation);
+  --lg-variant-clear-fill: var(--lg-glass-clear);
+  --lg-variant-clear-edge: color-mix(in oklab, var(--lg-primitive-warm-white) 28%, transparent);
+  --lg-variant-clear-blur: var(--lg-primitive-blur-interactive);
+  --lg-variant-clear-saturation: 1.16;
+  --lg-variant-clear-scrim: rgba(0, 0, 0, .35);
+
+  /* Geometry, interaction, and the single reserved tint contract. */
+  --lg-concentric-inset: 3px;
+  --lg-tint-reserved: var(--lg-action);
+  --lg-button-thin-fill: color-mix(in oklab, var(--lg-text) 5%, transparent);
+  --lg-button-thin-fill-hover: color-mix(in oklab, var(--lg-text) 10%, transparent);
+  --lg-button-thin-border: color-mix(in oklab, var(--lg-text) 16%, transparent);
+  --lg-hover-capable: 0;
+
+  /* Component tokens */
+  --lg-header-fill: var(--lg-glass-structural);
+  --lg-sidebar-fill: color-mix(in oklab, var(--lg-content) 80%, transparent);
+  --lg-toolbar-fill: var(--lg-glass-interactive);
+  --lg-inspector-fill: var(--lg-glass-thick);
+  --lg-control-fill: color-mix(in oklab, var(--lg-content-raised) 78%, transparent);
+  --lg-control-fill-hover: color-mix(in oklab, var(--lg-content-hover) 90%, transparent);
+  --lg-selection-fill: color-mix(in oklab, var(--lg-action) 13%, var(--lg-content-raised));
+  --lg-content-border: var(--lg-divider);
+  --lg-control-border: var(--lg-divider-strong);
+  --lg-radius-content: var(--lg-primitive-radius-md);
+  --lg-radius-control: 6px;
+  --lg-radius-structural: var(--lg-primitive-radius-lg);
+  --lg-blur-structural: var(--lg-primitive-blur-structural);
+  --lg-blur-interactive: var(--lg-primitive-blur-interactive);
+  --lg-saturation: var(--lg-primitive-saturation);
+  --lg-motion-press: var(--lg-primitive-duration-press) var(--lg-primitive-ease-standard);
+  --lg-motion-hover: var(--lg-primitive-duration-hover) var(--lg-primitive-ease-standard);
+  --lg-motion-selection: var(--lg-primitive-duration-selection) var(--lg-primitive-ease-emphasized);
+  --lg-motion-inspector: var(--lg-primitive-duration-inspector) var(--lg-primitive-ease-emphasized);
+  --lg-pointer-x: 50%;
+  --lg-pointer-y: 0%;
+
+  /* Public component contract. Pages consume these aliases, not primitives. */
+  --lg-component-header-glass: var(--lg-header-fill);
+  --lg-component-navigation-glass: var(--lg-header-fill);
+  --lg-component-sidebar-glass: var(--lg-sidebar-fill);
+  --lg-component-toolbar-glass: var(--lg-toolbar-fill);
+  --lg-component-inspector-glass: var(--lg-inspector-fill);
+  --lg-component-button-glass: var(--lg-control-fill);
+  --lg-component-button-prominent: var(--lg-action);
+  --lg-component-button-prominent-text: var(--lg-primitive-black);
+  --lg-component-input-surface: var(--lg-canvas);
+  --lg-component-segmented-control: var(--lg-toolbar-fill);
+  --lg-component-popover-glass: var(--lg-glass-thick);
+  --lg-component-modal-glass: var(--lg-glass-thick);
+  --lg-component-clear-glass: var(--lg-glass-clear);
+  --lg-component-clear-text: var(--lg-primitive-warm-white);
+  --lg-component-clear-blur: var(--lg-primitive-blur-interactive);
+  --lg-component-data-panel: var(--lg-content);
+  --lg-component-table-surface: var(--lg-content);
+  --lg-component-graph-node: var(--lg-content-raised);
+
+  --product-black: var(--lg-canvas);
+  --product-black-soft: var(--lg-canvas);
+  --product-panel: var(--lg-content);
+  --product-panel-raised: var(--lg-content-raised);
+  --product-text: var(--lg-text);
+  --product-muted: var(--lg-text-muted);
+  --product-dim: var(--lg-text-dim);
+  --product-line: var(--lg-divider);
+  --product-line-soft: color-mix(in oklab, var(--lg-text) 8%, transparent);
+  --product-line-strong: var(--lg-divider-strong);
+  --product-border-strong-tint: var(--lg-divider-strong);
+  --product-hover-tint: var(--lg-content-hover);
+  --product-input-bg: var(--lg-canvas);
+  --product-input-bg-focus: var(--lg-content-raised);
+  --product-placeholder: var(--lg-text-dim);
+  --product-signal: var(--lg-action);
+  --product-cyan: var(--lg-focus);
+  --product-green: var(--lg-success);
+  --product-success: var(--lg-success);
+  --product-amber: var(--lg-warning);
+  --product-coral: var(--lg-danger);
+  --product-danger: var(--lg-danger);
+  --product-header-bg: var(--lg-header-fill);
+  --product-radius: var(--lg-radius-content);
+  --product-on-surface: 247, 246, 240;
+  --product-panel-rgb: 20, 20, 19;
+  background: var(--lg-canvas);
+  color: var(--lg-text);
+  color-scheme: dark;
+}
+
+.product-page,
+.product-page * {
+  letter-spacing: 0 !important;
+}
+
+[data-theme="light"] .product-page {
+  --holos-ref-canvas: #f2f1eb;
+  --holos-ref-surface: #fbfaf6;
+  --holos-ref-raised: #ffffff;
+  --holos-ref-hover: #e8e7df;
+  --holos-ref-text: #111111;
+  --holos-ref-muted: #4d4c47;
+  --holos-ref-dim: #4d4c47;
+  --holos-ref-action: #3f5200;
+  --holos-ref-focus: #3f5200;
+  --holos-ref-live: #0f5b3c;
+  --holos-ref-warning: #6f4000;
+  --holos-ref-danger: #8c1d32;
+  --holos-action-foreground: var(--lg-primitive-warm-white);
+  --lg-canvas: #f2f1eb;
+  --lg-content: #fbfaf6;
+  --lg-content-raised: #ffffff;
+  --lg-content-hover: #e8e7df;
+  --lg-text: #111111;
+  --lg-text-muted: #4d4c47;
+  --lg-text-dim: #4d4c47;
+  --lg-focus: #3f5200;
+  --lg-action: #3f5200;
+  --lg-success: #0f5b3c;
+  --lg-warning: #6f4000;
+  --lg-danger: #8c1d32;
+  --lg-divider: color-mix(in oklab, var(--lg-text) 14%, transparent);
+  --lg-divider-strong: color-mix(in oklab, var(--lg-text) 25%, transparent);
+  --lg-glass-structural: color-mix(in oklab, var(--lg-content) 73%, transparent);
+  --lg-glass-interactive: color-mix(in oklab, var(--lg-content-raised) 79%, transparent);
+  --lg-glass-thick: color-mix(in oklab, var(--lg-content-raised) 91%, transparent);
+  --lg-glass-clear: color-mix(in oklab, var(--lg-content-raised) 51%, transparent);
+  --lg-glass-edge: color-mix(in oklab, var(--lg-text) 18%, transparent);
+  --lg-glass-edge-hover: color-mix(in oklab, var(--lg-text) 31%, transparent);
+  --lg-glass-highlight: rgba(255, 255, 255, .62);
+  --lg-glass-shadow: 0 18px 42px rgba(39, 37, 29, .12), inset 0 1px 0 rgba(255, 255, 255, .82);
+  --lg-glass-shadow-float: 0 26px 64px rgba(39, 37, 29, .18), inset 0 1px 0 rgba(255, 255, 255, .9);
+  --lg-component-button-prominent-text: var(--lg-primitive-warm-white);
+  --workspace-canvas: var(--lg-canvas);
+  --workspace-surface: var(--lg-content);
+  --workspace-surface-raised: var(--lg-content-raised);
+  --workspace-surface-hover: var(--lg-content-hover);
+  --workspace-text: var(--lg-text);
+  --workspace-text-muted: var(--lg-text-muted);
+  --workspace-text-dim: var(--lg-text-dim);
+  --workspace-border: var(--lg-divider);
+  --workspace-border-strong: var(--lg-divider-strong);
+  --workspace-focus: var(--lg-focus);
+  --workspace-attention: var(--lg-action);
+  --workspace-live: var(--lg-success);
+  --workspace-warning: var(--lg-warning);
+  --workspace-danger: var(--lg-danger);
+  --product-black: var(--lg-canvas);
+  --product-black-soft: var(--lg-canvas);
+  --product-panel: var(--lg-content);
+  --product-panel-raised: var(--lg-content-raised);
+  --product-text: var(--lg-text);
+  --product-muted: var(--lg-text-muted);
+  --product-dim: var(--lg-text-dim);
+  --product-line: var(--lg-divider);
+  --product-line-soft: color-mix(in oklab, var(--lg-text) 8%, transparent);
+  --product-line-strong: var(--lg-divider-strong);
+  --product-border-strong-tint: var(--lg-divider-strong);
+  --product-hover-tint: var(--lg-content-hover);
+  --product-input-bg: var(--lg-canvas);
+  --product-input-bg-focus: var(--lg-content-raised);
+  --product-placeholder: var(--lg-text-dim);
+  --product-signal: var(--lg-action);
+  --product-cyan: var(--lg-focus);
+  --product-green: var(--lg-success);
+  --product-success: var(--lg-success);
+  --product-amber: var(--lg-warning);
+  --product-coral: var(--lg-danger);
+  --product-danger: var(--lg-danger);
+  --product-header-bg: var(--lg-header-fill);
+  --product-on-surface: 17, 17, 17;
+  --product-panel-rgb: 251, 250, 246;
+  color-scheme: light;
+}
+
+[data-theme="light"] .product-page :is(.panel-kicker, .live-pulse) {
+  color: var(--lg-action);
+}
+
+[data-theme="light"] .product-page .live-pulse {
+  color: var(--lg-success);
+}
+
+.workspace-page {
+  --workspace-canvas: var(--lg-canvas);
+  --workspace-surface: var(--lg-content);
+  --workspace-surface-raised: var(--lg-content-raised);
+  --workspace-surface-hover: var(--lg-content-hover);
+  --workspace-text: var(--lg-text);
+  --workspace-text-muted: var(--lg-text-muted);
+  --workspace-text-dim: var(--lg-text-dim);
+  --workspace-border: var(--lg-divider);
+  --workspace-border-strong: var(--lg-divider-strong);
+  --workspace-focus: var(--lg-focus);
+  --workspace-attention: var(--lg-action);
+  --workspace-live: var(--lg-success);
+  --workspace-warning: var(--lg-warning);
+  --workspace-danger: var(--lg-danger);
+}
+
+/* Stable canvas and full-width operational workspaces */
+.liquid-glass-document {
+  overflow-x: clip;
+}
+
+.product-page,
+.product-page::before,
+.product-page::after {
+  background-image: none !important;
+}
+
+.product-page::before {
+  display: none !important;
+}
+
+.product-page::after {
+  height: 2px;
+  background: var(--lg-action) !important;
+}
+
+.product-page :focus-visible {
+  outline: 2px solid var(--lg-focus);
+  outline-offset: 3px;
+}
+
+.workspace-page .product-header,
+.product-page .product-header {
+  padding: 10px 12px 0;
+  background: transparent;
+}
+
+.product-page .product-header::after {
+  position: absolute;
+  top: 100%;
+  right: 0;
+  left: 0;
+  height: 18px;
+  content: "";
+  background: linear-gradient(to bottom, color-mix(in oklab, var(--lg-canvas) 62%, transparent), transparent);
+  opacity: 0;
+  -webkit-mask-image: linear-gradient(to bottom, #000, transparent);
+  mask-image: linear-gradient(to bottom, #000, transparent);
+  -webkit-backdrop-filter: blur(8px) saturate(var(--lg-saturation));
+  backdrop-filter: blur(8px) saturate(var(--lg-saturation));
+  pointer-events: none;
+  transition: opacity 140ms linear;
+}
+
+.product-page.is-lg-document-scrolled .product-header::after {
+  opacity: 1;
+}
+
+.workspace-page .product-header-inner,
+.product-page .product-header-inner {
+  width: calc(100% - 16px);
+  max-width: 1760px;
+  min-height: 64px;
+  margin-inline: auto;
+  border-radius: var(--lg-radius-structural);
+  padding-inline: 16px;
+}
+
+.ops-layout,
+.operate-workspace,
+.voice-app,
+.live-layout,
+.inbox-main,
+.billing-main,
+.models-main {
+  width: calc(100% - 24px);
+  max-width: 1760px;
+}
+
+.graph-editor-page-main {
+  width: calc(100% - 24px);
+  max-width: 1760px;
+  padding-inline: 0;
+}
+
+/* Content layer: opaque, crisp, and deliberately free of backdrop blur. */
+.product-page :is(
+  .product-panel,
+  .metric-cell,
+  .ops-panel,
+  .intent-panel,
+  .operate-panel,
+  .operate-alert-feed,
+  .operate-session-list,
+  .operate-transcript-panel,
+  .operate-session-facts,
+  .operate-folder-tree,
+  .operate-template-area,
+  .operate-simulation-controls,
+  .voice-workspace,
+  .transcript-stage,
+  .transcript,
+  .composer-box,
+  .call-path,
+  .conductor-card,
+  .onboarding-checklist,
+  details.step,
+  .kb-list-panel,
+  .kb-detail,
+  .api-main,
+  .api-code-surface,
+  .api-base-url,
+  .endpoint-list article,
+  .event-stream,
+  .live-detail,
+  .live-panel,
+  .live-metric,
+  .conversation-panel,
+  .billing-plan-card,
+  .billing-reliability-card,
+  .billing-panel,
+  .quota-card,
+  .model-card,
+  .models-card,
+  .provider-card,
+  .telephony-card,
+  .graph-editor-tools-panel,
+  .graph-editor-tool-card,
+  .vibe-studio,
+  .vibe-studio-form,
+  .vibe-review
+):not(.glass-surface) {
+  border-color: var(--lg-content-border);
+  background-color: var(--lg-component-data-panel);
+  background-image: none;
+  box-shadow: none;
+  -webkit-backdrop-filter: none;
+  backdrop-filter: none;
+}
+
+.product-page .product-panel:not(.glass-surface)::after {
+  display: none;
+}
+
+.product-page :is(table, thead, tbody, tr, th, td, .table-wrap, .tablewrap, .table-scroll) {
+  -webkit-backdrop-filter: none !important;
+  backdrop-filter: none !important;
+}
+
+.product-page .operate-table-wrap {
+  max-width: 100%;
+  contain: layout paint;
+}
+
+.product-page :is(thead, th) {
+  background-color: var(--lg-content-raised);
+}
+
+.product-page :is(input, textarea, select, .product-input) {
+  border-color: var(--lg-divider-strong);
+  border-radius: var(--lg-radius-control);
+  background: var(--lg-component-input-surface);
+  color: var(--lg-text);
+  box-shadow: none;
+  -webkit-backdrop-filter: none;
+  backdrop-filter: none;
+}
+
+.product-page :is(input, textarea, select):focus {
+  border-color: var(--lg-focus);
+  background: var(--lg-content-raised);
+  box-shadow: 0 0 0 3px color-mix(in oklab, var(--lg-focus) 17%, transparent);
+}
+
+.product-page :is(.react-flow__node, .agent-node, .graph-node) {
+  border-color: var(--lg-divider-strong) !important;
+  background: var(--lg-component-graph-node) !important;
+  box-shadow: 0 8px 24px rgba(0, 0, 0, .18);
+  -webkit-backdrop-filter: none !important;
+  backdrop-filter: none !important;
+}
+
+.product-page .graph-editor-canvas {
+  min-height: min(720px, calc(100vh - 250px));
+  border-color: var(--lg-divider);
+  border-radius: var(--lg-radius-content);
+  background: var(--lg-canvas);
+  box-shadow: inset 0 0 0 1px color-mix(in oklab, var(--lg-text) 4%, transparent);
+}
+
+/* Functional glass layer. One class means one backdrop-filter layer. */
+.product-page .glass-surface {
+  --lg-pointer-x: 50%;
+  --lg-pointer-y: 0%;
+  --lg-radius: var(--lg-radius-structural);
+  --lg-glass-fill: var(--lg-variant-regular-fill);
+  --lg-glass-edge-active: var(--lg-variant-regular-edge);
+  --lg-glass-blur: var(--lg-variant-regular-blur);
+  --lg-glass-saturation: var(--lg-variant-regular-saturation);
+  position: relative;
+  isolation: isolate;
+  border: 1px solid var(--lg-glass-edge-active);
+  border-radius: var(--lg-radius);
+  background: var(--lg-glass-fill) !important;
+  box-shadow: var(--lg-glass-shadow);
+  -webkit-backdrop-filter: blur(var(--lg-glass-blur)) saturate(var(--lg-glass-saturation));
+  backdrop-filter: blur(var(--lg-glass-blur)) saturate(var(--lg-glass-saturation));
+  transition: border-color var(--lg-motion-hover), box-shadow var(--lg-motion-hover), transform var(--lg-motion-press);
+}
+
+.product-page .glass-surface.is-glass-hovered {
+  border-color: var(--lg-glass-edge-hover);
+}
+
+.product-page .glass-structural {
+  --lg-glass-fill: var(--lg-component-sidebar-glass);
+  --lg-radius: var(--lg-radius-structural);
+}
+
+.product-page .product-header-inner.glass-structural {
+  --lg-glass-fill: var(--lg-component-header-glass);
+}
+
+.product-page .glass-control-group {
+  --lg-glass-fill: var(--lg-component-toolbar-glass);
+  --lg-glass-blur: var(--lg-blur-interactive);
+  --lg-radius: 8px;
+  box-shadow: 0 12px 32px rgba(0, 0, 0, .18), inset 0 1px 0 color-mix(in oklab, var(--lg-text) 8%, transparent);
+}
+
+.product-page .glass-overlay {
+  --lg-glass-fill: var(--lg-component-inspector-glass);
+  --lg-glass-blur: var(--lg-primitive-blur-thick);
+  --lg-radius: 12px;
+  box-shadow: var(--lg-glass-shadow-float);
+}
+
+.product-page .glass-interactive:not(.product-button--signal):not(.btn-primary) {
+  --lg-glass-fill: var(--lg-component-button-glass);
+  --lg-glass-blur: var(--lg-blur-interactive);
+  --lg-glass-saturation: var(--lg-saturation);
+  border-color: var(--lg-control-border);
+  border-radius: var(--lg-radius-control);
+  background: var(--lg-component-button-glass) !important;
+  box-shadow: inset 0 1px 0 color-mix(in oklab, var(--lg-text) 7%, transparent);
+  -webkit-backdrop-filter: blur(var(--lg-glass-blur)) saturate(var(--lg-glass-saturation));
+  backdrop-filter: blur(var(--lg-glass-blur)) saturate(var(--lg-glass-saturation));
+}
+
+/* Clear is opt-in and valid only when the owner explicitly declares media. */
+.product-page .glass-clear[data-glass-over-media="true"] {
+  --lg-glass-fill: var(--lg-variant-clear-fill);
+  --lg-glass-edge-active: var(--lg-variant-clear-edge);
+  --lg-glass-blur: var(--lg-variant-clear-blur);
+  --lg-glass-saturation: var(--lg-variant-clear-saturation);
+  color: var(--lg-component-clear-text);
+  text-shadow: 0 1px 12px rgba(0, 0, 0, .36);
+}
+
+.product-page .glass-clear[data-glass-over-media="true"]::before {
+  position: absolute;
+  z-index: -1;
+  inset: 0;
+  border-radius: inherit;
+  background: var(--lg-variant-clear-scrim);
+  content: "";
+  pointer-events: none;
+}
+
+.product-page .glass-interactive:active:not(:disabled) {
+  transform: scale(.985);
+}
+
+/* Child controls use the parent material and never create nested blur. */
+.product-page .glass-surface .glass-child:is(button, a, [role="button"], [role="tab"]):not([data-lg-button-role="primary"]) {
+  border-color: var(--lg-button-thin-border);
+  border-radius: max(2px, calc(var(--lg-radius) - var(--lg-concentric-inset)));
+  background: var(--lg-button-thin-fill) !important;
+  box-shadow: none;
+  -webkit-backdrop-filter: none !important;
+  backdrop-filter: none !important;
+}
+
+.product-page .glass-surface :is(input, textarea, select).glass-child {
+  border-color: var(--lg-divider-strong);
+  border-radius: max(2px, calc(var(--lg-radius) - var(--lg-concentric-inset)));
+  background: var(--lg-component-input-surface) !important;
+  box-shadow: none;
+  -webkit-backdrop-filter: none !important;
+  backdrop-filter: none !important;
+}
+
+.product-page .glass-surface .glass-child:hover:not(:disabled),
+.product-page .glass-surface .glass-child[aria-selected="true"],
+.product-page .glass-surface .glass-child[aria-current="page"],
+.product-page .glass-surface .glass-child.is-active {
+  border-color: var(--lg-divider);
+  background: var(--lg-button-thin-fill-hover) !important;
+  color: var(--lg-text);
+}
+
+.product-page .glass-surface .glass-child[aria-selected="true"],
+.product-page .glass-surface .glass-child[aria-current="page"],
+.product-page .glass-surface .glass-child.is-active {
+  background: var(--lg-selection-fill) !important;
+  box-shadow: inset 0 -1px 0 var(--lg-action);
+}
+
+/* Button roles are explicit. Only the one reserved Primary receives tint. */
+.product-page .glass-surface [data-lg-button-role],
+.product-page [data-lg-button-role="primary"],
+.product-page [data-lg-button-role="cancel"],
+.product-page [data-lg-button-role="destructive"] {
+  -webkit-backdrop-filter: none !important;
+  backdrop-filter: none !important;
+}
+
+.product-page [data-lg-button-role="primary"] {
+  border-color: var(--lg-button-thin-border) !important;
+  background: var(--lg-button-thin-fill) !important;
+  color: var(--lg-text) !important;
+  box-shadow: inset 0 1px 0 color-mix(in oklab, var(--lg-text) 7%, transparent) !important;
+}
+
+.product-page [data-lg-button-role="primary"][data-lg-tint-reserved="true"] {
+  border-color: var(--lg-tint-reserved) !important;
+  background: var(--lg-tint-reserved) !important;
+  color: var(--lg-component-button-prominent-text) !important;
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, .48), 0 8px 22px color-mix(in oklab, var(--lg-action) 14%, transparent) !important;
+}
+
+.product-page [data-lg-button-role="primary"][data-lg-tint-reserved="true"]:disabled,
+.product-page [data-lg-button-role="primary"][data-lg-tint-reserved="true"][aria-disabled="true"] {
+  border-color: var(--lg-divider) !important;
+  background: var(--lg-button-thin-fill) !important;
+  color: var(--lg-text-dim) !important;
+  box-shadow: none !important;
+}
+
+.product-page [data-lg-button-role="primary"][data-lg-tint-reserved="true"]:hover:not(:disabled) {
+  filter: brightness(1.04);
+}
+
+.product-page [data-lg-button-role="primary"]:active:not(:disabled) {
+  transform: scale(.985);
+}
+
+.product-page [data-lg-button-role="cancel"] {
+  border-color: var(--lg-divider-strong) !important;
+  background: transparent !important;
+  color: var(--lg-text-muted) !important;
+}
+
+.product-page [data-lg-button-role="destructive"] {
+  border-color: color-mix(in oklab, var(--lg-danger) 72%, var(--lg-divider)) !important;
+  background: color-mix(in oklab, var(--lg-danger) 12%, var(--lg-content-raised)) !important;
+  color: var(--lg-danger) !important;
+  box-shadow: none !important;
+}
+
+.product-page [data-lg-button-role="destructive"]::before {
+  color: currentColor;
+}
+
+/* Shared shell behavior */
+.product-page .product-nav {
+  gap: 3px;
+}
+
+.product-page .product-nav a {
+  width: auto;
+  min-width: 44px;
+  min-height: 44px;
+  border: 1px solid transparent;
+  border-radius: var(--lg-radius-control);
+  padding-inline: 10px;
+  color: var(--lg-text-muted);
+}
+
+/* Keep the middle desktop range icon-only. Above it, links size to their labels;
+   below it, the compact navigation menu takes over. */
+@media (min-width: 1381px) and (max-width: 1799px) {
+  .product-page .product-nav a {
+    width: 44px;
+    padding-inline: 0;
+    justify-content: center;
+  }
+
+  .product-page .product-nav a span {
+    display: none;
+  }
+}
+
+/* WCAG target sizing and focus visibility for compact operational controls. */
+.product-page :is(button, [role="button"], [role="tab"], summary, .product-button, .btn, .btn-sm, .icon-button, .product-icon-button) {
+  min-width: 44px;
+  min-height: 44px;
+  touch-action: manipulation;
+}
+
+.product-page :is(.product-icon-button, .icon-button, .theme-toggle, .product-mobile-menu) {
+  width: 44px;
+  min-width: 44px;
+  padding-inline: 0;
+}
+
+.product-page :is(input, textarea, select):not([type="checkbox"]):not([type="radio"]):not([type="range"]) {
+  min-height: 44px;
+}
+
+.product-page :is(input[type="checkbox"], input[type="radio"]) {
+  width: 24px;
+  min-width: 24px;
+  height: 24px;
+  min-height: 24px;
+}
+
+.product-page :is(button, a, input, select, textarea, summary, [tabindex]):focus-visible {
+  scroll-margin-block: 104px 40px;
+}
+
+.product-page :is(button, [role="button"], [role="tab"], summary):active:not(:disabled) {
+  transform: scale(.985);
+}
+
+.product-page :is(button, [role="button"], [role="tab"])[aria-pressed="true"] {
+  border-color: var(--lg-divider-strong);
+  background: var(--lg-selection-fill) !important;
+  box-shadow: inset 0 -2px 0 var(--lg-action);
+}
+
+/* Shared command bars have three semantic zones and never more than three groups. */
+.product-page [data-lg-toolbar="three-zone"] {
+  display: grid !important;
+  grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr);
+  align-items: center;
+  gap: var(--lg-primitive-space-3);
+}
+
+/* The product header has asymmetric content: the signed-in account controls are
+   wider than the brand. Let navigation center in the usable space between them. */
+.product-page .product-header-inner[data-lg-toolbar="three-zone"] {
+  grid-template-columns: max-content minmax(0, 1fr) max-content;
+  column-gap: clamp(10px, 1.25vw, 20px);
+}
+
+.product-page [data-lg-toolbar-zone] {
+  min-width: 0;
+  display: flex;
+  align-items: center;
+  gap: var(--lg-primitive-space-2);
+}
+
+.product-page [data-lg-toolbar-zone="leading"] {
+  justify-self: start;
+}
+
+.product-page [data-lg-toolbar-zone="center"] {
+  justify-self: center;
+  justify-content: center;
+}
+
+.product-page [data-lg-toolbar-zone="trailing"] {
+  justify-self: end;
+  justify-content: flex-end;
+}
+
+.product-page .lg-product-header-trailing {
+  min-width: 0;
+  display: flex;
+  align-items: center;
+  justify-self: end;
+  justify-content: flex-end;
+  gap: 8px;
+}
+
+.product-page .product-mobile-menu {
+  display: none;
+}
+
+.product-page .product-header-meta,
+.product-page .session-slot,
+.product-page .session-signout {
+  min-width: 0;
+  display: inline-flex;
+  align-items: center;
+}
+
+.product-page .session-slot {
+  gap: 8px;
+}
+
+.product-page .session-signout-button {
+  width: 44px;
+  min-width: 44px;
+  padding-inline: 0;
+}
+
+.product-page .session-signout-button svg {
+  width: 16px;
+  height: 16px;
+}
+
+/* Hard scroll-edge treatment: one masked blur seam appears only after content passes beneath it. */
+.product-page .lg-scroll-host {
+  position: relative;
+  isolation: isolate;
+}
+
+.product-page .lg-scroll-edge {
+  position: sticky;
+  z-index: 8;
+  top: 0;
+  display: block;
+  width: 100%;
+  height: 12px;
+  margin-bottom: -12px;
+  background: linear-gradient(to bottom, color-mix(in oklab, var(--lg-content-raised) 70%, transparent), transparent);
+  opacity: 0;
+  -webkit-mask-image: linear-gradient(to bottom, #000, transparent);
+  mask-image: linear-gradient(to bottom, #000, transparent);
+  -webkit-backdrop-filter: blur(8px) saturate(var(--lg-saturation));
+  backdrop-filter: blur(8px) saturate(var(--lg-saturation));
+  pointer-events: none;
+  transition: opacity 140ms linear;
+}
+
+.product-page .lg-scroll-host.is-lg-scrolled > .lg-scroll-edge {
+  opacity: 1;
+}
+
+.product-page .lg-scroll-host.is-lg-scrolled > :not(.lg-scroll-edge) {
+  -webkit-mask-image: linear-gradient(to bottom, transparent 0, #000 12px, #000 100%);
+  mask-image: linear-gradient(to bottom, transparent 0, #000 12px, #000 100%);
+}
+
+.product-page .lg-scroll-host :is(thead, th) {
+  position: sticky;
+  z-index: 6;
+  top: 0;
+}
+
+/* Sidebar headers stay legible while their own content scrolls. */
+.product-page :is(.ops-sidebar-head, .agent-sidebar-header, .inbox-list-panel > header, .live-list-panel > header) {
+  position: sticky;
+  z-index: 7;
+  top: 0;
+}
+
+.product-page :is(.ops-sidebar, .agent-sidebar, .inbox-list-panel, .live-list-panel).is-lg-scrolled :is(.ops-sidebar-head, .agent-sidebar-header, header)::after {
+  position: absolute;
+  right: 0;
+  bottom: -12px;
+  left: 0;
+  height: 12px;
+  background: linear-gradient(to bottom, color-mix(in oklab, var(--lg-content) 74%, transparent), transparent);
+  content: "";
+  -webkit-mask-image: linear-gradient(to bottom, #000, transparent);
+  mask-image: linear-gradient(to bottom, #000, transparent);
+  -webkit-backdrop-filter: blur(8px) saturate(var(--lg-saturation));
+  backdrop-filter: blur(8px) saturate(var(--lg-saturation));
+  pointer-events: none;
+}
+
+.product-page .product-nav a:hover {
+  color: var(--lg-text);
+}
+
+.product-page .product-nav a[aria-current="page"],
+.product-page .product-nav a.is-current {
+  border-color: var(--lg-divider);
+  border-bottom-color: var(--lg-action);
+  background: var(--lg-selection-fill);
+  color: var(--lg-text);
+  box-shadow: inset 0 -1px 0 var(--lg-action);
+}
+
+.product-page :is(.ops-sidebar, .operate-rail, .voice-session-rail, .agent-sidebar, .api-sidebar, .live-list-panel) {
+  overflow: auto;
+  scrollbar-width: thin;
+  scrollbar-color: var(--lg-divider-strong) transparent;
+}
+
+.product-page .voice-settings {
+  overflow: auto;
+}
+
+.product-page :is(.ops-sidebar, .operate-rail, .voice-session-rail, .voice-settings, .agent-sidebar, .api-sidebar, .live-list-panel, .session-inspector).glass-surface {
+  border-radius: var(--lg-radius-structural);
+}
+
+.product-page :is(.ops-nav a.active, .operate-rail-link.is-active, .voice-route li.is-active, .api-sidebar nav a.is-active) {
+  border-color: var(--lg-divider-strong);
+  background: var(--lg-selection-fill);
+  color: var(--lg-text);
+}
+
+.product-page :is(.setup-state-switch, .operate-state-switch, .channel-tabs, .product-segmented).glass-control-group {
+  padding: 3px;
+}
+
+.product-page :is(.setup-state-switch, .operate-state-switch, .channel-tabs, .product-segmented) button {
+  border-radius: 5px;
+}
+
+.product-page :is(.setup-context-tools, .operate-context-bar, .ops-panel-toolbar, .inbox-toolbar, .voice-commandbar, .live-controls, .graph-editor-toolbar).glass-control-group {
+  padding: 6px;
+}
+
+.product-page .operate-context-bar.glass-control-group {
+  min-height: 58px;
+}
+
+.product-page .operate-rail.glass-structural {
+  position: sticky;
+  top: 100px;
+  align-self: start;
+  height: calc(100vh - 114px);
+  min-height: 600px;
+}
+
+.product-page .graph-editor-toolbar.glass-control-group {
+  position: sticky;
+  z-index: 16;
+  top: 86px;
+  min-height: 58px;
+  padding: 6px 8px;
+}
+
+.product-page .graph-editor-toolbar-leading,
+.product-page .graph-editor-toolbar-center,
+.product-page .graph-editor-toolbar-trailing {
+  min-width: 0;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.product-page .graph-editor-toolbar-title {
+  min-width: 0;
+  display: grid;
+  gap: 2px;
+}
+
+.product-page .graph-editor-toolbar-title strong,
+.product-page .graph-editor-toolbar-title span {
+  overflow: hidden;
+  max-width: 150px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.product-page .graph-editor-toolbar-title strong {
+  color: var(--lg-text);
+  font-size: 13px;
+}
+
+.product-page .graph-editor-toolbar-title span {
+  color: var(--lg-text-dim);
+  font-size: 11px;
+}
+
+.product-page .graph-editor-toolbar button,
+.product-page .graph-editor-toolbar summary {
+  min-height: 44px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 7px;
+  border: 1px solid var(--lg-button-thin-border);
+  border-radius: max(2px, calc(var(--lg-radius) - var(--lg-concentric-inset)));
+  padding: 0 11px;
+  background: var(--lg-button-thin-fill);
+  color: var(--lg-text-muted);
+  cursor: pointer;
+  white-space: nowrap;
+  -webkit-backdrop-filter: none !important;
+  backdrop-filter: none !important;
+}
+
+.product-page .graph-editor-toolbar button svg,
+.product-page .graph-editor-toolbar summary svg {
+  width: 17px;
+  height: 17px;
+  flex: 0 0 17px;
+}
+
+.product-page .graph-editor-toolbar-icon,
+.product-page .graph-editor-toolbar-overflow summary {
+  width: 44px;
+  min-width: 44px;
+  padding: 0;
+}
+
+.product-page .graph-editor-toolbar-overflow {
+  position: relative;
+  display: none;
+}
+
+.product-page .graph-editor-toolbar-overflow summary {
+  list-style: none;
+}
+
+.product-page .graph-editor-toolbar-overflow summary::-webkit-details-marker {
+  display: none;
+}
+
+.product-page .graph-editor-toolbar-overflow[open] summary {
+  border-color: var(--lg-divider-strong);
+  background: var(--lg-selection-fill);
+  color: var(--lg-text);
+}
+
+.product-page .graph-editor-toolbar-menu {
+  position: absolute;
+  z-index: 40;
+  top: calc(100% + 8px);
+  left: 50%;
+  width: 210px;
+  display: grid;
+  gap: 4px;
+  border: 1px solid var(--lg-divider-strong);
+  border-radius: var(--lg-radius-structural);
+  padding: 6px;
+  background: var(--lg-content-raised);
+  box-shadow: var(--lg-glass-shadow-float);
+  transform: translateX(-50%);
+}
+
+.product-page .graph-editor-toolbar-menu button {
+  width: 100%;
+  justify-content: flex-start;
+}
+
+.product-page .agent-sidebar-header {
+  display: grid;
+  gap: 3px;
+  margin: -18px -16px 0;
+  border-bottom: 1px solid var(--lg-divider);
+  padding: 15px 16px 12px;
+  background: color-mix(in oklab, var(--lg-content) 86%, transparent);
+  -webkit-backdrop-filter: none;
+  backdrop-filter: none;
+}
+
+.product-page .agent-sidebar-header span {
+  color: var(--lg-text);
+  font-size: 13px;
+  font-weight: 700;
+}
+
+.product-page .agent-sidebar-header small {
+  color: var(--lg-text-dim);
+  font-size: 11px;
+}
+
+.product-page .agent-sidebar .sidebar-section:first-of-type {
+  margin-top: 0;
+}
+
+.product-page .agent-sidebar.glass-structural,
+.product-page .node-inspector.glass-overlay {
+  z-index: 14;
+}
+
+.product-page .react-flow__controls.glass-control-group {
+  position: absolute;
+  overflow: hidden;
+  padding: 3px;
+}
+
+.product-page .react-flow__controls-button {
+  width: 44px;
+  height: 44px;
+  border: 0;
+  border-radius: 5px;
+  background: transparent;
+}
+
+.product-page .react-flow__minimap.glass-overlay {
+  position: absolute;
+  overflow: hidden;
+  border-radius: var(--lg-radius-structural);
+}
+
+.product-page :is(.node-inspector-close, .test-panel-close, .status-toast-dismiss) {
+  width: 44px;
+  min-width: 44px;
+  height: 44px;
+  min-height: 44px;
+}
+
+.product-page .onboarding-overlay {
+  -webkit-backdrop-filter: none !important;
+  backdrop-filter: none !important;
+}
+
+/* Clear glass is used once, directly over the Voice Lab waveform. */
+.product-page .signal-rail {
+  overflow: hidden;
+  background: #151515 !important;
+}
+
+.product-page .voice-wave {
+  margin-inline: 128px;
+}
+
+.product-page .voice-media-overlay {
+  --lg-radius: var(--lg-radius-control);
+  position: absolute;
+  z-index: 3;
+  inset: 10px 12px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 0 12px;
+  pointer-events: none;
+}
+
+.product-page .voice-media-overlay .signal-rail-label {
+  position: relative;
+  z-index: 1;
+  color: var(--lg-component-clear-text);
+}
+
+.product-page .voice-title[data-lg-toolbar-zone="leading"] {
+  display: grid;
+  justify-items: start;
+  gap: 5px;
+}
+
+.product-page .voice-toolbar-status[data-lg-toolbar-zone="center"] {
+  justify-self: center;
+}
+
+.product-page .operate-context-leading[data-lg-toolbar-zone="leading"] {
+  width: 100%;
+  display: flex;
+  align-items: end;
+  gap: 10px;
+}
+
+.product-page .operate-context-leading .operate-context-field {
+  flex: 1;
+}
+
+.product-page .operate-context-trailing[data-lg-toolbar-zone="trailing"] {
+  justify-self: end;
+}
+
+@media (hover: hover) and (pointer: fine) {
+  .product-page {
+    --lg-hover-capable: 1;
+  }
+
+  .product-page .glass-surface[data-glass-pointer="true"] {
+    background:
+      radial-gradient(320px circle at var(--lg-pointer-x) var(--lg-pointer-y), var(--lg-glass-highlight), transparent 72%),
+      var(--lg-glass-fill) !important;
+  }
+
+  .product-page .glass-interactive[data-glass-pointer="true"] {
+    background:
+      radial-gradient(180px circle at var(--lg-pointer-x) var(--lg-pointer-y), var(--lg-glass-highlight), transparent 72%),
+      var(--lg-component-button-glass) !important;
+  }
+
+  .product-page .glass-interactive:hover:not(:disabled):not(.product-button--signal):not(.btn-primary),
+  .product-page :is(button, [role="button"], [role="tab"], summary):hover:not(:disabled) {
+    border-color: var(--lg-glass-edge-hover);
+    background-color: var(--lg-button-thin-fill-hover) !important;
+  }
+
+  .product-page .glass-interactive:hover:not(:disabled):not(.product-button--signal):not(.btn-primary) {
+    transform: translateY(-1px);
+  }
+}
+
+@media (hover: none), (pointer: coarse) {
+  .product-page .glass-surface,
+  .product-page .glass-interactive {
+    --lg-pointer-x: 50%;
+    --lg-pointer-y: 0%;
+  }
+
+  .product-page :is(button, [role="button"], [role="tab"], summary):hover:not(:active) {
+    transform: none !important;
+  }
+}
+
+.product-page :is(dialog, .session-dialog, .modal, [role="dialog"]).glass-overlay {
+  border-color: var(--lg-divider-strong);
+}
+
+.product-page dialog::backdrop {
+  background: rgba(0, 0, 0, .62);
+}
+
+/* Semantic color is reserved for actual state. */
+.product-page :is([data-status="success"], [data-status="live"], [data-state="success"], [data-state="live"], .is-success, .is-live, .state-succeeded, .state-resolved, .status-succeeded, .status-resolved) {
+  color: var(--lg-success) !important;
+  border-color: color-mix(in oklab, var(--lg-success) 62%, var(--lg-divider)) !important;
+  background-color: color-mix(in oklab, var(--lg-success) 11%, var(--lg-content-raised)) !important;
+}
+
+.product-page :is([data-status="warning"], [data-state="warning"], .is-warning, .state-retrying, .state-acknowledged) {
+  color: var(--lg-warning) !important;
+  border-color: color-mix(in oklab, var(--lg-warning) 62%, var(--lg-divider)) !important;
+  background-color: color-mix(in oklab, var(--lg-warning) 11%, var(--lg-content-raised)) !important;
+}
+
+.product-page :is([data-status="danger"], [data-status="error"], [data-state="danger"], [data-state="error"], .is-danger, .is-error, .state-failed, .state-open, .status-failed, .status-open) {
+  color: var(--lg-danger) !important;
+  border-color: color-mix(in oklab, var(--lg-danger) 62%, var(--lg-divider)) !important;
+  background-color: color-mix(in oklab, var(--lg-danger) 11%, var(--lg-content-raised)) !important;
+}
+
+.product-page :is(.billing-alert, .quota-card.is-over) {
+  border-color: color-mix(in oklab, var(--lg-warning) 56%, var(--lg-divider)) !important;
+  background: color-mix(in oklab, var(--lg-warning) 7%, var(--lg-content)) !important;
+  color: var(--lg-text) !important;
+}
+
+/* Calm, fixed type sizes for compact product surfaces. */
+.product-page h1,
+.product-page :is(.ops-overview h1, .operate-surface-header h1, .setup-context h1, .graph-editor-page-copy h1) {
+  font-size: 38px;
+  letter-spacing: 0;
+}
+
+.product-page .voice-title h1 {
+  font-size: 28px;
+  letter-spacing: 0;
+}
+
+.product-page.api-reference-page .api-intro h1 {
+  max-width: 900px;
+  font-size: 64px;
+  line-height: 1.02;
+  letter-spacing: 0;
+}
+
+.product-page.api-reference-page .api-section h2 {
+  font-size: 38px;
+}
+
+.product-page.api-reference-page .api-header {
+  padding: 10px 12px 0;
+}
+
+.product-page.api-reference-page .api-sidebar > p {
+  color: var(--lg-text-muted);
+}
+
+.product-page.api-reference-page .api-sidebar-status strong {
+  color: var(--lg-text);
+}
+
+/* Accessibility and rendering fallbacks */
+@media (prefers-reduced-transparency: reduce) {
+  .product-page .glass-surface,
+  .product-page .glass-interactive,
+  .product-page .lg-scroll-edge,
+  .product-page .product-header::after,
+  .product-page :is(.ops-sidebar, .agent-sidebar, .inbox-list-panel, .live-list-panel).is-lg-scrolled :is(.ops-sidebar-head, .agent-sidebar-header, header)::after {
+    background: var(--lg-content-raised) !important;
+    -webkit-backdrop-filter: none !important;
+    backdrop-filter: none !important;
+  }
+
+  .product-page .glass-clear[data-glass-over-media="true"]::before {
+    background: rgba(0, 0, 0, .82);
+  }
+}
+
+[data-reduce-transparency="true"] .product-page .glass-surface,
+[data-reduce-transparency="true"] .product-page .glass-interactive,
+.product-page[data-reduce-transparency="true"] .glass-surface,
+.product-page[data-reduce-transparency="true"] .glass-interactive,
+[data-reduce-transparency="true"] .product-page .lg-scroll-edge,
+.product-page[data-reduce-transparency="true"] .lg-scroll-edge,
+[data-reduce-transparency="true"] .product-page .product-header::after,
+.product-page[data-reduce-transparency="true"] .product-header::after {
+  background: var(--lg-content-raised) !important;
+  -webkit-backdrop-filter: none !important;
+  backdrop-filter: none !important;
+}
+
+@media (prefers-contrast: more) {
+  .product-page {
+    --lg-text-muted: color-mix(in oklab, var(--lg-text) 82%, transparent);
+    --lg-text-dim: color-mix(in oklab, var(--lg-text) 68%, transparent);
+    --lg-divider: color-mix(in oklab, var(--lg-text) 28%, transparent);
+    --lg-divider-strong: color-mix(in oklab, var(--lg-text) 46%, transparent);
+    --lg-glass-structural: color-mix(in oklab, var(--lg-content) 91%, transparent);
+    --lg-glass-interactive: color-mix(in oklab, var(--lg-content-raised) 94%, transparent);
+    --lg-variant-regular-fill: color-mix(in oklab, var(--lg-content) 94%, transparent);
+    --lg-button-thin-border: color-mix(in oklab, var(--lg-text) 48%, transparent);
+    --lg-button-thin-fill: color-mix(in oklab, var(--lg-text) 10%, transparent);
+  }
+}
+
+[data-reduce-contrast="more"] .product-page,
+.product-page[data-reduce-contrast="more"] {
+  --lg-text-muted: color-mix(in oklab, var(--lg-text) 82%, transparent);
+  --lg-text-dim: color-mix(in oklab, var(--lg-text) 68%, transparent);
+  --lg-divider: color-mix(in oklab, var(--lg-text) 28%, transparent);
+  --lg-divider-strong: color-mix(in oklab, var(--lg-text) 46%, transparent);
+  --lg-variant-regular-fill: color-mix(in oklab, var(--lg-content) 94%, transparent);
+  --lg-button-thin-border: color-mix(in oklab, var(--lg-text) 48%, transparent);
+  --lg-button-thin-fill: color-mix(in oklab, var(--lg-text) 10%, transparent);
+}
+
+@media (prefers-contrast: more) and (prefers-reduced-transparency: reduce) {
+  .product-page .glass-surface,
+  .product-page .glass-interactive {
+    border-width: 2px;
+    border-color: var(--lg-divider-strong);
+    background: var(--lg-content-raised) !important;
+    box-shadow: none;
+  }
+}
+
+[data-reduce-contrast="more"][data-reduce-transparency="true"] .product-page .glass-surface,
+[data-reduce-contrast="more"] .product-page[data-reduce-transparency="true"] .glass-surface,
+.product-page[data-reduce-contrast="more"][data-reduce-transparency="true"] .glass-surface {
+  border-width: 2px;
+  border-color: var(--lg-divider-strong);
+  background: var(--lg-content-raised) !important;
+  box-shadow: none;
+  -webkit-backdrop-filter: none !important;
+  backdrop-filter: none !important;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .product-page .glass-surface,
+  .product-page .glass-interactive,
+  .product-page .glass-child,
+  .product-page :is(button, [role="button"], [role="tab"], summary),
+  .product-page :is(.status-toast, dialog, .onboarding-card, .shortcuts-card) {
+    transition: opacity 120ms linear !important;
+  }
+
+  .product-page :is(.glass-interactive, button, [role="button"], [role="tab"], summary, .agent-sidebar, .phase-node, [data-product-reveal]):hover,
+  .product-page :is(.glass-interactive, button, [role="button"], [role="tab"], summary, .agent-sidebar, .phase-node, [data-product-reveal]):active,
+  .product-page .agent-sidebar,
+  .product-page .phase-node,
+  .product-page [data-product-reveal] {
+    transform: none !important;
+  }
+
+  .product-page [data-product-reveal] {
+    opacity: 1 !important;
+  }
+
+  .product-page :is(.phase-node, .status-toast-spinner, .voice-wave span, .operate-skeletons span, .operate-context-status i) {
+    animation: none !important;
+  }
+
+  .product-page .phase-node {
+    transition: opacity 120ms linear !important;
+  }
+
+  .product-page :is(button, .glass-interactive) {
+    filter: none !important;
+  }
+}
+
+@media (forced-colors: active) {
+  .product-page .glass-surface,
+  .product-page .glass-interactive {
+    border: 1px solid CanvasText;
+    background: Canvas !important;
+    color: CanvasText;
+    box-shadow: none;
+    -webkit-backdrop-filter: none;
+    backdrop-filter: none;
+  }
+
+  .product-page [data-lg-button-role="primary"][data-lg-tint-reserved="true"] {
+    border-color: Highlight !important;
+    background: Highlight !important;
+    color: HighlightText !important;
+  }
+
+  .product-page [data-lg-button-role="destructive"] {
+    border-color: CanvasText !important;
+    background: Canvas !important;
+    color: CanvasText !important;
+  }
+}
+
+@supports not ((-webkit-backdrop-filter: blur(1px)) or (backdrop-filter: blur(1px))) {
+  .product-page .glass-surface,
+  .product-page .glass-interactive {
+    background: var(--lg-content-raised) !important;
+    box-shadow: 0 14px 34px rgba(0, 0, 0, .24);
+  }
+}
+
+@media (max-width: 1240px) {
+  .product-page .graph-editor-toolbar .toolbar-command--secondary {
+    display: none;
+  }
+
+  .product-page .graph-editor-toolbar-overflow {
+    display: block;
+  }
+}
+
+@media (max-width: 1180px) {
+  .product-page.api-reference-page .api-layout {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .product-page.api-reference-page .api-sidebar {
+    position: relative;
+    top: auto;
+    width: 100%;
+    height: auto;
+    display: block;
+    overflow-x: auto;
+    overscroll-behavior-inline: contain;
+    scrollbar-gutter: stable;
+    border-right: 0;
+    border-bottom: 1px solid var(--lg-divider);
+    padding: 12px 18px;
+  }
+
+  .product-page.api-reference-page .api-sidebar > p,
+  .product-page.api-reference-page .api-sidebar-status {
+    display: none;
+  }
+
+  .product-page.api-reference-page .api-sidebar nav {
+    display: flex;
+    min-width: max-content;
+    gap: 24px;
+  }
+
+  .product-page.api-reference-page :is(.api-intro, .api-section) {
+    padding: 72px 24px;
+  }
+
+  .product-page.api-reference-page .api-section {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 48px;
+  }
+
+  .product-page.api-reference-page .api-section-copy {
+    position: relative;
+    top: auto;
+  }
+
+  .product-page.api-reference-page :is(.api-code-surface, .endpoint-list, .event-stream) {
+    width: 100%;
+    min-width: 0;
+    max-width: 100%;
+  }
+}
+
+@media (max-width: 1380px) {
+  .product-page .product-header-inner[data-lg-toolbar="three-zone"] {
+    position: relative;
+    grid-template-columns: minmax(0, 1fr) auto !important;
+  }
+
+  .product-page .product-mobile-menu {
+    width: 44px;
+    min-width: 44px;
+    min-height: 44px;
+    display: inline-grid !important;
+    place-items: center;
+    border: 1px solid var(--lg-button-thin-border);
+    border-radius: var(--lg-radius-control);
+    background: var(--lg-button-thin-fill);
+    color: var(--lg-text);
+    cursor: pointer;
+  }
+
+  .product-page .product-header-inner > .product-nav {
+    position: absolute;
+    z-index: 140;
+    top: calc(100% + 8px);
+    right: 0;
+    left: 0;
+    display: none !important;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 2px;
+    overflow: hidden;
+    border: 1px solid var(--lg-divider-strong);
+    border-radius: var(--lg-radius-structural);
+    padding: 6px;
+    background: var(--lg-content-raised);
+    box-shadow: var(--lg-glass-shadow-float);
+  }
+
+  .product-page .product-header-inner > .product-nav.is-mobile-open {
+    display: grid !important;
+  }
+
+  .product-page .product-header-inner > .product-nav a,
+  .product-page .product-header-inner > .product-nav a span {
+    display: inline-flex;
+  }
+
+  .product-page .product-header-inner > .product-nav a {
+    width: auto;
+    min-width: 0;
+    min-height: 48px;
+    justify-content: flex-start;
+    gap: 9px;
+    padding: 0 12px;
+  }
+
+  .product-page.dashboard-page {
+    padding-bottom: calc(112px + env(safe-area-inset-bottom, 0px));
+    scroll-padding-bottom: calc(112px + env(safe-area-inset-bottom, 0px));
+  }
+
+  .product-page.dashboard-page .ops-mobile-nav {
+    right: auto;
+    width: calc(100% - 24px);
+    max-width: none;
+    box-sizing: border-box;
+    bottom: max(10px, env(safe-area-inset-bottom, 0px));
+  }
+
+  .product-page.dashboard-page :is(#overview, #recent-calls, #card-cases, #audit-logs) {
+    scroll-margin-bottom: calc(112px + env(safe-area-inset-bottom, 0px));
+  }
+
+  .product-page h1,
+  .product-page :is(.ops-overview h1, .operate-surface-header h1, .setup-context h1, .graph-editor-page-copy h1) {
+    font-size: 32px;
+  }
+
+  .product-page.api-reference-page .api-intro h1 {
+    font-size: 52px;
+  }
+
+  .product-page.api-reference-page .api-section h2 {
+    font-size: 32px;
+  }
+
+  .product-page .glass-structural {
+    --lg-glass-blur: 18px;
+  }
+
+  .product-page .inbox-toolbar[data-lg-toolbar="three-zone"] {
+    grid-template-columns: minmax(0, 1fr) auto;
+  }
+
+  .product-page .inbox-toolbar [data-lg-toolbar-zone="leading"] {
+    grid-column: 1 / -1;
+    width: 100%;
+    max-width: 100%;
+    justify-self: stretch;
+    overflow-x: auto;
+  }
+
+  .product-page .inbox-toolbar [data-lg-toolbar-zone="center"] {
+    justify-self: stretch;
+    width: 100%;
+    max-width: none;
+  }
+}
+
+@media (max-width: 860px) {
+  .product-page .graph-editor-toolbar .toolbar-command {
+    display: none;
+  }
+
+  .product-page .graph-editor-toolbar-overflow {
+    display: block;
+  }
+
+  .product-page .graph-editor-toolbar-menu {
+    left: 0;
+    transform: none;
+  }
+}
+
+@media (max-width: 520px) {
+  .product-page.setup-page .console-main.setup-main,
+  .product-page.setup-page .setup-flow,
+  .product-page.setup-page :is(.dlt-progress, #dlt-panel, .dlt-card, .setup-delta) {
+    min-width: 0;
+    max-width: 100%;
+  }
+
+  .product-page.setup-page .dlt-progress-head {
+    flex-wrap: wrap;
+    align-items: center;
+  }
+
+  .product-page.setup-page .dlt-state {
+    margin-left: 0;
+    overflow-wrap: anywhere;
+  }
+
+  .product-page.setup-page .dlt-track {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  .product-page.setup-page .dlt-step {
+    min-width: 0;
+  }
+
+  .product-page.setup-page :is(.dlt-step-label, .dlt-ext) {
+    max-width: 100%;
+    overflow-wrap: anywhere;
+  }
+}
+
+@media (max-width: 760px) {
+  .workspace-page .product-header,
+  .product-page .product-header {
+    padding: 8px 8px 0;
+  }
+
+  .workspace-page .product-header-inner,
+  .product-page .product-header-inner {
+    width: 100%;
+    min-height: 56px;
+    padding-inline: 10px;
+  }
+
+  .product-page .product-header-inner > .product-brand {
+    grid-column: 1;
+    grid-row: 1;
+  }
+
+  .product-page .product-header-inner > .lg-product-header-trailing {
+    grid-column: 2;
+    grid-row: 1;
+  }
+
+  .product-page .product-header-inner .product-header-meta {
+    display: none;
+  }
+
+  .product-page .product-nav.is-mobile-open {
+    border-color: var(--lg-divider-strong);
+    background: var(--lg-glass-thick);
+    box-shadow: var(--lg-glass-shadow-float);
+  }
+
+  .ops-layout,
+  .operate-workspace,
+  .voice-app,
+  .live-layout,
+  .inbox-main,
+  .billing-main,
+  .models-main,
+  .graph-editor-page-main {
+    width: calc(100% - 16px);
+  }
+
+  .product-page h1,
+  .product-page :is(.ops-overview h1, .operate-surface-header h1, .setup-context h1, .graph-editor-page-copy h1) {
+    font-size: 28px;
+  }
+
+  .product-page .voice-title h1 {
+    font-size: 24px;
+  }
+
+  .product-page.api-reference-page .api-intro h1 {
+    font-size: 38px;
+  }
+
+  .product-page.api-reference-page .api-section h2 {
+    font-size: 28px;
+  }
+
+  .product-page .graph-editor-toolbar.glass-control-group {
+    top: 72px;
+  }
+
+  .product-page [data-lg-toolbar="three-zone"] {
+    grid-template-columns: minmax(0, 1fr) auto;
+  }
+
+  .product-page .graph-editor-toolbar-center {
+    grid-column: 1 / -1;
+    grid-row: 2;
+    justify-self: start;
+  }
+
+  .product-page .graph-editor-toolbar-trailing :is(button, .graph-editor-toolbar-primary) span {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip: rect(0 0 0 0);
+    white-space: nowrap;
+  }
+
+  .product-page .graph-editor-toolbar-trailing button {
+    width: 44px;
+    min-width: 44px;
+    padding: 0;
+  }
+
+  .product-page .voice-commandbar[data-lg-toolbar="three-zone"],
+  .product-page .operate-context-bar[data-lg-toolbar="three-zone"] {
+    grid-template-columns: minmax(0, 1fr) auto;
+  }
+
+  .product-page .voice-title[data-lg-toolbar-zone="leading"],
+  .product-page .operate-context-leading[data-lg-toolbar-zone="leading"] {
+    grid-column: 1 / -1;
+    width: 100%;
+    justify-self: stretch;
+  }
+
+  .product-page .voice-toolbar-status[data-lg-toolbar-zone="center"],
+  .product-page .operate-context-status[data-lg-toolbar-zone="center"] {
+    justify-self: start;
+  }
+
+  .product-page .voice-controls[data-lg-toolbar-zone="trailing"],
+  .product-page .operate-context-trailing[data-lg-toolbar-zone="trailing"] {
+    justify-self: end;
+  }
+
+  .product-page .voice-media-overlay {
+    display: none;
+  }
+
+  .product-page .voice-wave {
+    margin-inline: 0;
+  }
+
+  .product-page .operate-rail.glass-structural {
+    position: static;
+    height: auto;
+    min-height: 0;
+  }
+}
+
+@media (max-width: 520px) {
+  .product-page .graph-editor-toolbar-title {
+    display: none;
+  }
+
+  .product-page .inbox-toolbar [data-lg-toolbar-zone="trailing"] span {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip: rect(0 0 0 0);
+    white-space: nowrap;
+  }
+
+  .product-page .inbox-toolbar [data-lg-toolbar-zone="trailing"] {
+    width: 44px;
+    min-width: 44px;
+    padding: 0;
+  }
+}

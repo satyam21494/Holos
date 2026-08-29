@@ -29,7 +29,7 @@
     if (!session.authenticated) {
       const link = document.createElement("a");
       link.className = "btn btn-small";
-      link.href = "/signin";
+      link.href = "/signin.html";
       link.textContent = "Sign in";
       slot.append(link);
       return;
@@ -65,8 +65,10 @@
     form.className = "session-signout";
     const submit = document.createElement("button");
     submit.type = "submit";
-    submit.className = "btn btn-small";
-    submit.textContent = "Sign out";
+    submit.className = "btn btn-small session-signout-button";
+    submit.setAttribute("aria-label", "Sign out");
+    submit.title = "Sign out";
+    submit.innerHTML = '<i data-lucide="log-out" aria-hidden="true"></i><span class="sr-only">Sign out</span>';
     form.append(submit);
 
     slot.append(identity, form);

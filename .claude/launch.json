@@ -1,0 +1,15 @@
+{
+  "version": "0.0.1",
+  "configurations": [
+    {
+      "name": "holos",
+      "runtimeExecutable": "mvn",
+      "runtimeArgs": [
+        "-o",
+        "spring-boot:run",
+        "-Dspring-boot.run.jvmArguments=-DPROVIDER_CREDENTIAL_ENCRYPTION_KEY=ZGV2LW9ubHkta2V5LW5vdC1mb3ItcHJvZHVjdGlvbiE= -DTRANSCRIPT_ENCRYPTION_KEY=N6yArx7dCv467MLv4v2JWp4N/pCU68uwbGtX/AumeFs="
+      ],
+      "port": 8080
+    }
+  ]
+}

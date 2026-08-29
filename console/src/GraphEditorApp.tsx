@@ -17,6 +17,19 @@ import {
 } from "@xyflow/react";
 import { AnimatePresence } from "framer-motion";
 import {
+  AudioLines,
+  FileInput,
+  FlaskConical,
+  Keyboard,
+  Maximize2,
+  MoreHorizontal,
+  PanelLeftClose,
+  PanelLeftOpen,
+  Plus,
+  Sparkles,
+  WandSparkles,
+} from "lucide-react";
+import {
   ApiError,
   createCustomTool,
   createAgent,
@@ -61,6 +74,7 @@ import { VibeStudioPanel } from "./VibeStudioPanel";
 import type { AutosaveStatus } from "./costEstimate";
 
 const ONBOARDING_KEY = "holos-graph-editor-onboarded";
+const SIDEBAR_STORAGE_KEY = "holos-graph-editor-sidebar-collapsed";
 const NODE_TYPES = { phaseNode: PhaseNode };
 const DEFAULT_PHASE: WorkflowPhase = "INTAKE";
 
@@ -147,7 +161,9 @@ function GraphEditorAppInner() {
   const [promoteTarget, setPromoteTarget] = useState<AgentVersionStatus>("STAGING");
   const [promotedBy, setPromotedBy] = useState("");
 
-  const [sidebarCollapsed, setSidebarCollapsed] = useState(false);
+  const [sidebarCollapsed, setSidebarCollapsed] = useState(
+    () => typeof window !== "undefined" && window.localStorage.getItem(SIDEBAR_STORAGE_KEY) === "1",
+  );
   const [showShortcuts, setShowShortcuts] = useState(false);
   const [showTestPanel, setShowTestPanel] = useState(false);
   const [showSimulationPanel, setShowSimulationPanel] = useState(false);
@@ -160,6 +176,10 @@ function GraphEditorAppInner() {
 
   const { fitView } = useReactFlow();
   const canvasRef = useRef<HTMLDivElement | null>(null);
+
+  useEffect(() => {
+    window.localStorage.setItem(SIDEBAR_STORAGE_KEY, sidebarCollapsed ? "1" : "0");
+  }, [sidebarCollapsed]);
 
   const selectedAgent = useMemo(() => agents.find((a) => a.agentId === agentId), [agents, agentId]);
   const selectedVersion = useMemo(
@@ -820,50 +840,100 @@ function GraphEditorAppInner() {
         />
 
         <div className="graph-editor-main">
-          <div className="graph-editor-toolbar">
-            <button type="button" onClick={addNode} disabled={agentType !== "CONVERSATION_FLOW"}>
-              <span className="kbd-inline">N</span> Add node
-            </button>
-            <button type="button" onClick={() => fitView({ duration: 300 })}>
-              <span className="kbd-inline">F</span> Fit view
-            </button>
-            <button type="button" onClick={tidyLayout} disabled={agentType !== "CONVERSATION_FLOW" || nodes.length === 0}>
-              <span className="kbd-inline">T</span> Tidy layout
-            </button>
-            <button type="button" onClick={loadExample} className="graph-editor-toolbar-ghost" disabled={agentType !== "CONVERSATION_FLOW"}>
-              Load example
-            </button>
-            <button
-              type="button"
-              className="graph-editor-toolbar-ghost"
-              onClick={() => setShowVibeStudio((current) => !current)}
-              disabled={!tenantId.trim() || !agentId}
-              title={!tenantId.trim() || !agentId ? "Select an agent first" : "Open Vibe Agent Studio"}
-            >
-              Vibe Studio
-            </button>
-            <div className="graph-editor-toolbar-spacer" />
-            <button
-              type="button"
-              className="graph-editor-toolbar-primary"
-              onClick={() => setShowTestPanel(true)}
-              disabled={!agentId || !versionId}
-              title={!agentId || !versionId ? "Save a version first" : "Test this saved version"}
-            >
-              Test agent
-            </button>
-            <button
-              type="button"
-              className="graph-editor-toolbar-ghost"
-              onClick={() => setShowSimulationPanel(true)}
-              disabled={!agentId || !versionId || agentType !== "CONVERSATION_FLOW"}
-              title={!agentId || !versionId ? "Save a version first" : "Run persisted batch simulations"}
-            >
-              Simulation
-            </button>
-            <button type="button" onClick={() => setShowShortcuts(true)} aria-label="Keyboard shortcuts" className="graph-editor-toolbar-ghost">
-              ?
-            </button>
+          <div className="graph-editor-toolbar" data-lg-toolbar="three-zone">
+            <div className="graph-editor-toolbar-leading" data-lg-toolbar-zone="leading">
+              <button
+                type="button"
+                className="graph-editor-toolbar-icon"
+                onClick={() => setSidebarCollapsed((current) => !current)}
+                aria-label={sidebarCollapsed ? "Expand agent configuration" : "Collapse agent configuration"}
+                aria-pressed={!sidebarCollapsed}
+                title={sidebarCollapsed ? "Expand agent configuration" : "Collapse agent configuration"}
+              >
+                {sidebarCollapsed ? <PanelLeftOpen aria-hidden="true" /> : <PanelLeftClose aria-hidden="true" />}
+              </button>
+              <div className="graph-editor-toolbar-title">
+                <strong>Agent builder</strong>
+                <span>{selectedAgent?.name ?? "Select an agent"}</span>
+              </div>
+            </div>
+
+            <div className="graph-editor-toolbar-center" data-lg-toolbar-zone="center" aria-label="Canvas commands">
+              <button className="toolbar-command toolbar-command--core" type="button" onClick={addNode} disabled={agentType !== "CONVERSATION_FLOW"}>
+                <Plus aria-hidden="true" /> <span>Add node</span>
+              </button>
+              <button className="toolbar-command toolbar-command--core" type="button" onClick={() => fitView({ duration: 300 })}>
+                <Maximize2 aria-hidden="true" /> <span>Fit view</span>
+              </button>
+              <button className="toolbar-command toolbar-command--core" type="button" onClick={tidyLayout} disabled={agentType !== "CONVERSATION_FLOW" || nodes.length === 0}>
+                <WandSparkles aria-hidden="true" /> <span>Tidy</span>
+              </button>
+              <button type="button" onClick={loadExample} className="toolbar-command toolbar-command--secondary" disabled={agentType !== "CONVERSATION_FLOW"}>
+                <FileInput aria-hidden="true" /> <span>Example</span>
+              </button>
+              <button
+                type="button"
+                className="toolbar-command toolbar-command--secondary"
+                onClick={() => setShowVibeStudio((current) => !current)}
+                disabled={!tenantId.trim() || !agentId}
+                title={!tenantId.trim() || !agentId ? "Select an agent first" : "Open Vibe Agent Studio"}
+              >
+                <Sparkles aria-hidden="true" /> <span>Vibe Studio</span>
+              </button>
+              <details className="graph-editor-toolbar-overflow" data-lg-popover>
+                <summary aria-label="More canvas commands" title="More canvas commands">
+                  <MoreHorizontal aria-hidden="true" />
+                </summary>
+                <div className="graph-editor-toolbar-menu" role="menu" aria-label="Canvas commands">
+                  <button role="menuitem" type="button" onClick={addNode} disabled={agentType !== "CONVERSATION_FLOW"}>
+                    <Plus aria-hidden="true" /> Add node
+                  </button>
+                  <button role="menuitem" type="button" onClick={() => fitView({ duration: 300 })}>
+                    <Maximize2 aria-hidden="true" /> Fit view
+                  </button>
+                  <button role="menuitem" type="button" onClick={tidyLayout} disabled={agentType !== "CONVERSATION_FLOW" || nodes.length === 0}>
+                    <WandSparkles aria-hidden="true" /> Tidy layout
+                  </button>
+                  <button role="menuitem" type="button" onClick={loadExample} disabled={agentType !== "CONVERSATION_FLOW"}>
+                    <FileInput aria-hidden="true" /> Load example
+                  </button>
+                  <button role="menuitem" type="button" onClick={() => setShowVibeStudio((current) => !current)} disabled={!tenantId.trim() || !agentId}>
+                    <Sparkles aria-hidden="true" /> Vibe Studio
+                  </button>
+                </div>
+              </details>
+            </div>
+
+            <div className="graph-editor-toolbar-trailing" data-lg-toolbar-zone="trailing">
+              <button
+                type="button"
+                className="graph-editor-toolbar-icon"
+                onClick={() => setShowShortcuts(true)}
+                aria-label="Keyboard shortcuts"
+                title="Keyboard shortcuts"
+              >
+                <Keyboard aria-hidden="true" />
+              </button>
+              <button
+                type="button"
+                onClick={() => setShowSimulationPanel(true)}
+                disabled={!agentId || !versionId || agentType !== "CONVERSATION_FLOW"}
+                title={!agentId || !versionId ? "Save a version first" : "Run persisted batch simulations"}
+              >
+                <FlaskConical aria-hidden="true" /> <span>Simulation</span>
+              </button>
+              <button
+                type="button"
+                className="graph-editor-toolbar-primary"
+                data-lg-button-role="primary"
+                data-lg-tint-priority="true"
+                onClick={() => setShowTestPanel(true)}
+                disabled={!agentId || !versionId}
+                title={!agentId || !versionId ? "Save a version first" : "Test this saved version"}
+              >
+                <AudioLines aria-hidden="true" /> <span>Test agent</span>
+              </button>
+            </div>
           </div>
 
           <TriggerBar tenantId={tenantId.trim()} agentId={agentId} />

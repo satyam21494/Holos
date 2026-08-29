@@ -14,11 +14,13 @@
   <link rel="stylesheet" href="/assets/workspace-shell.css?v=20260824a">
   <link rel="stylesheet" href="/assets/workspace-demo.css?v=20260824a">
   <link rel="stylesheet" href="/assets/authenticated-theme.css?v=20260825b">
+  <link rel="stylesheet" href="/assets/liquid-glass.css?v=20260830d">
   <script defer src="/assets/lucide-0.468.0.min.js"></script>
+  <script defer src="/assets/liquid-glass.js?v=20260830d"></script>
   <script defer src="/assets/workspace-demo.js?v=20260824a"></script>
   <script defer src="/assets/site.js?v=20260824a"></script>
-  <script defer src="/assets/session.js?v=20260824a"></script>
-  <script defer src="/assets/workspace-shell.js?v=20260824a"></script>
+  <script defer src="/assets/session.js?v=20260830a"></script>
+  <script defer src="/assets/workspace-shell.js?v=20260830a"></script>
   <script defer src="/assets/operations.js?v=20260824a"></script>
 </head>
 <body class="product-page workspace-page operate-page">
@@ -32,14 +34,14 @@
       <small>Operate</small>
     </a>
     <nav class="product-nav" aria-label="Product navigation">
-      <a href="/console"><i data-lucide="phone-outgoing"></i><span>Setup</span></a>
-      <a href="/knowledge"><i data-lucide="book-open"></i><span>Knowledge</span></a>
-      <a href="/operations" aria-current="page"><i data-lucide="activity"></i><span>Operations</span></a>
-      <a href="/integrations"><i data-lucide="plug"></i><span>Integrations</span></a>
+      <a href="/console.html"><i data-lucide="phone-outgoing"></i><span>Setup</span></a>
+      <a href="/knowledge.html"><i data-lucide="book-open"></i><span>Knowledge</span></a>
+      <a href="/operations.html" aria-current="page"><i data-lucide="activity"></i><span>Operations</span></a>
+      <a href="/integrations.html"><i data-lucide="plug"></i><span>Integrations</span></a>
       <a href="/graph-editor.html"><i data-lucide="workflow"></i><span>Agent builder</span></a>
-      <a href="/settings"><i data-lucide="settings"></i><span>Settings</span></a>
-      <a class="product-nav-extra" href="/sms-registration"><i data-lucide="message-square"></i><span>SMS</span></a>
-      <a class="product-nav-extra" href="/voice/demo"><i data-lucide="audio-lines"></i><span>Voice lab</span></a>
+      <a href="/settings.html"><i data-lucide="settings"></i><span>Settings</span></a>
+      <a class="product-nav-extra" href="/sms-registration.html"><i data-lucide="message-square"></i><span>SMS</span></a>
+      <a class="product-nav-extra" href="/voice-demo.html"><i data-lucide="audio-lines"></i><span>Voice lab</span></a>
       <a class="product-nav-extra" href="/api-docs.html"><i data-lucide="braces"></i><span>API</span></a>
     </nav>
     <div class="product-header-meta">
@@ -57,7 +59,7 @@
   <aside class="operate-rail" aria-label="Operations areas">
     <div class="operate-rail-group">
       <span class="operate-rail-label">Observe</span>
-      <a class="operate-rail-link" href="/live-calls"><i data-lucide="radio-tower"></i><span>Live calls</span><b class="is-cyan">Live</b></a>
+      <a class="operate-rail-link" href="/live-calls.html"><i data-lucide="radio-tower"></i><span>Live calls</span><b class="is-cyan">Live</b></a>
       <button class="operate-rail-link is-active" type="button" data-surface="analytics" aria-current="page">
         <i data-lucide="chart-no-axes-combined"></i><span>Analytics</span><b id="rail-call-count">0</b>
       </button>
@@ -110,16 +112,20 @@
       </div>
     </header>
 
-    <div class="operate-context-bar">
-      <label class="operate-context-field" for="tenant-id">
-        <span>Workspace</span>
-        <input id="tenant-id" autocomplete="off" placeholder="workspace-id" spellcheck="false">
-      </label>
-      <button class="product-button product-button--quiet" type="button" id="load-workspace">Load workspace</button>
-      <button class="product-icon-button" type="button" id="refresh" aria-label="Refresh operational data" title="Refresh operational data">
-        <i data-lucide="refresh-cw"></i>
-      </button>
-      <span class="operate-context-status" id="operate-context-status"><i></i> Awaiting workspace</span>
+    <div class="operate-context-bar" data-lg-toolbar="three-zone">
+      <div class="operate-context-leading" data-lg-toolbar-zone="leading">
+        <label class="operate-context-field" for="tenant-id">
+          <span>Workspace</span>
+          <input id="tenant-id" autocomplete="off" placeholder="workspace-id" spellcheck="false">
+        </label>
+        <button class="product-button product-button--quiet" type="button" id="load-workspace">Load workspace</button>
+      </div>
+      <span class="operate-context-status" id="operate-context-status" data-lg-toolbar-zone="center"><i></i> Awaiting workspace</span>
+      <div class="operate-context-trailing" data-lg-toolbar-zone="trailing">
+        <button class="product-icon-button" type="button" id="refresh" aria-label="Refresh operational data" title="Refresh operational data">
+          <i data-lucide="refresh-cw"></i>
+        </button>
+      </div>
     </div>
 
     <div id="operate-surface" class="operate-surface" data-surface="analytics" data-state="populated">

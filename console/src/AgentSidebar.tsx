@@ -107,11 +107,7 @@ export interface AgentSidebarProps {
  * sections in a side panel — the canvas is the point of this page, not the form above it. */
 export function AgentSidebar(props: AgentSidebarProps) {
   if (props.collapsed) {
-    return (
-      <button type="button" className="sidebar-expand" onClick={props.onToggleCollapsed} aria-label="Expand panel">
-        »
-      </button>
-    );
+    return null;
   }
 
   return (
@@ -121,9 +117,10 @@ export function AgentSidebar(props: AgentSidebarProps) {
       animate={{ opacity: 1, x: 0 }}
       transition={{ duration: 0.16, ease: "easeOut" }}
     >
-      <button type="button" className="sidebar-collapse" onClick={props.onToggleCollapsed} aria-label="Collapse panel">
-        «
-      </button>
+      <header className="agent-sidebar-header">
+        <span>Agent configuration</span>
+        <small>Draft, test, and publish</small>
+      </header>
 
       <section className="sidebar-section">
         <h3>Tenant &amp; agent</h3>

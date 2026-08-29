@@ -3,22 +3,21 @@
   "use strict";
 
   var routes = [
-    { href: "/admin/dashboard", icon: "layout-dashboard", label: "Dashboard" },
-    { href: "/console", icon: "phone-outgoing", label: "Setup" },
-    { href: "/knowledge", icon: "book-open", label: "Knowledge" },
-    { href: "/operations", icon: "activity", label: "Operations" },
-    { href: "/sms-registration", icon: "message-square", label: "SMS" },
-    { href: "/integrations", icon: "plug", label: "Integrations" },
-    { href: "/settings", icon: "settings", label: "Settings" },
+    { href: "/dashboard.html", icon: "layout-dashboard", label: "Dashboard" },
+    { href: "/console.html", icon: "phone-outgoing", label: "Setup" },
+    { href: "/knowledge.html", icon: "book-open", label: "Knowledge" },
+    { href: "/operations.html", icon: "activity", label: "Operations" },
+    { href: "/sms-registration.html", icon: "message-square", label: "SMS" },
+    { href: "/integrations.html", icon: "plug", label: "Integrations" },
+    { href: "/settings.html", icon: "settings", label: "Settings" },
     { href: "/graph-editor.html", icon: "workflow", label: "Agent builder" },
-    { href: "/voice/demo", icon: "audio-lines", label: "Voice lab" },
+    { href: "/voice-demo.html", icon: "audio-lines", label: "Voice lab" },
     { href: "/api-docs.html", icon: "braces", label: "API" }
   ];
 
   function currentPath() {
     var path = window.location.pathname.replace(/\.html$/, "") || "/";
-    if (path === "/dashboard") return "/admin/dashboard";
-    return path === "/voice-demo" ? "/voice/demo" : path;
+    return path;
   }
 
   function routeMarkup(route, path) {
