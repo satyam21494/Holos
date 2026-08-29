@@ -28,7 +28,7 @@ class DataSourceIntegrationApiTest {
         mockMvc.perform(put("/api/v1/tenants/" + tenant + "/data-sources/support/connection")
                         .contentType(MediaType.APPLICATION_JSON)
                         .content(mapper.writeValueAsString(new ConnectDataSourceRequest(
-                                DataSourceProvider.NOTION, "notion-secret-1234", null, null, null, true))))
+                                DataSourceProvider.NOTION, "notion-secret-1234", null, null, null, true, null))))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.name", is("support")))
                 .andExpect(jsonPath("$.maskedAccessToken", is("**************1234")));

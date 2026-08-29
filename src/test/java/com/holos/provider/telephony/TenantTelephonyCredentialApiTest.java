@@ -55,7 +55,7 @@ class TenantTelephonyCredentialApiTest {
     void connectingReturnsAMaskedAuthTokenAndApiKeyNeverTheRealOnes() throws Exception {
         String tenant = "telephony-creds-connect";
         ConnectTelephonyCredentialRequest request = new ConnectTelephonyCredentialRequest(
-                "AC1234567890", "authtoken1234", null, "+15550001111", null, null, null, null);
+                "AC1234567890", "authtoken1234", null, "+15550001111", null, null, null, null, null);
 
         mockMvc.perform(put("/api/v1/tenants/" + tenant + "/telephony-credentials/TWILIO")
                         .contentType(MediaType.APPLICATION_JSON)
@@ -102,7 +102,7 @@ class TenantTelephonyCredentialApiTest {
         mockMvc.perform(put("/api/v1/tenants/" + tenant + "/telephony-credentials/TWILIO")
                         .contentType(MediaType.APPLICATION_JSON)
                         .content(objectMapper.writeValueAsString(new ConnectTelephonyCredentialRequest(
-                                "AC-manual", "manual-token", null, "+15550001111", null, null, null, null))))
+                                "AC-manual", "manual-token", null, "+15550001111", null, null, null, null, null))))
                 .andExpect(status().isOk());
         when(twilioSubaccountClient.createSubaccount(any()))
                 .thenReturn(new TwilioSubaccount("ACreplacement", "replacement-secret", tenant));
@@ -139,7 +139,7 @@ class TenantTelephonyCredentialApiTest {
         mockMvc.perform(put("/api/v1/tenants/" + tenant + "/telephony-credentials/KALEYRA")
                         .contentType(MediaType.APPLICATION_JSON)
                         .content(objectMapper.writeValueAsString(new ConnectTelephonyCredentialRequest(
-                                "KL1234567890", "kaleyraapikey1234", null, null, "api.in.kaleyra.io", "TENANT1", null, null))))
+                                "KL1234567890", "kaleyraapikey1234", null, null, "api.in.kaleyra.io", "TENANT1", null, null, null))))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.provider", is("KALEYRA")))
                 .andExpect(jsonPath("$.credentialSource", is("TENANT_PROVIDED")))
@@ -152,13 +152,13 @@ class TenantTelephonyCredentialApiTest {
         mockMvc.perform(put("/api/v1/tenants/" + tenant + "/telephony-credentials/TWILIO")
                         .contentType(MediaType.APPLICATION_JSON)
                         .content(objectMapper.writeValueAsString(new ConnectTelephonyCredentialRequest(
-                                "AC1234567890", "authtoken1234", null, "+15550001111", null, null, null, null))))
+                                "AC1234567890", "authtoken1234", null, "+15550001111", null, null, null, null, null))))
                 .andExpect(status().isOk());
 
         mockMvc.perform(put("/api/v1/tenants/" + tenant + "/telephony-credentials/EXOTEL")
                         .contentType(MediaType.APPLICATION_JSON)
                         .content(objectMapper.writeValueAsString(new ConnectTelephonyCredentialRequest(
-                                "EX9876543210", "apitoken5678", "apikey5678", null, "api.exotel.com", "TENANT1", null, null))))
+                                "EX9876543210", "apitoken5678", "apikey5678", null, "api.exotel.com", "TENANT1", null, null, null))))
                 .andExpect(status().isOk());
 
         mockMvc.perform(get("/api/v1/tenants/" + tenant + "/telephony-credentials"))
@@ -172,13 +172,13 @@ class TenantTelephonyCredentialApiTest {
         mockMvc.perform(put("/api/v1/tenants/" + tenant + "/telephony-credentials/TWILIO")
                         .contentType(MediaType.APPLICATION_JSON)
                         .content(objectMapper.writeValueAsString(new ConnectTelephonyCredentialRequest(
-                                "AC-first", "authtoken-first", null, "+15550001111", null, null, null, null))))
+                                "AC-first", "authtoken-first", null, "+15550001111", null, null, null, null, null))))
                 .andExpect(status().isOk());
 
         mockMvc.perform(put("/api/v1/tenants/" + tenant + "/telephony-credentials/TWILIO")
                         .contentType(MediaType.APPLICATION_JSON)
                         .content(objectMapper.writeValueAsString(new ConnectTelephonyCredentialRequest(
-                                "AC-second", "authtoken-second", null, "+15550002222", null, null, null, null))))
+                                "AC-second", "authtoken-second", null, "+15550002222", null, null, null, null, null))))
                 .andExpect(status().isOk());
 
         mockMvc.perform(get("/api/v1/tenants/" + tenant + "/telephony-credentials"))
@@ -187,13 +187,57 @@ class TenantTelephonyCredentialApiTest {
                 .andExpect(jsonPath("$[0].accountSid", is("AC-second")));
     }
 
+    // C4 (docs/production-launch-roadmap.md): a real rotation audit trail -- the replace pattern
+    // above made every reconnect look identical to a first connect before this, with createdAt
+    // itself resetting and nothing recording who rotated a live secret or when.
+
+    @Test
+    void aFirstConnectRecordsNoRotationSinceNothingWasRotatedYet() throws Exception {
+        String tenant = "telephony-creds-first-connect";
+        mockMvc.perform(put("/api/v1/tenants/" + tenant + "/telephony-credentials/TWILIO")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(objectMapper.writeValueAsString(new ConnectTelephonyCredentialRequest(
+                                "AC-only", "authtoken-only", null, "+15550001111", null, null, null, null, null))))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.rotatedAt").doesNotExist())
+                .andExpect(jsonPath("$.rotatedBy").doesNotExist())
+                .andExpect(jsonPath("$.createdAt").exists());
+    }
+
+    @Test
+    void reconnectingStampsWhoAndWhenAndPreservesWhenFirstConnected() throws Exception {
+        String tenant = "telephony-creds-rotation-audit";
+        String firstResponse = mockMvc.perform(put("/api/v1/tenants/" + tenant + "/telephony-credentials/TWILIO")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(objectMapper.writeValueAsString(new ConnectTelephonyCredentialRequest(
+                                "AC-original", "authtoken-original", null, "+15550001111", null, null, null, null, null))))
+                .andExpect(status().isOk())
+                .andReturn().getResponse().getContentAsString();
+        String originalCreatedAt = objectMapper.readTree(firstResponse).path("createdAt").asText();
+
+        // No real Authentication in this test context (agent.security.enabled=false) --
+        // AuthenticatedActor.resolve falls through to this request-supplied fallback, the same
+        // client-side actor this endpoint's own request record exists for.
+        mockMvc.perform(put("/api/v1/tenants/" + tenant + "/telephony-credentials/TWILIO")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(objectMapper.writeValueAsString(new ConnectTelephonyCredentialRequest(
+                                "AC-rotated", "authtoken-rotated", null, "+15550002222", null, null, null, null,
+                                "ops-priya"))))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.rotatedAt").exists())
+                .andExpect(jsonPath("$.rotatedBy", is("ops-priya")))
+                // The real point: "first connected" survives the rotation instead of resetting to
+                // whatever moment the replacement row happened to be inserted.
+                .andExpect(jsonPath("$.createdAt", is(originalCreatedAt)));
+    }
+
     @Test
     void exotelWithNoSubdomainSuppliedDefaultsToTheStandardOne() throws Exception {
         String tenant = "telephony-creds-exotel-default-subdomain";
         mockMvc.perform(put("/api/v1/tenants/" + tenant + "/telephony-credentials/EXOTEL")
                         .contentType(MediaType.APPLICATION_JSON)
                         .content(objectMapper.writeValueAsString(new ConnectTelephonyCredentialRequest(
-                                "EX1234567890", "apitoken1234", "apikey1234", null, null, null, null, null))))
+                                "EX1234567890", "apitoken1234", "apikey1234", null, null, null, null, null, null))))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.subdomain", is("api.in.exotel.com")));
     }
@@ -210,7 +254,7 @@ class TenantTelephonyCredentialApiTest {
         mockMvc.perform(put("/api/v1/tenants/" + tenant + "/telephony-credentials/TWILIO")
                         .contentType(MediaType.APPLICATION_JSON)
                         .content(objectMapper.writeValueAsString(new ConnectTelephonyCredentialRequest(
-                                "AC1234567890", "authtoken1234", null, "+15550001111", null, null, null, null))))
+                                "AC1234567890", "authtoken1234", null, "+15550001111", null, null, null, null, null))))
                 .andExpect(status().isOk());
 
         mockMvc.perform(get("/api/v1/tenants/" + tenant + "/telephony-credentials/TWILIO"))

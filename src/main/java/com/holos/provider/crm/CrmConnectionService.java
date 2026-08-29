@@ -1,7 +1,10 @@
 package com.holos.provider.crm;
 
+import com.holos.security.AuthenticatedActor;
 import jakarta.persistence.EntityNotFoundException;
+import java.time.Instant;
 import java.util.Optional;
+import org.springframework.security.core.Authentication;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -27,14 +30,20 @@ public class CrmConnectionService {
     @Transactional
     public CrmConnection connect(
             String tenantId, CrmProvider provider, String accessToken, String secondaryCredential,
-            String apiDomain, String activityConfig
+            String apiDomain, String activityConfig, Authentication authentication, String rotatedByFallback
     ) {
+        CrmConnection replacement =
+                new CrmConnection(tenantId, provider, accessToken, secondaryCredential, apiDomain, activityConfig);
+        Instant now = Instant.now();
         repository.findByTenantId(tenantId).ifPresent(existing -> {
+            // C4: a real rotation, not just a fresh connect -- preserve when this connection was
+            // first made and stamp who/when just rotated it, before the old row is gone.
+            replacement.preserveOriginalCreatedAt(existing.getCreatedAt());
+            replacement.markRotated(now, AuthenticatedActor.resolve(authentication, rotatedByFallback));
             repository.delete(existing);
             repository.flush();
         });
-        return repository.save(
-                new CrmConnection(tenantId, provider, accessToken, secondaryCredential, apiDomain, activityConfig));
+        return repository.save(replacement);
     }
 
     public Optional<CrmConnection> find(String tenantId) {

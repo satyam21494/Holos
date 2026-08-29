@@ -26,7 +26,7 @@ class CalendarIntegrationApiTest {
         mockMvc.perform(put("/api/v1/tenants/" + tenant + "/calendar/connection")
                         .contentType(MediaType.APPLICATION_JSON)
                         .content(mapper.writeValueAsString(new ConnectCalendarRequest(
-                                CalendarProvider.GOOGLE_CALENDAR, "google-secret-1234", "primary", null))))
+                                CalendarProvider.GOOGLE_CALENDAR, "google-secret-1234", "primary", null, null))))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.provider", is("GOOGLE_CALENDAR")))
                 .andExpect(jsonPath("$.maskedAccessToken", is("**************1234")));

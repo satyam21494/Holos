@@ -6,6 +6,7 @@ import jakarta.validation.Valid;
 import java.util.List;
 import org.springframework.http.HttpStatus;
 import org.springframework.security.access.prepost.PreAuthorize;
+import org.springframework.security.core.Authentication;
 import org.springframework.web.bind.annotation.DeleteMapping;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
@@ -38,7 +39,8 @@ public class TenantTelephonyCredentialController {
     public TenantTelephonyCredentialResponse connect(
             @PathVariable String tenantId,
             @PathVariable TelephonyCredentialProvider provider,
-            @Valid @RequestBody ConnectTelephonyCredentialRequest request
+            @Valid @RequestBody ConnectTelephonyCredentialRequest request,
+            Authentication authentication
     ) {
         TenantTelephonyCredential credential = service.connect(
                 tenantId,
@@ -50,7 +52,9 @@ public class TenantTelephonyCredentialController {
                 request.subdomain(),
                 request.smsSenderId(),
                 request.smsDltEntityId(),
-                request.smsDltTemplateId()
+                request.smsDltTemplateId(),
+                authentication,
+                request.rotatedBy()
         );
         return TenantTelephonyCredentialResponse.from(credential);
     }

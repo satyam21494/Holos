@@ -5,6 +5,7 @@ import jakarta.persistence.EntityNotFoundException;
 import java.time.Instant;
 import org.springframework.http.HttpStatus;
 import org.springframework.security.access.prepost.PreAuthorize;
+import org.springframework.security.core.Authentication;
 import org.springframework.web.bind.annotation.DeleteMapping;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
@@ -45,10 +46,12 @@ public class CrmController {
     }
 
     @PutMapping("/connection")
-    public CrmConnectionResponse connect(@PathVariable String tenantId, @RequestBody ConnectCrmRequest request) {
+    public CrmConnectionResponse connect(
+            @PathVariable String tenantId, @RequestBody ConnectCrmRequest request, Authentication authentication
+    ) {
         CrmConnection connection = connectionService.connect(
                 tenantId, request.provider(), request.accessToken(), request.secondaryCredential(),
-                request.apiDomain(), request.activityConfig());
+                request.apiDomain(), request.activityConfig(), authentication, request.rotatedBy());
         return CrmConnectionResponse.from(connection);
     }
 

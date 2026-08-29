@@ -5,6 +5,7 @@ import jakarta.persistence.EntityNotFoundException;
 import java.util.List;
 import org.springframework.http.HttpStatus;
 import org.springframework.security.access.prepost.PreAuthorize;
+import org.springframework.security.core.Authentication;
 import org.springframework.web.bind.annotation.DeleteMapping;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
@@ -27,8 +28,9 @@ public class DataSourceController {
     }
     @PutMapping("/{name}/connection")
     public DataSourceConnectionResponse connect(@PathVariable String tenantId, @PathVariable String name,
-                                                @RequestBody ConnectDataSourceRequest request) {
-        return DataSourceConnectionResponse.from(connections.connect(tenantId, name, request));
+                                                @RequestBody ConnectDataSourceRequest request,
+                                                Authentication authentication) {
+        return DataSourceConnectionResponse.from(connections.connect(tenantId, name, request, authentication));
     }
     @GetMapping
     public List<DataSourceConnectionResponse> list(@PathVariable String tenantId) {

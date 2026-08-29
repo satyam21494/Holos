@@ -13,6 +13,10 @@ public record ConnectCrmRequest(
         String accessToken,
         String secondaryCredential,
         String apiDomain,
-        String activityConfig
+        String activityConfig,
+        // C4: only used as the rotation-audit actor when no real authenticated principal is
+        // present (agent.security.enabled=false deployments/tests) -- AuthenticatedActor always
+        // prefers the real one. Optional; a real deployment never needs to set this.
+        String rotatedBy
 ) {
 }

@@ -96,6 +96,21 @@ public class TenantTelephonyCredential {
     @Column(name = "created_at", nullable = false, updatable = false)
     private Instant createdAt;
 
+    /** C4 (docs/production-launch-roadmap.md): a real rotation audit trail, not just "encrypted
+     * storage exists, no rotation process." {@code rotatedAt}/{@code rotatedBy} are null until the
+     * first real rotation -- {@link TenantTelephonyCredentialService}'s own "replace" pattern
+     * (delete the old row, insert a fresh one) meant every reconnect looked identical to a first
+     * connect before this, with {@code createdAt} itself resetting on every rotation and nothing
+     * anywhere recording who last touched a live third-party secret or when. See
+     * {@link #markRotated} for how a rotation actually gets stamped, and
+     * {@link #preserveOriginalCreatedAt} for why {@code createdAt} survives a rotation now instead
+     * of resetting. */
+    @Column(name = "rotated_at")
+    private Instant rotatedAt;
+
+    @Column(name = "rotated_by", length = 120)
+    private String rotatedBy;
+
     protected TenantTelephonyCredential() {
     }
 
@@ -132,11 +147,34 @@ public class TenantTelephonyCredential {
 
     @PrePersist
     void prePersist() {
-        this.createdAt = Instant.now();
+        // Only defaults when unset -- preserveOriginalCreatedAt (below) may already have set this
+        // before save() triggers the insert, and must survive it.
+        if (this.createdAt == null) {
+            this.createdAt = Instant.now();
+        }
     }
 
     public void disable() {
         this.enabled = false;
+    }
+
+    /** Called by the service layer on this new row after a prior credential for the same
+     * (tenant, provider) existed and was replaced -- {@code actor} is either a real resolved
+     * {@code AuthenticatedActor} for the tenant-facing {@code connect} path, or a fixed
+     * {@code "platform"} string for the platform-managed subaccount-provisioning paths, which
+     * aren't a human rotating a typed-in secret but are still real, worth recording rotation
+     * events. */
+    void markRotated(Instant when, String actor) {
+        this.rotatedAt = Objects.requireNonNull(when, "when");
+        this.rotatedBy = actor;
+    }
+
+    /** Called by the service layer to carry the original row's {@code createdAt} onto its
+     * replacement -- without this, {@code createdAt} silently resets to "now" on every rotation
+     * (this class's constructor always fires {@link #prePersist} fresh), making "when was this
+     * first connected" indistinguishable from "when was this last rotated." */
+    void preserveOriginalCreatedAt(Instant originalCreatedAt) {
+        this.createdAt = Objects.requireNonNull(originalCreatedAt, "originalCreatedAt");
     }
 
     public Long getId() {
@@ -193,5 +231,13 @@ public class TenantTelephonyCredential {
 
     public Instant getCreatedAt() {
         return createdAt;
+    }
+
+    public Instant getRotatedAt() {
+        return rotatedAt;
+    }
+
+    public String getRotatedBy() {
+        return rotatedBy;
     }
 }

@@ -161,13 +161,18 @@ public class TenantDltRegistrationService {
             credentialService.connect(
                     tenantId, effectiveProvider,
                     accountSid, apiKey, null, null, subdomain,
-                    registration.getApprovedSenderId(), registration.getPrincipalEntityId(), registration.getDltTemplateId()
+                    registration.getApprovedSenderId(), registration.getPrincipalEntityId(), registration.getDltTemplateId(),
+                    // No Authentication available in this service -- AuthenticatedActor.resolve(null, ...)
+                    // falls through to this fixed, honest description of the real code path rather than
+                    // threading Authentication through the whole DLT registration call chain for it.
+                    null, "dlt-registration"
             );
         } else if (bringsOwnAccount) {
             credentialService.connect(
                     tenantId, effectiveProvider,
                     accountSid, apiToken, apiKey, null, subdomain,
-                    registration.getApprovedSenderId(), registration.getPrincipalEntityId(), registration.getDltTemplateId()
+                    registration.getApprovedSenderId(), registration.getPrincipalEntityId(), registration.getDltTemplateId(),
+                    null, "dlt-registration"
             );
         } else if (effectiveProvider == TelephonyCredentialProvider.KALEYRA) {
             credentialService.connectPlatformManagedKaleyra(
