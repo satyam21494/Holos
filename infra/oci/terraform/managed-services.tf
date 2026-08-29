@@ -61,6 +61,59 @@ data "oci_psql_db_system_connection_detail" "postgres" {
   db_system_id = oci_psql_db_system.postgres[0].id
 }
 
+# create_managed_redis had the same gap create_managed_postgres did before B3: a variable with
+# nothing that ever consumed it. This is a real "OCI Cache" Redis cluster (oci_redis_redis_cluster,
+# a distinct managed service from Compute-hosted Redis), private-subnet-only, with a real
+# password-authenticated cache user rather than left unauthenticated -- REDIS_PASSWORD is already
+# a real config knob the app reads (application.yml's prod profile), it just had nothing real to
+# point at for the managed-Redis path. Schema verified against Oracle's own provider docs and
+# real example (docs.oracle.com/en-us/iaas/Content/ocicache/terraform-config-cache-user.htm)
+# before writing this, not assumed.
+resource "oci_redis_redis_cluster" "cache" {
+  count = var.create_managed_redis ? 1 : 0
+
+  compartment_id     = var.compartment_id
+  display_name       = "${local.name_prefix}-redis"
+  subnet_id          = oci_core_subnet.private.id
+  cluster_mode       = "NONSHARDED"
+  node_count         = var.redis_node_count
+  node_memory_in_gbs = var.redis_node_memory_in_gbs
+  software_version   = var.redis_software_version
+
+  freeform_tags = local.common_tags
+}
+
+# A real authenticated cache user, not an open cache -- OCI Cache's password field is a SHA-256
+# hex digest (Redis ACL's own hashing scheme, which OCI Cache is built on; verified against
+# Oracle's own docs, not assumed), which Terraform's built-in sha256() computes directly so the
+# plaintext password itself is what needs protecting (TF_VAR_redis_admin_password / a CI secret),
+# not a second hashing step done out-of-band.
+resource "oci_redis_oci_cache_user" "default" {
+  count = var.create_managed_redis ? 1 : 0
+
+  compartment_id = var.compartment_id
+  name           = "holos"
+  description    = "Application user for the Holos session cache."
+  acl_string     = "on ~* &* +@all"
+  status         = "ON"
+
+  authentication_mode {
+    authentication_type = "PASSWORD"
+    hashed_passwords    = [sha256(var.redis_admin_password)]
+  }
+
+  depends_on = [oci_redis_redis_cluster.cache]
+}
+
+resource "oci_redis_redis_cluster_attach_oci_cache_user" "default" {
+  count = var.create_managed_redis ? 1 : 0
+
+  redis_cluster_id = oci_redis_redis_cluster.cache[0].id
+  oci_cache_users  = [oci_redis_oci_cache_user.default[0].id]
+
+  depends_on = [oci_redis_oci_cache_user.default]
+}
+
 resource "oci_streaming_stream_pool" "events" {
   count          = var.create_managed_streaming ? 1 : 0
   compartment_id = var.compartment_id

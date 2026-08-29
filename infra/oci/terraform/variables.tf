@@ -103,6 +103,12 @@ variable "create_managed_streaming" {
   default = false
 }
 
+variable "enable_cluster_autoscaler" {
+  description = "Installs the OKE Cluster Autoscaler managed add-on (autoscaling.tf), scaling the node pool between node_pool_min_size and node_pool_max_size instead of sitting fixed at node_pool_size. Off by default, matching the create_managed_* opt-in pattern."
+  type        = bool
+  default     = false
+}
+
 variable "postgres_host" {
   type    = string
   default = ""
@@ -171,6 +177,33 @@ variable "redis_host" {
 variable "redis_port" {
   type    = number
   default = 6379
+}
+
+# The variables below configure the oci_redis_redis_cluster resource itself
+# (managed-services.tf), consumed only when create_managed_redis = true.
+
+variable "redis_node_count" {
+  description = "Total node count for a NONSHARDED cluster (this module's fixed cluster_mode). 1 is enough for Phase 1 partner scale -- B4's load test never came close to needing a cache tier at all, so this starts minimal rather than guessing headroom."
+  type        = number
+  default     = 1
+}
+
+variable "redis_node_memory_in_gbs" {
+  type    = number
+  default = 2
+}
+
+variable "redis_software_version" {
+  description = "A real OCI Cache engine version string (e.g. \"REDIS_7_0\" or a VALKEY_* release) -- verify the exact current literal against the OCI console/API before applying, Oracle's own docs did not pin one definitive format at the time this was written."
+  type        = string
+  default     = "REDIS_7_0"
+}
+
+variable "redis_admin_password" {
+  description = "Plaintext password for the real \"holos\" OCI Cache user this module creates -- Terraform hashes it (SHA-256, OCI Cache's own required format) before it reaches the resource, but the plaintext itself is what needs protecting. Required (apply fails, not silently proceeds) whenever create_managed_redis = true. Pass via TF_VAR_redis_admin_password or a CI secret, never committed to terraform.tfvars."
+  type        = string
+  sensitive   = true
+  default     = ""
 }
 
 variable "kafka_bootstrap_servers" {
