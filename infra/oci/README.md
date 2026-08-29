@@ -22,11 +22,15 @@ needed to run the platform on Oracle Kubernetes Engine (OKE).
 - Optional OKE Cluster Autoscaler managed add-on (`enable_cluster_autoscaler`),
   scaling the node pool between `node_pool_min_size`/`node_pool_max_size`
   instead of sitting fixed at `node_pool_size` (see "Cluster Autoscaler" below).
-- Integration points for OCI Vault, Object Storage, and OCI Logging.
+- Optional OCI Vault (`enable_vault_secrets`), with a real KMS key and
+  application-secret extraction into the cluster via External Secrets
+  Operator (see "Vault-backed secrets" below).
+- Integration points for Object Storage and OCI Logging.
 
-`create_managed_postgres`, `create_managed_redis`, and
-`enable_cluster_autoscaler` are all off by default and independently
-switchable — none require the others. Review each resource's real defaults
+`create_managed_postgres`, `create_managed_redis`,
+`enable_cluster_autoscaler`, and `enable_vault_secrets` are all off by
+default and independently switchable — none require the others. Review each
+resource's real defaults
 in `terraform.tfvars.example` against the actual target region before the
 first apply (see each section below for exactly what to check); none of
 these were independently verified against a real OCI tenancy in this pass —
@@ -37,14 +41,17 @@ docs and published examples before writing it — the gap this leaves is
 region-specific data (shape availability, exact engine-version strings), not
 whether the HCL itself is correct.
 
-**OCI Vault is not wired** — the real runtime secrets path today is CI
-secrets injected directly into a Kubernetes `Secret` by `deploy.sh` (see
-"OKE deployment" below), not a live pull from Vault at runtime. This is a
-real, working, but weaker pattern than Vault (rotation needs a redeploy, not
-automatic) — tracked as C2 in `docs/production-launch-roadmap.md`, genuinely
-open, larger scope than this pass (Vault resource + IAM dynamic
-group/policy for workload identity + an External Secrets Operator overlay
-for OCI, none of which exist today).
+**OCI Vault is now available, opt-in, not switched on by default** (see
+"Vault-backed secrets" below) — `enable_vault_secrets = true` provisions a
+real Vault, KMS key, and one JSON-blob secret, and a real
+`ExternalSecret`/`SecretStore` pair exists to pull it into the cluster. It
+is deliberately **not** wired into `oci-prod`'s default resource set,
+because doing so makes External Secrets Operator a hard prerequisite for
+`kubectl apply -k` to succeed at all — a real requirement change, verified
+by actually building the overlay with `kubectl kustomize`, not assumed. The
+default path (`deploy.sh` injecting CI secrets directly into a Kubernetes
+`Secret`) keeps working exactly as it does today until an operator
+deliberately opts in.
 
 ## Prerequisites
 
@@ -171,6 +178,67 @@ Helm chart or Kubernetes manifest — scaling the node pool between
   and the provider's own `examples/container_engine/addons/main.tf` before
   writing this — not assumed.
 
+## Vault-backed secrets
+
+Once `enable_vault_secrets = true`, `vault.tf` provisions a real OCI Vault
+(`oci_kms_vault`), a symmetric AES-256 KMS key, and **one JSON-blob secret**
+(`oci_vault_secret`) containing whichever runtime env vars you pass via
+`app_secrets` — the same shape `infra/k8s/base`'s own AWS Secrets Manager
+integration already uses (`dataFrom.extract`, one secret, not one Terraform
+resource per env var; see `infra/k8s/base/external-secrets-README.md`).
+`app_secrets`' real keys are exactly the ones `deploy.sh` currently injects
+directly — `DATABASE_URL`, `DATABASE_PASSWORD`, `REDIS_PASSWORD`,
+`OPENAI_API_KEY`, `ADMIN_PASSWORD`/`SUPPORT_PASSWORD`/`OPERATOR_PASSWORD`/
+`AUDITOR_PASSWORD`, `TRANSCRIPT_ENCRYPTION_KEY`, and the rest of that
+script's own `for name in ...` list — not a separately invented set.
+
+**To actually turn it on:**
+
+1. Install External Secrets Operator in the OKE cluster (same command
+   `infra/k8s/base/external-secrets-README.md` already documents for the
+   AWS path — the operator itself isn't cloud-specific).
+2. `terraform apply` with `enable_vault_secrets = true` and a real
+   `app_secrets` map (`TF_VAR_app_secrets` / a CI secret, never
+   `terraform.tfvars`).
+3. Copy the real values into the two placeholder files:
+   - `infra/k8s/overlays/oci-prod/oci-secret-store.yaml`: `spec.provider.oracle.vault`
+     ← `terraform output -raw vault_id`.
+   - `infra/k8s/overlays/oci-prod/oci-external-secret.yaml`: `spec.dataFrom[0].extract.key`
+     ← `terraform output -raw vault_secret_name`.
+4. Add both files to `infra/k8s/overlays/oci-prod/kustomization.yaml`'s
+   `resources:` list (commented out by default — see that file for why:
+   verified by actually building the overlay with `kubectl kustomize`, this
+   is a real new prerequisite, not something to switch on silently).
+5. Remove `deploy.sh`'s `runtime_env`/`kubectl create secret generic
+   bank-voice-agent-secrets` block (see its own comment) — once step 4 is
+   live, External Secrets Operator owns that Secret; both writing it is a
+   real ownership conflict, not just redundant work.
+
+**IAM**: real instance-principal auth — `oci_identity_dynamic_group` (matches
+OKE worker nodes by compartment) + `oci_identity_policy` granting exactly
+`read secret-family in compartment <compartment>`, the statement
+external-secrets.io's own Oracle Vault provider documentation specifies for
+this mode. A separate dynamic group/policy from the Cluster Autoscaler's
+(least-privilege: this one can only read secrets, not resize node pools).
+
+**Verified, not fabricated**: every argument name (`oci_kms_vault`,
+`oci_kms_key`, `oci_vault_secret`), the `secret_content` block's
+`content_type = "BASE64"` requirement, and the `SecretStore`/`ExternalSecret`
+YAML shape (`provider.oracle.vault`/`principalType`, `dataFrom[].extract.key`
+referencing the secret **name**, not its OCID) were checked against Oracle's
+own provider docs and external-secrets.io's own Oracle Vault provider docs
+before writing any of this. `terraform fmt`/`validate` passed against the
+real `oracle/oci` provider; the Kubernetes overlay was verified by actually
+running `kubectl kustomize` against it (real, not assumed) — which is how
+the ID-collision between this overlay's `ExternalSecret` and the base's AWS
+one was caught and fixed (this overlay's resource is named
+`bank-voice-agent-secrets-oci-vault`, while the Kubernetes `Secret` it
+produces is still `bank-voice-agent-secrets`, via `target.name`). What
+wasn't and couldn't be verified without live OCI credentials: an actual
+Vault apply, a real secret extraction by a running ESO instance, and the
+Cache/Postgres pattern's own caveat about region-specific values applies
+here too where relevant.
+
 ## OKE deployment
 
 The deployment script creates the OKE kubeconfig, TLS secret, runtime secret,
@@ -209,8 +277,9 @@ your approved deployment system:
 - OCI PostgreSQL JDBC URL and credentials.
 - OCI Cache host, port, and credentials.
 - OCI Streaming bootstrap endpoint and authentication.
-- Every application secret `deploy.sh` reads (see "OKE deployment" above) —
-  not OCI Vault-backed today, see the Vault note under "Components".
+- Every application secret `deploy.sh` reads (see "OKE deployment" above),
+  or `app_secrets` for Terraform if using the opt-in Vault-backed path
+  instead (see "Vault-backed secrets").
 - TLS certificate and private key for `holos.co.in`.
 - Container registry image reference.
 

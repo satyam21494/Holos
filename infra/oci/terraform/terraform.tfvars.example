@@ -53,3 +53,15 @@ stream_pool_name               = "bank-voice-agent-events"
 redis_node_count         = 1
 redis_node_memory_in_gbs = 2
 redis_software_version   = "REDIS_7_0"
+
+enable_vault_secrets = false
+# app_secrets is deliberately not set here -- pass it as TF_VAR_app_secrets (a JSON object) or a
+# CI secret, never committed to terraform.tfvars. Real keys: exactly the env vars
+# infra/oci/deploy.sh's own `for name in ...` list already injects directly -- DATABASE_URL,
+# DATABASE_USERNAME, DATABASE_PASSWORD, REDIS_HOST, REDIS_PORT, REDIS_PASSWORD,
+# KAFKA_BOOTSTRAP_SERVERS, PUBLIC_BASE_URL, OPENAI_API_KEY, OPENAI_WEBHOOK_SECRET,
+# TWILIO_ACCOUNT_SID, TWILIO_AUTH_TOKEN, TWILIO_FROM_NUMBER, EXOTEL_TOKEN, SERVICE_API_KEY,
+# ADMIN_PASSWORD, SUPPORT_PASSWORD, OPERATOR_PASSWORD, AUDITOR_PASSWORD, BANK_API_PROVIDER,
+# BANK_API_BASE_URL, BANK_API_AUTH_TYPE, BANK_API_BEARER_TOKEN, BANK_API_API_KEY,
+# BANK_API_OAUTH2_TOKEN_URL, BANK_API_OAUTH2_CLIENT_ID, BANK_API_OAUTH2_CLIENT_SECRET,
+# BANK_API_KEY_STORE_PASSWORD, BANK_API_TRUST_STORE_PASSWORD, TRANSCRIPT_ENCRYPTION_KEY.

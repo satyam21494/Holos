@@ -109,6 +109,19 @@ variable "enable_cluster_autoscaler" {
   default     = false
 }
 
+variable "enable_vault_secrets" {
+  description = "Provisions a real OCI Vault + KMS key + one JSON-blob secret (vault.tf) that infra/k8s/overlays/oci-prod's ExternalSecret extracts into the runtime Kubernetes Secret, replacing infra/oci/deploy.sh's current CI-env-vars-straight-into-a-plain-Secret path (C2 in docs/production-launch-roadmap.md). Off by default, matching the create_managed_* opt-in pattern."
+  type        = bool
+  default     = false
+}
+
+variable "app_secrets" {
+  description = "Every runtime env var the app needs at the value infra/oci/deploy.sh currently injects directly (DATABASE_PASSWORD, REDIS_PASSWORD, OPENAI_API_KEY, ADMIN_PASSWORD, etc.) -- stored as one JSON blob in OCI Vault when enable_vault_secrets = true, the same shape infra/k8s/base's AWS Secrets Manager secret already uses. Pass via TF_VAR_app_secrets (a JSON object) or a CI secret, never committed to terraform.tfvars."
+  type        = map(string)
+  sensitive   = true
+  default     = {}
+}
+
 variable "postgres_host" {
   type    = string
   default = ""
