@@ -1,1 +1,37 @@
 .models-page{background:#07090b;color:var(--product-text);min-height:100vh}.models-main{max-width:1420px;margin:0 auto;padding:42px 32px 80px}.models-heading{border-bottom:1px solid var(--product-line);padding-bottom:30px;margin-bottom:32px}.models-heading h1{font-size:clamp(34px,5vw,64px);letter-spacing:-.045em;margin:8px 0}.models-heading p:not(.product-kicker){color:var(--product-muted);font-size:16px;max-width:720px;line-height:1.6;margin:0}.models-alert{margin:0 0 24px;padding:14px 16px;border:1px solid var(--product-danger);border-radius:8px;background:rgba(255,117,111,.08);color:var(--product-danger)}.section-head{margin:0 0 14px;display:flex;justify-content:space-between;align-items:end}.section-head h2{margin:6px 0 0;font-size:22px}.panel-kicker,.product-kicker{color:var(--product-muted);font:11px ui-monospace,monospace;letter-spacing:.14em}.mono{font:11px ui-monospace,monospace;color:var(--product-muted)}#live-section{margin-bottom:40px}#planned-section{margin-bottom:40px}.models-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(300px,1fr));gap:12px}.model-card{border:1px solid var(--product-line);border-radius:10px;background:rgba(var(--product-panel-rgb),.72);padding:18px;display:flex;flex-direction:column;gap:10px}.model-card.is-live{border-color:var(--product-green)}.model-card-head{display:flex;justify-content:space-between;align-items:start;gap:10px}.model-card-head h3{margin:0;font-size:18px}.model-card-provider{color:var(--product-muted);font:11px ui-monospace,monospace;text-transform:uppercase;letter-spacing:.08em;margin-top:2px}.status-pill{border:1px solid var(--product-green);border-radius:999px;padding:4px 8px;color:var(--product-green);font:10px ui-monospace,monospace;text-transform:uppercase;white-space:nowrap}.status-pill.is-planned{border-color:var(--product-amber);color:var(--product-amber)}.model-card-cost{font-size:26px;letter-spacing:-.02em}.model-card-cost small{font-size:13px;color:var(--product-muted);letter-spacing:0}.model-card-category{font:10px ui-monospace,monospace;text-transform:uppercase;letter-spacing:.1em;color:var(--product-cyan)}.model-card-notes{color:var(--product-muted);font-size:12.5px;line-height:1.55;margin:0}.model-card-source{color:var(--product-muted);font-size:11px;line-height:1.5;margin:0;border-top:1px solid var(--product-line);padding-top:10px}.telephony-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(260px,1fr));gap:12px}.telephony-card{border:1px solid var(--product-line);border-radius:10px;background:var(--product-panel);padding:18px}.telephony-card h3{margin:0 0 8px;font-size:16px}.telephony-card .model-card-cost{font-size:22px}.telephony-card p{color:var(--product-muted);font-size:11.5px;line-height:1.5;margin:10px 0 0}.models-disclaimer{margin-top:36px;padding-top:20px;border-top:1px solid var(--product-line);color:var(--product-muted);font-size:12.5px;line-height:1.6;max-width:900px}@media(max-width:900px){.models-main{padding:28px 16px 60px}.models-grid,.telephony-grid{grid-template-columns:1fr}}
+
+/* ===================================================================================
+   Liquid Glass audit — Models & pricing page. Additive only; nothing above this line
+   is touched, and no existing rule in this file was removed or restructured.
+
+   Result of the audit: this file owns NO functional-glass surface. Everything models.css
+   and models.html render is either a data record or page-informational text:
+
+     - .model-card / .models-grid, .telephony-card / .telephony-grid — pricing records
+       (name, provider, per-minute cost, category, notes, cited source). Equivalent to
+       the master spec's "call records" example of content that must stay opaque.
+     - .status-pill — a LIVE/PLANNED field *of* a model record, not a floating chrome
+       badge (contrast with e.g. workspace-demo.css's .workspace-preview-badge, which is
+       a standalone UI notice with no data-record home and correctly got its own glass).
+     - .models-alert — shown/hidden by models.js on load failure, but it renders in
+       normal document flow above the grids and persists until the retried load
+       succeeds; it is an inline status banner tied to page content, not a floating,
+       auto-dismissing .status-toast, so it is not reclassified into the functional layer.
+     - .models-heading, .section-head, .models-disclaimer, .mono, .panel-kicker /
+       .product-kicker — static heading/label/footnote text, no controls.
+
+   There is no toolbar, sidebar, popover, tooltip, or modal defined in this file or in
+   models.html (confirmed against models.js: it only writes <article>/<h3>/<p>/<span>
+   text nodes into the three grids -- no <a>, <button>, [role], [tabindex], or hover/
+   focus-triggered content anywhere on this page, so §12.1's 1.4.13 popover criteria and
+   §7's button-role/hit-region rules have nothing to attach to here). This page's header
+   and nav are the shared .product-header / .product-nav chrome, already given the
+   Liquid Glass treatment in product-shell.css -- out of scope for this file.
+
+   Per §2, Clear glass is scoped to exactly two named surfaces elsewhere in the app
+   (Voice Lab's waveform visualizer, Live Calls' audio/video preview); this page has no
+   rich-media backdrop, so no Clear variant and no rgba(0,0,0,.35) dimming scrim apply.
+
+   Conclusion: every content-layer element listed above keeps computed
+   backdrop-filter: none and a fully opaque-by-design background -- no backdrop-filter,
+   --lg-* token, or new markup was added anywhere in this pass. */

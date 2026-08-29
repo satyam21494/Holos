@@ -2014,3 +2014,198 @@ kbd {
     width: 100%;
   }
 }
+
+/* =====================================================================
+   Liquid Glass -- functional layer only (master spec §0-§14).
+   agent-builder-shell.css already covers the outer shell (sidebar,
+   inspector, toolbar, trigger bar, React-Flow controls); this section
+   covers the transient/floating surfaces this file itself defines:
+   status toasts, the onboarding/shortcuts overlays, and the durable
+   simulation panel. Regular variant throughout -- nothing here is a
+   Clear-glass candidate (§2 scopes Clear to voice-demo/live-calls
+   media surfaces only). Every rule consumes the --lg-* tokens from
+   authenticated-theme.css; accessibility (reduced transparency,
+   increased contrast, forced colors) resolves through those tokens
+   automatically -- the media queries below only need to touch the
+   handful of properties (backdrop-filter, transitions) that this file
+   itself declares, not the tokens.
+   ===================================================================== */
+
+/* ---------- status toast: Regular glass (§2, "components with a
+   significant amount of text" reads directly on a toast message) ---- */
+
+.status-toast {
+  --lg-radius: 10px;
+  background: var(--lg-variant-regular-veil, var(--lg-veil-base));
+  backdrop-filter: blur(var(--lg-variant-regular-blur, var(--lg-blur))) saturate(var(--lg-variant-regular-saturate, var(--lg-saturate)));
+  -webkit-backdrop-filter: blur(var(--lg-variant-regular-blur, var(--lg-blur))) saturate(var(--lg-variant-regular-saturate, var(--lg-saturate)));
+  box-shadow: inset 0 1px 0 var(--lg-specular), 0 24px 70px var(--lg-ambient-float);
+}
+
+/* The dismiss control lives inside a now-glass toast: thin/no-blur
+   fill (§7.4), a real >=44px hit region via padding rather than
+   inflating the visible glyph (§7.1 "pad the clickable box, not just
+   the visual size"), and a press state distinct from hover. */
+.status-toast-dismiss {
+  position: relative;
+  width: 44px;
+  height: 44px;
+  margin: -12px -12px -12px 0;
+  border-radius: calc(var(--lg-radius) - var(--lg-concentric-inset, 4px));
+  background: transparent;
+  backdrop-filter: none;
+  -webkit-backdrop-filter: none;
+  transition: background-color 120ms var(--lg-ease, ease), transform 120ms var(--lg-ease, ease);
+}
+.status-toast-dismiss:hover {
+  background: var(--lg-button-thin-fill);
+}
+.status-toast-dismiss:active {
+  transform: scale(0.94);
+  background: var(--lg-veil-base);
+}
+
+/* ---------- onboarding + shortcuts cards: Regular glass. These are
+   Apple's own named example for the Regular variant ("alerts,
+   sidebars, or popovers") -- the dimming overlay behind them already
+   provides its own separate blur/scrim and is left as-is. ---------- */
+
+.onboarding-card,
+.shortcuts-card {
+  --lg-radius: 14px;
+  background: var(--lg-variant-regular-veil, var(--lg-veil-base));
+  backdrop-filter: blur(var(--lg-variant-regular-blur, var(--lg-blur))) saturate(var(--lg-variant-regular-saturate, var(--lg-saturate)));
+  -webkit-backdrop-filter: blur(var(--lg-variant-regular-blur, var(--lg-blur))) saturate(var(--lg-variant-regular-saturate, var(--lg-saturate)));
+  box-shadow: inset 0 1px 0 var(--lg-specular), 0 24px 70px var(--lg-ambient-float);
+}
+
+/* Primary action inside the card gets the page's one reserved tint
+   (§7.2/§7.3/§8); this only re-styles the background, the existing
+   .onboarding-primary rules further down keep their own text/hover
+   treatment. */
+.onboarding-primary {
+  background: var(--lg-tint-reserved);
+}
+
+/* ---------- durable simulation panel: Regular glass, floating side
+   panel per §1. ---------- */
+
+.simulation-panel {
+  --lg-radius: var(--product-radius, 8px);
+  background: var(--lg-variant-regular-veil, var(--lg-veil-base));
+  backdrop-filter: blur(var(--lg-variant-regular-blur, var(--lg-blur))) saturate(var(--lg-variant-regular-saturate, var(--lg-saturate)));
+  -webkit-backdrop-filter: blur(var(--lg-variant-regular-blur, var(--lg-blur))) saturate(var(--lg-variant-regular-saturate, var(--lg-saturate)));
+  box-shadow: inset 0 1px 0 var(--lg-specular), 0 15px 45px var(--lg-ambient);
+}
+
+/* Scroll-edge seam (§5.4, automatic style): the header is not itself
+   sticky today, but the panel body scrolls under it, so a fixed seam
+   at the top keeps the header legible against moving content -- same
+   mechanism as the sidebar/inspector seams in agent-builder-shell.css.
+   `position: sticky` with no scrolling ancestor is a harmless no-op,
+   so this is safe regardless of the exact internal markup. */
+.simulation-panel-header {
+  position: sticky;
+  top: -16px;
+  z-index: 2;
+  margin: -16px -16px 0;
+  padding: 16px 16px 10px;
+  background: var(--lg-veil-base);
+  -webkit-mask-image: linear-gradient(to bottom, black 70%, transparent);
+  mask-image: linear-gradient(to bottom, black 70%, transparent);
+  backdrop-filter: blur(var(--lg-blur)) saturate(var(--lg-saturate));
+  -webkit-backdrop-filter: blur(var(--lg-blur)) saturate(var(--lg-saturate));
+}
+
+/* Buttons inside the now-glass panel: thin/no-blur fill (§7.4),
+   concentric radius (§4), a real >=44px hit region (§7.1), and a press
+   state distinct from the existing :hover rule above (§7.1). */
+.simulation-panel button {
+  --lg-inset: var(--lg-concentric-inset, 4px);
+  min-height: 44px;
+  min-width: 44px;
+  border-radius: calc(var(--lg-radius) - var(--lg-inset));
+  background: var(--lg-button-thin-fill);
+  border-color: var(--lg-button-thin-border);
+  backdrop-filter: none;
+  -webkit-backdrop-filter: none;
+  transition: transform 120ms var(--lg-ease, ease), background-color 120ms var(--lg-ease, ease), border-color 120ms var(--lg-ease, ease);
+}
+.simulation-panel button:active:not(:disabled) {
+  transform: scale(0.96);
+}
+
+/* ---------- Vibe Agent Studio: audited per master spec §1 and kept in
+   the CONTENT layer, not glass. It renders an inline prompt/config
+   form (.vibe-studio-form) and a review panel with generated results
+   (.vibe-review) -- a floating control surface it is not, so per "if
+   it renders graph/config content... pull it into the content layer
+   and remove its glass" it stays fully opaque. There was no glass to
+   remove here (it was never given a backdrop-filter), so this is a
+   documented confirmation, not a behavior change. Its own destructive
+   action (.vibe-reject-details button) already correctly uses
+   --product-danger rather than any tint, and its primary action
+   (.vibe-apply-button, combined with .sidebar-primary in markup)
+   already correctly reserves the single tint for the one nondestructive
+   action people are most likely to choose (§7.3) -- both audited and
+   left as-is. */
+.vibe-studio {
+  backdrop-filter: none;
+  -webkit-backdrop-filter: none;
+}
+
+/* ---------- accessibility (§12): only the properties this file itself
+   declares need a fallback here -- the --lg-* tokens these rules
+   consume already resolve to accessible values via the shells added to
+   authenticated-theme.css. ---------- */
+
+@media (prefers-reduced-transparency: reduce) {
+  .status-toast,
+  .onboarding-card,
+  .shortcuts-card,
+  .simulation-panel,
+  .simulation-panel-header {
+    backdrop-filter: none;
+    -webkit-backdrop-filter: none;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  /* Fades only, never transform/scale, and never a backdrop-filter
+     transition (§10) -- none of the rules above transition
+     backdrop-filter itself, so only the transform-based press states
+     need swapping out. */
+  .status-toast-dismiss,
+  .simulation-panel button {
+    transition: opacity 90ms linear;
+  }
+  .status-toast-dismiss:active,
+  .simulation-panel button:active:not(:disabled) {
+    transform: none;
+    opacity: 0.85;
+  }
+}
+
+@media (forced-colors: active) {
+  .status-toast,
+  .onboarding-card,
+  .shortcuts-card,
+  .simulation-panel,
+  .simulation-panel-header {
+    backdrop-filter: none;
+    -webkit-backdrop-filter: none;
+    forced-color-adjust: none;
+    background: Canvas;
+    border-color: CanvasText;
+  }
+}
+
+@supports not ((backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px))) {
+  .status-toast,
+  .onboarding-card,
+  .shortcuts-card,
+  .simulation-panel,
+  .simulation-panel-header {
+    background: var(--product-panel-raised, #16181d);
+  }
+}

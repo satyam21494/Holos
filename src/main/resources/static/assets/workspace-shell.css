@@ -116,6 +116,22 @@
   background: var(--workspace-canvas);
 }
 
+/*
+ * Liquid Glass -- functional layer.
+ *
+ * The elements below are chrome/navigation, not content: the site-wide top
+ * nav, its mobile dropdown, the graph-editor's modal cards, and the
+ * per-page-type side rails. Each gets exactly one backdrop-filter for its
+ * whole region (see the Backdrop Root rule -- a nested backdrop-filter can't
+ * see past its ancestor's), Regular-variant glass (Materials: text-bearing
+ * chrome uses Regular, not Clear), and the accessibility fallbacks
+ * consolidated near the end of this file. Content-layer selectors elsewhere
+ * in this file (product-panel, ops-table, kb-*, settings-card,
+ * integration-card, endpoint-list, api-code-surface, event-stream, and the
+ * *-workspace/-overview/-panel data surfaces) are intentionally left
+ * untouched: opaque, no backdrop-filter, per "Don't use Liquid Glass in the
+ * content layer."
+ */
 .workspace-page .product-header-inner {
   width: min(1560px, 100%);
   min-height: 64px;
@@ -123,11 +139,23 @@
   grid-template-columns: max-content minmax(0, 1fr) max-content;
   gap: 12px;
   border-color: var(--workspace-border);
-  border-radius: 8px;
+  --lg-radius: var(--product-radius, 8px);
+  border-radius: var(--lg-radius);
   padding: 0 16px;
-  background: var(--workspace-surface);
-  box-shadow: none;
-  backdrop-filter: none;
+  /* Regular glass veil. The header sits fixed over page content that
+     scrolls beneath it, so it keeps the stronger/more-opaque "automatic"
+     scroll-edge separation Scroll views HIG recommends for top toolbars by
+     default -- no scroll-position JS needed, the resting veil alpha of the
+     regular variant already is that edge treatment here. */
+  background: var(--lg-variant-regular-veil, var(--workspace-surface));
+  box-shadow:
+    inset 0 1px 0 var(--lg-specular, transparent),
+    0 1px 0 var(--lg-ambient, transparent);
+  backdrop-filter: blur(var(--lg-variant-regular-blur, var(--lg-blur, 20px))) saturate(var(--lg-variant-regular-saturate, var(--lg-saturate, 1.8)));
+  -webkit-backdrop-filter: blur(var(--lg-variant-regular-blur, var(--lg-blur, 20px))) saturate(var(--lg-variant-regular-saturate, var(--lg-saturate, 1.8)));
+  /* Never transition backdrop-filter itself (S10) -- only chrome-adjacent
+     properties animate. */
+  transition: background-color 200ms var(--lg-ease, ease), border-color 200ms var(--lg-ease, ease), box-shadow 200ms var(--lg-ease, ease);
 }
 
 .workspace-page .product-brand {
@@ -172,6 +200,11 @@
   color: var(--workspace-text);
 }
 
+.workspace-page .product-nav a:active {
+  color: var(--workspace-attention);
+  transform: scale(.98);
+}
+
 .workspace-page .product-nav a[aria-current="page"] {
   border-bottom-color: var(--workspace-attention);
   background: transparent;
@@ -208,9 +241,31 @@
 }
 
 .workspace-page .theme-toggle {
-  border-color: var(--workspace-border);
-  background: transparent;
+  /* Lives inside .product-header-inner's glass region -> thin treatment,
+     no backdrop-filter of its own (glass-on-glass fix, S7.4). */
+  border-color: var(--lg-button-thin-border, var(--workspace-border));
+  background: var(--lg-button-thin-fill, transparent);
   box-shadow: none;
+  backdrop-filter: none;
+  -webkit-backdrop-filter: none;
+  position: relative;
+  transition: background-color 160ms var(--lg-ease, ease), border-color 160ms var(--lg-ease, ease), transform 160ms var(--lg-ease, ease);
+}
+
+/* 44x44 CSS px hit-region target (Buttons HIG) padded onto the clickable
+   box without growing the visible glyph/chrome. */
+.workspace-page .theme-toggle::before {
+  content: "";
+  position: absolute;
+  inset: 50% auto auto 50%;
+  width: max(44px, 100%);
+  height: max(44px, 100%);
+  transform: translate(-50%, -50%);
+}
+
+.workspace-page .theme-toggle:active {
+  background: var(--workspace-surface-hover);
+  transform: scale(.96);
 }
 
 /* Shared controls */
@@ -258,6 +313,63 @@
 .workspace-page .product-icon-button:active:not(:disabled),
 .workspace-page .btn:active:not(:disabled) {
   transform: scale(.98);
+}
+
+/* Icon-only controls: pad the hit region to the 44x44 CSS px design target
+   (Buttons HIG) without changing the visible glyph size. */
+.workspace-page .product-icon-button {
+  position: relative;
+}
+
+.workspace-page .product-icon-button::before {
+  content: "";
+  position: absolute;
+  inset: 50% auto auto 50%;
+  width: max(44px, 100%);
+  height: max(44px, 100%);
+  transform: translate(-50%, -50%);
+}
+
+/* Destructive role (Buttons HIG): never the reserved accent tint, even when
+   it's the button someone is statistically most likely to click. Opt-in
+   utility for delete/remove confirmations across the pages this shell
+   serves. */
+.workspace-page .product-button--danger,
+.workspace-page .btn-danger {
+  border-color: var(--product-danger);
+  background: transparent;
+  color: var(--product-danger);
+}
+
+.workspace-page .product-button--danger:hover:not(:disabled),
+.workspace-page .btn-danger:hover:not(:disabled) {
+  border-color: var(--product-danger);
+  background: color-mix(in srgb, var(--product-danger) 16%, transparent);
+  color: var(--product-danger);
+}
+
+.workspace-page .product-button--danger:active:not(:disabled),
+.workspace-page .btn-danger:active:not(:disabled) {
+  transform: scale(.98);
+}
+
+/* Anti glass-on-glass (S7.4): a Normal/Cancel-role button nested inside an
+   already-glass region (header, mobile nav, sidebars, onboarding/shortcuts
+   cards) gets the thin fill instead of full transparency or its own blur.
+   The Primary role (--product-button--signal / .btn-primary) stays solid --
+   S8.1 keeps transparency out of a control's colored/active state. */
+.workspace-page .product-header-inner .product-button:not(.product-button--signal):not(.btn-primary):not(.product-button--danger),
+.workspace-page .product-header-inner .btn:not(.btn-primary):not(.btn-danger),
+.workspace-page .product-header-inner .btn-sm,
+.workspace-page .product-nav.is-mobile-open .product-button:not(.product-button--signal):not(.btn-primary),
+.workspace-page.graph-editor-page .onboarding-card .product-button:not(.product-button--signal):not(.btn-primary):not(.product-button--danger),
+.workspace-page.graph-editor-page .onboarding-card .btn:not(.btn-primary):not(.btn-danger),
+.workspace-page.graph-editor-page .shortcuts-card .product-button:not(.product-button--signal):not(.btn-primary):not(.product-button--danger),
+.workspace-page.graph-editor-page .shortcuts-card .btn:not(.btn-primary):not(.btn-danger) {
+  background: var(--lg-button-thin-fill, transparent);
+  border-color: var(--lg-button-thin-border, var(--workspace-border-strong));
+  backdrop-filter: none;
+  -webkit-backdrop-filter: none;
 }
 
 .workspace-page .product-button--signal,
@@ -420,6 +532,47 @@
   box-shadow: none;
 }
 
+/* Liquid Glass: these rails are navigation/control chrome for their page
+   (agent list, operate queue, graph-editor sidebar, voice session rail and
+   settings), not the content itself -- Regular variant, one backdrop-filter
+   per rail, two-level max hierarchy stays whatever it already is (no new
+   nesting added here). Sidebar icons take the accent color by default. */
+.workspace-page.dashboard-page .ops-sidebar,
+.workspace-page.operate-page .operate-rail,
+.workspace-page.graph-editor-page .graph-editor-sidebar,
+.workspace-page.voice-page .voice-session-rail,
+.workspace-page.voice-page .voice-settings {
+  --lg-radius: var(--product-radius, 8px);
+  background: var(--lg-variant-regular-veil, var(--workspace-surface));
+  backdrop-filter: blur(var(--lg-variant-regular-blur, var(--lg-blur, 20px))) saturate(var(--lg-variant-regular-saturate, var(--lg-saturate, 1.8)));
+  -webkit-backdrop-filter: blur(var(--lg-variant-regular-blur, var(--lg-blur, 20px))) saturate(var(--lg-variant-regular-saturate, var(--lg-saturate, 1.8)));
+  box-shadow:
+    inset 1px 0 0 var(--lg-specular, transparent),
+    inset 0 0 0 1px transparent;
+}
+
+.workspace-page.dashboard-page .ops-sidebar a svg,
+.workspace-page.operate-page .operate-rail a svg,
+.workspace-page.graph-editor-page .graph-editor-sidebar a svg,
+.workspace-page.voice-page .voice-session-rail a svg {
+  color: var(--product-signal);
+}
+
+/* Buttons/links nested inside these rails: thin fill, no own blur. */
+.workspace-page.dashboard-page .ops-sidebar .product-button:not(.product-button--signal):not(.btn-primary):not(.product-button--danger),
+.workspace-page.dashboard-page .ops-sidebar .btn:not(.btn-primary):not(.btn-danger),
+.workspace-page.operate-page .operate-rail .product-button:not(.product-button--signal):not(.btn-primary):not(.product-button--danger),
+.workspace-page.operate-page .operate-rail .btn:not(.btn-primary):not(.btn-danger),
+.workspace-page.graph-editor-page .graph-editor-sidebar .product-button:not(.product-button--signal):not(.btn-primary):not(.product-button--danger),
+.workspace-page.graph-editor-page .graph-editor-sidebar .btn:not(.btn-primary):not(.btn-danger),
+.workspace-page.voice-page .voice-session-rail .product-button:not(.product-button--signal):not(.btn-primary):not(.product-button--danger),
+.workspace-page.voice-page .voice-session-rail .btn:not(.btn-primary):not(.btn-danger) {
+  background: var(--lg-button-thin-fill, transparent);
+  border-color: var(--lg-button-thin-border, var(--workspace-border-strong));
+  backdrop-filter: none;
+  -webkit-backdrop-filter: none;
+}
+
 .workspace-page.dashboard-page .ops-overview,
 .workspace-page.dashboard-page .metric-cell,
 .workspace-page.dashboard-page .ops-panel,
@@ -466,8 +619,20 @@
 .workspace-page.graph-editor-page .onboarding-card,
 .workspace-page.graph-editor-page .shortcuts-card {
   border-radius: var(--workspace-radius);
-  box-shadow: none;
+  /* These float over the dimmed .onboarding-overlay scrim -- a genuine
+     modal, so they (not the scrim) carry the glass. Regular variant: both
+     cards are text-heavy (checklist / keyboard-shortcut list). */
+  --lg-radius: var(--product-radius, 8px);
+  background: var(--lg-variant-regular-veil, var(--workspace-surface-raised));
+  backdrop-filter: blur(var(--lg-variant-regular-blur, var(--lg-blur-float, 28px))) saturate(var(--lg-variant-regular-saturate, var(--lg-saturate, 1.8)));
+  -webkit-backdrop-filter: blur(var(--lg-variant-regular-blur, var(--lg-blur-float, 28px))) saturate(var(--lg-variant-regular-saturate, var(--lg-saturate, 1.8)));
+  box-shadow:
+    inset 0 1px 0 var(--lg-specular, transparent),
+    0 12px 32px var(--lg-ambient-float, transparent);
 }
+/* Buttons nested inside these cards get the thin-fill/no-blur treatment via
+   the consolidated ".onboarding-card .product-button..." rule declared
+   alongside the other button-role rules above. */
 
 .workspace-page.dashboard-page .ops-nav a.active::before,
 .workspace-page.dashboard-page .ops-nav a:hover::before {
@@ -552,6 +717,23 @@
 .workspace-page.api-reference-page .api-sidebar {
   top: 92px;
   height: calc(100vh - 112px);
+  /* Liquid Glass: sticky doc-nav rail, functional chrome for the API
+     reference page. Its endpoint list scrolls internally under this
+     viewport-clipped height, so it gets both the Regular glass and the
+     automatic scroll-edge fade at its own top seam (Scroll views HIG). */
+  --lg-radius: var(--product-radius, 8px);
+  background: var(--lg-variant-regular-veil, var(--workspace-surface));
+  backdrop-filter: blur(var(--lg-variant-regular-blur, var(--lg-blur, 20px))) saturate(var(--lg-variant-regular-saturate, var(--lg-saturate, 1.8)));
+  -webkit-backdrop-filter: blur(var(--lg-variant-regular-blur, var(--lg-blur, 20px))) saturate(var(--lg-variant-regular-saturate, var(--lg-saturate, 1.8)));
+  /* Edge fade at the internal-scroll seam; inert (no visible effect) if the
+     rail's own overflow is set elsewhere to non-scrolling, so this doesn't
+     fight whatever overflow behavior the page already defines. */
+  mask-image: linear-gradient(to bottom, transparent 0, black 20px, black calc(100% - 20px), transparent 100%);
+  -webkit-mask-image: linear-gradient(to bottom, transparent 0, black 20px, black calc(100% - 20px), transparent 100%);
+}
+
+.workspace-page.api-reference-page .api-sidebar a svg {
+  color: var(--product-signal);
 }
 
 .workspace-page.api-reference-page .api-intro,
@@ -600,22 +782,44 @@
   }
 
   .workspace-page .product-mobile-menu {
+    position: relative;
     width: 38px;
     min-height: 38px;
     display: inline-grid;
     place-items: center;
     justify-self: end;
-    border: 1px solid var(--workspace-border-strong);
+    /* Lives inside .product-header-inner's glass region -> thin fill, no
+       backdrop-filter of its own (S7.4). */
+    border: 1px solid var(--lg-button-thin-border, var(--workspace-border-strong));
     border-radius: 6px;
-    background: transparent;
+    background: var(--lg-button-thin-fill, transparent);
+    backdrop-filter: none;
+    -webkit-backdrop-filter: none;
     color: var(--workspace-text);
     cursor: pointer;
+    transition: background-color 160ms var(--lg-ease, ease), border-color 160ms var(--lg-ease, ease), color 160ms var(--lg-ease, ease), transform 160ms var(--lg-ease, ease);
+  }
+
+  /* Visible box stays 38px; clickable box is padded to the 44x44 CSS px
+     hit-region design target. */
+  .workspace-page .product-mobile-menu::before {
+    content: "";
+    position: absolute;
+    inset: 50% auto auto 50%;
+    width: 44px;
+    height: 44px;
+    transform: translate(-50%, -50%);
   }
 
   .workspace-page .product-mobile-menu:hover,
   .workspace-page .product-mobile-menu[aria-expanded="true"] {
     border-color: var(--workspace-attention);
     color: var(--workspace-attention);
+  }
+
+  .workspace-page .product-mobile-menu:active {
+    background: var(--workspace-surface-hover);
+    transform: scale(.94);
   }
 
   .workspace-page .product-nav {
@@ -629,9 +833,17 @@
     gap: 0;
     overflow: hidden;
     border: 1px solid var(--workspace-border-strong);
-    border-radius: 8px;
-    background: var(--workspace-surface);
-    box-shadow: none;
+    --lg-radius: var(--product-radius, 8px);
+    border-radius: var(--lg-radius);
+    /* Once open this is a floating menu with no glass ancestor of its own
+       (it's positioned outside the header's box) -- own Regular glass,
+       one backdrop-filter for the whole dropdown. */
+    background: var(--lg-variant-regular-veil, var(--workspace-surface));
+    backdrop-filter: blur(var(--lg-variant-regular-blur, var(--lg-blur-float, 28px))) saturate(var(--lg-variant-regular-saturate, var(--lg-saturate, 1.8)));
+    -webkit-backdrop-filter: blur(var(--lg-variant-regular-blur, var(--lg-blur-float, 28px))) saturate(var(--lg-variant-regular-saturate, var(--lg-saturate, 1.8)));
+    box-shadow:
+      inset 0 1px 0 var(--lg-specular, transparent),
+      0 12px 32px var(--lg-ambient-float, transparent);
   }
 
   .workspace-page .product-nav.is-mobile-open {
@@ -690,5 +902,157 @@
   .workspace-page *::after {
     animation-duration: .01ms !important;
     transition-duration: .01ms !important;
+  }
+}
+
+/*
+ * Liquid Glass -- accessibility fallbacks for the functional-glass region
+ * list above (.product-header-inner, the mobile .product-nav dropdown, the
+ * five page-type sidebars/rails, .api-sidebar, .onboarding-card,
+ * .shortcuts-card). Consolidated in one place per query rather than
+ * repeated per-component, matching the token-level shells already declared
+ * in authenticated-theme.css -- these are the literal-property overrides
+ * that finish the job for the actual backdrop-filter/mask declarations
+ * added in this file, since a --lg-* token resolving to 0/opaque doesn't by
+ * itself turn a browser-unsupported backdrop-filter into "none".
+ */
+.workspace-page .product-header-inner,
+.workspace-page .product-nav.is-mobile-open,
+.workspace-page.dashboard-page .ops-sidebar,
+.workspace-page.operate-page .operate-rail,
+.workspace-page.graph-editor-page .graph-editor-sidebar,
+.workspace-page.voice-page .voice-session-rail,
+.workspace-page.voice-page .voice-settings,
+.workspace-page.api-reference-page .api-sidebar,
+.workspace-page.graph-editor-page .onboarding-card,
+.workspace-page.graph-editor-page .shortcuts-card {
+  /* Never transition the filter itself, reduced motion or not (S10). */
+  transition-property: background-color, border-color, box-shadow;
+}
+
+@supports not ((backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px))) {
+  .workspace-page .product-header-inner,
+  .workspace-page .product-nav.is-mobile-open,
+  .workspace-page.dashboard-page .ops-sidebar,
+  .workspace-page.operate-page .operate-rail,
+  .workspace-page.graph-editor-page .graph-editor-sidebar,
+  .workspace-page.voice-page .voice-session-rail,
+  .workspace-page.voice-page .voice-settings,
+  .workspace-page.api-reference-page .api-sidebar,
+  .workspace-page.graph-editor-page .onboarding-card,
+  .workspace-page.graph-editor-page .shortcuts-card {
+    background: var(--workspace-surface);
+    backdrop-filter: none;
+    -webkit-backdrop-filter: none;
+    mask-image: none;
+    -webkit-mask-image: none;
+  }
+}
+
+@media (prefers-reduced-transparency: reduce) {
+  .workspace-page .product-header-inner,
+  .workspace-page .product-nav.is-mobile-open,
+  .workspace-page.dashboard-page .ops-sidebar,
+  .workspace-page.operate-page .operate-rail,
+  .workspace-page.graph-editor-page .graph-editor-sidebar,
+  .workspace-page.voice-page .voice-session-rail,
+  .workspace-page.voice-page .voice-settings,
+  .workspace-page.api-reference-page .api-sidebar,
+  .workspace-page.graph-editor-page .onboarding-card,
+  .workspace-page.graph-editor-page .shortcuts-card {
+    background: var(--workspace-surface);
+    backdrop-filter: none;
+    -webkit-backdrop-filter: none;
+    box-shadow: none;
+    mask-image: none;
+    -webkit-mask-image: none;
+  }
+
+  .workspace-page .theme-toggle,
+  .workspace-page .product-mobile-menu,
+  .workspace-page .product-header-inner .product-button,
+  .workspace-page .product-header-inner .btn,
+  .workspace-page .product-header-inner .btn-sm,
+  .workspace-page.dashboard-page .ops-sidebar .product-button,
+  .workspace-page.dashboard-page .ops-sidebar .btn,
+  .workspace-page.operate-page .operate-rail .product-button,
+  .workspace-page.operate-page .operate-rail .btn,
+  .workspace-page.graph-editor-page .graph-editor-sidebar .product-button,
+  .workspace-page.graph-editor-page .graph-editor-sidebar .btn,
+  .workspace-page.voice-page .voice-session-rail .product-button,
+  .workspace-page.voice-page .voice-session-rail .btn,
+  .workspace-page.graph-editor-page .onboarding-card .product-button,
+  .workspace-page.graph-editor-page .onboarding-card .btn,
+  .workspace-page.graph-editor-page .shortcuts-card .product-button,
+  .workspace-page.graph-editor-page .shortcuts-card .btn {
+    background: transparent;
+  }
+}
+
+@media (prefers-contrast: more) {
+  .workspace-page .product-header-inner,
+  .workspace-page .product-nav.is-mobile-open,
+  .workspace-page.dashboard-page .ops-sidebar,
+  .workspace-page.operate-page .operate-rail,
+  .workspace-page.graph-editor-page .graph-editor-sidebar,
+  .workspace-page.voice-page .voice-session-rail,
+  .workspace-page.voice-page .voice-settings,
+  .workspace-page.api-reference-page .api-sidebar,
+  .workspace-page.graph-editor-page .onboarding-card,
+  .workspace-page.graph-editor-page .shortcuts-card {
+    border-width: 1px;
+    border-color: var(--workspace-border-strong);
+    box-shadow: none;
+  }
+
+  .workspace-page .theme-toggle,
+  .workspace-page .product-mobile-menu,
+  .workspace-page .product-header-inner .product-button,
+  .workspace-page .product-header-inner .btn,
+  .workspace-page.dashboard-page .ops-sidebar .product-button,
+  .workspace-page.operate-page .operate-rail .product-button,
+  .workspace-page.graph-editor-page .graph-editor-sidebar .product-button,
+  .workspace-page.voice-page .voice-session-rail .product-button,
+  .workspace-page.graph-editor-page .onboarding-card .product-button,
+  .workspace-page.graph-editor-page .shortcuts-card .product-button {
+    border-color: var(--workspace-border-strong);
+  }
+}
+
+@media (forced-colors: active) {
+  .workspace-page .product-header-inner,
+  .workspace-page .product-nav.is-mobile-open,
+  .workspace-page.dashboard-page .ops-sidebar,
+  .workspace-page.operate-page .operate-rail,
+  .workspace-page.graph-editor-page .graph-editor-sidebar,
+  .workspace-page.voice-page .voice-session-rail,
+  .workspace-page.voice-page .voice-settings,
+  .workspace-page.api-reference-page .api-sidebar,
+  .workspace-page.graph-editor-page .onboarding-card,
+  .workspace-page.graph-editor-page .shortcuts-card {
+    background: Canvas;
+    border-color: CanvasText;
+    backdrop-filter: none;
+    -webkit-backdrop-filter: none;
+    box-shadow: none;
+    mask-image: none;
+    -webkit-mask-image: none;
+  }
+
+  .workspace-page .theme-toggle,
+  .workspace-page .product-mobile-menu,
+  .workspace-page .product-icon-button,
+  .workspace-page .product-button--danger,
+  .workspace-page .btn-danger {
+    border-color: CanvasText;
+    background: Canvas;
+    color: CanvasText;
+  }
+
+  .workspace-page .product-button--signal,
+  .workspace-page .btn-primary {
+    background: Highlight;
+    color: HighlightText;
+    border-color: Highlight;
   }
 }

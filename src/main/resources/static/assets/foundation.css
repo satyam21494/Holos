@@ -17,6 +17,35 @@
   --content: 1440px;
   --radius: 6px;
   --shadow: 0 18px 46px rgba(10, 18, 24, 0.1);
+
+  /* --- Liquid Glass primitives (functional chrome layer only: header/nav,
+     dropdown menu, toolbar-style toggle buttons). Content layer in this
+     file, if any is ever added, must never consume these. Scoped to this
+     file's own --black/--surface/--signal palette so foundation.css stays
+     self-contained -- see authenticated-theme.css for the equivalent
+     --product-*-based token set used by the authenticated console. --- */
+  --lg-blur: 20px;
+  --lg-blur-float: 28px;
+  --lg-saturate: 1.8;
+  --lg-ease: cubic-bezier(0.2, 0.8, 0.2, 1);
+  --lg-concentric-inset: 4px;
+  --lg-hover-capable: 0;
+  --lg-veil-base: rgba(8, 10, 12, 0.62);
+  --lg-veil-float: rgba(8, 10, 12, 0.5);
+  --lg-specular: rgba(255, 255, 255, 0.05);
+  --lg-specular-lit: rgba(255, 255, 255, 0.1);
+  --lg-underglow: rgba(216, 243, 74, 0.1);
+  --lg-ambient: rgba(0, 0, 0, 0.28);
+  --lg-ambient-float: rgba(0, 0, 0, 0.4);
+  --lg-tint-reserved: var(--signal);
+  --lg-button-thin-fill: rgba(255, 255, 255, 0.08);
+  --lg-button-thin-border: rgba(255, 255, 255, 0.16);
+}
+
+@media (hover: hover) and (pointer: fine) {
+  :root {
+    --lg-hover-capable: 1;
+  }
 }
 
 * {
@@ -104,10 +133,17 @@ canvas {
   color: #fff;
 }
 
+/* Functional glass layer: the sticky header is a single glass region --
+   one backdrop-filter here, and nothing nested inside it (.nav-menu-trigger,
+   .nav-toggle, .theme-toggle) gets a backdrop-filter of its own; see their
+   thin-material treatment further down. Regular variant (not Clear) since
+   this bar carries text-labeled nav links over arbitrary page content. */
 .site-header.is-fixed {
   position: sticky;
   top: 0;
-  backdrop-filter: blur(14px);
+  background: var(--lg-veil-float);
+  backdrop-filter: blur(var(--lg-blur-float)) saturate(var(--lg-saturate));
+  -webkit-backdrop-filter: blur(var(--lg-blur-float)) saturate(var(--lg-saturate));
 }
 
 .site-nav {
@@ -226,10 +262,22 @@ canvas {
   color: #fff;
 }
 
+.nav-menu-trigger:hover {
+  background: var(--lg-button-thin-fill);
+}
+
+.nav-menu-trigger:active {
+  background: var(--lg-button-thin-fill);
+  transform: scale(0.98);
+}
+
 .nav-menu.is-open .nav-menu-trigger svg {
   transform: rotate(180deg);
 }
 
+/* Dropdown popover: its own single glass region (Regular variant), thin
+   hairline border, floating-tier blur/veil since it sits above the header's
+   own glass rather than flush against it. */
 .nav-menu-panel {
   position: absolute;
   z-index: 10;
@@ -237,17 +285,20 @@ canvas {
   left: -22px;
   display: grid;
   width: 286px;
-  border: 1px solid rgba(255, 255, 255, 0.18);
-  background: rgba(7, 10, 16, 0.97);
-  box-shadow: 0 22px 50px rgba(0, 0, 0, 0.35);
+  border: 1px solid var(--lg-button-thin-border);
+  background: var(--lg-veil-float);
+  backdrop-filter: blur(var(--lg-blur-float)) saturate(var(--lg-saturate));
+  -webkit-backdrop-filter: blur(var(--lg-blur-float)) saturate(var(--lg-saturate));
+  box-shadow: 0 22px 50px var(--lg-ambient-float);
   opacity: 0;
   pointer-events: none;
   transform: translateY(-8px);
-  transition: opacity 160ms ease, transform 160ms ease, visibility 160ms ease;
+  transition: opacity 160ms var(--lg-ease), transform 160ms var(--lg-ease), visibility 160ms var(--lg-ease);
   visibility: hidden;
 }
 
-.nav-menu.is-open .nav-menu-panel {
+.nav-menu.is-open .nav-menu-panel,
+.nav-menu:focus-within .nav-menu-panel {
   opacity: 1;
   pointer-events: auto;
   transform: translateY(0);
@@ -310,16 +361,21 @@ canvas {
   opacity: 0.85;
 }
 
+/* Alternate pill-shaped nav bar: same single-glass-region treatment as
+   .site-header.is-fixed above, just always-on since this variant floats
+   over hero content rather than gating on scroll position. */
 .site-header--reference .site-nav {
   width: calc(100% - 20px);
   max-width: none;
   min-height: 108px;
   gap: 30px;
-  border: 1px solid rgba(255, 255, 255, 0.055);
+  border: 1px solid var(--lg-button-thin-border);
   border-radius: 26px;
   padding: 0 24px;
-  background: rgba(31, 32, 33, 0.96);
-  box-shadow: 0 12px 34px rgba(0, 0, 0, 0.16);
+  background: var(--lg-veil-base);
+  backdrop-filter: blur(var(--lg-blur)) saturate(var(--lg-saturate));
+  -webkit-backdrop-filter: blur(var(--lg-blur)) saturate(var(--lg-saturate));
+  box-shadow: 0 12px 34px var(--lg-ambient);
 }
 
 .site-header--reference .site-nav > .brand-lockup {
@@ -406,7 +462,7 @@ canvas {
   left: -18px;
   width: 360px;
   border-radius: 0 0 16px 16px;
-  background: rgba(28, 30, 31, 0.985);
+  background: var(--lg-veil-float);
 }
 
 .site-header--reference .nav-menu-panel a,
@@ -426,10 +482,12 @@ canvas {
   font-size: 13px;
 }
 
+/* Icon-only toggle living inside the already-glass header region: thin
+   material (no backdrop-filter of its own), 44x44 hit region per Buttons HIG. */
 .nav-toggle {
   display: none;
-  width: 42px;
-  height: 42px;
+  width: 44px;
+  height: 44px;
   align-items: center;
   justify-content: center;
   border: 1px solid #626970;
@@ -439,6 +497,35 @@ canvas {
   cursor: pointer;
 }
 
+.nav-toggle:hover {
+  background: var(--lg-button-thin-fill);
+}
+
+.nav-toggle:active {
+  background: var(--lg-button-thin-fill);
+  transform: scale(0.94);
+}
+
+/* Button role system (site-wide foundation -- cascades to every page that
+   loads this file). Role is decided by which modifier class is used, not
+   by ad hoc styling:
+     .btn            Normal    -- no special semantic meaning, default treatment
+     .btn-primary    Primary   -- the one action people are most likely to
+                                  choose; the ONLY role allowed to claim
+                                  --lg-tint-reserved. At most one Primary-
+                                  tinted button per view.
+     .btn-dark/-light           Normal-role visual variants (secondary/tertiary
+                                  emphasis via style, not a second accent color --
+                                  the correct move when a view needs a second
+                                  emphasized action alongside one Primary).
+     .btn-ghost      Cancel    -- neutral, bordered, no fill.
+     .btn-danger     Destructive -- data-loss actions (delete/remove/purge).
+                                  Always --danger, never --lg-tint-reserved,
+                                  even when it is the statistically likely
+                                  choice in a confirm dialog.
+   Every button gets a 44px-min hit region, a :hover state, and a distinct
+   :active/press state (required -- hover alone doesn't fire for touch or
+   keyboard activation). */
 .btn {
   min-height: 44px;
   display: inline-flex;
@@ -467,9 +554,17 @@ canvas {
   transform: translateY(-1px);
 }
 
+/* Distinct press state -- filter/scale only, so it never fights a variant's
+   own :hover background-color (equal specificity, but no property overlap). */
+.btn:active {
+  transform: translateY(0) scale(0.97);
+  filter: brightness(0.94);
+}
+
+/* Primary role: the single reserved tint for this view. */
 .btn-primary {
-  border-color: var(--signal);
-  background: var(--signal);
+  border-color: var(--lg-tint-reserved);
+  background: var(--lg-tint-reserved);
   color: var(--black);
 }
 
@@ -511,6 +606,7 @@ canvas {
   color: var(--black);
 }
 
+/* Destructive role: never the reserved tint, regardless of prominence. */
 .btn-danger {
   border-color: var(--danger);
   background: var(--danger);
@@ -521,6 +617,11 @@ canvas {
   opacity: 0.42;
   cursor: not-allowed;
   transform: none;
+}
+
+.btn:disabled:active {
+  transform: none;
+  filter: none;
 }
 
 .eyebrow {
@@ -817,6 +918,17 @@ canvas {
     animation-duration: 0.01ms !important;
     animation-iteration-count: 1 !important;
   }
+
+  :root {
+    --lg-ease: linear;
+  }
+
+  /* Note: this file never puts backdrop-filter itself on a transition
+     property (see .site-header.is-fixed, .site-header--reference .site-nav,
+     .nav-menu-panel above) -- blur-radius transitions are a hard "never",
+     not just something reduced-motion tones down, so there is nothing
+     further to disable here beyond the blanket transition-duration cut
+     above. */
 }
 
 @media (max-width: 1280px) and (min-width: 781px) {
@@ -880,18 +992,30 @@ canvas {
   }
 }
 
+/* Floating icon button over header glass: thin material, no backdrop-filter
+   of its own, 44x44 hit region (visible glyph stays small; the box grows). */
 .theme-toggle {
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  width: 36px;
-  height: 36px;
-  flex: 0 0 36px;
+  width: 44px;
+  height: 44px;
+  flex: 0 0 44px;
   border: 1px solid transparent;
   border-radius: 999px;
   background: transparent;
   color: inherit;
   cursor: pointer;
+  transition: background-color 160ms ease, transform 160ms ease;
+}
+
+.theme-toggle:hover {
+  background: var(--lg-button-thin-fill);
+}
+
+.theme-toggle:active {
+  background: var(--lg-button-thin-fill);
+  transform: scale(0.94);
 }
 
 .theme-toggle svg {
@@ -909,4 +1033,78 @@ canvas {
 
 [data-theme="light"] .theme-toggle-icon--moon {
   display: block;
+}
+
+/* ==========================================================================
+   Liquid Glass -- accessibility fallbacks for the functional chrome layer
+   (.site-header, .nav-menu-panel, .theme-toggle/.nav-toggle/.nav-menu-trigger).
+   Every rule above degrades through these before this is done. Content in
+   this file (footer, typography utilities) never used backdrop-filter, so
+   none of it needs to be listed here.
+   ========================================================================== */
+
+/* No backdrop-filter support at all: solid, fully opaque fallback instead
+   of a half-transparent panel with no blur to justify it. */
+@supports not ((backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px))) {
+  :root {
+    --lg-veil-base: rgba(8, 10, 12, 0.94);
+    --lg-veil-float: rgba(8, 10, 12, 0.97);
+  }
+}
+
+/* User has asked for less transparency: drop the blur, firm the veils up. */
+@media (prefers-reduced-transparency: reduce) {
+  :root {
+    --lg-blur: 0px;
+    --lg-blur-float: 0px;
+    --lg-veil-base: rgba(8, 10, 12, 0.96);
+    --lg-veil-float: rgba(8, 10, 12, 0.98);
+    --lg-specular: transparent;
+    --lg-specular-lit: transparent;
+    --lg-underglow: transparent;
+  }
+}
+
+/* Increased contrast: firmer veils, hairline borders promoted to a solid
+   line, specular disabled since it's a legibility no-op at this setting. */
+@media (prefers-contrast: more) {
+  :root {
+    --lg-veil-base: rgba(8, 10, 12, 0.88);
+    --lg-veil-float: rgba(8, 10, 12, 0.92);
+    --lg-button-thin-border: rgba(255, 255, 255, 0.55);
+    --lg-specular: transparent;
+    --lg-specular-lit: transparent;
+  }
+
+  .nav-menu-panel {
+    border-width: 2px;
+  }
+}
+
+/* Windows High Contrast / forced-colors: drop all custom glass tokens and
+   defer entirely to system colors, per the platform's own contract. */
+@media (forced-colors: active) {
+  .site-header.is-fixed,
+  .site-header--reference .site-nav,
+  .nav-menu-panel {
+    background: Canvas;
+    backdrop-filter: none;
+    -webkit-backdrop-filter: none;
+    border-color: CanvasText;
+  }
+
+  .nav-toggle,
+  .theme-toggle,
+  .nav-menu-trigger:hover,
+  .nav-menu-trigger:active {
+    background: Canvas;
+    forced-color-adjust: none;
+    border: 1px solid CanvasText;
+  }
+
+  .btn-primary {
+    background: Highlight;
+    border-color: Highlight;
+    color: HighlightText;
+  }
 }

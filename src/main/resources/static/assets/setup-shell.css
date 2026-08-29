@@ -6,6 +6,10 @@
  */
 
 .setup-page .console-main.setup-main {
+  /* Functional glass root for the whole Setup shell (§1/§9.1: one backdrop-filter
+     per region). Content cards inside (dlt-card, kb-list, evidence rows, etc.)
+     keep their own near-opaque backgrounds and stay content-layer/no-blur. */
+  --lg-radius: var(--product-radius, 8px);
   width: min(1440px, calc(100% - 32px));
   max-width: none;
   min-height: calc(100vh - 96px);
@@ -13,9 +17,11 @@
   padding: 0;
   gap: 0;
   border: 1px solid var(--product-line);
-  border-radius: var(--product-radius);
-  background: color-mix(in srgb, var(--product-black-soft) 90%, transparent);
-  box-shadow: var(--product-shadow);
+  border-radius: var(--lg-radius);
+  background: var(--lg-variant-regular-veil, var(--lg-veil-base));
+  backdrop-filter: blur(var(--lg-variant-regular-blur, var(--lg-blur))) saturate(var(--lg-variant-regular-saturate, var(--lg-saturate)));
+  -webkit-backdrop-filter: blur(var(--lg-variant-regular-blur, var(--lg-blur))) saturate(var(--lg-variant-regular-saturate, var(--lg-saturate)));
+  box-shadow: var(--product-shadow), inset 0 1px 0 var(--lg-specular, transparent);
   overflow: clip;
 }
 
@@ -60,6 +66,9 @@
 
 .setup-context-tools { display: grid; align-content: center; gap: 12px; min-width: 0; }
 .setup-page .tenant-bar.setup-context-bar {
+  /* Toolbar-like chrome atop the flow: functional glass, one backdrop-filter
+     for the region; its own .btn gets the thin glass-on-glass treatment (§7.4). */
+  --lg-radius: var(--product-radius, 8px);
   min-height: 96px;
   display: grid;
   grid-template-columns: minmax(0, 1fr) auto;
@@ -68,29 +77,51 @@
   margin: 0;
   padding: 12px;
   border-color: var(--product-line);
-  background: color-mix(in srgb, var(--product-black) 42%, var(--product-panel));
+  border-radius: var(--lg-radius);
+  background: var(--lg-variant-regular-veil, var(--lg-veil-base));
+  backdrop-filter: blur(var(--lg-variant-regular-blur, var(--lg-blur))) saturate(var(--lg-variant-regular-saturate, var(--lg-saturate)));
+  -webkit-backdrop-filter: blur(var(--lg-variant-regular-blur, var(--lg-blur))) saturate(var(--lg-variant-regular-saturate, var(--lg-saturate)));
 }
 .setup-page .tenant-bar.setup-context-bar label { grid-column: 1 / -1; margin: 0; color: var(--product-muted); font-family: "SFMono-Regular", Consolas, monospace; font-size: 10px; }
 .setup-page .tenant-bar.setup-context-bar input { min-width: 0; min-height: 38px; }
-.setup-page .tenant-bar.setup-context-bar .btn { min-height: 38px; }
+.setup-page .tenant-bar.setup-context-bar .btn {
+  --lg-inset: 4px;
+  min-height: 38px;
+  border-radius: calc(var(--lg-radius) - var(--lg-inset));
+  background: var(--lg-button-thin-fill);
+  border-color: var(--lg-button-thin-border);
+  backdrop-filter: none;
+  -webkit-backdrop-filter: none;
+}
+.setup-page .tenant-bar.setup-context-bar .btn:active:not(:disabled) {
+  background: color-mix(in oklab, var(--lg-button-thin-fill) 65%, var(--product-black) 35%);
+  transform: translateY(0) scale(.97);
+}
 .setup-page .tenant-bar.setup-context-bar a.btn { display: none; }
 
 .setup-state-wrap { display: grid; gap: 7px; justify-items: end; }
 .setup-state-label { color: var(--product-muted); }
 .setup-state-switch {
+  /* Floating toolbar widget: functional glass. The selected segment sheds
+     translucency (§8.1 — meaningful state stays solid); idle segments get a
+     thin glass-on-glass fill only on :active, never their own backdrop-filter. */
+  --lg-radius: 7px;
   display: flex;
   gap: 2px;
   max-width: 100%;
   border: 1px solid var(--product-line-strong);
-  border-radius: 7px;
+  border-radius: var(--lg-radius);
   padding: 4px;
-  background: var(--product-input-bg);
+  background: var(--lg-variant-regular-veil, var(--lg-veil-base));
+  backdrop-filter: blur(var(--lg-variant-regular-blur, var(--lg-blur))) saturate(var(--lg-variant-regular-saturate, var(--lg-saturate)));
+  -webkit-backdrop-filter: blur(var(--lg-variant-regular-blur, var(--lg-blur))) saturate(var(--lg-variant-regular-saturate, var(--lg-saturate)));
 }
 .setup-state-switch button {
+  --lg-inset: 3px;
   min-width: 64px;
   min-height: 34px;
   border: 0;
-  border-radius: 4px;
+  border-radius: calc(var(--lg-radius) - var(--lg-inset));
   padding: 0 9px;
   background: transparent;
   color: var(--product-muted);
@@ -100,15 +131,19 @@
   font-weight: 700;
   letter-spacing: .04em;
   text-transform: uppercase;
-  transition: background .18s var(--product-ease), color .18s var(--product-ease);
+  transition: background .18s var(--lg-ease, var(--product-ease)), color .18s var(--lg-ease, var(--product-ease));
 }
 .setup-state-switch button:hover,
 .setup-state-switch button:focus-visible { color: var(--product-text); }
+.setup-state-switch button:active:not([aria-selected="true"]) { background: var(--lg-button-thin-fill); }
 .setup-state-switch button[aria-selected="true"] { background: var(--product-panel-raised); color: var(--product-text); box-shadow: 0 1px 0 rgba(var(--product-on-surface), .08); }
 
 .setup-flow { position: relative; display: grid; gap: 18px; padding: 24px 28px 30px; }
 .setup-flow[data-preview-state]:not([data-preview-state="live"]) > :not(.setup-state-overlay) { opacity: .26; pointer-events: none; user-select: none; }
 .setup-state-overlay {
+  /* Modal-like loading/error/empty scrim floating above dimmed flow content:
+     functional glass, floating variant blur, kept dark enough for legible text. */
+  --lg-radius: var(--product-radius, 8px);
   position: absolute;
   z-index: 3;
   inset: 24px 28px 30px;
@@ -118,9 +153,12 @@
   align-content: center;
   gap: 11px;
   border: 1px dashed var(--product-line-strong);
-  border-radius: var(--product-radius);
+  border-radius: var(--lg-radius);
   padding: 30px;
-  background: color-mix(in srgb, var(--product-black) 79%, transparent);
+  background: color-mix(in oklab, var(--product-black) 55%, var(--lg-variant-regular-veil, var(--lg-veil-float)) 45%);
+  backdrop-filter: blur(var(--lg-blur-float)) saturate(var(--lg-variant-regular-saturate, var(--lg-saturate)));
+  -webkit-backdrop-filter: blur(var(--lg-blur-float)) saturate(var(--lg-variant-regular-saturate, var(--lg-saturate)));
+  box-shadow: 0 20px 48px var(--lg-ambient-float, transparent);
   text-align: center;
 }
 .setup-state-overlay svg { width: 30px; height: 30px; color: var(--product-cyan); }
@@ -249,13 +287,34 @@
   color: var(--product-text);
   font-size: 12px;
   font-weight: 750;
-  transition: background .18s var(--product-ease), border-color .18s var(--product-ease), transform .18s var(--product-ease);
+  transition: background .18s var(--lg-ease, var(--product-ease)), border-color .18s var(--lg-ease, var(--product-ease)), transform .18s var(--lg-ease, var(--product-ease));
 }
 .setup-page .btn:hover:not(:disabled) { border-color: var(--product-border-strong-tint); background: var(--product-hover-tint); transform: translateY(-1px); }
+.setup-page .btn:active:not(:disabled) { background: var(--product-hover-tint); transform: translateY(0) scale(.98); transition-duration: .06s; }
 .setup-page .btn-primary { border-color: var(--product-signal); background: var(--product-signal); color: #07090b; }
 .setup-page .btn-primary:hover:not(:disabled) { border-color: var(--product-signal); background: color-mix(in srgb, var(--product-signal) 88%, white); }
+.setup-page .btn-primary:active:not(:disabled) { background: color-mix(in srgb, var(--product-signal) 78%, black); transform: translateY(0) scale(.98); }
 .setup-page .btn-sm { min-height: 30px; padding: 0 9px; font-size: 11px; }
 .setup-page .btn:focus-visible { outline: 2px solid var(--product-cyan); outline-offset: 2px; }
+
+/* Destructive role (Buttons HIG §7.3): never primary/tinted, never --lg-tint-reserved,
+   even where a destructive action is the statistically likely choice (§7.3 hard rule). */
+.setup-page .btn-danger,
+.setup-page .btn.is-destructive {
+  border-color: var(--product-danger, var(--product-coral));
+  background: transparent;
+  color: var(--product-danger, var(--product-coral));
+}
+.setup-page .btn-danger:hover:not(:disabled),
+.setup-page .btn.is-destructive:hover:not(:disabled) {
+  border-color: var(--product-danger, var(--product-coral));
+  background: color-mix(in srgb, var(--product-danger, var(--product-coral)) 14%, transparent);
+}
+.setup-page .btn-danger:active:not(:disabled),
+.setup-page .btn.is-destructive:active:not(:disabled) {
+  background: color-mix(in srgb, var(--product-danger, var(--product-coral)) 26%, transparent);
+  transform: translateY(0) scale(.98);
+}
 
 .setup-page .note { border-radius: 5px; font-size: 12px; }
 .setup-page .note.is-busy { border-color: color-mix(in srgb, var(--product-cyan) 45%, var(--product-line)); background: color-mix(in srgb, var(--product-cyan) 8%, transparent); }
@@ -351,25 +410,38 @@
   .setup-page .product-header { overflow: visible; }
   .setup-page .product-header-inner { position: relative; }
   .setup-page .product-mobile-menu {
-    width: 38px;
-    min-height: 38px;
+    /* Floating icon toggle with no glass ancestor: gets its own full glass (§7.4). */
+    --lg-radius: 6px;
+    width: 44px;
+    min-height: 44px;
     display: inline-flex;
     align-items: center;
     justify-content: center;
     justify-self: end;
     border: 1px solid var(--product-line-strong);
-    border-radius: 6px;
-    background: var(--product-input-bg);
+    border-radius: var(--lg-radius);
+    background: var(--lg-variant-regular-veil, var(--lg-veil-base));
+    backdrop-filter: blur(var(--lg-blur)) saturate(var(--lg-variant-regular-saturate, var(--lg-saturate)));
+    -webkit-backdrop-filter: blur(var(--lg-blur)) saturate(var(--lg-variant-regular-saturate, var(--lg-saturate)));
     color: var(--product-text);
     cursor: pointer;
+    transition: border-color .18s var(--lg-ease, var(--product-ease)), color .18s var(--lg-ease, var(--product-ease)), transform .12s var(--lg-ease, var(--product-ease));
   }
   .setup-page .product-mobile-menu:hover,
   .setup-page .product-mobile-menu[aria-expanded="true"] {
     border-color: var(--product-signal);
     color: var(--product-signal);
   }
+  .setup-page .product-mobile-menu:active {
+    border-color: var(--product-signal);
+    transform: scale(.94);
+  }
   .setup-page .product-mobile-menu svg { width: 17px; height: 17px; }
   .setup-page .product-nav {
+    /* Popover/menu: one backdrop-filter for the region, floating variant blur.
+       Nav links are transparent by default (inherit the parent glass) and only
+       pick up the thin glass-on-glass fill on :active — never their own blur. */
+    --lg-radius: var(--product-radius, 8px);
     position: absolute;
     z-index: 130;
     top: calc(100% + 8px);
@@ -382,19 +454,27 @@
     overflow-y: auto;
     padding: 8px;
     border: 1px solid var(--product-line-strong);
-    border-radius: var(--product-radius);
-    background: color-mix(in srgb, var(--product-panel) 96%, var(--product-black));
-    box-shadow: var(--product-shadow);
-    backdrop-filter: blur(20px) saturate(1.2);
+    border-radius: var(--lg-radius);
+    background: var(--lg-variant-regular-veil, var(--lg-veil-float));
+    box-shadow: var(--product-shadow), 0 20px 48px var(--lg-ambient-float, transparent);
+    backdrop-filter: blur(var(--lg-blur-float)) saturate(var(--lg-variant-regular-saturate, var(--lg-saturate)));
+    -webkit-backdrop-filter: blur(var(--lg-blur-float)) saturate(var(--lg-variant-regular-saturate, var(--lg-saturate)));
   }
   .setup-page .product-nav.is-mobile-open { display: grid; }
   .setup-page .product-nav a {
+    --lg-inset: 4px;
     width: auto;
-    min-height: 40px;
+    min-height: 44px;
     justify-content: flex-start;
     gap: 8px;
     padding: 0 10px;
+    border-radius: calc(var(--lg-radius) - var(--lg-inset));
+    background: transparent;
+    backdrop-filter: none;
+    -webkit-backdrop-filter: none;
+    transition: background .15s var(--lg-ease, var(--product-ease));
   }
+  .setup-page .product-nav a:active { background: var(--lg-button-thin-fill); }
   .setup-page .product-nav a span { display: inline; }
   .setup-page .console-main.setup-main { width: calc(100% - 16px); margin-top: 8px; }
   .setup-context, .setup-flow { padding: 18px 14px; }
@@ -421,8 +501,41 @@
 
 @media (prefers-reduced-motion: reduce) {
   .setup-page .btn,
+  .setup-page .btn-primary,
+  .setup-page .btn-sm,
+  .setup-page .btn-danger,
+  .setup-page .btn.is-destructive,
+  .setup-page .tenant-bar.setup-context-bar .btn,
   .setup-state-switch button,
-  .setup-page .product-mobile-menu { transition: none; }
+  .setup-page .product-mobile-menu,
+  .setup-page .product-nav a { transition: none; }
+  /* Kill the spatial press/hover shifts too, not just their animation (§10: replace
+     x/y/z transitions with fades under reduced motion, and never leave an instant
+     spatial jump in their place). Backdrop-filter itself is never transitioned in
+     this file, reduced motion or not (§10/S10 — blur transitions are a perf sink). */
+  .setup-page .btn:hover:not(:disabled),
+  .setup-page .btn:active:not(:disabled),
+  .setup-page .btn-primary:hover:not(:disabled),
+  .setup-page .btn-primary:active:not(:disabled),
+  .setup-page .btn-danger:active:not(:disabled),
+  .setup-page .btn.is-destructive:active:not(:disabled),
+  .setup-page .tenant-bar.setup-context-bar .btn:active:not(:disabled),
+  .setup-page .product-mobile-menu:active { transform: none; }
   .setup-state-overlay.is-loading svg { animation: none; }
   .setup-page .key-reveal.is-revealed { animation: none; opacity: 1; transform: none; }
+}
+
+@media (forced-colors: active) {
+  /* Drop custom glass, defer to system colors/borders (§12) — belt-and-braces
+     alongside the global --lg-* token flip in authenticated-theme.css. */
+  .setup-page .console-main.setup-main,
+  .setup-page .tenant-bar.setup-context-bar,
+  .setup-state-switch,
+  .setup-state-overlay,
+  .setup-page .product-nav,
+  .setup-page .product-mobile-menu {
+    backdrop-filter: none;
+    -webkit-backdrop-filter: none;
+    border-color: CanvasText;
+  }
 }

@@ -154,29 +154,57 @@
   font-variant-numeric: tabular-nums;
 }
 
+/* ============================================================
+   Liquid Glass — functional chrome layer (header/nav)
+   Anatomy per HIG Toolbars: leading = .product-brand (view
+   identity, not customizable), center = .product-nav (the working
+   command set — collapses to a scrollable icon strip under width
+   pressure rather than overflowing silently, see below and the
+   820px breakpoint), trailing = .product-header-meta (status/user,
+   and any page-level primary action rendered into it).
+   .product-header-inner is this region's single Backdrop Root —
+   it holds the only backdrop-filter; every nested control (nav
+   links, icon buttons) uses the thin/no-blur treatment instead of
+   its own blur (§7.4/§9.1). Every glass value below is expressed
+   as var(--lg-*, <previous literal>) so this still renders exactly
+   as before if the token file isn't loaded, and so the shared
+   accessibility media queries (reduced transparency/contrast,
+   forced-colors) — defined once in authenticated-theme.css and
+   reinforced locally near the end of this file — take effect here
+   automatically. */
+
 .product-header {
   position: sticky;
   z-index: 120;
   top: 0;
   width: 100%;
   padding: 10px 12px 0;
+  /* Scroll-edge effect (HIG "Scroll views", automatic style): the
+     page content scrolls under this fixed bar, and with a full nav
+     plus header-meta cluster of controls this bar earns the more
+     opaque "automatic" ramp rather than "soft" — implemented as the
+     graduated-opacity gradient below feeding into the blurred
+     .product-header-inner seam. */
   background: linear-gradient(180deg, rgba(var(--product-panel-rgb), 0.98), rgba(var(--product-panel-rgb), 0.78) 72%, transparent);
   pointer-events: none;
 }
 
 .product-header-inner {
+  --lg-radius: var(--product-radius, 8px);
   min-height: 62px;
   display: grid;
   grid-template-columns: 1fr auto 1fr;
   align-items: center;
   gap: 24px;
   border: 1px solid var(--product-line);
-  border-radius: var(--product-radius);
+  border-radius: var(--lg-radius);
   padding: 0 14px;
-  background: var(--product-header-bg, rgba(8, 11, 14, 0.78));
-  box-shadow: 0 18px 50px rgba(0, 0, 0, 0.24), inset 0 1px 0 rgba(var(--product-on-surface), 0.07);
-  backdrop-filter: blur(20px) saturate(1.25);
+  background: var(--lg-variant-regular-veil, var(--product-header-bg, rgba(8, 11, 14, 0.78)));
+  box-shadow: 0 18px 50px rgba(0, 0, 0, 0.24), inset 0 1px 0 var(--lg-specular, rgba(var(--product-on-surface), 0.07));
+  backdrop-filter: blur(var(--lg-variant-regular-blur, var(--lg-blur, 20px))) saturate(var(--lg-variant-regular-saturate, var(--lg-saturate, 1.25)));
+  -webkit-backdrop-filter: blur(var(--lg-variant-regular-blur, var(--lg-blur, 20px))) saturate(var(--lg-variant-regular-saturate, var(--lg-saturate, 1.25)));
   pointer-events: auto;
+  transition: background-color 220ms var(--lg-ease, var(--product-ease)), border-color 220ms var(--lg-ease, var(--product-ease));
 }
 
 .product-brand {
@@ -229,27 +257,51 @@
   align-items: center;
   justify-content: center;
   gap: 6px;
+  /* Center zone: the working command set. Per Toolbars HIG this
+     should collapse into an overflow affordance under width
+     pressure rather than clip silently — this shell has no room
+     for a real overflow menu, so it degrades to a scrollable strip
+     (items also switch to icon-only at the 820px breakpoint below)
+     instead of losing links off the edge. */
+  max-width: 100%;
+  overflow-x: auto;
+  scrollbar-width: none;
+}
+
+.product-nav::-webkit-scrollbar {
+  display: none;
 }
 
 .product-nav a {
-  min-height: 40px;
+  min-height: 44px;
   display: inline-flex;
   align-items: center;
+  flex: 0 0 auto;
   gap: 8px;
   border: 1px solid transparent;
-  border-radius: 6px;
+  /* Concentric with .product-header-inner's --lg-radius (§4). */
+  border-radius: calc(var(--lg-radius, var(--product-radius, 8px)) - var(--lg-concentric-inset, 4px));
   padding: 0 11px;
   color: rgba(244, 247, 246, 0.68);
   font-size: 11px;
   font-weight: 650;
-  transition: color 180ms ease, border-color 180ms ease, background-color 180ms ease;
+  transition: color 180ms ease, border-color 180ms ease, background-color 180ms ease, transform 120ms var(--lg-ease, ease);
 }
 
 .product-nav a:hover,
 .product-nav a[aria-current="page"] {
   border-color: var(--product-line);
-  background: var(--product-hover-tint);
+  /* Thin/no-blur treatment (§7.4): this link already lives inside
+     .product-header-inner's single backdrop-filter, so it takes a
+     translucent fill only — never a blur of its own. */
+  background: var(--lg-button-thin-fill, var(--product-hover-tint));
   color: var(--product-text);
+}
+
+.product-nav a:active {
+  border-color: var(--product-border-strong-tint);
+  background: var(--lg-button-thin-fill, var(--product-hover-tint));
+  transform: scale(0.97);
 }
 
 .product-nav a[aria-current="page"] {
@@ -261,6 +313,11 @@
   height: 15px;
 }
 
+/* Trailing zone: status/user cluster, plus any page-level primary
+   action a consuming page renders here — that action, if any, is
+   the one place in the header allowed to claim --lg-tint-reserved
+   (.product-button--signal); everything else in this bar stays
+   neutral per §8's single-tint-per-view rule. */
 .product-header-meta {
   display: flex;
   align-items: center;
@@ -330,13 +387,18 @@
 .product-panel {
   position: relative;
   min-width: 0;
+  /* Backdrop Root for this surface (§9.1) — the single backdrop-filter
+     for whatever this panel wraps; concentric container (§4) for any
+     nested button/badge via --lg-radius / --lg-concentric-inset. */
+  --lg-radius: var(--product-radius, 8px);
   border: 1px solid var(--product-line);
-  border-radius: var(--product-radius);
+  border-radius: var(--lg-radius);
   background:
     linear-gradient(130deg, rgba(var(--product-on-surface), 0.055), transparent 38%, rgba(85, 221, 255, 0.018)),
-    rgba(var(--product-panel-rgb), 0.82);
-  box-shadow: inset 0 1px 0 rgba(var(--product-on-surface), 0.045), var(--product-shadow);
-  backdrop-filter: blur(18px) saturate(1.15);
+    var(--lg-variant-regular-veil, rgba(var(--product-panel-rgb), 0.82));
+  box-shadow: inset 0 1px 0 var(--lg-specular, rgba(var(--product-on-surface), 0.045)), var(--product-shadow);
+  backdrop-filter: blur(var(--lg-variant-regular-blur, var(--lg-blur, 18px))) saturate(var(--lg-variant-regular-saturate, var(--lg-saturate, 1.15)));
+  -webkit-backdrop-filter: blur(var(--lg-variant-regular-blur, var(--lg-blur, 18px))) saturate(var(--lg-variant-regular-saturate, var(--lg-saturate, 1.15)));
 }
 
 .product-panel::after {
@@ -346,6 +408,16 @@
   border-radius: inherit;
   background: linear-gradient(118deg, rgba(var(--product-on-surface), 0.045), transparent 24%, transparent 76%, rgba(85, 221, 255, 0.025));
   pointer-events: none;
+}
+
+.product-panel > .product-button,
+.product-panel > .product-icon-button {
+  /* Anti glass-on-glass (§7.4): a button living directly inside an
+     already-glass .product-panel takes the thin fill and a
+     concentric radius, never its own blur. */
+  background: var(--lg-button-thin-fill, rgba(var(--product-on-surface), 0.045));
+  border-color: var(--lg-button-thin-border, var(--product-line-strong));
+  border-radius: calc(var(--lg-radius, var(--product-radius, 8px)) - var(--lg-concentric-inset, 4px));
 }
 
 .product-kicker {
@@ -365,6 +437,19 @@
   background: currentColor;
 }
 
+/* Button role system (§7.3): map every button to one of four roles
+   and let the role decide styling.
+   - Normal: base .product-button / .product-icon-button (below), no
+     class suffix needed.
+   - Primary: .product-button--signal — the only role allowed to
+     claim --lg-tint-reserved; at most one per view (§7.2/§8). A
+     second emphasized action gets a bordered/outlined treatment
+     (style, not a second color) rather than a second tint pull.
+   - Cancel: .product-button--quiet — neutral, existing.
+   - Destructive: .product-button--danger — --product-danger only,
+     NEVER --lg-tint-reserved/--product-signal, even when it's the
+     statistically likeliest choice (delete/remove confirmations
+     must use this role, not Primary). */
 .product-button,
 .product-icon-button {
   position: relative;
@@ -374,7 +459,11 @@
   background: rgba(var(--product-on-surface), 0.045);
   color: var(--product-text);
   cursor: pointer;
-  transition: color 180ms ease, background-color 180ms ease, border-color 180ms ease, box-shadow 220ms ease, transform 220ms var(--product-ease);
+  /* No backdrop-filter of its own here (§7.4/§9.1) — a button either
+     sits inside a parent's single glass Backdrop Root (thin-fill
+     overrides below) or, floating over plain content, stays a flat
+     opaque-ish surface rather than opening a second one. */
+  transition: color 180ms ease, background-color 180ms ease, border-color 180ms ease, box-shadow 220ms ease, transform 220ms var(--lg-ease, var(--product-ease));
 }
 
 .product-button {
@@ -390,7 +479,7 @@
 
 .product-button--signal {
   border-color: rgba(230, 255, 99, 0.7);
-  background: var(--product-signal);
+  background: var(--lg-tint-reserved, var(--product-signal));
   color: #080a0c;
   box-shadow: 0 10px 26px rgba(230, 255, 99, 0.13);
 }
@@ -401,10 +490,44 @@
   transform: translateY(-1px);
 }
 
+.product-button--signal:active {
+  background: var(--lg-tint-reserved, var(--product-signal));
+  box-shadow: 0 6px 16px rgba(230, 255, 99, 0.18);
+  transform: translateY(0) scale(0.98);
+}
+
+.product-button--danger {
+  border-color: rgba(255, 117, 111, 0.55);
+  background: var(--product-danger);
+  color: #2a0705;
+}
+
+.product-button--danger:hover {
+  background: #ff8f8a;
+  box-shadow: 0 13px 32px rgba(255, 117, 111, 0.22);
+}
+
+.product-button--danger:active {
+  background: var(--product-danger);
+  box-shadow: none;
+  transform: scale(0.98);
+}
+
 .product-button--quiet:hover,
 .product-icon-button:hover {
   border-color: var(--product-border-strong-tint);
   background: var(--product-hover-tint);
+}
+
+.product-button--quiet:active,
+.product-icon-button:active {
+  border-color: var(--product-border-strong-tint);
+  background: var(--product-hover-tint);
+  transform: scale(0.96);
+}
+
+.product-button:active:not(:disabled) {
+  transform: scale(0.98);
 }
 
 .product-button svg,
@@ -414,12 +537,23 @@
 }
 
 .product-icon-button {
-  width: 42px;
-  height: 42px;
+  /* 44×44 hit region target (§7.1 / WCAG 2.5.8). */
+  width: 44px;
+  height: 44px;
   display: inline-grid;
   place-items: center;
-  flex: 0 0 42px;
+  flex: 0 0 44px;
   padding: 0;
+}
+
+.product-header-inner .product-button,
+.product-header-inner .product-icon-button {
+  /* Anti glass-on-glass (§7.4): thin fill + concentric radius, no
+     backdrop-filter of their own — .product-header-inner is the
+     single Backdrop Root for this region. */
+  background: var(--lg-button-thin-fill, rgba(var(--product-on-surface), 0.045));
+  border-color: var(--lg-button-thin-border, var(--product-line-strong));
+  border-radius: calc(var(--lg-radius, var(--product-radius, 8px)) - var(--lg-concentric-inset, 4px));
 }
 
 .product-button:disabled,
@@ -479,6 +613,7 @@
   font-size: 9px;
   font-weight: 700;
   cursor: pointer;
+  transition: background-color 160ms ease, color 160ms ease, transform 120ms var(--lg-ease, ease);
 }
 
 .product-segmented button:hover,
@@ -486,6 +621,11 @@
 .product-segmented button[aria-selected="true"] {
   background: var(--product-hover-tint);
   color: var(--product-text);
+}
+
+.product-segmented button:active {
+  background: var(--product-hover-tint);
+  transform: scale(0.96);
 }
 
 .product-empty {
@@ -513,8 +653,8 @@
   }
 
   .product-nav a {
-    width: 40px;
-    min-height: 40px;
+    width: 44px;
+    min-height: 44px;
     justify-content: center;
     padding: 0;
   }
@@ -542,6 +682,10 @@
   }
 
   .product-nav a {
+    /* Below the 44px hit-region target but still well above the
+       24×24 CSS px absolute minimum (§7.1/2.5.8) — documented
+       exception: this breakpoint is the narrowest supported width
+       and there is no room left to grow the strip further. */
     width: 36px;
     min-height: 36px;
   }
@@ -555,6 +699,79 @@
     animation-duration: 0.01ms !important;
     animation-iteration-count: 1 !important;
     transition-duration: 0.01ms !important;
+  }
+}
+
+/* ============================================================
+   Liquid Glass — accessibility overrides (§12)
+   authenticated-theme.css already flips the --lg-* tokens
+   themselves under these same media features; the rules below are
+   the local, belt-and-suspenders reinforcement for the two glass
+   surfaces this file actually renders (.product-header-inner,
+   .product-panel) and their nested thin-treatment buttons, so this
+   file degrades correctly even if loaded before that token file.
+   ============================================================ */
+
+@media (prefers-reduced-transparency: reduce) {
+  .product-header-inner,
+  .product-panel {
+    backdrop-filter: none;
+    -webkit-backdrop-filter: none;
+    background: var(--product-panel);
+  }
+}
+
+@media (prefers-contrast: more) {
+  .product-header-inner,
+  .product-panel {
+    border-color: var(--product-line-strong);
+  }
+
+  .product-header-inner .product-button,
+  .product-header-inner .product-icon-button,
+  .product-panel > .product-button,
+  .product-panel > .product-icon-button {
+    border-color: var(--product-line-strong);
+  }
+}
+
+[data-reduce-contrast="more"] .product-header-inner,
+[data-reduce-contrast="more"] .product-panel {
+  border-color: var(--product-line-strong);
+}
+
+@media (forced-colors: active) {
+  .product-header-inner,
+  .product-panel {
+    backdrop-filter: none;
+    -webkit-backdrop-filter: none;
+    background: Canvas;
+    border-color: CanvasText;
+  }
+
+  .product-button--signal {
+    background: Highlight;
+    color: HighlightText;
+    forced-color-adjust: none;
+  }
+
+  .product-nav a[aria-current="page"] {
+    box-shadow: inset 0 -2px 0 LinkText;
+  }
+}
+
+@media (hover: hover) and (pointer: fine) {
+  /* No pointer-following specular/glare effect is implemented in
+     this shell file. This block is a deliberate placeholder so
+     that if one is ever added to the header/panel glass here, the
+     §11 hover/pointer gate is already the natural place to add it
+     rather than left to be retrofitted later. */
+}
+
+@supports not ((backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px))) {
+  .product-header-inner,
+  .product-panel {
+    background: var(--product-panel);
   }
 }
 

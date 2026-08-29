@@ -16,6 +16,32 @@ html { scroll-padding-top: 92px; }
   background: var(--api-paper);
   color: var(--api-ink);
   font-family: "Manrope", Arial, sans-serif;
+
+  /*
+   * Liquid Glass — this page owns exactly one functional-glass surface:
+   * .api-sidebar. Its veil is a color-mix() of the shared Regular-variant
+   * veil token (--lg-variant-regular-veil, from authenticated-theme.css)
+   * with this page's own light "paper" brand tone, rather than a flat
+   * rgba literal. That keeps the shared accessibility fallbacks working
+   * for free: prefers-reduced-transparency, prefers-contrast:more,
+   * forced-colors, and the no-backdrop-filter @supports fallback all push
+   * --lg-variant-regular-veil to a fully opaque value upstream, and mixing
+   * two opaque colors here stays opaque — no local media queries needed.
+   *
+   * .api-header is NOT a second glass surface: the markup already nests
+   * .product-header-inner (product-shell.css) inside it, and that inner
+   * element is the shared header's single Backdrop Root (its own
+   * backdrop-filter + veil). Giving .api-header its own background/
+   * backdrop-filter as well would stack two nested backdrop-filters over
+   * the same region, which the spec's Backdrop Root rule (S9.1, "one
+   * backdrop-filter per region") explicitly forbids — see the removed
+   * properties on .api-header below.
+   *
+   * Content-layer surfaces (.api-intro, .api-section, .api-code-surface,
+   * .endpoint-list, .event-stream, .method) are NOT touched by this pass
+   * and remain fully opaque with no backdrop-filter, per spec.
+   */
+  --api-sidebar-veil: color-mix(in oklab, var(--lg-variant-regular-veil) 55%, var(--api-paper) 45%);
 }
 
 .api-header {
@@ -27,11 +53,15 @@ html { scroll-padding-top: 92px; }
   align-items: center;
   justify-content: space-between;
   gap: 28px;
-  border-bottom: 1px solid rgba(255, 255, 255, 0.14);
-  padding: 0 28px;
-  background: rgba(8, 10, 12, 0.94);
   color: #f4f7f6;
-  backdrop-filter: blur(18px);
+  /*
+   * No background / backdrop-filter / border-bottom here on purpose.
+   * .product-header-inner (product-shell.css), nested directly inside
+   * this element in the markup, is this header's single functional-glass
+   * Backdrop Root. Painting a second translucent+blurred surface on
+   * .api-header would blur an already-blurred backdrop (S9.1) and draw a
+   * duplicate hairline directly under the glass pill's own border.
+   */
 }
 
 .api-brand,
@@ -63,7 +93,27 @@ html { scroll-padding-top: 92px; }
   flex-direction: column;
   border-right: 1px solid var(--api-line);
   padding: 38px 24px 24px;
-  background: #e6efed;
+  /*
+   * Liquid Glass — Regular variant (this rail carries a full text nav plus
+   * a status readout, exactly the "significant amount of text" case the
+   * HIG reserves Regular for; see S2). This is the sidebar's own single
+   * Backdrop Root — nothing inside it (nav links, the status line) gets a
+   * backdrop-filter of its own. Blur/saturate route through the shared
+   * -regular- indirection rather than raw --lg-blur/--lg-saturate so the
+   * accessibility fallbacks already wired in authenticated-theme.css
+   * (prefers-reduced-transparency, prefers-contrast:more, forced-colors,
+   * the no-backdrop-filter @supports block) zero the blur and flatten the
+   * veil to opaque automatically, with no local override needed here.
+   */
+  background: var(--api-sidebar-veil, #e6efed);
+  box-shadow: 6px 0 32px var(--lg-ambient, rgba(0, 0, 0, 0.12));
+  backdrop-filter: blur(var(--lg-variant-regular-blur, var(--lg-blur))) saturate(var(--lg-variant-regular-saturate, var(--lg-saturate)));
+  -webkit-backdrop-filter: blur(var(--lg-variant-regular-blur, var(--lg-blur))) saturate(var(--lg-variant-regular-saturate, var(--lg-saturate)));
+  transition: background-color 220ms var(--lg-ease, ease);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .api-sidebar { transition: none; }
 }
 
 .api-sidebar > p { margin: 0 0 18px; color: #7d8a90; font-size: 9px; text-transform: uppercase; }
@@ -136,7 +186,7 @@ html { scroll-padding-top: 92px; }
   .api-header { padding: 0 18px; }
   .api-header nav a span { display: none; }
   .api-layout { grid-template-columns: 1fr; }
-  .api-sidebar { position: relative; top: auto; width: 100%; height: auto; display: block; overflow-x: auto; border-right: 0; border-bottom: 1px solid var(--api-line); padding: 12px 18px; }
+  .api-sidebar { position: relative; top: auto; width: 100%; height: auto; display: block; overflow-x: auto; border-right: 0; border-bottom: 1px solid var(--api-line); padding: 12px 18px; box-shadow: 0 6px 24px var(--lg-ambient, rgba(0, 0, 0, 0.12)); }
   .api-sidebar > p,
   .api-sidebar-status { display: none; }
   .api-sidebar nav { display: flex; min-width: max-content; gap: 24px; }

@@ -44,6 +44,46 @@
   }
 }
 
+/* -----------------------------------------------------------------------
+ * Liquid Glass token primitives (Apple HIG: Materials / Buttons / visionOS
+ * platform considerations, translated for the web per the Holos Liquid
+ * Glass master spec S3-S4, S7.4, S11-S12).
+ *
+ * Additive namespace: nothing here renames or removes a --holos-ref-* or
+ * --product-* token. Every other file in this rollout references these
+ * exact --lg-* names, so treat this block as the contract.
+ *
+ * Theme-dependent --lg-* values (veil, specular, underglow, ambient, the
+ * regular/clear variant split, the thin-button treatment) are declared
+ * inside .product-page below, built from color-mix() over the existing
+ * --product-*/--holos-ref-* tokens. Custom-property resolution is lazy
+ * (resolved at used-value time on the element), so those color-mix()
+ * expressions automatically pick up the [data-theme="light"] .product-page
+ * overrides without needing to be redeclared per theme -- only the values
+ * that need real *tuning* for light mode (not just recoloring) get an
+ * explicit override in that block, matching the file's existing pattern.
+ * -------------------------------------------------------------------- */
+:root {
+  /* Theme-invariant shape/motion/optical primitives (S4, S9.2, S10). */
+  --lg-blur: 20px;
+  --lg-blur-float: 28px;
+  --lg-saturate: 1.8;
+  --lg-ease: cubic-bezier(0.2, 0.8, 0.2, 1);
+  --lg-concentric-inset: 4px;
+
+  /* Pointer/hover capability gate (S11): closed by default so a
+   * pointer-following specular/glare effect never renders on a coarse
+   * or no-hover input; only a hover-capable, fine-pointer device opens
+   * it via the media query immediately below. */
+  --lg-hover-capable: 0;
+}
+
+@media (hover: hover) and (pointer: fine) {
+  :root {
+    --lg-hover-capable: 1;
+  }
+}
+
 .product-page {
   --product-black: var(--holos-ref-canvas);
   --product-black-soft: var(--holos-ref-canvas);
@@ -72,6 +112,37 @@
   --product-shadow: 0 18px 44px rgba(0, 0, 0, 0.18);
   --product-on-surface: 247, 246, 240;
   --product-panel-rgb: 18, 18, 18;
+
+  /* --- Liquid Glass semantic layer (S3) ---------------------------- */
+  --lg-veil-base: color-mix(in oklab, var(--product-panel) 55%, transparent);
+  --lg-veil-float: color-mix(in oklab, var(--product-panel) 68%, transparent);
+  --lg-specular: color-mix(in oklab, white 22%, transparent);
+  --lg-specular-lit: color-mix(in oklab, white 38%, transparent);
+  --lg-underglow: color-mix(in oklab, var(--product-signal) 10%, transparent);
+  --lg-ambient: color-mix(in oklab, black 40%, transparent);
+  --lg-ambient-float: color-mix(in oklab, black 52%, transparent);
+
+  /* Regular vs Clear (S2): pick one per surface, never blend the two. */
+  --lg-variant-regular-veil: var(--lg-veil-base);
+  --lg-variant-regular-blur: var(--lg-blur);
+  --lg-variant-regular-saturate: var(--lg-saturate);
+  --lg-variant-clear-veil: color-mix(in oklab, var(--product-panel) 30%, transparent);
+  --lg-variant-clear-blur: calc(var(--lg-blur) * 0.75);
+  --lg-variant-clear-saturate: calc(var(--lg-saturate) + 0.2);
+  /* Dark dimming layer for Clear over bright media (S2), applied as its
+   * own fixed scrim between the media and the glass content -- never
+   * baked into the glass alpha itself. */
+  --lg-variant-clear-scrim: rgba(0, 0, 0, 0.35);
+
+  /* Single reserved tint per view (S7.2/S7.3/S8): only a Primary-role
+   * button, or the one permitted prominent surface, may use this. */
+  --lg-tint-reserved: var(--product-signal);
+
+  /* Thin, no-blur treatment for a control living inside an already-glass
+   * region (S7.4/S9.1) -- distinct from the region's own outer glass. */
+  --lg-button-thin-fill: color-mix(in oklab, var(--lg-veil-base) 55%, transparent);
+  --lg-button-thin-border: color-mix(in oklab, var(--product-text) 16%, transparent);
+
   background: var(--holos-ref-canvas);
   color: var(--holos-ref-text);
   color-scheme: dark;
@@ -121,6 +192,22 @@
   --product-on-surface: 23, 32, 37;
   --product-panel-rgb: 255, 255, 255;
   color-scheme: light;
+
+  /* --- Liquid Glass: light-mode tuning (S3, S8.1) -------------------
+   * Most --lg-* tokens re-derive correctly for light mode on their own
+   * (they're color-mix() over --product-*/--holos-ref-*, which are
+   * already redeclared above). These are the values that need actual
+   * *tuning*, not just recoloring: a light backdrop needs a slightly
+   * more opaque veil to keep the "regular" variant legible per
+   * Materials, and a white specular sheen that reads fine on a dark
+   * surface would wash out a light one. */
+  --lg-veil-base: color-mix(in oklab, var(--product-panel) 68%, transparent);
+  --lg-veil-float: color-mix(in oklab, var(--product-panel) 80%, transparent);
+  --lg-specular: color-mix(in oklab, white 55%, transparent);
+  --lg-specular-lit: color-mix(in oklab, white 70%, transparent);
+  --lg-ambient: color-mix(in oklab, black 16%, transparent);
+  --lg-ambient-float: color-mix(in oklab, black 24%, transparent);
+  --lg-variant-clear-veil: color-mix(in oklab, var(--product-panel) 45%, transparent);
 }
 
 /* The workspace aliases are kept in lockstep with product aliases. */
@@ -552,11 +639,127 @@
   --xy-resize-background-color-default: var(--product-signal);
 }
 
+/* -----------------------------------------------------------------------
+ * Liquid Glass: [data-reduce-contrast="more"] / prefers-contrast: more
+ * (S3, S12) -- stronger borders and firmer veils so text and control
+ * edges on glass keep their contrast ratio under increased contrast.
+ * -------------------------------------------------------------------- */
+[data-reduce-contrast="more"] .product-page,
+.product-page[data-reduce-contrast="more"] {
+  --lg-veil-base: color-mix(in oklab, var(--product-panel) 82%, transparent);
+  --lg-veil-float: color-mix(in oklab, var(--product-panel) 90%, transparent);
+  --lg-variant-regular-veil: var(--lg-veil-base);
+  --lg-variant-clear-veil: color-mix(in oklab, var(--product-panel) 70%, transparent);
+  --lg-specular: transparent;
+  --lg-specular-lit: transparent;
+  --lg-button-thin-border: var(--product-line-strong);
+}
+
+@media (prefers-contrast: more) {
+  .product-page {
+    --lg-veil-base: color-mix(in oklab, var(--product-panel) 82%, transparent);
+    --lg-veil-float: color-mix(in oklab, var(--product-panel) 90%, transparent);
+    --lg-variant-regular-veil: var(--lg-veil-base);
+    --lg-variant-clear-veil: color-mix(in oklab, var(--product-panel) 70%, transparent);
+    --lg-specular: transparent;
+    --lg-specular-lit: transparent;
+    --lg-button-thin-border: var(--product-line-strong);
+  }
+}
+
+/* -----------------------------------------------------------------------
+ * Liquid Glass: solid fallback when backdrop-filter isn't supported at
+ * all (S3 "Use @supports ... gating and solid fallbacks"). Component
+ * files still gate their own backdrop-filter declaration behind the same
+ * @supports query; this just makes the token values they fall back to
+ * (plain background colors) opaque instead of a half-transparent veil
+ * that would otherwise render as a plain wash with nothing blurred
+ * behind it.
+ * -------------------------------------------------------------------- */
+@supports not ((backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px))) {
+  .product-page {
+    --lg-blur: 0px;
+    --lg-blur-float: 0px;
+    --lg-veil-base: var(--product-panel);
+    --lg-veil-float: var(--product-panel-raised);
+    --lg-variant-regular-veil: var(--product-panel);
+    --lg-variant-regular-blur: 0px;
+    --lg-variant-clear-veil: var(--product-panel);
+    --lg-variant-clear-blur: 0px;
+  }
+}
+
+/* -----------------------------------------------------------------------
+ * S12 accessibility acceptance-criteria media shells. These are generic,
+ * token-level fallbacks -- not tied to any single component selector --
+ * so every one of the 15 authenticated pages inherits a sane default
+ * before per-component overrides land in later files in this rollout.
+ * -------------------------------------------------------------------- */
+
+/* prefers-reduced-transparency: reduce -> opaque fallback. */
+@media (prefers-reduced-transparency: reduce) {
+  .product-page {
+    --lg-blur: 0px;
+    --lg-blur-float: 0px;
+    --lg-saturate: 1;
+    --lg-veil-base: var(--product-panel);
+    --lg-veil-float: var(--product-panel-raised);
+    --lg-variant-regular-veil: var(--product-panel);
+    --lg-variant-regular-blur: 0px;
+    --lg-variant-regular-saturate: 1;
+    --lg-variant-clear-veil: var(--product-panel);
+    --lg-variant-clear-blur: 0px;
+    --lg-variant-clear-saturate: 1;
+    --lg-variant-clear-scrim: transparent;
+    --lg-specular: transparent;
+    --lg-specular-lit: transparent;
+    --lg-underglow: transparent;
+    --lg-ambient: transparent;
+    --lg-ambient-float: transparent;
+    --lg-button-thin-fill: var(--product-panel-raised);
+  }
+}
+
+/* forced-colors: active -> drop custom glass, defer to system colors. */
+@media (forced-colors: active) {
+  .product-page {
+    --lg-blur: 0px;
+    --lg-blur-float: 0px;
+    --lg-saturate: 1;
+    --lg-veil-base: Canvas;
+    --lg-veil-float: Canvas;
+    --lg-variant-regular-veil: Canvas;
+    --lg-variant-regular-blur: 0px;
+    --lg-variant-regular-saturate: 1;
+    --lg-variant-clear-veil: Canvas;
+    --lg-variant-clear-blur: 0px;
+    --lg-variant-clear-saturate: 1;
+    --lg-variant-clear-scrim: transparent;
+    --lg-specular: transparent;
+    --lg-specular-lit: transparent;
+    --lg-underglow: transparent;
+    --lg-ambient: transparent;
+    --lg-ambient-float: transparent;
+    --lg-tint-reserved: Highlight;
+    --lg-button-thin-fill: Canvas;
+    --lg-button-thin-border: CanvasText;
+  }
+}
+
 @media (prefers-reduced-motion: reduce) {
   .product-page *,
   .product-page *::before,
   .product-page *::after {
     transition-duration: 0.01ms !important;
     animation-duration: 0.01ms !important;
+  }
+
+  /* Liquid Glass (S10): no bounce, and any backdrop-filter transition
+   * (blur radius animating over time) must be removed entirely rather
+   * than just shortened -- component files must not transition
+   * backdrop-filter regardless of this flag; this only tames the easing
+   * token itself for any transform/opacity fades that remain. */
+  .product-page {
+    --lg-ease: linear;
   }
 }

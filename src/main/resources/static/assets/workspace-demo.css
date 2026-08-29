@@ -1,4 +1,9 @@
 /* Local-only preview data. This deliberately stays quiet so it reads as context, not a warning. */
+/* Liquid Glass: the only element in this file that qualifies as functional chrome is this badge --
+   a small floating status chip with no glass ancestor, so it carries its own Regular-variant glass
+   (one backdrop-filter for the whole chip; the dot/link inside inherit it visually, no nested filter).
+   .demo-agent-library / .demo-agent-card below are content-layer (a selectable record grid) and stay
+   fully opaque -- no backdrop-filter is added to them. */
 .workspace-page[data-illustrative-preview="true"] .workspace-preview-badge {
   display: inline-flex;
   align-items: center;
@@ -12,6 +17,10 @@
   font-size: 10px;
   letter-spacing: .035em;
   white-space: nowrap;
+  background: var(--lg-variant-regular-veil, var(--lg-veil-base));
+  -webkit-backdrop-filter: blur(var(--lg-variant-regular-blur, var(--lg-blur))) saturate(var(--lg-variant-regular-saturate, var(--lg-saturate)));
+  backdrop-filter: blur(var(--lg-variant-regular-blur, var(--lg-blur))) saturate(var(--lg-variant-regular-saturate, var(--lg-saturate)));
+  box-shadow: inset 0 1px 0 var(--lg-specular, transparent), 0 1px 3px var(--lg-ambient, transparent);
 }
 
 .workspace-page[data-illustrative-preview="true"] .workspace-preview-badge i {
@@ -98,4 +107,24 @@
 
 @media (prefers-reduced-motion: reduce) {
   .workspace-page .demo-agent-card { transition: none; }
+}
+
+/* Liquid Glass accessibility shells for the badge's own backdrop-filter (see §12 of the glass spec).
+   Token-level fallbacks in authenticated-theme.css already make --lg-veil-base/--lg-specular/--lg-ambient
+   opaque or transparent in these states; these two rules additionally drop the filter itself so the
+   computed backdrop-filter is none, not just visually inert. */
+@media (prefers-reduced-transparency: reduce) {
+  .workspace-page[data-illustrative-preview="true"] .workspace-preview-badge {
+    backdrop-filter: none;
+    -webkit-backdrop-filter: none;
+  }
+}
+
+@media (forced-colors: active) {
+  .workspace-page[data-illustrative-preview="true"] .workspace-preview-badge {
+    backdrop-filter: none;
+    -webkit-backdrop-filter: none;
+    background: Canvas;
+    border-color: CanvasText;
+  }
 }

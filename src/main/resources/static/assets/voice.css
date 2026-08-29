@@ -1054,3 +1054,252 @@
     display: none;
   }
 }
+
+/* ===================================================================
+   Liquid Glass -- functional chrome only (spec §1). Additive; nothing
+   above this line is touched.
+
+   The three page columns are already Backdrop Roots via the shared
+   .product-panel component in product-shell.css (Regular variant --
+   veil + blur + specular + concentric --lg-radius, plus thin-fill for
+   its own direct-child buttons): .voice-session-rail, .voice-workspace,
+   .voice-settings. Nothing below re-declares backdrop-filter on those
+   three elements -- that would just overwrite an already-correct value,
+   and per §9.1 a descendant shouldn't open a second Backdrop Root
+   purely to restate the same effect. What follows differentiates the
+   *sub-chrome* living inside those three roots: internal toolbar/
+   composer strips take a veil-only tint with an explicit
+   `backdrop-filter: none` (the same no-second-blur principle §7.4
+   applies to buttons), and controls that are grandchildren of
+   .product-panel -- outside the reach of its `> .product-button` rule
+   -- get the thin fill + concentric radius treatment directly.
+
+   CLEAR VARIANT (§2): this page's one Clear-glass candidate is
+   .signal-rail, the waveform visualizer strip. It takes the lighter
+   Clear veil plus its own 35% dark dimming-scrim as a separate layer
+   (never baked into the veil alpha) instead of a second
+   backdrop-filter -- the ambient blur already comes from the
+   workspace's single Backdrop Root around it.
+
+   CONTENT LAYER (must stay opaque, no backdrop-filter, per §0/§1):
+   .transcript / .message-body (plus its .customer/.system variants),
+   .field input, .otp-row input, .voice-route li text, .empty-capabilities
+   span, .secure-note. None of the rules below touch these, and the
+   explicit `backdrop-filter: none` further down reconfirms it for the
+   two real form fields.
+   =================================================================== */
+
+/* Internal workspace furniture: veil tint only, no second Backdrop
+   Root (§9.1) -- the workspace panel above already supplies the blur. */
+.voice-commandbar,
+.voice-mobile-route {
+  background: var(--lg-veil-float, transparent);
+  backdrop-filter: none;
+  -webkit-backdrop-filter: none;
+}
+
+.composer {
+  background: var(--lg-veil-float, rgba(var(--product-panel-rgb), 0.9));
+  backdrop-filter: none;
+  -webkit-backdrop-filter: none;
+  box-shadow: inset 0 1px 0 var(--lg-specular);
+}
+
+/* Anti glass-on-glass (§7.4) for the composer's own input well: thin
+   fill, hairline border, concentric radius off the workspace panel's
+   own --lg-radius. Held a little more opaque than the bare thin-fill
+   token so typed text keeps its contrast over an already-blurred bar. */
+.composer-box {
+  border-color: var(--lg-button-thin-border, var(--product-line-strong));
+  background: color-mix(in oklab, var(--lg-button-thin-fill, rgba(var(--product-panel-rgb), 0.76)) 60%, var(--product-panel) 40%);
+  border-radius: calc(var(--lg-radius, 8px) - var(--lg-concentric-inset, 4px));
+}
+
+/* The OTP verify button and the quick-prompt buttons are grandchildren
+   of .voice-settings' .product-panel, so the shared
+   `.product-panel > .product-icon-button` thin-fill rule doesn't reach
+   them -- apply the same treatment directly, plus a real 44x44 hit
+   region (§7.1/2.5.8) in place of the previous 42x42, plus concentric
+   radius off the panel's own --lg-radius. */
+.otp-row .product-icon-button {
+  width: 44px;
+  height: 44px;
+  background: var(--lg-button-thin-fill);
+  border: 1px solid var(--lg-button-thin-border);
+  border-radius: calc(var(--lg-radius, 8px) - var(--lg-concentric-inset, 4px));
+  backdrop-filter: none;
+  -webkit-backdrop-filter: none;
+  color: var(--product-signal);
+  transition: background-color 150ms var(--lg-ease, ease), border-color 150ms var(--lg-ease, ease), transform 150ms var(--lg-ease, ease);
+}
+
+.otp-row {
+  grid-template-columns: minmax(0, 1fr) 44px;
+}
+
+.otp-row .product-icon-button:hover {
+  background: var(--lg-veil-float, var(--product-hover-tint));
+  border-color: var(--product-signal);
+}
+
+/* Explicit press states (§7.1) -- these custom buttons previously
+   relied on :hover alone, which never fires for touch or keyboard
+   activation. */
+.otp-row .product-icon-button:active {
+  background: color-mix(in oklab, var(--lg-button-thin-fill) 55%, var(--product-signal) 15%);
+  transform: scale(0.94);
+}
+
+.voice-settings .prompt-button {
+  border-radius: calc(var(--lg-radius, 8px) - var(--lg-concentric-inset, 4px));
+  backdrop-filter: none;
+  -webkit-backdrop-filter: none;
+}
+
+.prompt-button:active {
+  transform: translateX(1px) scale(0.99);
+  background: var(--lg-button-thin-fill);
+  border-color: rgba(85, 221, 255, 0.5);
+}
+
+/* Concentricity (§4) for the session route's list rows, off the
+   session rail's own --lg-radius. */
+.voice-session-rail .voice-route li {
+  border-radius: calc(var(--lg-radius, 8px) - var(--lg-concentric-inset, 4px));
+}
+
+.voice-controls .product-icon-button.danger:active {
+  background: rgba(255, 117, 111, 0.18);
+  border-color: rgba(255, 117, 111, 0.5);
+  transform: scale(0.94);
+}
+
+/* Single tint reservation per view (§7.2/§7.3/§8): Connect is this
+   page's one Primary-role, tinted action -- every other control on the
+   page waits behind it. The composer's Send button shares the same
+   shared .product-button--signal class but is a second emphasized
+   action in the same view; per the Buttons HIG it earns its emphasis
+   through style, not a second pull on --lg-tint-reserved/--product-signal. */
+.composer-actions .product-button--signal {
+  background: transparent;
+  border-color: var(--product-line-strong);
+  color: var(--product-text);
+  box-shadow: none;
+}
+
+.composer-actions .product-button--signal:hover:not(:disabled) {
+  background: var(--lg-button-thin-fill);
+  border-color: var(--lg-tint-reserved);
+  color: var(--lg-tint-reserved);
+  box-shadow: none;
+  transform: none;
+}
+
+.composer-actions .product-button--signal:active:not(:disabled) {
+  background: var(--lg-button-thin-fill);
+  transform: scale(0.97);
+  box-shadow: none;
+}
+
+/* Clear variant (§2), scoped to this page's one rich-media-adjacent
+   surface. Lighter veil only -- no second backdrop-filter, since the
+   workspace panel is already this region's one Backdrop Root (§9.1);
+   the "clear" read comes from the thinner veil plus the scrim below,
+   not from re-blurring an already-blurred backdrop. */
+.signal-rail {
+  background: var(--lg-variant-clear-veil, var(--lg-veil-base));
+  backdrop-filter: none;
+  -webkit-backdrop-filter: none;
+}
+
+/* 35% dark dimming layer (§2), its own element/layer above the wave
+   and below the rail's text/labels -- never baked into the veil alpha
+   above. The dark-theme backdrop here never runs bright enough to need
+   it (the same "soften a bright background under glass" problem the
+   Dark Mode HIG names); light theme's brighter panel does, so the
+   scrim only switches on there. */
+.signal-rail::before {
+  position: absolute;
+  z-index: 1;
+  inset: 0;
+  content: "";
+  background: var(--lg-variant-clear-scrim, rgba(0, 0, 0, 0.35));
+  opacity: 0;
+  pointer-events: none;
+}
+
+[data-theme="light"] .signal-rail::before {
+  opacity: 1;
+}
+
+.signal-rail-label {
+  position: relative;
+  z-index: 2;
+}
+
+/* Content layer stays opaque, no exceptions (§0/§1) -- the two real
+   form inputs on this page never pick up a backdrop-filter even though
+   they sit inside the now-glass .voice-settings panel. */
+.field input,
+.otp-row input {
+  backdrop-filter: none;
+  -webkit-backdrop-filter: none;
+}
+
+/* §12 accessibility media queries, scoped to the sub-chrome this
+   section touches. The underlying --lg-* tokens already carry the same
+   fallbacks globally via authenticated-theme.css (including for the
+   .product-panel roots this file doesn't re-declare); this is
+   page-local reinforcement, consistent with the rest of this rollout
+   (e.g. live-calls.css). */
+@media (prefers-reduced-transparency: reduce) {
+  .voice-commandbar,
+  .voice-mobile-route,
+  .composer,
+  .signal-rail {
+    background: var(--product-panel);
+  }
+
+  .signal-rail::before {
+    display: none;
+  }
+}
+
+@media (prefers-contrast: more) {
+  .otp-row .product-icon-button,
+  .composer-box {
+    border-color: var(--product-line-strong);
+  }
+
+  .signal-rail::before {
+    display: none;
+  }
+}
+
+@media (forced-colors: active) {
+  .voice-commandbar,
+  .voice-mobile-route,
+  .composer,
+  .signal-rail {
+    background: Canvas;
+    border-color: CanvasText;
+  }
+
+  .otp-row .product-icon-button {
+    background: Canvas;
+    border-color: CanvasText;
+  }
+
+  .signal-rail::before {
+    display: none;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .prompt-button,
+  .otp-row .product-icon-button,
+  .voice-controls .product-icon-button.danger,
+  .composer-actions .product-button--signal {
+    transition: none;
+  }
+}

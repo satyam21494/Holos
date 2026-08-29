@@ -8,6 +8,17 @@
   padding: 0;
 }
 
+/* ---------------------------------------------------------------------
+   Liquid Glass -- functional layer only (spec §1). Everything below
+   consumes the --lg-* tokens from authenticated-theme.css, Regular
+   variant throughout (nothing in this file is Clear-eligible per §2).
+   Accessibility (reduced transparency/motion, increased contrast,
+   forced colors, hover/pointer gating) resolves automatically through
+   those tokens -- no duplicate media queries needed here for that part.
+   Content-layer elements (.graph-editor-canvas, .phase-node) stay
+   opaque with an explicit `backdrop-filter: none` below, per §0.
+   --------------------------------------------------------------------- */
+
 .agent-builder-context {
   min-height: 98px;
   display: flex;
@@ -17,15 +28,262 @@
   border: 1px solid var(--product-line);
   border-radius: var(--product-radius);
   padding: 18px 22px;
-  background: color-mix(in srgb, var(--product-panel) 92%, transparent);
-  box-shadow: var(--product-shadow);
+  background: var(--lg-variant-regular-veil, var(--lg-veil-base));
+  backdrop-filter: blur(var(--lg-variant-regular-blur, var(--lg-blur))) saturate(var(--lg-variant-regular-saturate, var(--lg-saturate)));
+  -webkit-backdrop-filter: blur(var(--lg-variant-regular-blur, var(--lg-blur))) saturate(var(--lg-variant-regular-saturate, var(--lg-saturate)));
+  box-shadow: inset 0 1px 0 var(--lg-specular), 0 12px 32px var(--lg-ambient), var(--product-shadow);
 }
 .agent-builder-context .product-kicker { margin: 0 0 8px; color: var(--product-cyan); }
 .agent-builder-context h1 { margin: 0; color: var(--product-text); font-size: clamp(25px, 3vw, 36px); font-weight: 650; letter-spacing: 0; line-height: 1.08; }
-.agent-builder-context dl { display: flex; align-items: center; margin: 0; }.agent-builder-context dl div { min-width: 118px; display: grid; gap: 4px; border-left: 1px solid var(--product-line); padding: 1px 20px; }.agent-builder-context dt { color: var(--product-dim); font-family: "SFMono-Regular", Consolas, monospace; font-size: 10px; font-weight: 700; letter-spacing: .06em; text-transform: uppercase; }.agent-builder-context dd { margin: 0; color: var(--product-text); font-size: 13px; font-weight: 700; }
+.agent-builder-context dl { display: flex; align-items: center; margin: 0; }
+.agent-builder-context dl div { min-width: 118px; display: grid; gap: 4px; border-left: 1px solid var(--product-line); padding: 1px 20px; }
+.agent-builder-context dt { color: var(--product-dim); font-family: "SFMono-Regular", Consolas, monospace; font-size: 10px; font-weight: 700; letter-spacing: .06em; text-transform: uppercase; }
+.agent-builder-context dd { margin: 0; color: var(--product-text); font-size: 13px; font-weight: 700; }
 
-.graph-editor-page .graph-editor { gap: 14px; }.graph-editor-page .graph-editor-shell { align-items: stretch; gap: 14px; }.graph-editor-page .agent-sidebar, .graph-editor-page .node-inspector, .graph-editor-page .test-panel { border-radius: var(--product-radius); background: color-mix(in srgb, var(--product-panel) 96%, transparent); box-shadow: 0 15px 45px rgba(0, 0, 0, .16); }.graph-editor-page .agent-sidebar { flex-basis: 278px; }.graph-editor-page .node-inspector { flex-basis: 286px; }.graph-editor-page .graph-editor-toolbar { min-height: 54px; border: 1px solid var(--product-line); border-radius: var(--product-radius); padding: 7px 9px; background: color-mix(in srgb, var(--product-panel) 92%, transparent); }.graph-editor-page .graph-editor-toolbar button, .graph-editor-page .agent-sidebar button { min-height: 34px; border-radius: 5px; }.graph-editor-page .graph-editor-canvas { height: min(68vh, 690px); border-radius: var(--product-radius); background-color: var(--product-black-soft); background-image: linear-gradient(var(--product-line) 1px, transparent 1px), linear-gradient(90deg, var(--product-line) 1px, transparent 1px); background-size: 28px 28px; }.graph-editor-page .trigger-bar { min-height: 47px; border-radius: var(--product-radius); background: color-mix(in srgb, var(--product-panel) 92%, transparent); }.graph-editor-page .phase-node { border-radius: 6px; box-shadow: 0 10px 24px rgba(0, 0, 0, .25); }.graph-editor-page .test-panel { max-height: calc(100vh - 170px); }
+.graph-editor-page .graph-editor { gap: 14px; }
+.graph-editor-page .graph-editor-shell { align-items: stretch; gap: 14px; }
 
-@media (max-width: 1120px) { .graph-editor-page .product-nav-extra { display: inline-flex; }.agent-builder-context { align-items: start; flex-direction: column; }.agent-builder-context dl { width: 100%; }.agent-builder-context dl div:first-child { padding-left: 0; border-left: 0; } }
-@media (max-width: 760px) { .graph-editor-page .product-nav-extra { display: none; }.graph-editor-page-main { width: calc(100% - 16px); margin-top: 8px; }.agent-builder-context { min-height: auto; padding: 18px 14px; }.agent-builder-context dl { display: grid; grid-template-columns: repeat(3, 1fr); }.agent-builder-context dl div { min-width: 0; padding: 0 10px; }.agent-builder-context dt { font-size: 9px; }.agent-builder-context dd { font-size: 11px; }.graph-editor-page .graph-editor-canvas { height: 520px; }.graph-editor-page .graph-editor-toolbar { position: sticky; z-index: 3; top: 70px; } }
-@media (prefers-reduced-motion: reduce) { .graph-editor-page .agent-sidebar button, .graph-editor-page .graph-editor-toolbar button { transition: none; } }
+/* Sidebar / inspector / test panel -- each is its own Backdrop Root
+   (one backdrop-filter per region, §9.1). Buttons and form fields
+   nested inside pick up the thin/opaque treatments below instead of
+   blurring again themselves. */
+.graph-editor-page .agent-sidebar,
+.graph-editor-page .node-inspector,
+.graph-editor-page .test-panel {
+  --lg-radius: var(--product-radius, 8px);
+  border-radius: var(--lg-radius);
+  background: var(--lg-variant-regular-veil, var(--lg-veil-base));
+  backdrop-filter: blur(var(--lg-variant-regular-blur, var(--lg-blur))) saturate(var(--lg-variant-regular-saturate, var(--lg-saturate)));
+  -webkit-backdrop-filter: blur(var(--lg-variant-regular-blur, var(--lg-blur))) saturate(var(--lg-variant-regular-saturate, var(--lg-saturate)));
+  box-shadow: inset 0 1px 0 var(--lg-specular), 0 15px 45px var(--lg-ambient);
+}
+.graph-editor-page .agent-sidebar { flex-basis: 278px; }
+.graph-editor-page .node-inspector { flex-basis: 286px; }
+.graph-editor-page .test-panel { max-height: calc(100vh - 170px); }
+
+/* Sidebar icons take the accent color by default (§6); reserve a fixed
+   non-accent color only for something that must stand out (e.g. a
+   compliance/danger badge), not for decoration. */
+.graph-editor-page .agent-sidebar svg { color: var(--product-signal); }
+.graph-editor-page .agent-sidebar [data-badge="danger"],
+.graph-editor-page .agent-sidebar [data-badge="danger"] svg { color: var(--product-danger); }
+
+/* Concentric radius (§4) for the sidebar's own collapse/expand
+   affordance -- state persistence itself is unchanged/kept as-is. */
+.graph-editor-page .agent-sidebar .sidebar-collapse,
+.graph-editor-page .agent-sidebar .sidebar-expand {
+  --lg-inset: var(--lg-concentric-inset);
+  border-radius: calc(var(--lg-radius) - var(--lg-inset));
+}
+
+/* Scroll-edge seam (automatic style, §5.4): where the sidebar/inspector
+   body scrolls under its own header, this keeps pinned controls
+   legible against moving content. `position: sticky` is a no-op if the
+   element it's on isn't actually inside a scrolling ancestor, so this
+   is safe to leave in place regardless of the exact internal markup. */
+.graph-editor-page .agent-sidebar::before,
+.graph-editor-page .node-inspector::before {
+  content: "";
+  position: sticky;
+  display: block;
+  top: 0;
+  height: 28px;
+  margin-bottom: -28px;
+  z-index: 2;
+  pointer-events: none;
+  background: var(--lg-veil-base);
+  -webkit-mask-image: linear-gradient(to bottom, black, transparent);
+  mask-image: linear-gradient(to bottom, black, transparent);
+  backdrop-filter: blur(var(--lg-blur)) saturate(var(--lg-saturate));
+  -webkit-backdrop-filter: blur(var(--lg-blur)) saturate(var(--lg-saturate));
+}
+
+/* Form fields nested in a glass panel stay opaque for text legibility
+   instead of taking a second, nested blur (glass-on-glass, §7.4/§9.1). */
+.graph-editor-page .agent-sidebar input,
+.graph-editor-page .agent-sidebar select,
+.graph-editor-page .agent-sidebar textarea,
+.graph-editor-page .node-inspector input,
+.graph-editor-page .node-inspector select,
+.graph-editor-page .node-inspector textarea {
+  background: var(--product-input-bg, var(--product-panel));
+  backdrop-filter: none;
+  -webkit-backdrop-filter: none;
+}
+
+/* Toolbar -- three-zone anatomy (§5): the bar itself stays near-neutral
+   (no tinted strip); only .graph-editor-toolbar-primary may claim the
+   page's single reserved tint (§7.2/§8). */
+.graph-editor-page .graph-editor-toolbar {
+  --lg-radius: var(--product-radius, 8px);
+  min-height: 54px;
+  border: 1px solid var(--product-line);
+  border-radius: var(--lg-radius);
+  padding: 7px 9px;
+  background: var(--lg-variant-regular-veil, var(--lg-veil-base));
+  backdrop-filter: blur(var(--lg-variant-regular-blur, var(--lg-blur))) saturate(var(--lg-variant-regular-saturate, var(--lg-saturate)));
+  -webkit-backdrop-filter: blur(var(--lg-variant-regular-blur, var(--lg-blur))) saturate(var(--lg-variant-regular-saturate, var(--lg-saturate)));
+  box-shadow: inset 0 1px 0 var(--lg-specular), 0 12px 28px var(--lg-ambient-float);
+}
+/* Keep text-labeled buttons sharing the bar from visually running
+   together (§5). Plain margin, so it holds regardless of the bar's
+   own display/flex setup, which this file doesn't own. */
+.graph-editor-page .graph-editor-toolbar > * + * { margin-left: 6px; }
+
+.graph-editor-page .trigger-bar {
+  --lg-radius: var(--product-radius, 8px);
+  min-height: 47px;
+  border-radius: var(--lg-radius);
+  background: var(--lg-variant-regular-veil, var(--lg-veil-base));
+  backdrop-filter: blur(var(--lg-variant-regular-blur, var(--lg-blur))) saturate(var(--lg-variant-regular-saturate, var(--lg-saturate)));
+  -webkit-backdrop-filter: blur(var(--lg-variant-regular-blur, var(--lg-blur))) saturate(var(--lg-variant-regular-saturate, var(--lg-saturate)));
+  box-shadow: inset 0 1px 0 var(--lg-specular);
+}
+
+/* Buttons inside any glass region here: thin/no-blur fill (§7.4),
+   concentric radius (§4), a real >=44px hit region (§7.1), and a press
+   state distinct from hover (§7.1). Default role is Normal. */
+.graph-editor-page .graph-editor-toolbar button,
+.graph-editor-page .trigger-bar button,
+.graph-editor-page .agent-sidebar button,
+.graph-editor-page .node-inspector button,
+.graph-editor-page .test-panel button {
+  --lg-inset: var(--lg-concentric-inset);
+  min-height: 44px;
+  min-width: 44px;
+  border-radius: calc(var(--lg-radius, var(--product-radius, 8px)) - var(--lg-inset));
+  background: var(--lg-button-thin-fill);
+  border: 1px solid var(--lg-button-thin-border);
+  backdrop-filter: none;
+  -webkit-backdrop-filter: none;
+  transition: transform 120ms var(--lg-ease), background-color 120ms var(--lg-ease);
+}
+.graph-editor-page .graph-editor-toolbar button:hover,
+.graph-editor-page .trigger-bar button:hover,
+.graph-editor-page .agent-sidebar button:hover,
+.graph-editor-page .node-inspector button:hover,
+.graph-editor-page .test-panel button:hover {
+  background: var(--lg-veil-float);
+}
+.graph-editor-page .graph-editor-toolbar button:active,
+.graph-editor-page .trigger-bar button:active,
+.graph-editor-page .agent-sidebar button:active,
+.graph-editor-page .node-inspector button:active,
+.graph-editor-page .test-panel button:active {
+  transform: scale(0.96);
+  background: var(--lg-veil-base);
+}
+/* Pointer-following lit specular gated to fine-pointer/hover input
+   (§11) -- resolves to fully transparent everywhere else via the
+   --lg-hover-capable multiplier, no separate media query needed here. */
+.graph-editor-page .graph-editor-toolbar button:hover,
+.graph-editor-page .agent-sidebar button:hover {
+  box-shadow: inset 0 1px 0 color-mix(in oklab, var(--lg-specular-lit) calc(var(--lg-hover-capable, 0) * 100%), transparent);
+}
+
+/* Primary role (§7.3) -- the one action per view allowed the reserved
+   tint (§7.2/§8). */
+.graph-editor-page .graph-editor-toolbar-primary {
+  background: var(--lg-tint-reserved);
+  border-color: color-mix(in oklab, var(--lg-tint-reserved) 60%, var(--product-line-strong));
+  color: var(--product-text);
+  transition: transform 120ms var(--lg-ease), filter 120ms var(--lg-ease);
+}
+.graph-editor-page .graph-editor-toolbar-primary:hover { filter: brightness(1.08); }
+.graph-editor-page .graph-editor-toolbar-primary:active { transform: scale(0.96); filter: brightness(0.96); }
+
+/* Cancel / Destructive roles (§7.3) -- neutral vs. --product-danger,
+   never the reserved tint even when destructive is the likely choice. */
+.graph-editor-page [data-variant="cancel"] { background: var(--lg-button-thin-fill); border-color: var(--lg-button-thin-border); }
+.graph-editor-page [data-variant="destructive"] {
+  background: color-mix(in oklab, var(--product-danger) 22%, var(--lg-button-thin-fill));
+  border-color: color-mix(in oklab, var(--product-danger) 55%, var(--lg-button-thin-border));
+  color: var(--product-danger);
+}
+
+/* React Flow's own canvas controls float directly over the canvas with
+   no glass ancestor from this file, so they're the "floating in space"
+   case (§7.4) and may carry their own single backdrop-filter. */
+.graph-editor-page .react-flow__controls-button,
+.graph-editor-page .react-flow__minimap {
+  background: var(--lg-variant-regular-veil, var(--lg-veil-base)) !important;
+  backdrop-filter: blur(var(--lg-blur)) saturate(var(--lg-saturate));
+  -webkit-backdrop-filter: blur(var(--lg-blur)) saturate(var(--lg-saturate));
+  border: 1px solid var(--lg-button-thin-border);
+}
+.graph-editor-page .react-flow__controls-button {
+  min-width: 44px;
+  min-height: 44px;
+  transition: transform 120ms var(--lg-ease), background-color 120ms var(--lg-ease);
+}
+.graph-editor-page .react-flow__controls-button:active { transform: scale(0.96); }
+
+/* Content layer -- opaque, no glass, ever (§0/§1): the working canvas
+   and the graph nodes on it stay fully legible against the dot grid. */
+.graph-editor-page .graph-editor-canvas {
+  height: min(68vh, 690px);
+  border-radius: var(--product-radius);
+  background-color: var(--product-black-soft);
+  background-image: linear-gradient(var(--product-line) 1px, transparent 1px), linear-gradient(90deg, var(--product-line) 1px, transparent 1px);
+  background-size: 28px 28px;
+  backdrop-filter: none;
+  -webkit-backdrop-filter: none;
+}
+.graph-editor-page .phase-node {
+  border-radius: 6px;
+  box-shadow: 0 10px 24px rgba(0, 0, 0, .25);
+  backdrop-filter: none;
+  -webkit-backdrop-filter: none;
+}
+
+@media (max-width: 1120px) {
+  .graph-editor-page .product-nav-extra { display: inline-flex; }
+  .agent-builder-context { align-items: start; flex-direction: column; }
+  .agent-builder-context dl { width: 100%; }
+  .agent-builder-context dl div:first-child { padding-left: 0; border-left: 0; }
+}
+@media (max-width: 760px) {
+  .graph-editor-page .product-nav-extra { display: none; }
+  .graph-editor-page-main { width: calc(100% - 16px); margin-top: 8px; }
+  .agent-builder-context { min-height: auto; padding: 18px 14px; }
+  .agent-builder-context dl { display: grid; grid-template-columns: repeat(3, 1fr); }
+  .agent-builder-context dl div { min-width: 0; padding: 0 10px; }
+  .agent-builder-context dt { font-size: 9px; }
+  .agent-builder-context dd { font-size: 11px; }
+  .graph-editor-page .graph-editor-canvas { height: 520px; }
+  .graph-editor-page .graph-editor-toolbar {
+    position: sticky;
+    z-index: 3;
+    top: 70px;
+    /* Sticky over scrolling content: firmer, more opaque seam (§5.4
+       "automatic" style) rather than the resting veil alpha. */
+    background: color-mix(in oklab, var(--lg-veil-base) 90%, var(--product-panel));
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  /* Fades only, never transform/z-axis, and never a backdrop-filter
+     transition (§10) -- this file never transitions backdrop-filter in
+     the first place, so nothing to strip there; the press states below
+     drop their scale for a plain opacity dip. */
+  .graph-editor-page .agent-sidebar button,
+  .graph-editor-page .node-inspector button,
+  .graph-editor-page .test-panel button,
+  .graph-editor-page .trigger-bar button,
+  .graph-editor-page .graph-editor-toolbar button,
+  .graph-editor-page .graph-editor-toolbar-primary,
+  .graph-editor-page .react-flow__controls-button {
+    transition: opacity 90ms linear;
+  }
+  .graph-editor-page .graph-editor-toolbar button:active,
+  .graph-editor-page .agent-sidebar button:active,
+  .graph-editor-page .node-inspector button:active,
+  .graph-editor-page .test-panel button:active,
+  .graph-editor-page .trigger-bar button:active,
+  .graph-editor-page .graph-editor-toolbar-primary:active,
+  .graph-editor-page .react-flow__controls-button:active {
+    transform: none;
+    filter: none;
+    opacity: 0.85;
+  }
+}

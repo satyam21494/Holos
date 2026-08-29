@@ -1,1 +1,118 @@
 .live-calls-page{background:#07090a;color:#eef3f2;min-height:100vh}.live-layout{max-width:1500px;margin:0 auto;padding:52px 42px 80px}.live-heading{display:flex;justify-content:space-between;gap:40px;align-items:end;padding-bottom:30px;border-bottom:1px solid rgba(160,180,178,.18)}.live-heading h1{font-size:clamp(36px,5vw,68px);letter-spacing:-.04em;margin:10px 0}.live-heading p:not(.eyebrow){max-width:700px;color:#9aa9a8;font-size:17px}.eyebrow,.panel-kicker{font:600 11px/1.2 ui-monospace,SFMono-Regular,monospace;letter-spacing:.18em;color:#5fe1f3}.live-controls{display:flex;gap:10px;align-items:end}.live-controls label{display:grid;gap:8px;color:#81908f;font:11px ui-monospace,monospace;letter-spacing:.12em;text-transform:uppercase}.live-controls input{width:220px;background:#101416;border:1px solid #344142;color:#fff;padding:13px 14px;border-radius:8px}.live-grid{display:grid;grid-template-columns:340px 1fr;gap:16px;margin-top:26px}.live-list-panel,.live-detail{border:1px solid #273132;border-radius:12px;background:#0c1011;min-height:610px}.live-list-panel{padding:18px}.live-list-panel header,.detail-header{display:flex;justify-content:space-between;align-items:start}.live-list-panel h2{font-size:20px;margin:9px 0 0}.live-pulse{font:11px ui-monospace,monospace;color:#66e2ad}.live-pulse i,.product-status-dot{display:inline-block;width:7px;height:7px;border-radius:50%;background:#66e2ad;box-shadow:0 0 14px #66e2ad}.call-list{display:grid;gap:8px;margin-top:22px}.call-card{width:100%;text-align:left;color:#dde6e5;background:#111719;border:1px solid #273537;border-radius:9px;padding:15px;cursor:pointer}.call-card:hover,.call-card.is-selected{border-color:#e5ff49;background:#171d1b}.call-card strong{display:block;font-size:15px}.call-card span,.call-card small{display:block;color:#81908f;margin-top:7px;font:12px ui-monospace,monospace}.call-card .call-state{color:#66e2ad}.live-detail{padding:24px}.live-empty{min-height:300px;display:grid;place-content:center;text-align:center;color:#879796}.live-empty svg{margin:0 auto 15px;color:#5fe1f3}.live-empty h2{color:#dfe8e7;margin:0 0 7px}.detail-header h2{font-size:26px;margin:8px 0}.detail-sub{color:#82908f;font:12px ui-monospace,monospace}.detail-actions{display:flex;gap:8px;flex-wrap:wrap}.live-metrics{display:grid;grid-template-columns:repeat(4,1fr);gap:8px;margin:25px 0}.live-metric{padding:15px;border:1px solid #283536;border-radius:8px;background:#111719}.live-metric span{display:block;color:#82908f;font:10px ui-monospace,monospace;text-transform:uppercase;letter-spacing:.1em}.live-metric strong{display:block;margin-top:10px;font-size:18px}.detail-columns{display:grid;grid-template-columns:1.2fr .8fr;gap:12px}.live-panel{border:1px solid #273132;border-radius:8px;padding:18px;background:#0f1415}.live-panel h3{font-size:13px;color:#a8b7b5;margin:0 0 15px;text-transform:uppercase;letter-spacing:.12em}.transcript{display:grid;gap:10px;max-height:360px;overflow:auto}.turn{padding:12px;border-left:3px solid #5fe1f3;background:#151b1d;border-radius:5px}.turn.agent{border-color:#e5ff49}.turn small{display:block;color:#879796;font:10px ui-monospace,monospace;text-transform:uppercase;margin-bottom:5px}.tool-row{display:flex;justify-content:space-between;padding:10px 0;border-bottom:1px solid #253031;font:12px ui-monospace,monospace}.tool-row span{color:#66e2ad}.operator-state{padding:12px;border-radius:7px;background:#151b1d;color:#e5ff49;font:12px ui-monospace,monospace}.detail-actions button{cursor:pointer}.product-button{cursor:pointer}@media(max-width:900px){.live-layout{padding:30px 18px}.live-heading{display:grid}.live-controls{align-items:stretch;flex-direction:column}.live-controls input{width:auto}.live-grid{grid-template-columns:1fr}.live-list-panel{min-height:auto}.live-metrics{grid-template-columns:repeat(2,1fr)}.detail-columns{grid-template-columns:1fr}}
+
+/* ===================================================================================
+   Liquid Glass — functional chrome only. Additive; nothing above this line is touched.
+
+   CONTENT LAYER (must stay opaque, no backdrop-filter, per master spec §0/§1 — the
+   transcript view in Live Calls is the spec's own named example): .call-card,
+   .transcript/.turn, .tool-row, .live-metric, .operator-state, and .live-panel where it
+   wraps transcript/tool data. None of the rules below touch these selectors.
+
+   CLEAR-GLASS / 35% DIMMING-SCRIM (§2): this page's only Clear-glass candidate is "the
+   audio/video preview surface, if one exists." Neither live-calls.html's static markup
+   nor this stylesheet defines any audio/video/waveform element or class — that content
+   is rendered at runtime by live-calls.js, which was out of scope to read for this pass.
+   No such surface exists to style today, so no Clear variant and no rgba(0,0,0,.35)
+   scrim are added here. If a media preview is added later, give it its own glass-
+   container using --lg-variant-clear-* plus a separate dimming-scrim element/layer
+   (never baked into the glass alpha) per §2 — do not blend Regular and Clear.
+
+   FUNCTIONAL GLASS on this page: the call-list sidebar (.live-list-panel), the
+   workspace/connect toolbar (.live-controls), and the detail panel's button cluster
+   (.detail-actions). Regular variant throughout — all three carry significant text/
+   data-adjacent content, which is exactly the Materials guidance for Regular over Clear.
+   =================================================================================== */
+
+:root{--lg-radius-panel:var(--product-radius,12px)}
+
+.live-list-panel,.live-controls,.detail-actions{
+  background:var(--lg-variant-regular-veil,var(--lg-veil-base));
+  -webkit-backdrop-filter:blur(var(--lg-variant-regular-blur,var(--lg-blur))) saturate(var(--lg-variant-regular-saturate,var(--lg-saturate)));
+  backdrop-filter:blur(var(--lg-variant-regular-blur,var(--lg-blur))) saturate(var(--lg-variant-regular-saturate,var(--lg-saturate)));
+  border:1px solid var(--product-line,#273132);
+  box-shadow:0 1px 0 0 var(--lg-specular,transparent) inset,0 12px 30px -14px var(--lg-ambient,transparent);
+  transition:background .2s var(--lg-ease,ease),box-shadow .2s var(--lg-ease,ease),border-color .2s var(--lg-ease,ease);
+}
+.live-list-panel{--lg-radius:var(--lg-radius-panel);border-radius:var(--lg-radius)}
+.live-controls{--lg-radius:var(--product-radius,10px);border-radius:var(--lg-radius);padding:10px;gap:12px}
+.detail-actions{--lg-radius:var(--product-radius,10px);border-radius:var(--lg-radius);padding:8px}
+
+/* Concentricity (§4): children of a glass container use container-radius minus the
+   shared inset token, never a hand-picked radius. Each container excludes only its
+   own reserved-tint Primary button (§7.2/§7.3), which keeps its untouched shared
+   .product-button--signal styling rather than picking up the local glass radius:
+   .live-controls's sole child is #load itself, so it excludes .product-button
+   entirely; .detail-actions renders three .product-button children (Take over/
+   Transfer/Resume AI per live-calls.js) and must exclude only the Transfer button
+   (.product-button--signal) so the two Cancel-role buttons still get concentricity. */
+.live-list-panel>*{border-radius:calc(var(--lg-radius) - var(--lg-concentric-inset,4px))}
+.live-controls>*:not(.product-button){border-radius:calc(var(--lg-radius) - var(--lg-concentric-inset,4px))}
+.detail-actions>*:not(.product-button--signal){border-radius:calc(var(--lg-radius) - var(--lg-concentric-inset,4px))}
+
+/* §7.4 anti glass-on-glass: elements already inside an established glass region get the
+   thin, no-blur treatment — never a backdrop-filter of their own. */
+.live-pulse{
+  display:inline-flex;align-items:center;gap:6px;
+  background:var(--lg-button-thin-fill,rgba(255,255,255,.06));
+  border:1px solid var(--lg-button-thin-border,rgba(160,180,178,.24));
+  padding:5px 9px;
+  -webkit-backdrop-filter:none;backdrop-filter:none;
+}
+.detail-actions button:not(.product-button--signal){
+  background:var(--lg-button-thin-fill,rgba(255,255,255,.06));
+  border:1px solid var(--lg-button-thin-border,rgba(160,180,178,.24));
+  color:var(--product-text,#eef3f2);
+  -webkit-backdrop-filter:none;backdrop-filter:none;
+  min-width:44px;min-height:44px;padding:10px 14px;
+  transition:filter .15s var(--lg-ease,ease);
+}
+.detail-actions button:not(.product-button--signal):hover{filter:brightness(1.15)}
+.detail-actions button:not(.product-button--signal):active{filter:brightness(.88)}
+
+/* §7.1 explicit press states distinct from :hover, for every custom button/target here */
+.call-card:active{background:var(--product-hover-tint,#1b2422);border-color:#e5ff49}
+.live-controls button:active,#load:active{filter:brightness(.88)}
+
+/* §11 pointer-following specular sheen, gated to fine-pointer/hover input only; resting
+   state (no highlight) is what coarse-pointer/no-hover devices always get. */
+@media (hover:hover) and (pointer:fine){
+  .live-list-panel{position:relative;overflow:hidden}
+  .live-list-panel::before{
+    content:"";position:absolute;inset:0;pointer-events:none;z-index:0;
+    background:linear-gradient(135deg,var(--lg-specular-lit,rgba(255,255,255,.08)),transparent 45%);
+    opacity:0;transition:opacity .2s var(--lg-ease,ease)
+  }
+  .live-list-panel:hover::before{opacity:1}
+  .live-list-panel>*{position:relative;z-index:1}
+}
+
+/* §12.1 / 2.4.7 focus-visible — none of these interactive targets had an explicit focus
+   indicator before this pass. */
+.call-card:focus-visible,.live-controls input:focus-visible,.live-controls button:focus-visible,#load:focus-visible,.detail-actions button:focus-visible{
+  outline:2px solid var(--product-signal,#5fe1f3);outline-offset:2px
+}
+
+/* §12 accessibility media queries, scoped to only the new glass surfaces added above */
+@media (prefers-reduced-transparency:reduce){
+  .live-list-panel,.live-controls,.detail-actions{
+    -webkit-backdrop-filter:none;backdrop-filter:none;
+    background:var(--product-panel,#0c1011);
+  }
+  .live-list-panel::before{display:none}
+}
+@media (prefers-contrast:more){
+  .live-list-panel,.live-controls,.detail-actions{border-color:var(--product-line-strong,#4a5859)}
+  .detail-actions button:not(.product-button--signal){border-color:var(--product-line-strong,#4a5859)}
+  .live-list-panel::before{display:none}
+}
+@media (forced-colors:active){
+  .live-list-panel,.live-controls,.detail-actions{
+    -webkit-backdrop-filter:none;backdrop-filter:none;background:Canvas;border-color:CanvasText;
+  }
+  .detail-actions button:not(.product-button--signal){background:Canvas;border-color:CanvasText;color:CanvasText}
+  .live-list-panel::before{display:none}
+}
+@media (prefers-reduced-motion:reduce){
+  .live-list-panel,.live-controls,.detail-actions,.detail-actions button:not(.product-button--signal),.live-pulse{transition:none}
+  .live-list-panel::before{transition:none}
+}

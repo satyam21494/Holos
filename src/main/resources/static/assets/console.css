@@ -41,8 +41,16 @@
   gap: 10px;
   padding: 12px 16px;
   border: 1px solid var(--product-line, rgba(255, 255, 255, 0.12));
-  border-radius: var(--product-radius, 8px);
-  background: var(--product-panel, #0e1217);
+  --lg-radius: var(--product-radius, 8px);
+  border-radius: var(--lg-radius);
+  /* Functional glass (Liquid Glass rollout): persistent top-of-page context bar -- this is
+     toolbar chrome, not content. One backdrop-filter for the whole region; nested controls use
+     the thin, no-blur treatment (see .tenant-bar input below and S9.1 Backdrop Root). */
+  background: var(--lg-variant-regular-veil, var(--product-panel, #0e1217));
+  -webkit-backdrop-filter: blur(var(--lg-variant-regular-blur, var(--lg-blur, 20px))) saturate(var(--lg-variant-regular-saturate, var(--lg-saturate, 1.8)));
+  backdrop-filter: blur(var(--lg-variant-regular-blur, var(--lg-blur, 20px))) saturate(var(--lg-variant-regular-saturate, var(--lg-saturate, 1.8)));
+  box-shadow: inset 0 1px 0 var(--lg-specular, rgba(255, 255, 255, 0.08)), 0 8px 24px var(--lg-ambient, rgba(0, 0, 0, 0.28));
+  isolation: isolate;
 }
 
 .tenant-bar label {
@@ -58,7 +66,8 @@
   min-width: 180px;
   min-height: 40px;
   padding: 8px 11px;
-  border-radius: 6px;
+  /* Concentricity (S4): child radius = container radius - inset. */
+  border-radius: calc(var(--lg-radius, var(--product-radius, 8px)) - var(--lg-concentric-inset, 4px));
   border: 1px solid var(--product-line-strong, rgba(255, 255, 255, 0.18));
   background: var(--product-input-bg, #101216);
   color: var(--product-text, #f2f2f2);
@@ -185,6 +194,11 @@
 }
 .step > summary::-webkit-details-marker { display: none; }
 .step > summary:hover { background: var(--product-hover-tint, rgba(255, 255, 255, 0.05)); }
+/* S7.1: every custom button needs an explicit press state, not just :hover (which fails for touch
+   and keyboard activation). Not glassed: this disclosure sits over the same static panel it's
+   part of, not over independently-scrolling content, so a backdrop-filter here would have nothing
+   to blur -- see console.css glass-rollout notes. */
+.step > summary:active { background: var(--product-hover-tint, rgba(255, 255, 255, 0.09)); }
 .step > summary:focus-visible {
   outline: 3px solid var(--product-cyan, #55ddff);
   outline-offset: -3px;
@@ -326,11 +340,25 @@
 .btn:disabled { opacity: 0.45; cursor: not-allowed; }
 
 .btn-primary {
-  background: var(--product-signal, #e6ff63);
-  border-color: var(--product-signal, #e6ff63);
+  /* Primary role (S7.3): the single reserved tint for this view (S7.2/S8) -- only a Primary-role
+     button may use --lg-tint-reserved. Aliases --product-signal, so this is value-identical. */
+  background: var(--lg-tint-reserved, var(--product-signal, #e6ff63));
+  border-color: var(--lg-tint-reserved, var(--product-signal, #e6ff63));
   color: var(--product-black, #050608);
 }
-.btn-primary:hover:not(:disabled) { filter: brightness(1.08); background: var(--product-signal, #e6ff63); }
+.btn-primary:hover:not(:disabled) { filter: brightness(1.08); background: var(--lg-tint-reserved, var(--product-signal, #e6ff63)); }
+.btn-primary:active:not(:disabled) { filter: brightness(0.96); }
+
+/* Destructive role (S7.3): "Don't assign the primary role to a button that performs a destructive
+   action... assign primary to nondestructive buttons." Delete/remove/purge confirms use this,
+   never --lg-tint-reserved or --product-signal, regardless of which button is most likely chosen. */
+.btn-danger {
+  background: var(--product-danger, #ff756f);
+  border-color: var(--product-danger, #ff756f);
+  color: var(--product-black, #050608);
+}
+.btn-danger:hover:not(:disabled) { filter: brightness(1.08); background: var(--product-danger, #ff756f); }
+.btn-danger:active:not(:disabled) { filter: brightness(0.92); }
 
 .btn-row {
   display: flex;
@@ -494,8 +522,17 @@
 
 @media (prefers-reduced-motion: reduce) {
   .step-chevron,
-  .btn { transition: none; }
-  .btn:active:not(:disabled) { transform: none; }
+  .btn,
+  .btn-primary,
+  .btn-danger,
+  .attention-item,
+  .tab,
+  .signin-modes button { transition: none; }
+  .btn:active:not(:disabled),
+  .attention-item:active { transform: none; }
+  /* S10: a backdrop-filter transition (blur radius changing over time) must never be used,
+     reduced-motion or not -- none of this file's glass regions animate blur, so there is nothing
+     to strip here beyond the transform/color transitions above. */
 }
 
 /* ---------- knowledge base page ---------- */
@@ -545,6 +582,8 @@
   box-shadow: inset 2px 0 0 var(--product-signal, #e6ff63);
 }
 .kb-row:focus-visible { outline: 3px solid var(--product-cyan, #55ddff); outline-offset: 2px; }
+/* S7.1 press state -- content-layer row (KB record list), so no glass, just a neutral tint. */
+.kb-row:active { background: var(--product-hover-tint, rgba(255, 255, 255, 0.09)); }
 
 .kb-create { margin-top: 12px; }
 .kb-create .field { margin-bottom: 10px; }
@@ -663,8 +702,14 @@
   gap: 10px;
   padding: 14px 16px;
   border: 1px solid var(--product-line, rgba(255, 255, 255, 0.12));
-  border-radius: var(--product-radius, 8px);
-  background: var(--product-panel, #0e1217);
+  --lg-radius: var(--product-radius, 8px);
+  border-radius: var(--lg-radius);
+  /* Functional glass: this strip sits above tab content like a toolbar. */
+  background: var(--lg-variant-regular-veil, var(--product-panel, #0e1217));
+  -webkit-backdrop-filter: blur(var(--lg-variant-regular-blur, var(--lg-blur, 20px))) saturate(var(--lg-variant-regular-saturate, var(--lg-saturate, 1.8)));
+  backdrop-filter: blur(var(--lg-variant-regular-blur, var(--lg-blur, 20px))) saturate(var(--lg-variant-regular-saturate, var(--lg-saturate, 1.8)));
+  box-shadow: inset 0 1px 0 var(--lg-specular, rgba(255, 255, 255, 0.08)), 0 8px 24px var(--lg-ambient, rgba(0, 0, 0, 0.28));
+  isolation: isolate;
 }
 
 .attention-title {
@@ -690,15 +735,20 @@
   align-items: baseline;
   gap: 8px;
   padding: 9px 14px;
-  border-radius: 8px;
-  border: 1px solid var(--product-line-strong, rgba(255, 255, 255, 0.18));
-  background: var(--product-panel-raised, #131920);
+  min-height: 44px;
+  /* Concentricity (S4), relative to the .attention glass region. */
+  border-radius: calc(var(--lg-radius, var(--product-radius, 8px)) - var(--lg-concentric-inset, 4px));
+  /* Anti glass-on-glass (S7.4): this button already lives inside the .attention glass region, so
+     it gets the thin, no-blur fill/border rather than its own backdrop-filter. */
+  border: 1px solid var(--lg-button-thin-border, var(--product-line-strong, rgba(255, 255, 255, 0.18)));
+  background: var(--lg-button-thin-fill, var(--product-panel-raised, #131920));
   cursor: pointer;
   font: inherit;
   color: var(--product-text, #f4f7f6);
   transition: border-color 0.15s ease, background 0.15s ease;
 }
 .attention-item:hover { background: var(--product-hover-tint, rgba(255, 255, 255, 0.07)); }
+.attention-item:active { background: var(--product-hover-tint, rgba(255, 255, 255, 0.09)); transform: scale(0.98); }
 .attention-item:focus-visible { outline: 3px solid var(--product-cyan, #55ddff); outline-offset: 2px; }
 .attention-item.is-warn { border-color: color-mix(in srgb, var(--product-amber, #ffb340) 45%, transparent); }
 .attention-item.is-bad { border-color: color-mix(in srgb, var(--product-danger, #ff756f) 45%, transparent); }
@@ -718,13 +768,25 @@
 .tabs {
   display: flex;
   gap: 4px;
+  padding: 0 6px;
   border-bottom: 1px solid var(--product-line, rgba(255, 255, 255, 0.12));
+  --lg-radius: var(--product-radius, 8px);
+  border-radius: var(--lg-radius) var(--lg-radius) 0 0;
+  /* Functional glass: tab-bar chrome above the working tab-panel content. Kept near-neutral per
+     Toolbars HIG ("reduce the use of toolbar backgrounds and tinted controls") -- the veil is the
+     same regular-variant one every other toolbar region in this file uses, not a tint. */
+  background: var(--lg-variant-regular-veil, var(--product-panel, #0e1217));
+  -webkit-backdrop-filter: blur(var(--lg-variant-regular-blur, var(--lg-blur, 20px))) saturate(var(--lg-variant-regular-saturate, var(--lg-saturate, 1.8)));
+  backdrop-filter: blur(var(--lg-variant-regular-blur, var(--lg-blur, 20px))) saturate(var(--lg-variant-regular-saturate, var(--lg-saturate, 1.8)));
+  isolation: isolate;
 }
 
 .tab {
   padding: 10px 16px;
   min-height: 44px;
   border: none;
+  /* Concentricity (S4), relative to .tabs. */
+  border-radius: calc(var(--lg-radius, var(--product-radius, 8px)) - var(--lg-concentric-inset, 4px)) calc(var(--lg-radius, var(--product-radius, 8px)) - var(--lg-concentric-inset, 4px)) 0 0;
   background: transparent;
   color: var(--product-muted, #8c99a2);
   font: inherit;
@@ -733,8 +795,14 @@
   cursor: pointer;
   border-bottom: 2px solid transparent;
   margin-bottom: -1px;
+  transition: background 0.15s ease, color 0.15s ease;
 }
-.tab:hover { color: var(--product-text, #f4f7f6); }
+/* Keep text-labeled tabs visually separated so labels never run together (Toolbars HIG). */
+.tab + .tab { margin-left: 2px; }
+/* Anti glass-on-glass (S7.4): thin fill on hover/active, never a backdrop-filter of its own --
+   .tabs already owns the one backdrop-filter for this region. */
+.tab:hover { color: var(--product-text, #f4f7f6); background: var(--lg-button-thin-fill, var(--product-hover-tint, rgba(255, 255, 255, 0.05))); }
+.tab:active { background: var(--product-hover-tint, rgba(255, 255, 255, 0.09)); }
 .tab.is-active {
   color: var(--product-text, #f4f7f6);
   border-bottom-color: var(--product-signal, #e6ff63);
@@ -1114,10 +1182,17 @@
   display: grid;
   gap: 3px;
   padding: 11px 13px;
+  min-height: 44px;
   text-align: left;
   border: 1px solid var(--product-line, rgba(255, 255, 255, 0.12));
-  border-radius: 8px;
-  background: var(--product-black, #050608);
+  border-radius: var(--product-radius, 8px);
+  /* Functional glass (S7.4): this selector button has no glass ancestor in this layout -- it's
+     floating directly over page content, so it earns its own Regular-variant glass rather than
+     the thin/nested treatment. Each button is its own backdrop-filter region (siblings, not
+     nested), so this still respects the one-backdrop-filter-per-region rule (S9.1). */
+  background: var(--lg-variant-regular-veil, var(--product-black, #050608));
+  -webkit-backdrop-filter: blur(var(--lg-variant-regular-blur, var(--lg-blur, 20px))) saturate(var(--lg-variant-regular-saturate, var(--lg-saturate, 1.8)));
+  backdrop-filter: blur(var(--lg-variant-regular-blur, var(--lg-blur, 20px))) saturate(var(--lg-variant-regular-saturate, var(--lg-saturate, 1.8)));
   color: var(--product-muted, #8c99a2);
   cursor: pointer;
   transition: border-color 0.15s ease, color 0.15s ease, background 0.15s ease;
@@ -1125,9 +1200,14 @@
 .signin-modes button strong { font-size: 0.86rem; font-weight: 600; }
 .signin-modes button small { font-size: 0.74rem; }
 .signin-modes button:hover { border-color: var(--product-line-strong, rgba(255, 255, 255, 0.24)); }
+.signin-modes button:active { background: var(--product-hover-tint, rgba(255, 255, 255, 0.09)); }
+/* Dark Mode HIG / S8.1: transparency belongs only to the neutral state. Once selection uses
+   color, the surface sheds translucency and firms up rather than keeping the resting alpha. */
 .signin-modes button[aria-selected="true"] {
   border-color: var(--product-signal, #e6ff63);
   background: rgba(230, 255, 99, 0.06);
+  backdrop-filter: none;
+  -webkit-backdrop-filter: none;
   color: var(--product-text, #e8edf2);
 }
 .signin-modes button:focus-visible {
@@ -1294,4 +1374,36 @@
   max-height: 260px;
   overflow-y: auto;
   margin: 10px 0 0;
+}
+
+/* ---------- liquid glass: accessibility fallbacks for this file's glass regions ----------
+   The --lg-* tokens consumed above (defined in authenticated-theme.css) already degrade under
+   these same conditions at the token level. These component-level rules are additional,
+   self-contained insurance so every glass surface this file defines computes to a literal
+   `backdrop-filter: none` (not just blur(0)) under reduced transparency and forced colors, and
+   gets a firmer, more visible border under increased contrast -- independent of how any other
+   file's tokens resolve. Scoped only to the glass regions/controls added above; every
+   content-layer selector in this file (tables, transcript, KB records, forms, DLT/onboarding
+   cards, etc.) has no backdrop-filter to begin with and needs no fallback here. */
+@media (prefers-reduced-transparency: reduce), (forced-colors: active) {
+  .tenant-bar,
+  .attention,
+  .tabs,
+  .signin-modes button {
+    backdrop-filter: none;
+    -webkit-backdrop-filter: none;
+  }
+}
+
+@media (prefers-contrast: more) {
+  .tenant-bar,
+  .attention,
+  .tabs {
+    border-color: var(--product-line-strong, rgba(255, 255, 255, 0.32));
+  }
+  .attention-item,
+  .signin-modes button {
+    border-width: 1px;
+    border-color: var(--product-line-strong, rgba(255, 255, 255, 0.32));
+  }
 }
