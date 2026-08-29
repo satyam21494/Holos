@@ -2,6 +2,15 @@ apiVersion: kustomize.config.k8s.io/v1beta1
 kind: Kustomization
 resources:
   - ../../base
+  # oci-secret-store.yaml / oci-external-secret.yaml are deliberately NOT listed here by
+  # default -- unlike delete-aws-*.yaml below (a build-time removal, needs nothing installed
+  # in the cluster), adding real SecretStore/ExternalSecret resources means `kubectl apply -k`
+  # requires the External Secrets Operator CRDs to already exist, which was verified by
+  # actually building this overlay with `kubectl kustomize` and is a real prerequisite this
+  # overlay didn't have before. Add both files to this list only once ESO is installed and
+  # `enable_vault_secrets = true` has been applied (see infra/oci/README.md's "Vault-backed
+  # secrets" section) -- until then, infra/oci/deploy.sh's existing direct-Secret-creation path
+  # keeps working exactly as it does today.
 patches:
   - path: configmap-patch.yaml
   - path: service-patch.yaml

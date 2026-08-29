@@ -49,3 +49,12 @@ output "managed_redis_primary_endpoint" {
 output "cluster_autoscaler_addon_state" {
   value = try(oci_containerengine_addon.cluster_autoscaler[0].state, null)
 }
+
+output "vault_id" {
+  value = try(oci_kms_vault.secrets[0].id, null)
+}
+
+output "vault_secret_name" {
+  description = "The value infra/k8s/overlays/oci-prod/oci-external-secret.yaml's dataFrom.extract.key must match -- ExternalSecret references OCI Vault secrets by name, not OCID (the same 'keep the key aligned with Terraform output' discipline infra/k8s/base's own AWS README already documents)."
+  value       = try(oci_vault_secret.app_runtime[0].secret_name, null)
+}

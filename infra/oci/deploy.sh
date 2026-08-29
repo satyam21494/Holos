@@ -30,6 +30,11 @@ kubectl -n bank-voice-agent create secret tls bank-voice-agent-tls \
   --key="$runtime_dir/tls.key" \
   --dry-run=client -o yaml | kubectl apply -f -
 
+# Once infra/oci/terraform's enable_vault_secrets = true is applied and
+# infra/k8s/overlays/oci-prod's ExternalSecret is wired in (see infra/oci/README.md's
+# "Vault-backed secrets" section), External Secrets Operator owns bank-voice-agent-secrets
+# instead -- this block becomes redundant and should be removed, not left running alongside it;
+# both writing the same Secret name is a real ownership conflict, not just duplicate work.
 runtime_env="$runtime_dir/runtime.env"
 : > "$runtime_env"
 for name in \
