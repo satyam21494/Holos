@@ -1,6 +1,7 @@
 package com.holos.provider.datasource;
 
 import jakarta.persistence.Column;
+import jakarta.persistence.Convert;
 import jakarta.persistence.Entity;
 import jakarta.persistence.EnumType;
 import jakarta.persistence.Enumerated;
@@ -10,9 +11,14 @@ import jakarta.persistence.Id;
 import jakarta.persistence.PrePersist;
 import jakarta.persistence.Table;
 import jakarta.persistence.UniqueConstraint;
+import com.holos.provider.telephony.EncryptedCredentialConverter;
 import java.time.Instant;
 import java.util.Objects;
 
+/** {@link #accessToken}/{@link #secondaryCredential} are encrypted at rest via
+ * {@link EncryptedCredentialConverter} -- see {@code com.holos.provider.crm.CrmConnection}'s own
+ * javadoc for the full story (V49's own comment named this table as an explicit pre-launch gap,
+ * closed by V54). */
 @Entity
 @Table(name = "data_source_connection", uniqueConstraints = @UniqueConstraint(name = "uk_data_source_tenant_name", columnNames = {"tenant_id", "name"}))
 public class DataSourceConnection {
@@ -27,8 +33,10 @@ public class DataSourceConnection {
     @Column(nullable = false, length = 30)
     private DataSourceProvider provider;
     @Column(name = "access_token", nullable = false, length = 4000)
+    @Convert(converter = EncryptedCredentialConverter.class)
     private String accessToken;
     @Column(name = "secondary_credential", length = 1000)
+    @Convert(converter = EncryptedCredentialConverter.class)
     private String secondaryCredential;
     @Column(name = "api_domain", length = 1000)
     private String apiDomain;

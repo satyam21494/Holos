@@ -15,10 +15,17 @@ import javax.crypto.spec.SecretKeySpec;
  * deliberate difference: this one fails closed. That converter silently stores plaintext when its
  * key is unset (a named, accepted gap for transcripts -- see
  * {@code docs/dpdp-cert-in-readiness.md}) — copying that behavior for a real third-party API
- * secret (a tenant's own Twilio auth token or Exotel API key) would be a materially worse gap: a
- * misconfigured deployment would silently persist live vendor credentials in plaintext rather than
- * refusing to start. A dedicated key ({@code PROVIDER_CREDENTIAL_ENCRYPTION_KEY}, not the
- * transcript one) so rotating one does not require rotating the other.
+ * secret would be a materially worse gap: a misconfigured deployment would silently persist live
+ * vendor credentials in plaintext rather than refusing to start. A dedicated key
+ * ({@code PROVIDER_CREDENTIAL_ENCRYPTION_KEY}, not the transcript one) so rotating one does not
+ * require rotating the other.
+ *
+ * <p>Despite living in this package, not telephony-specific -- originally written for
+ * {@code TenantTelephonyCredential}'s own Twilio/Exotel/Plivo secrets, this converter is reused
+ * as-is (imported across packages, not duplicated) for every other tenant-provided third-party
+ * credential this codebase stores: {@code com.holos.provider.crm.CrmConnection},
+ * {@code com.holos.provider.calendar.CalendarConnection}, and
+ * {@code com.holos.provider.datasource.DataSourceConnection} (V54).
  */
 @Converter
 public class EncryptedCredentialConverter implements AttributeConverter<String, String> {
