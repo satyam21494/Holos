@@ -54,7 +54,7 @@ class TenantDltRegistrationServiceTest {
 
         verify(credentialService).connectPlatformManagedExotel(
                 eq("acme-dlt"), eq("ACMEUT"), eq("PE12345"), eq("TPL98765"));
-        verify(credentialService, never()).connect(any(), any(), any(), any(), any(), any(), any(), any(), any(), any());
+        verify(credentialService, never()).connect(any(), any(), any(), any(), any(), any(), any(), any(), any(), any(), any(), any());
         assertThat(result.getStatus()).isEqualTo(DltRegistrationStatus.ACTIVE);
     }
 
@@ -62,14 +62,15 @@ class TenantDltRegistrationServiceTest {
     void activatingWithAnExotelAccountSuppliedUsesTheTenantProvidedPathInstead() {
         TenantDltRegistration registration = readyToActivate();
         when(repository.findByTenantId("acme-dlt")).thenReturn(Optional.of(registration));
-        when(credentialService.connect(any(), any(), any(), any(), any(), any(), any(), any(), any(), any()))
+        when(credentialService.connect(any(), any(), any(), any(), any(), any(), any(), any(), any(), any(), any(), any()))
                 .thenReturn(mock(TenantTelephonyCredential.class));
 
         service.activate("acme-dlt", "EXtenant", "tenant-key", "tenant-token", "api.in.exotel.com");
 
         verify(credentialService).connect(
                 eq("acme-dlt"), eq(TelephonyCredentialProvider.EXOTEL), eq("EXtenant"), eq("tenant-token"),
-                eq("tenant-key"), eq(null), eq("api.in.exotel.com"), eq("ACMEUT"), eq("PE12345"), eq("TPL98765"));
+                eq("tenant-key"), eq(null), eq("api.in.exotel.com"), eq("ACMEUT"), eq("PE12345"), eq("TPL98765"),
+                eq(null), eq("dlt-registration"));
         verify(credentialService, never()).connectPlatformManagedExotel(any(), any(), any(), any());
     }
 
@@ -86,7 +87,7 @@ class TenantDltRegistrationServiceTest {
         verify(credentialService).connectPlatformManagedKaleyra(
                 eq("acme-dlt"), eq("ACMEUT"), eq("PE12345"), eq("TPL98765"));
         verify(credentialService, never()).connectPlatformManagedExotel(any(), any(), any(), any());
-        verify(credentialService, never()).connect(any(), any(), any(), any(), any(), any(), any(), any(), any(), any());
+        verify(credentialService, never()).connect(any(), any(), any(), any(), any(), any(), any(), any(), any(), any(), any(), any());
         assertThat(result.getStatus()).isEqualTo(DltRegistrationStatus.ACTIVE);
     }
 
@@ -94,14 +95,15 @@ class TenantDltRegistrationServiceTest {
     void activatingAgainstKaleyraWithAnAccountSuppliedUsesTheTenantProvidedPathInstead() {
         TenantDltRegistration registration = readyToActivate();
         when(repository.findByTenantId("acme-dlt")).thenReturn(Optional.of(registration));
-        when(credentialService.connect(any(), any(), any(), any(), any(), any(), any(), any(), any(), any()))
+        when(credentialService.connect(any(), any(), any(), any(), any(), any(), any(), any(), any(), any(), any(), any()))
                 .thenReturn(mock(TenantTelephonyCredential.class));
 
         service.activate("acme-dlt", TelephonyCredentialProvider.KALEYRA, "KLtenant", "tenant-apikey", null, "api.in.kaleyra.io");
 
         verify(credentialService).connect(
                 eq("acme-dlt"), eq(TelephonyCredentialProvider.KALEYRA), eq("KLtenant"), eq("tenant-apikey"),
-                eq(null), eq(null), eq("api.in.kaleyra.io"), eq("ACMEUT"), eq("PE12345"), eq("TPL98765"));
+                eq(null), eq(null), eq("api.in.kaleyra.io"), eq("ACMEUT"), eq("PE12345"), eq("TPL98765"),
+                eq(null), eq("dlt-registration"));
         verify(credentialService, never()).connectPlatformManagedKaleyra(any(), any(), any(), any());
     }
 

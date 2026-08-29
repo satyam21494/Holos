@@ -9,6 +9,7 @@ import java.time.Instant;
 import java.util.List;
 import org.springframework.http.HttpStatus;
 import org.springframework.security.access.prepost.PreAuthorize;
+import org.springframework.security.core.Authentication;
 import org.springframework.web.bind.annotation.DeleteMapping;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
@@ -31,11 +32,13 @@ public class CalendarController {
         this.connections = connections; this.router = router;
     }
     @PutMapping("/connection")
-    public CalendarConnectionResponse connect(@PathVariable String tenantId, @RequestBody ConnectCalendarRequest request) {
+    public CalendarConnectionResponse connect(
+            @PathVariable String tenantId, @RequestBody ConnectCalendarRequest request, Authentication authentication
+    ) {
         if (request.provider() == null || request.accessToken() == null || request.accessToken().isBlank())
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "provider and accessToken are required");
         return CalendarConnectionResponse.from(connections.connect(tenantId, request.provider(), request.accessToken(),
-                request.secondaryCredential(), request.apiDomain()));
+                request.secondaryCredential(), request.apiDomain(), authentication, request.rotatedBy()));
     }
     @GetMapping("/connection")
     public CalendarConnectionResponse connection(@PathVariable String tenantId) {

@@ -15,7 +15,9 @@ public record TenantTelephonyCredentialResponse(
         String subdomain,
         String smsSenderId,
         boolean enabled,
-        Instant createdAt
+        Instant createdAt,
+        Instant rotatedAt,
+        String rotatedBy
 ) {
 
     public static TenantTelephonyCredentialResponse from(TenantTelephonyCredential credential) {
@@ -29,7 +31,9 @@ public record TenantTelephonyCredentialResponse(
                 credential.getSubdomain(),
                 credential.getSmsSenderId(),
                 credential.isEnabled(),
-                credential.getCreatedAt()
+                credential.getCreatedAt(),
+                credential.getRotatedAt(),
+                credential.getRotatedBy()
         );
     }
 

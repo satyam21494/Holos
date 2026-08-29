@@ -2,9 +2,12 @@ package com.holos.provider.datasource;
 
 import com.holos.events.DomainEvent;
 import com.holos.events.EventPublisher;
+import com.holos.security.AuthenticatedActor;
 import jakarta.persistence.EntityNotFoundException;
+import java.time.Instant;
 import java.util.List;
 import java.util.Map;
+import org.springframework.security.core.Authentication;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -16,14 +19,23 @@ public class DataSourceConnectionService {
         this.repository = repository; this.events = events;
     }
     @Transactional
-    public DataSourceConnection connect(String tenantId, String name, ConnectDataSourceRequest request) {
+    public DataSourceConnection connect(
+            String tenantId, String name, ConnectDataSourceRequest request, Authentication authentication
+    ) {
         validateName(name);
         if (request.provider() == null || request.accessToken() == null || request.accessToken().isBlank())
             throw new IllegalArgumentException("provider and accessToken are required");
-        repository.findByTenantIdAndName(tenantId, name).ifPresent(existing -> { repository.delete(existing); repository.flush(); });
-        DataSourceConnection saved = repository.save(new DataSourceConnection(tenantId, name.trim(), request.provider(),
+        DataSourceConnection replacement = new DataSourceConnection(tenantId, name.trim(), request.provider(),
                 request.accessToken(), request.secondaryCredential(), request.apiDomain(), request.configurationJson(),
-                request.readOnly() == null || request.readOnly()));
+                request.readOnly() == null || request.readOnly());
+        Instant now = Instant.now();
+        repository.findByTenantIdAndName(tenantId, name).ifPresent(existing -> {
+            replacement.preserveOriginalCreatedAt(existing.getCreatedAt());
+            replacement.markRotated(now, AuthenticatedActor.resolve(authentication, request.rotatedBy()));
+            repository.delete(existing);
+            repository.flush();
+        });
+        DataSourceConnection saved = repository.save(replacement);
         events.publish(DomainEvent.forTenant("datasource.connection.created", name, tenantId,
                 Map.of("name", name.trim(), "provider", request.provider().name())));
         return saved;

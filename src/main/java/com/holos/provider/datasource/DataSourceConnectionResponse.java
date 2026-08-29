@@ -9,12 +9,15 @@ public record DataSourceConnectionResponse(
         String apiDomain,
         boolean readOnly,
         boolean enabled,
-        Instant createdAt
+        Instant createdAt,
+        Instant rotatedAt,
+        String rotatedBy
 ) {
     public static DataSourceConnectionResponse from(DataSourceConnection connection) {
         return new DataSourceConnectionResponse(connection.getName(), connection.getProvider(),
                 mask(connection.getAccessToken()), connection.getApiDomain(), connection.isReadOnly(),
-                connection.isEnabled(), connection.getCreatedAt());
+                connection.isEnabled(), connection.getCreatedAt(),
+                connection.getRotatedAt(), connection.getRotatedBy());
     }
     private static String mask(String token) {
         if (token == null || token.length() <= 4) return "****";

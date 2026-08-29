@@ -30,7 +30,7 @@ class CrmApiTest {
     void connectingReturnsAMaskedAccessTokenNeverTheRealOne() throws Exception {
         String tenant = "crm-api-connect";
         ConnectCrmRequest request = new ConnectCrmRequest(
-                CrmProvider.ZOHO, "abcdefgh1234", null, "https://www.zohoapis.in", null);
+                CrmProvider.ZOHO, "abcdefgh1234", null, "https://www.zohoapis.in", null, null);
 
         mockMvc.perform(put("/api/v1/tenants/" + tenant + "/crm/connection")
                         .contentType(MediaType.APPLICATION_JSON)
@@ -47,18 +47,46 @@ class CrmApiTest {
         mockMvc.perform(put("/api/v1/tenants/" + tenant + "/crm/connection")
                         .contentType(MediaType.APPLICATION_JSON)
                         .content(objectMapper.writeValueAsString(
-                                new ConnectCrmRequest(CrmProvider.ZOHO, "zoho-token", null, "https://www.zohoapis.in", null))))
+                                new ConnectCrmRequest(CrmProvider.ZOHO, "zoho-token", null, "https://www.zohoapis.in", null, null))))
                 .andExpect(status().isOk());
 
         mockMvc.perform(put("/api/v1/tenants/" + tenant + "/crm/connection")
                         .contentType(MediaType.APPLICATION_JSON)
                         .content(objectMapper.writeValueAsString(
-                                new ConnectCrmRequest(CrmProvider.HUBSPOT, "hubspot-token", null, null, null))))
+                                new ConnectCrmRequest(CrmProvider.HUBSPOT, "hubspot-token", null, null, null, null))))
                 .andExpect(status().isOk());
 
         mockMvc.perform(get("/api/v1/tenants/" + tenant + "/crm/connection"))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.provider", is("HUBSPOT")));
+    }
+
+    // C4 (docs/production-launch-roadmap.md): a real rotation audit trail -- the same "replace"
+    // pattern proven for TenantTelephonyCredential (TenantTelephonyCredentialApiTest), applied
+    // here too, since CrmConnectionService's own reconnect path had the identical gap.
+
+    @Test
+    void reconnectingStampsWhoAndWhenAndPreservesWhenFirstConnected() throws Exception {
+        String tenant = "crm-api-rotation-audit";
+        String firstResponse = mockMvc.perform(put("/api/v1/tenants/" + tenant + "/crm/connection")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(objectMapper.writeValueAsString(
+                                new ConnectCrmRequest(CrmProvider.ZOHO, "zoho-original", null,
+                                        "https://www.zohoapis.in", null, null))))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.rotatedAt").doesNotExist())
+                .andReturn().getResponse().getContentAsString();
+        String originalCreatedAt = objectMapper.readTree(firstResponse).path("createdAt").asText();
+
+        mockMvc.perform(put("/api/v1/tenants/" + tenant + "/crm/connection")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(objectMapper.writeValueAsString(
+                                new ConnectCrmRequest(CrmProvider.ZOHO, "zoho-rotated", null,
+                                        "https://www.zohoapis.in", null, "ops-priya"))))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.rotatedAt").exists())
+                .andExpect(jsonPath("$.rotatedBy", is("ops-priya")))
+                .andExpect(jsonPath("$.createdAt", is(originalCreatedAt)));
     }
 
     @Test
@@ -79,7 +107,7 @@ class CrmApiTest {
         mockMvc.perform(put("/api/v1/tenants/" + tenant + "/crm/connection")
                         .contentType(MediaType.APPLICATION_JSON)
                         .content(objectMapper.writeValueAsString(
-                                new ConnectCrmRequest(CrmProvider.SALESFORCE, "sf-token", "Phone_Number__c", "https://acme.my.salesforce.com", null))))
+                                new ConnectCrmRequest(CrmProvider.SALESFORCE, "sf-token", "Phone_Number__c", "https://acme.my.salesforce.com", null, null))))
                 .andExpect(status().isOk());
 
         mockMvc.perform(get("/api/v1/tenants/" + tenant + "/crm/connection"))

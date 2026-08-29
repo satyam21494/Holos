@@ -12,7 +12,9 @@ public record CrmConnectionResponse(
         String apiDomain,
         String activityConfig,
         boolean enabled,
-        Instant createdAt
+        Instant createdAt,
+        Instant rotatedAt,
+        String rotatedBy
 ) {
 
     public static CrmConnectionResponse from(CrmConnection connection) {
@@ -22,7 +24,9 @@ public record CrmConnectionResponse(
                 connection.getApiDomain(),
                 connection.getActivityConfig(),
                 connection.isEnabled(),
-                connection.getCreatedAt()
+                connection.getCreatedAt(),
+                connection.getRotatedAt(),
+                connection.getRotatedBy()
         );
     }
 

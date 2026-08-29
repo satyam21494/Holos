@@ -1,9 +1,12 @@
 package com.holos.provider.telephony;
 
 import com.holos.config.AgentProperties;
+import com.holos.security.AuthenticatedActor;
 import jakarta.persistence.EntityNotFoundException;
+import java.time.Instant;
 import java.util.List;
 import java.util.Optional;
+import org.springframework.security.core.Authentication;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -46,7 +49,9 @@ public class TenantTelephonyCredentialService {
             String subdomain,
             String smsSenderId,
             String smsDltEntityId,
-            String smsDltTemplateId
+            String smsDltTemplateId,
+            Authentication authentication,
+            String rotatedByFallback
     ) {
         // Checked before building the entity so a missing PROVIDER_CREDENTIAL_ENCRYPTION_KEY is
         // reported as itself. Left to the JPA converter it becomes a JpaSystemException and reaches
@@ -56,7 +61,7 @@ public class TenantTelephonyCredentialService {
                 tenantId, provider, accountSid, authToken, apiKey, fromNumber,
                 resolveSubdomain(provider, subdomain), smsSenderId, smsDltEntityId, smsDltTemplateId,
                 TelephonyCredentialSource.TENANT_PROVIDED
-        ));
+        ), AuthenticatedActor.resolve(authentication, rotatedByFallback));
     }
 
     /** The "zero burden on the tenant" path: creates a real Twilio Subaccount under the
@@ -75,7 +80,7 @@ public class TenantTelephonyCredentialService {
                 tenantId, TelephonyCredentialProvider.TWILIO, subaccount.sid(), subaccount.authToken(),
                 null, null, null, null, null, null,
                 TelephonyCredentialSource.PLATFORM_MANAGED_SUBACCOUNT
-        ));
+        ), "platform");
     }
 
     /** The India equivalent of {@link #provisionTwilioSubaccount}, reached only through
@@ -96,7 +101,7 @@ public class TenantTelephonyCredentialService {
                 platformExotel.getAccountSid(), platformExotel.getApiToken(), platformExotel.getApiKey(),
                 null, platformExotel.getSubdomain(), smsSenderId, smsDltEntityId, smsDltTemplateId,
                 TelephonyCredentialSource.PLATFORM_MANAGED_SUBACCOUNT
-        ));
+        ), "platform");
     }
 
     /** The Plivo equivalent of {@link #provisionTwilioSubaccount}: creates a real Plivo Subaccount
@@ -113,7 +118,7 @@ public class TenantTelephonyCredentialService {
                 tenantId, TelephonyCredentialProvider.PLIVO, subaccount.authId(), subaccount.authToken(),
                 null, null, null, null, null, null,
                 TelephonyCredentialSource.PLATFORM_MANAGED_SUBACCOUNT
-        ));
+        ), "platform");
     }
 
     /** The Kaleyra equivalent of {@link #connectPlatformManagedExotel}: uses the platform's own
@@ -133,7 +138,7 @@ public class TenantTelephonyCredentialService {
                 platformKaleyra.getSid(), platformKaleyra.getApiKey(), null,
                 null, platformKaleyra.getDomain(), smsSenderId, smsDltEntityId, smsDltTemplateId,
                 TelephonyCredentialSource.PLATFORM_MANAGED_SUBACCOUNT
-        ));
+        ), "platform");
     }
 
     public Optional<TenantTelephonyCredential> find(String tenantId, TelephonyCredentialProvider provider) {
@@ -153,9 +158,15 @@ public class TenantTelephonyCredentialService {
     }
 
     private TenantTelephonyCredential replace(
-            String tenantId, TelephonyCredentialProvider provider, TenantTelephonyCredential replacement
+            String tenantId, TelephonyCredentialProvider provider, TenantTelephonyCredential replacement,
+            String actor
     ) {
+        Instant now = Instant.now();
         repository.findByTenantIdAndProvider(tenantId, provider).ifPresent(existing -> {
+            // C4: a real rotation, not just a fresh connect -- preserve when this credential was
+            // first connected and stamp who/when just rotated it, before the old row is gone.
+            replacement.preserveOriginalCreatedAt(existing.getCreatedAt());
+            replacement.markRotated(now, actor);
             repository.delete(existing);
             repository.flush();
         });

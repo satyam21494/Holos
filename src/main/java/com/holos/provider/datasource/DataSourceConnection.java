@@ -49,6 +49,12 @@ public class DataSourceConnection {
     @Column(name = "created_at", nullable = false, updatable = false)
     private Instant createdAt;
 
+    @Column(name = "rotated_at")
+    private Instant rotatedAt;
+
+    @Column(name = "rotated_by", length = 120)
+    private String rotatedBy;
+
     protected DataSourceConnection() { }
 
     public DataSourceConnection(String tenantId, String name, DataSourceProvider provider, String accessToken,
@@ -65,7 +71,27 @@ public class DataSourceConnection {
     }
 
     @PrePersist
-    void prePersist() { createdAt = Instant.now(); }
+    void prePersist() {
+        // Only defaults when unset -- preserveOriginalCreatedAt (below) may already have set this
+        // before save() triggers the insert, and must survive it.
+        if (createdAt == null) {
+            createdAt = Instant.now();
+        }
+    }
+
+    /** C4: a real rotation audit trail. Called by {@code DataSourceConnectionService} on this new
+     * row after a prior connection of the same name existed and was replaced. */
+    void markRotated(Instant when, String actor) {
+        this.rotatedAt = Objects.requireNonNull(when, "when");
+        this.rotatedBy = actor;
+    }
+
+    /** Carries the original row's {@code createdAt} onto its replacement, so "first connected"
+     * survives a rotation instead of resetting -- see {@link #prePersist}. */
+    void preserveOriginalCreatedAt(Instant originalCreatedAt) {
+        this.createdAt = Objects.requireNonNull(originalCreatedAt, "originalCreatedAt");
+    }
+
     public Long getId() { return id; }
     public String getTenantId() { return tenantId; }
     public String getName() { return name; }
@@ -77,4 +103,6 @@ public class DataSourceConnection {
     public boolean isReadOnly() { return readOnly; }
     public boolean isEnabled() { return enabled; }
     public Instant getCreatedAt() { return createdAt; }
+    public Instant getRotatedAt() { return rotatedAt; }
+    public String getRotatedBy() { return rotatedBy; }
 }

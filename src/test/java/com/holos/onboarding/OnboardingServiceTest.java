@@ -108,7 +108,7 @@ class OnboardingServiceTest {
         assertThat(stepComplete(onboardingService.status(tenant), "carrier_connected")).isFalse();
         telephonyCredentialService.connect(
                 tenant, TelephonyCredentialProvider.TWILIO, "AC123", "token", null, "+15551234567", null,
-                null, null, null);
+                null, null, null, null, "test");
         assertThat(stepComplete(onboardingService.status(tenant), "carrier_connected")).isTrue();
 
         assertThat(stepComplete(onboardingService.status(tenant), "dlt_registered")).isFalse();

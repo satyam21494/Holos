@@ -8,13 +8,16 @@ public record CalendarConnectionResponse(
         String resource,
         String apiDomain,
         boolean enabled,
-        Instant createdAt
+        Instant createdAt,
+        Instant rotatedAt,
+        String rotatedBy
 ) {
     public static CalendarConnectionResponse from(CalendarConnection connection) {
         return new CalendarConnectionResponse(
                 connection.getProvider(), mask(connection.getAccessToken()),
                 connection.getSecondaryCredential(), connection.getApiDomain(),
-                connection.isEnabled(), connection.getCreatedAt());
+                connection.isEnabled(), connection.getCreatedAt(),
+                connection.getRotatedAt(), connection.getRotatedBy());
     }
 
     private static String mask(String token) {
