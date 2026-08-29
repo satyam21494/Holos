@@ -36,3 +36,16 @@ output "managed_postgres_endpoint" {
   description = "Copy fqdn/port into postgres_host/postgres_port (or production.env's POSTGRES_HOST/POSTGRES_PORT) once created -- Terraform provisions the db system, the app still reads its connection details from env vars, not from Terraform state directly."
   value       = try(data.oci_psql_db_system_connection_detail.postgres[0].primary_db_endpoint, null)
 }
+
+output "managed_redis_cluster_id" {
+  value = try(oci_redis_redis_cluster.cache[0].id, null)
+}
+
+output "managed_redis_primary_endpoint" {
+  description = "Copy into redis_host/production.env's REDIS_HOST once created, the same way managed_postgres_endpoint works -- REDIS_PORT stays the standard 6379 (OCI Cache doesn't expose a separate port attribute; verify against the console if that changes)."
+  value       = try(oci_redis_redis_cluster.cache[0].primary_fqdn, null)
+}
+
+output "cluster_autoscaler_addon_state" {
+  value = try(oci_containerengine_addon.cluster_autoscaler[0].state, null)
+}

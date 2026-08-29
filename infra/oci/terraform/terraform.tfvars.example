@@ -16,6 +16,10 @@ node_pool_min_size = 2
 node_pool_size     = 2
 node_pool_max_size = 5
 
+# Off by default, matching the create_managed_* opt-in pattern -- when true, keeps the node pool
+# between node_pool_min_size/node_pool_max_size above instead of fixed at node_pool_size.
+enable_cluster_autoscaler = false
+
 cluster_endpoint_public = true
 
 vcn_cidr            = "10.40.0.0/16"
@@ -42,3 +46,10 @@ redis_host                     = "replace-me"
 redis_port                     = 6379
 kafka_bootstrap_servers        = "replace-me:9092"
 stream_pool_name               = "bank-voice-agent-events"
+
+# Only consumed by managed-services.tf's oci_redis_redis_cluster resource when
+# create_managed_redis = true above. Leave redis_admin_password out of this file -- pass it as
+# TF_VAR_redis_admin_password or a CI secret, never committed here.
+redis_node_count         = 1
+redis_node_memory_in_gbs = 2
+redis_software_version   = "REDIS_7_0"

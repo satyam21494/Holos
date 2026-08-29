@@ -16,21 +16,35 @@ needed to run the platform on Oracle Kubernetes Engine (OKE).
   recovery window (see "Managed Postgres backup and recovery" below) — not
   the app's own `docker-compose.yml`/`infra/on-prem` Postgres, which is
   local-dev/self-hosted only.
-- Integration points for OCI Cache, OCI Vault, Object Storage, and OCI Logging.
+- Optional OCI Cache (Redis) cluster (`create_managed_redis`), private-
+  subnet-only, with a real password-authenticated cache user rather than an
+  open cache (see "Managed Redis" below).
+- Optional OKE Cluster Autoscaler managed add-on (`enable_cluster_autoscaler`),
+  scaling the node pool between `node_pool_min_size`/`node_pool_max_size`
+  instead of sitting fixed at `node_pool_size` (see "Cluster Autoscaler" below).
+- Integration points for OCI Vault, Object Storage, and OCI Logging.
 
-The Redis value is still an external input for now — `create_managed_redis`
-exists as a variable but nothing yet provisions OCI Cache from it, the same
-gap `create_managed_postgres` had until this pass; that remains open,
-separate follow-up work (Track B in `docs/production-launch-roadmap.md` is
-Postgres-only). Set `create_managed_postgres` to `true` once the target OCI
-shape, private endpoint design, and backup policy defaults in
-`terraform.tfvars.example` have been reviewed for the actual target region —
-`postgres_shape`'s default in particular should be checked against that
-region's real `/shapes` output before applying, shape availability varies by
-region and was not independently verified against a real OCI tenancy in this
-pass (no live OCI credentials were available to do so; the resource's schema
-was verified against the real `oracle/oci` provider via `terraform validate`
-instead).
+`create_managed_postgres`, `create_managed_redis`, and
+`enable_cluster_autoscaler` are all off by default and independently
+switchable — none require the others. Review each resource's real defaults
+in `terraform.tfvars.example` against the actual target region before the
+first apply (see each section below for exactly what to check); none of
+these were independently verified against a real OCI tenancy in this pass —
+no live OCI credentials were available to do so. Every resource's schema was
+instead verified against the real `oracle/oci` provider via
+`terraform validate`, and its argument names checked against Oracle's own
+docs and published examples before writing it — the gap this leaves is
+region-specific data (shape availability, exact engine-version strings), not
+whether the HCL itself is correct.
+
+**OCI Vault is not wired** — the real runtime secrets path today is CI
+secrets injected directly into a Kubernetes `Secret` by `deploy.sh` (see
+"OKE deployment" below), not a live pull from Vault at runtime. This is a
+real, working, but weaker pattern than Vault (rotation needs a redeploy, not
+automatic) — tracked as C2 in `docs/production-launch-roadmap.md`, genuinely
+open, larger scope than this pass (Vault resource + IAM dynamic
+group/policy for workload identity + an External Secrets Operator overlay
+for OCI, none of which exist today).
 
 ## Prerequisites
 
@@ -109,6 +123,54 @@ per-environment):
   taken from Oracle's own published example, not confirmed available in
   `ap-mumbai-1` specifically.
 
+## Managed Redis
+
+Once `create_managed_redis = true`, `managed-services.tf` provisions a real
+OCI Cache (Redis) cluster (`oci_redis_redis_cluster`) in the private subnet,
+plus a real password-authenticated cache user (`oci_redis_oci_cache_user`,
+attached via `oci_redis_redis_cluster_attach_oci_cache_user`) — not an
+unauthenticated cache. `REDIS_PASSWORD` is already a real config knob the
+app reads (`application.yml`'s `prod` profile); this gives it something real
+to authenticate against for the managed path.
+
+- The cache user's password is a **SHA-256 hex digest** of
+  `redis_admin_password`, computed by Terraform's own `sha256()` — the format
+  OCI Cache's `hashed_passwords` field requires (it's built on Redis ACL,
+  which has always used this scheme). Only the plaintext `redis_admin_password`
+  itself needs protecting (`TF_VAR_redis_admin_password` / a CI secret) — there
+  is no separate manual hashing step.
+- `redis_software_version`'s default (`REDIS_7_0`) was not independently
+  confirmed as the exact current literal OCI's API expects — Oracle's own
+  docs showed both underscore-separated (`VALKEY_7_2`) and space-separated
+  (`VALKEY 7.2`) forms in different places without resolving which is
+  authoritative. Check the OCI console or `oci redis redis-cluster-config`
+  output for the real current value before the first apply.
+- `cluster_mode` is fixed to `NONSHARDED` here (a single primary, matching
+  `redis_node_count = 1`'s Phase-1 scale) — Phase 1 doesn't need sharding,
+  and nothing in this codebase's session-cache usage pattern
+  (`agent.sessions.redis-*`) requires it either.
+
+## Cluster Autoscaler
+
+Once `enable_cluster_autoscaler = true`, `autoscaling.tf` installs the real
+OKE Cluster Autoscaler **managed add-on** (`oci_containerengine_addon`,
+`addon_name = "ClusterAutoscaler"`) — the OCI-native path, not a hand-rolled
+Helm chart or Kubernetes manifest — scaling the node pool between
+`node_pool_min_size` and `node_pool_max_size` (previously dead variables:
+`oke.tf`'s node pool only ever read `node_pool_size`, fixed).
+
+- Uses **instance-principal** authentication (`authType = "instance"`), with
+  a real `oci_identity_dynamic_group` (matching the OKE worker node
+  instances by compartment) and `oci_identity_policy` granting exactly the
+  six permissions Oracle's own Cluster Autoscaler documentation requires for
+  this mode — not the workload-identity alternative, which needs an
+  Enhanced cluster (`oci_containerengine_cluster`'s `type` field, not set in
+  this module) and a different policy shape.
+- Every argument name, IAM statement, and the `configurations` block's
+  `key`/`value` shape were checked against Oracle's own add-on documentation
+  and the provider's own `examples/container_engine/addons/main.tf` before
+  writing this — not assumed.
+
 ## OKE deployment
 
 The deployment script creates the OKE kubeconfig, TLS secret, runtime secret,
@@ -147,7 +209,8 @@ your approved deployment system:
 - OCI PostgreSQL JDBC URL and credentials.
 - OCI Cache host, port, and credentials.
 - OCI Streaming bootstrap endpoint and authentication.
-- OCI Vault-backed application secrets.
+- Every application secret `deploy.sh` reads (see "OKE deployment" above) —
+  not OCI Vault-backed today, see the Vault note under "Components".
 - TLS certificate and private key for `holos.co.in`.
 - Container registry image reference.
 
