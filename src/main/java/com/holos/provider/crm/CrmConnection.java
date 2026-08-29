@@ -1,6 +1,7 @@
 package com.holos.provider.crm;
 
 import jakarta.persistence.Column;
+import jakarta.persistence.Convert;
 import jakarta.persistence.Entity;
 import jakarta.persistence.EnumType;
 import jakarta.persistence.Enumerated;
@@ -9,6 +10,7 @@ import jakarta.persistence.GenerationType;
 import jakarta.persistence.Id;
 import jakarta.persistence.PrePersist;
 import jakarta.persistence.Table;
+import com.holos.provider.telephony.EncryptedCredentialConverter;
 import java.time.Instant;
 import java.util.Objects;
 
@@ -24,6 +26,15 @@ import java.util.Objects;
  * than an upsert-by-special-field call that would need the tenant's own CRM admin to pre-configure
  * something beyond an access token — see each client's own javadoc for why that upsert-shaped
  * alternative was deliberately not used.
+ *
+ * <p>{@link #accessToken}/{@link #secondaryCredential} are encrypted at rest via
+ * {@link EncryptedCredentialConverter} — the same fail-closed AES-256-GCM converter
+ * {@code TenantTelephonyCredential} already used, reused here rather than duplicated. Previously
+ * plaintext: the migration that created this table (V26) never applied one, an open gap this
+ * codebase's own {@code V49__ready_made_crm_calendar_and_data_source_integrations.sql} comment
+ * explicitly named ("production deployments should encrypt these columns ... before enabling live
+ * mode") for the sibling {@code calendar_connection}/{@code data_source_connection} tables this
+ * same fix also closes.
  */
 @Entity
 @Table(name = "crm_connection")
@@ -40,10 +51,15 @@ public class CrmConnection {
     @Column(nullable = false, length = 20)
     private CrmProvider provider;
 
-    @Column(name = "access_token", nullable = false, length = 2000)
+    // 4000, not 2000 (V54 widened the real column) -- base64-encoded AES-256-GCM ciphertext plus
+    // the "enc:v1:" prefix and IV/tag overhead can exceed 2000 characters for a legitimately long
+    // real OAuth token, a risk the plaintext column never had.
+    @Column(name = "access_token", nullable = false, length = 4000)
+    @Convert(converter = EncryptedCredentialConverter.class)
     private String accessToken;
 
     @Column(name = "secondary_credential", length = 500)
+    @Convert(converter = EncryptedCredentialConverter.class)
     private String secondaryCredential;
 
     @Column(name = "api_domain", length = 500)

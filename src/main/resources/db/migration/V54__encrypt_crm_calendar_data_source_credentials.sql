@@ -1,0 +1,13 @@
+-- CrmConnection/CalendarConnection/DataSourceConnection.access_token/secondary_credential are now
+-- encrypted at rest (EncryptedCredentialConverter, the same fail-closed AES-256-GCM converter
+-- TenantTelephonyCredential already used) -- V49's own comment on this table's siblings named this
+-- as an explicit pre-launch gap ("production deployments should encrypt these columns ... before
+-- enabling live mode").
+--
+-- crm_connection.access_token was VARCHAR(2000), the tightest of the three tables (calendar_
+-- connection/data_source_connection are already VARCHAR(4000)). Base64-encoded AES-256-GCM
+-- ciphertext plus the "enc:v1:" prefix and IV/tag overhead can exceed 2000 characters for a
+-- legitimately long real OAuth token (some Salesforce/HubSpot access tokens run well past 1000
+-- plaintext characters) -- widened to 4000 to match its siblings rather than risk a real
+-- truncation failure the plaintext column never had.
+ALTER TABLE crm_connection ALTER COLUMN access_token TYPE VARCHAR(4000);
