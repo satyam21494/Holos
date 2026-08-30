@@ -185,19 +185,31 @@
     markChildren(node);
   }
 
-  function buttonText(node) {
-    return (node.textContent || node.getAttribute("aria-label") || "").replace(/\s+/g, " ").trim().toLowerCase();
+  // An icon-only button (e.g. a "×" glyph) can have meaningful intent only in its
+  // aria-label, not its visible text. Match keyword regexes against both candidate
+  // strings independently -- never concatenate them, since an anchored ^-regex would
+  // then only ever see whichever string happens to come first.
+  function buttonTextCandidates(node) {
+    var label = (node.getAttribute("aria-label") || "").trim().toLowerCase();
+    var text = (node.textContent || "").replace(/\s+/g, " ").trim().toLowerCase();
+    return [label, text];
+  }
+
+  function matchesEither(candidates, pattern) {
+    return candidates.some(function (candidate) { return pattern.test(candidate); });
   }
 
   function inferButtonRole(node) {
     var explicit = node.dataset.lgButtonRole;
     if (explicit) return explicit;
 
-    var text = buttonText(node);
+    var candidates = buttonTextCandidates(node);
+    var destructivePattern = /^(delete|remove|release|revoke|terminate|hang up|end call)(\b|$)/;
     var destructive = node.matches(".danger, .btn-danger, .node-inspector-delete, [data-destructive='true']") ||
-      /^(delete|remove|release|revoke|terminate|hang up|end call)(\b|$)/.test(text);
+      matchesEither(candidates, destructivePattern);
     if (destructive) return "destructive";
-    if (node.value === "cancel" || /^(cancel|dismiss)$/.test(text)) return "cancel";
+    var cancelPattern = /^(cancel|dismiss)$/;
+    if (node.value === "cancel" || matchesEither(candidates, cancelPattern)) return "cancel";
     if (node.matches(primarySelector)) return "primary";
     return "normal";
   }
@@ -496,15 +508,46 @@
     finePointerQuery.addEventListener("change", clearPointerState);
     reducedMotionQuery.addEventListener("change", clearPointerState);
 
+    // Batch classification per microtask instead of per mutation record. React can fire
+    // many mutation callbacks in quick succession (dragging nodes, adding edges); a
+    // synchronous classify() per added node would repeat overlapping querySelectorAll work
+    // for every one of them. Collect unique roots and flush once via queueMicrotask rather
+    // than requestAnimationFrame -- rAF is throttled/paused while the document is hidden
+    // (a backgrounded tab), which would silently stop classification for anything added
+    // while the user is on another tab; a microtask always runs promptly regardless of
+    // visibility, so mutations still get classified on time either way.
+    var pendingRoots = [];
+    var pendingFlushQueued = false;
+    var pendingTintRefresh = false;
+
+    function flushPendingClassification() {
+      pendingFlushQueued = false;
+      var roots = pendingRoots;
+      pendingRoots = [];
+      roots = roots.filter(function (node, index) {
+        if (!node.isConnected) return false;
+        return !roots.some(function (other, otherIndex) {
+          return otherIndex !== index && other !== node && other.contains(node);
+        });
+      });
+      roots.forEach(function (node) { classify(node); });
+      if (pendingTintRefresh) {
+        pendingTintRefresh = false;
+        reserveTints();
+      }
+    }
+
     var observer = new MutationObserver(function (mutations) {
-      var needsTintRefresh = false;
       mutations.forEach(function (mutation) {
         mutation.addedNodes.forEach(function (node) {
-          if (node instanceof HTMLElement) classify(node);
+          if (node instanceof HTMLElement) pendingRoots.push(node);
         });
-        if (mutation.type === "attributes") needsTintRefresh = true;
+        if (mutation.type === "attributes") pendingTintRefresh = true;
       });
-      if (needsTintRefresh) reserveTints();
+      if ((pendingRoots.length || pendingTintRefresh) && !pendingFlushQueued) {
+        pendingFlushQueued = true;
+        queueMicrotask(flushPendingClassification);
+      }
     });
     observer.observe(document.body, {
       childList: true,
