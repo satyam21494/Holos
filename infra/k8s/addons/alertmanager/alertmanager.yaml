@@ -1,0 +1,46 @@
+# E1 (docs/production-launch-roadmap.md): a real Alertmanager instance for the cluster path,
+# reusing the exact routing tree already live-verified locally (infra/observability/alertmanager.yml
+# -- boot-tested end-to-end via `docker compose --profile observability up`: Prometheus discovered
+# it via /api/v1/alertmanagers, and a synthetic severity=critical alert correctly routed to the
+# slack-critical receiver and attempted real HTTP delivery). Deliberately NOT wired into
+# prometheus-operator/kustomization.yaml's default resource list -- the same "don't make this a
+# hard new prerequisite" precedent C2 (vault.tf) set: standing up a whole Alertmanager instance is
+# a real, standing new component, not something to switch on silently. If the target cluster
+# already runs a shared Alertmanager (common when prometheus-operator itself is platform-managed),
+# use its own AlertmanagerConfig CRD to add routing instead of this file -- verify that CRD's exact
+# schema (it moved v1alpha1 -> v1beta1 across prometheus-operator versions) against the live
+# cluster's installed CRD version before writing to it; not fabricated here for that reason. This
+# file only uses the long-stable, foundational Alertmanager CRD surface (configSecret), not the
+# newer AlertmanagerConfig abstraction, specifically to avoid that version-skew risk.
+#
+# configSecret points at the SAME bank-voice-agent-secrets Secret every other runtime credential
+# already flows through (infra/k8s/base/external-secret.yaml / infra/k8s/overlays/oci-prod/
+# oci-external-secret.yaml) -- see README.md in this directory for the one additional key
+# (alertmanager.yaml) that secret needs once this addon is enabled. No new ExternalSecret, no new
+# secret-delivery mechanism.
+
+apiVersion: monitoring.coreos.com/v1
+kind: Alertmanager
+metadata:
+  name: bank-voice-agent
+  namespace: bank-voice-agent
+  labels:
+    app.kubernetes.io/name: bank-voice-agent
+spec:
+  replicas: 1
+  configSecret: bank-voice-agent-secrets
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: alertmanager-bank-voice-agent
+  namespace: bank-voice-agent
+  labels:
+    app.kubernetes.io/name: bank-voice-agent
+spec:
+  selector:
+    alertmanager: bank-voice-agent
+  ports:
+    - name: web
+      port: 9093
+      targetPort: 9093

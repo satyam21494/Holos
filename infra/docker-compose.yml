@@ -180,7 +180,29 @@ services:
       - ./observability/alerts.yml:/etc/prometheus/alerts.yml:ro
       - prometheus_data:/prometheus
     depends_on:
-      - app
+      # Not `app`: that's a scrape target, not a startup dependency -- Prometheus retries a down
+      # target on its own scrape_interval rather than failing to boot without it, and requiring
+      # it here forced the `app` profile to always be active alongside `observability` just to
+      # bring up monitoring tooling (pre-existing bug: `docker compose --profile observability up`
+      # failed compose's depends_on validation outright, regardless of this alertmanager addition).
+      - alertmanager
+
+  # E1 (docs/production-launch-roadmap.md): routes alerts.yml's rules to a real Slack channel
+  # instead of nowhere. See ../observability/alertmanager.yml and ./observability/secrets/README.md.
+  alertmanager:
+    image: prom/alertmanager:v0.27.0
+    profiles:
+      - observability
+    command:
+      - --config.file=/etc/alertmanager/alertmanager.yml
+      - --storage.path=/alertmanager
+    ports:
+      - "9093:9093"
+    volumes:
+      - ./observability/alertmanager.yml:/etc/alertmanager/alertmanager.yml:ro
+      - alertmanager_data:/alertmanager
+    secrets:
+      - alertmanager_slack_webhook
 
   grafana:
     image: grafana/grafana:11.3.0
@@ -205,3 +227,8 @@ volumes:
   clickhouse_data:
   prometheus_data:
   grafana_data:
+  alertmanager_data:
+
+secrets:
+  alertmanager_slack_webhook:
+    file: ./observability/secrets/slack_webhook_url.txt

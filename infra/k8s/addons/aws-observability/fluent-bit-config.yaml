@@ -61,6 +61,7 @@ data:
         log_group_name      /aws/eks/${CLUSTER_NAME}/bank-voice-agent
         log_stream_prefix   application-
         auto_create_group   true
+        log_retention_days  180
 
   dataplane-log.conf: |
     [INPUT]

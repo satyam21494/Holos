@@ -5,6 +5,15 @@ global:
 rule_files:
   - /etc/prometheus/alerts.yml
 
+# E1 (docs/production-launch-roadmap.md): without this block Prometheus evaluates alerts.yml's
+# rules correctly but a firing alert has nowhere to go -- there was no Alertmanager anywhere in
+# this repo before this pass. See ./alertmanager.yml for the actual Slack routing.
+alerting:
+  alertmanagers:
+    - static_configs:
+        - targets:
+            - alertmanager:9093
+
 scrape_configs:
   - job_name: bank-voice-agent
     metrics_path: /actuator/prometheus

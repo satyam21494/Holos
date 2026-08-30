@@ -415,6 +415,11 @@ agent:
     deletion-sla: ${DATA_DELETION_SLA:30d}
     export-sla: ${DATA_EXPORT_SLA:7d}
     immutable-audit-required: ${IMMUTABLE_AUDIT_REQUIRED:true}
+    # Status flags, not switches: nothing in this codebase branches on either property (log
+    # shipping is correctly an infra-layer concern -- the app just writes to stdout, 12-factor
+    # style). Flip them to reflect what's actually deployed alongside the app: the Fluent Bit/
+    # Fluentd shipper wired in infra/k8s/addons/{aws-observability,oci-*} and infra/oci/README.md's
+    # "Centralized log shipping" section. See E2/D6 in docs/production-launch-roadmap.md.
     centralized-log-shipping-enabled: ${CENTRALIZED_LOG_SHIPPING_ENABLED:false}
     log-destination: ${LOG_DESTINATION:stdout}
 

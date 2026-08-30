@@ -58,3 +58,12 @@ output "vault_secret_name" {
   description = "The value infra/k8s/overlays/oci-prod/oci-external-secret.yaml's dataFrom.extract.key must match -- ExternalSecret references OCI Vault secrets by name, not OCID (the same 'keep the key aligned with Terraform output' discipline infra/k8s/base's own AWS README already documents)."
   value       = try(oci_vault_secret.app_runtime[0].secret_name, null)
 }
+
+output "log_group_id" {
+  description = "OCID to substitute for <OCI_LOG_ANALYTICS_LOG_GROUP_ID> in the upstream Fluentd DaemonSet manifest -- see infra/oci/README.md's 'Centralized log shipping' section."
+  value       = try(oci_logging_log_group.app[0].id, null)
+}
+
+output "log_id" {
+  value = try(oci_logging_log.app[0].id, null)
+}
