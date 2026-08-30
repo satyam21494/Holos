@@ -1,0 +1,71 @@
+# Dev/test sizing -- no real customers yet, this is purely for exercising the Razorpay Standard
+# Checkout integration (and anything else) against a real public deployment instead of localhost.
+# Everything here is the smallest real value OCI actually offers for each resource, not an
+# arbitrary guess -- see the comment on each line for the source. Copy to terraform.tfvars (which
+# is gitignored) and fill in the three real values below; nothing else needs editing to get a
+# working, minimal cluster.
+#
+# What this intentionally SKIPS, and why: every create_managed_*/enable_* flag not listed below
+# defaults to false already (create_managed_redis, create_managed_streaming, enable_vault_secrets,
+# enable_cluster_autoscaler, create_log_shipping) -- none of them are needed just to get the app
+# reachable on a real domain for Razorpay testing, so this file doesn't turn any of them on. Two
+# real consequences of that, not silently glossed over:
+#   1. KAFKA_BOOTSTRAP_SERVERS can point at anything, even an unreachable placeholder --
+#      OUTBOX_RELAY_ENABLED defaults to false and Spring Kafka's own fail-fast defaults to false
+#      too (verified: no override in application.yml), so the app boots fine either way. Only
+#      stand up a real Kafka (a self-hosted Redpanda pod in-cluster is the cheap option, not OCI's
+#      paid managed Streaming service) once something actually needs to consume/produce events.
+#   2. Secrets flow via deploy.sh's existing plaintext-env-into-a-Secret path (enable_vault_secrets
+#      stays false) -- fine for testing, not what C2 in docs/production-launch-roadmap.md
+#      recommends for anything handling real customer data.
+
+project_name = "holos"
+environment  = "dev"
+
+tenancy_ocid   = "ocid1.tenancy.oc1..replace-me"
+compartment_id = "ocid1.compartment.oc1..replace-me"
+region         = "ap-mumbai-1" # match wherever your tenancy/compartment actually lives
+
+domain_name = "holos.co.in"
+
+kubernetes_version = "1.31.1"
+# node_image_id left unset -- auto-discovered, see oke.tf's local.resolved_node_image_id.
+node_shape         = "VM.Standard.E4.Flex"
+node_ocpus         = 1  # VM.Standard.E4.Flex's real minimum
+node_memory_in_gbs = 8  # enough headroom for kube-system + the app on one node; not the shape's
+                        # own 1GB/OCPU floor, which is too tight to actually run a JVM workload on
+
+# Single fixed node -- no autoscaler needed for a testing deployment with no real traffic pattern
+# to scale against. enable_cluster_autoscaler stays at its default (false).
+node_pool_min_size = 1
+node_pool_size     = 1
+node_pool_max_size = 1
+
+cluster_endpoint_public = true
+
+vcn_cidr            = "10.40.0.0/16"
+public_subnet_cidr  = "10.40.0.0/20"
+private_subnet_cidr = "10.40.128.0/20"
+
+# A real managed Postgres is worth keeping even for testing -- H2 isn't what the prod Spring
+# profile/Flyway migrations are written against, and the whole point of B2 in the roadmap was
+# confirming those migrations against real Postgres, not approximating it. Sized to the shape's
+# own true minimum (verified against Oracle's current Supported Shapes page: PostgreSQL.VM.
+# Standard.E5.Flex's floor is 1 OCPU/16GB -- there is no smaller real config to pick here).
+create_managed_postgres         = true
+postgres_shape                  = "PostgreSQL.VM.Standard.E5.Flex"
+postgres_instance_ocpu_count    = 1
+postgres_instance_memory_in_gbs = 16
+postgres_db_version             = "16"
+postgres_database               = "voice_agent"
+postgres_username               = "voice_agent"
+# Left at the same values as the prod example -- unlike the compute/OCPU/memory numbers above,
+# I couldn't find OCI's actual documented minimums for these two, so this doesn't guess at a
+# possibly-invalid lower value that could fail at apply time. Safe to lower once you've confirmed
+# a smaller number really is accepted.
+postgres_backup_start          = "02:00"
+postgres_backup_retention_days = 30
+postgres_pitr_restore_days     = 7
+
+# postgres_admin_password: pass via TF_VAR_postgres_admin_password, never commit it to
+# terraform.tfvars even for a dev deployment.

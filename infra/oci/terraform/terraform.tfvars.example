@@ -8,7 +8,8 @@ region         = "ap-mumbai-1"
 domain_name = "holos.co.in"
 
 kubernetes_version = "1.31.1"
-node_image_id      = "ocid1.image.oc1..replace-me"
+# node_image_id left unset -- auto-discovered (newest compatible non-ARM Oracle Linux image) by
+# oke.tf's local.resolved_node_image_id. Set this explicitly only to pin a specific image.
 node_shape         = "VM.Standard.E4.Flex"
 node_ocpus         = 2
 node_memory_in_gbs = 16
@@ -37,8 +38,13 @@ postgres_username        = "voice_agent"
 # Only consumed by managed-services.tf's oci_psql_db_system resource when
 # create_managed_postgres = true above. Leave postgres_admin_password out of this file --
 # pass it as TF_VAR_postgres_admin_password or a CI secret, never committed here.
-postgres_db_version            = "16"
-postgres_shape                 = "PostgreSQL.VM.Standard.E4.Flex.2.32GB"
+postgres_db_version    = "16"
+postgres_shape         = "PostgreSQL.VM.Standard.E5.Flex"
+# The shape's own real minimum -- see terraform.tfvars.dev.example for the dev/test sizing this
+# maps to. Bump for a real production load once B4-style load testing at the target partner's
+# volume says so, not preemptively.
+postgres_instance_ocpu_count   = 1
+postgres_instance_memory_in_gbs = 16
 postgres_backup_start          = "02:00"
 postgres_backup_retention_days = 30
 postgres_pitr_restore_days     = 7
@@ -64,4 +70,5 @@ enable_vault_secrets = false
 # ADMIN_PASSWORD, SUPPORT_PASSWORD, OPERATOR_PASSWORD, AUDITOR_PASSWORD, BANK_API_PROVIDER,
 # BANK_API_BASE_URL, BANK_API_AUTH_TYPE, BANK_API_BEARER_TOKEN, BANK_API_API_KEY,
 # BANK_API_OAUTH2_TOKEN_URL, BANK_API_OAUTH2_CLIENT_ID, BANK_API_OAUTH2_CLIENT_SECRET,
-# BANK_API_KEY_STORE_PASSWORD, BANK_API_TRUST_STORE_PASSWORD, TRANSCRIPT_ENCRYPTION_KEY.
+# BANK_API_KEY_STORE_PASSWORD, BANK_API_TRUST_STORE_PASSWORD, TRANSCRIPT_ENCRYPTION_KEY,
+# BILLING_PROVIDER, RAZORPAY_KEY_ID, RAZORPAY_KEY_SECRET, RAZORPAY_WEBHOOK_SECRET.

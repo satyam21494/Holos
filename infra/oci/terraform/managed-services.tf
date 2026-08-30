@@ -20,6 +20,12 @@ resource "oci_psql_db_system" "postgres" {
   system_type    = "OCI_OPTIMIZED_STORAGE"
   instance_count = 1
 
+  # Only meaningful (and only sent) when postgres_shape is a *.Flex shape -- both variables
+  # default to null, which Terraform omits from the request rather than sending an explicit
+  # null, so this is a no-op against one of the shape's fixed N.NGB presets.
+  instance_ocpu_count         = var.postgres_instance_ocpu_count
+  instance_memory_size_in_gbs = var.postgres_instance_memory_in_gbs
+
   network_details {
     subnet_id = oci_core_subnet.private.id
   }
