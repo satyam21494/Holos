@@ -16,4 +16,9 @@ public interface RazorpayGatewayPort {
     RazorpayInvoiceResult createInvoice(
             String razorpayCustomerId, String description, long amountPaise, String currency, String notes
     );
+
+    /** Standard Checkout's order-creation primitive — see {@link CheckoutService}. Distinct from
+     * {@link #createInvoice}: no customer id, no hosted invoice page, just the order a browser
+     * checkout modal opens against. */
+    RazorpayOrderResult createOrder(long amountPaise, String currency, String receipt);
 }

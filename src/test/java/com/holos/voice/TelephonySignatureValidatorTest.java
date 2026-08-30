@@ -57,6 +57,21 @@ class TelephonySignatureValidatorTest {
         assertThat(validator.isValidRazorpaySignature(reserializedBody, signatureForOriginal, secret)).isFalse();
     }
 
+    @Test
+    void validatesACheckoutPaymentSignatureAgainstAnIndependentlyComputedHmac() throws Exception {
+        String orderId = "order_DBJOWzybf0sJbb";
+        String paymentId = "pay_DBJOl3fWSWv3Ap";
+        String keySecret = "rzp_test_key_secret";
+        String expected = hexHmacSha256(keySecret, orderId + "|" + paymentId);
+
+        assertThat(validator.isValidRazorpayPaymentSignature(orderId, paymentId, expected, keySecret)).isTrue();
+        assertThat(validator.isValidRazorpayPaymentSignature(orderId, paymentId, expected, "wrong-secret")).isFalse();
+        assertThat(validator.isValidRazorpayPaymentSignature(orderId, "pay_tampered", expected, keySecret)).isFalse();
+        assertThat(validator.isValidRazorpayPaymentSignature(orderId, paymentId, "deadbeef", keySecret)).isFalse();
+        assertThat(validator.isValidRazorpayPaymentSignature(orderId, paymentId, "", keySecret)).isFalse();
+        assertThat(validator.isValidRazorpayPaymentSignature(orderId, paymentId, expected, "")).isFalse();
+    }
+
     /** Independent from {@code TelephonySignatureValidator}'s own implementation -- proves the
      * validator matches Razorpay's real documented scheme, not just itself. */
     private String hexHmacSha256(String secret, String value) throws Exception {

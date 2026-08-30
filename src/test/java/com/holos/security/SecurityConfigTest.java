@@ -145,6 +145,20 @@ class SecurityConfigTest {
                 .andExpect(status().isOk());
     }
 
+    /** A checkout button is, by nature, something a not-yet-authenticated visitor clicks -- same
+     * reasoning as {@link #allowsPublicSignupPage}. 503, not 401/403, proves this reaches
+     * CheckoutController (whose own mock-provider gate is what actually produces the 503) rather
+     * than being blocked by Spring Security before it gets there. */
+    @Test
+    void allowsPublicCheckoutPageAndApi() throws Exception {
+        mockMvc.perform(get("/checkout-demo.html"))
+                .andExpect(status().isOk());
+        mockMvc.perform(post("/api/v1/checkout/orders")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"amountPaise\":10000,\"currency\":\"INR\"}"))
+                .andExpect(status().isServiceUnavailable());
+    }
+
     /**
      * Regression for a live-confirmed bug: {@code telecom.html} was the one industry landing page
      * missing from the public permit list, so both it and {@code /industries/telecom} (which is

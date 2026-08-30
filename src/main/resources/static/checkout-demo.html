@@ -1,0 +1,53 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="robots" content="noindex">
+  <title>Razorpay Checkout Demo | Holos</title>
+  <style>
+    :root { color-scheme: light dark; }
+    body {
+      margin: 0; min-height: 100svh; display: grid; place-items: center;
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Arial, sans-serif;
+      background: #0a0a0a; color: #f5f5f5;
+    }
+    .card {
+      width: min(420px, calc(100% - 48px)); padding: 32px;
+      border: 1px solid #262626; border-radius: 14px; background: #141414;
+      display: grid; gap: 18px;
+    }
+    h1 { margin: 0; font-size: 20px; font-weight: 700; }
+    p { margin: 0; color: #a3a3a3; font-size: 14px; line-height: 1.6; }
+    label { display: grid; gap: 6px; font-size: 13px; color: #d4d4d4; }
+    input {
+      min-height: 42px; padding: 0 12px; border-radius: 8px; border: 1px solid #333;
+      background: #0a0a0a; color: #f5f5f5; font-size: 14px;
+    }
+    button {
+      min-height: 48px; border: 0; border-radius: 8px; background: #d8f34a; color: #10130a;
+      font-size: 14px; font-weight: 700; cursor: pointer;
+    }
+    button:disabled { opacity: 0.6; cursor: not-allowed; }
+    #status { font-size: 13px; min-height: 18px; }
+    #status[data-state="error"] { color: #ff7594; }
+    #status[data-state="success"] { color: #7cd992; }
+  </style>
+</head>
+<body>
+  <div class="card">
+    <div>
+      <h1>Razorpay Checkout Demo</h1>
+      <p>Standard Checkout integration test page — not linked from anywhere in the main site.</p>
+    </div>
+    <label>Amount (INR)
+      <input id="amount" type="number" min="1" step="1" value="10">
+    </label>
+    <button id="pay" type="button">Pay now</button>
+    <p id="status" role="status" aria-live="polite"></p>
+  </div>
+
+  <script src="https://checkout.razorpay.com/v1/checkout.js"></script>
+  <script defer src="/assets/checkout-demo.js?v=20260830a"></script>
+</body>
+</html>

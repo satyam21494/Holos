@@ -49,6 +49,27 @@ public class TelephonySignatureValidator {
         );
     }
 
+    /**
+     * Razorpay Standard Checkout's post-payment signature (confirmed against Razorpay's own
+     * web-integration docs, not assumed to match the webhook scheme above): {@code
+     * HMAC-SHA256(key_secret, order_id + "|" + payment_id)}, hex-encoded — same algorithm and
+     * encoding as {@link #isValidRazorpaySignature}, different message and secret (this one signs
+     * the two ids the browser hands back from the checkout modal, keyed with the account's {@code
+     * key_secret} rather than a separately-configured webhook secret).
+     */
+    public boolean isValidRazorpayPaymentSignature(
+            String razorpayOrderId, String razorpayPaymentId, String signature, String keySecret
+    ) {
+        if (isBlank(razorpayOrderId) || isBlank(razorpayPaymentId) || isBlank(signature) || isBlank(keySecret)) {
+            return false;
+        }
+        String expected = hmacHex("HmacSHA256", keySecret, razorpayOrderId + "|" + razorpayPaymentId);
+        return MessageDigest.isEqual(
+                expected.getBytes(StandardCharsets.UTF_8),
+                signature.getBytes(StandardCharsets.UTF_8)
+        );
+    }
+
     public boolean isValidSharedSecret(String expectedSecret, String actualSecret) {
         if (isBlank(expectedSecret) || isBlank(actualSecret)) {
             return false;
