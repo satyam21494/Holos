@@ -37,4 +37,18 @@ public class BillingAccountService {
     public Optional<TenantBillingAccount> find(String tenantId) {
         return repository.findByTenantId(tenantId);
     }
+
+    /** Only {@link BillingDunningService} calls these -- see its own javadoc for the escalation/
+     * recovery policy that decides when a tenant crosses into or out of this state. Both are
+     * no-ops (not errors) when the tenant has no billing account yet, since a webhook can in
+     * principle arrive for a tenant whose account row was never created. */
+    @Transactional
+    public void suspend(String tenantId) {
+        repository.findByTenantId(tenantId).ifPresent(TenantBillingAccount::suspend);
+    }
+
+    @Transactional
+    public void reactivate(String tenantId) {
+        repository.findByTenantId(tenantId).ifPresent(TenantBillingAccount::reactivate);
+    }
 }
