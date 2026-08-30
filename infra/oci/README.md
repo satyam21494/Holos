@@ -239,6 +239,58 @@ Vault apply, a real secret extraction by a running ESO instance, and the
 Cache/Postgres pattern's own caveat about region-specific values applies
 here too where relevant.
 
+## Centralized log shipping
+
+Once `create_log_shipping = true`, `logging.tf` provisions a real OCI Logging
+**log group** (`oci_logging_log_group`) and one **CUSTOM log**
+(`oci_logging_log`) inside it, with `retention_duration = 180` — the maximum
+this resource supports, and exactly CERT-In's 180-day floor (E2/D6 in
+`docs/production-launch-roadmap.md`). `terraform validate` passes against the
+real `oracle/oci` provider.
+
+This provisions the *destination and retention policy* only — it does not
+ship a single log line by itself. The application already does its half
+correctly (writes structured logs to stdout, 12-factor style); what's missing
+is the shipping agent that tails those container logs and forwards them here.
+
+**Real shipping agent, consumed by reference, not vendored:** Oracle's own
+[`oracle-quickstart/oci-kubernetes-monitoring`](https://github.com/oracle-quickstart/oci-kubernetes-monitoring)
+repo ships exactly this — a Fluentd DaemonSet using the OCI Logging Analytics
+output plugin — as plain Kubernetes manifests (no Helm) at
+`logan/kubernetes-resources/logs-collection/`:
+
+- `fluentd-daemonset.yaml` — the DaemonSet + `oci-la-fluentd-serviceaccount`
+  RBAC, instance-principal auth by default.
+- `configmap-cri.yaml` / `configmap-docker.yaml` — pick whichever matches the
+  OKE node pool's container runtime.
+- `secrets.yaml` — only needed for the config-file-auth alternative; skip it
+  when using instance-principal (the default, and the same choice
+  `autoscaling.tf`/`vault.tf` already made for this reason: no Enhanced
+  cluster / Workload Identity requirement).
+
+**To actually turn it on:**
+
+1. `terraform apply` with `create_log_shipping = true`.
+2. `terraform output -raw log_group_id` → substitute for
+   `<OCI_LOG_ANALYTICS_LOG_GROUP_ID>` in the upstream DaemonSet manifest.
+3. Fill in the manifest's other placeholders: `<OCI_TENANCY_NAMESPACE>`
+   (`oci os ns get`), `<KUBERNETES_CLUSTER_OCID>` (`terraform output
+   oke_cluster_id`), `<KUBERNETES_CLUSTER_NAME>` (`terraform output
+   oke_cluster_name`), `<IMAGE_URL>` (the image reference the upstream repo's
+   own docs pin for the current release).
+4. `kubectl apply -f` the DaemonSet + the runtime-matching ConfigMap.
+5. Flip `CENTRALIZED_LOG_SHIPPING_ENABLED=true` / `LOG_DESTINATION=oci-logging`
+   in the app's own env (these are status flags the app reports, not switches
+   it acts on — see the comment beside them in `application.yml`).
+
+**Honestly unverified without live OCI access**: whether the upstream
+DaemonSet's exact YAML still matches this description on the day it's
+applied (fetched and summarized during this pass, not vendored byte-for-byte
+here on purpose — pin a specific tag/commit from that repo rather than
+`main` when actually deploying), and an end-to-end confirmation that a real
+log line lands in OCI Logging Analytics. Same "genuinely blocked, not faked
+further" status as B1/C2.
+
 ## OKE deployment
 
 The deployment script creates the OKE kubeconfig, TLS secret, runtime secret,

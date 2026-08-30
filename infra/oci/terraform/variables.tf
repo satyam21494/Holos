@@ -115,6 +115,12 @@ variable "enable_vault_secrets" {
   default     = false
 }
 
+variable "create_log_shipping" {
+  description = "Provisions a real OCI Logging log group + a 180-day-retention CUSTOM log (logging.tf) for centralized application log shipping (E2/D6 in docs/production-launch-roadmap.md). Off by default, matching the create_managed_*/enable_vault_secrets opt-in pattern."
+  type        = bool
+  default     = false
+}
+
 variable "app_secrets" {
   description = "Every runtime env var the app needs at the value infra/oci/deploy.sh currently injects directly (DATABASE_PASSWORD, REDIS_PASSWORD, OPENAI_API_KEY, ADMIN_PASSWORD, etc.) -- stored as one JSON blob in OCI Vault when enable_vault_secrets = true, the same shape infra/k8s/base's AWS Secrets Manager secret already uses. Pass via TF_VAR_app_secrets (a JSON object) or a CI secret, never committed to terraform.tfvars."
   type        = map(string)
