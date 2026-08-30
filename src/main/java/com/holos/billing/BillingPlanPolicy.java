@@ -28,6 +28,11 @@ public final class BillingPlanPolicy {
         };
     }
 
+    /** The real rate card {@link BillingPlanUpgradeService} charges through Razorpay Standard
+     * Checkout, and {@link BillingInvoiceService#generateSubscriptionInvoice} attaches to an
+     * ordinary monthly invoice. Zero for FREE (no payment) and ENTERPRISE (custom quote, not
+     * self-serve) is a deliberate sentinel both those callers check for — see their own javadoc —
+     * not an unset/placeholder value. */
     public static long monthlyAmountPaise(BillingPlan plan) {
         return switch (plan) {
             case FREE -> 0;
