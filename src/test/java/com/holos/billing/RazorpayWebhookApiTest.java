@@ -31,6 +31,15 @@ class RazorpayWebhookApiTest {
     @Autowired
     private BillingInvoiceRepository invoiceRepository;
 
+    @Autowired
+    private BillingPaymentEventRepository paymentEventRepository;
+
+    @Autowired
+    private BillingReliabilityRepository reliabilityRepository;
+
+    @Autowired
+    private TenantBillingAccountRepository accountRepository;
+
     @Test
     void invoicePaidWithAValidSignatureMarksTheMatchingInvoicePaid() throws Exception {
         BillingInvoice invoice = invoiceRepository.save(new BillingInvoice(
@@ -123,6 +132,127 @@ class RazorpayWebhookApiTest {
                         .header("X-Razorpay-Signature", sign(body))
                         .content(body))
                 .andExpect(status().isOk());
+    }
+
+    @Test
+    void aBarePaymentFailedWithNoInvoiceIdIsAcknowledgedAndIgnored() throws Exception {
+        String body = """
+                {"event":"payment.failed","payload":{"payment":{"entity":{"id":"pay_bare_failed"}}}}""";
+
+        mockMvc.perform(post("/webhooks/razorpay")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .header("X-Razorpay-Signature", sign(body))
+                        .content(body))
+                .andExpect(status().isOk());
+    }
+
+    @Test
+    void firstPaymentFailedDegradesReliabilityWithoutBlockingUsage() throws Exception {
+        invoiceRepository.save(new BillingInvoice(
+                "razorpay-dunning-tenant-1", Instant.parse("2026-08-01T00:00:00Z"), Instant.parse("2026-08-31T23:59:59Z"),
+                50000L, "INR", "inv_dunning_1", "https://rzp.io/i/dunning1", BillingInvoiceStatus.ISSUED));
+
+        String body = """
+                {"event":"payment.failed","payload":{"payment":{"entity":{
+                  "id":"pay_dunning_1","invoice_id":"inv_dunning_1",
+                  "error_code":"BAD_REQUEST_ERROR","error_description":"card declined"}}}}""";
+
+        mockMvc.perform(post("/webhooks/razorpay")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .header("X-Razorpay-Signature", sign(body))
+                        .content(body))
+                .andExpect(status().isOk());
+
+        BillingPaymentEvent event = paymentEventRepository.findFirstByInvoiceIdAndResolvedAtIsNull(
+                invoiceRepository.findByRazorpayInvoiceId("inv_dunning_1").orElseThrow().getId()).orElseThrow();
+        assertThat(event.getStatus()).isEqualTo(BillingPaymentStatus.FAILED);
+        assertThat(event.getFailureCode()).isEqualTo("BAD_REQUEST_ERROR");
+        assertThat(event.getAttemptCount()).isEqualTo(1);
+        assertThat(reliabilityRepository.findByTenantId("razorpay-dunning-tenant-1").orElseThrow().getState())
+                .isEqualTo(BillingReliabilityState.DEGRADED);
+    }
+
+    @Test
+    void repeatedPaymentFailuresEscalateToReadOnlyThenSuspendTheAccount() throws Exception {
+        accountRepository.save(new TenantBillingAccount("razorpay-dunning-tenant-2", BillingPlan.GROWTH, null));
+        invoiceRepository.save(new BillingInvoice(
+                "razorpay-dunning-tenant-2", Instant.parse("2026-08-01T00:00:00Z"), Instant.parse("2026-08-31T23:59:59Z"),
+                75000L, "INR", "inv_dunning_2", "https://rzp.io/i/dunning2", BillingInvoiceStatus.ISSUED));
+
+        for (int attempt = 1; attempt <= 4; attempt++) {
+            String body = """
+                    {"event":"payment.failed","payload":{"payment":{"entity":{
+                      "id":"pay_dunning_2_%d","invoice_id":"inv_dunning_2",
+                      "error_code":"GATEWAY_ERROR","error_description":"attempt %d"}}}}""".formatted(attempt, attempt);
+            mockMvc.perform(post("/webhooks/razorpay").contentType(MediaType.APPLICATION_JSON)
+                            .header("X-Razorpay-Signature", sign(body)).content(body))
+                    .andExpect(status().isOk());
+
+            if (attempt == 2) {
+                assertThat(reliabilityRepository.findByTenantId("razorpay-dunning-tenant-2").orElseThrow().getState())
+                        .isEqualTo(BillingReliabilityState.READ_ONLY);
+            }
+        }
+
+        assertThat(reliabilityRepository.findByTenantId("razorpay-dunning-tenant-2").orElseThrow().getState())
+                .isEqualTo(BillingReliabilityState.SUSPENDED);
+        assertThat(accountRepository.findByTenantId("razorpay-dunning-tenant-2").orElseThrow().getStatus())
+                .isEqualTo(BillingAccountStatus.SUSPENDED);
+    }
+
+    @Test
+    void invoiceExpiredMarksTheInvoiceFailedAndEscalates() throws Exception {
+        invoiceRepository.save(new BillingInvoice(
+                "razorpay-dunning-tenant-3", Instant.parse("2026-08-01T00:00:00Z"), Instant.parse("2026-08-31T23:59:59Z"),
+                50000L, "INR", "inv_dunning_3", "https://rzp.io/i/dunning3", BillingInvoiceStatus.ISSUED));
+
+        String body = """
+                {"event":"invoice.expired","payload":{"invoice":{"entity":{"id":"inv_dunning_3"}}}}""";
+
+        mockMvc.perform(post("/webhooks/razorpay")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .header("X-Razorpay-Signature", sign(body))
+                        .content(body))
+                .andExpect(status().isOk());
+
+        BillingInvoice invoice = invoiceRepository.findByRazorpayInvoiceId("inv_dunning_3").orElseThrow();
+        assertThat(invoice.getStatus()).isEqualTo(BillingInvoiceStatus.FAILED);
+        assertThat(reliabilityRepository.findByTenantId("razorpay-dunning-tenant-3").orElseThrow().getState())
+                .isEqualTo(BillingReliabilityState.DEGRADED);
+    }
+
+    @Test
+    void aLaterInvoicePaidResolvesTheOutstandingFailureAndReactivatesASuspendedAccount() throws Exception {
+        accountRepository.save(new TenantBillingAccount("razorpay-dunning-tenant-4", BillingPlan.GROWTH, null));
+        invoiceRepository.save(new BillingInvoice(
+                "razorpay-dunning-tenant-4", Instant.parse("2026-08-01T00:00:00Z"), Instant.parse("2026-08-31T23:59:59Z"),
+                50000L, "INR", "inv_dunning_4", "https://rzp.io/i/dunning4", BillingInvoiceStatus.ISSUED));
+
+        for (int attempt = 1; attempt <= 4; attempt++) {
+            String failBody = """
+                    {"event":"payment.failed","payload":{"payment":{"entity":{
+                      "id":"pay_dunning_4_%d","invoice_id":"inv_dunning_4","error_code":"GATEWAY_ERROR"}}}}""".formatted(attempt);
+            mockMvc.perform(post("/webhooks/razorpay").contentType(MediaType.APPLICATION_JSON)
+                            .header("X-Razorpay-Signature", sign(failBody)).content(failBody))
+                    .andExpect(status().isOk());
+        }
+        assertThat(accountRepository.findByTenantId("razorpay-dunning-tenant-4").orElseThrow().getStatus())
+                .isEqualTo(BillingAccountStatus.SUSPENDED);
+
+        String paidBody = """
+                {"event":"invoice.paid","payload":{"invoice":{"entity":{"id":"inv_dunning_4","payment_id":"pay_dunning_4_final"}}}}""";
+        mockMvc.perform(post("/webhooks/razorpay").contentType(MediaType.APPLICATION_JSON)
+                        .header("X-Razorpay-Signature", sign(paidBody)).content(paidBody))
+                .andExpect(status().isOk());
+
+        assertThat(reliabilityRepository.findByTenantId("razorpay-dunning-tenant-4").orElseThrow().getState())
+                .isEqualTo(BillingReliabilityState.HEALTHY);
+        assertThat(accountRepository.findByTenantId("razorpay-dunning-tenant-4").orElseThrow().getStatus())
+                .isEqualTo(BillingAccountStatus.ACTIVE);
+        BillingPaymentEvent event = paymentEventRepository.findByTenantIdOrderByOccurredAtDesc("razorpay-dunning-tenant-4")
+                .get(0);
+        assertThat(event.getStatus()).isEqualTo(BillingPaymentStatus.RESOLVED);
+        assertThat(event.getResolvedAt()).isNotNull();
     }
 
     private String sign(String body) throws Exception {

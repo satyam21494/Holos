@@ -74,6 +74,20 @@ public class TenantBillingAccount {
         this.plan = Objects.requireNonNull(plan, "plan");
     }
 
+    /** Called only by {@link BillingDunningService} once a tenant's unresolved payment failures
+     * escalate to {@link BillingReliabilityState#SUSPENDED} -- the account-level lock, distinct
+     * from (but driven by) the reliability state that {@link com.holos.billing.BillingLimitService}
+     * checks per-request. */
+    public void suspend() {
+        this.status = BillingAccountStatus.SUSPENDED;
+    }
+
+    /** Called only by {@link BillingDunningService} once every outstanding failure for this tenant
+     * resolves (a later invoice.paid, or an admin manually resolving the payment event). */
+    public void reactivate() {
+        this.status = BillingAccountStatus.ACTIVE;
+    }
+
     public Long getId() {
         return id;
     }
