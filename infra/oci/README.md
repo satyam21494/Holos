@@ -87,6 +87,15 @@ Before using CI for production, configure the Terraform state in OCI Object
 Storage using the S3-compatible backend or another approved remote backend.
 Do not use a local runner state for concurrent production changes.
 
+**Testing against a real deployment, no real customers yet**: copy
+`terraform.tfvars.dev.example` to `terraform.tfvars` instead of the prod
+example — every compute/database size in it is the real minimum OCI
+actually offers (verified against Oracle's own docs, not guessed), and it
+skips every opt-in extra (Redis, managed Streaming, Vault, log shipping,
+autoscaling) that isn't needed just to get the app reachable on a real
+domain. See the file's own header comment for exactly what that trades
+away and why.
+
 ## Managed Postgres backup and recovery
 
 Once `create_managed_postgres = true`, `managed-services.tf` provisions a real

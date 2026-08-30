@@ -33,8 +33,9 @@ variable "kubernetes_version" {
 }
 
 variable "node_image_id" {
-  description = "OCI image OCID compatible with the selected OKE Kubernetes version and node architecture."
+  description = "OCI image OCID compatible with the selected OKE Kubernetes version and node architecture. Leave blank (the default) to auto-discover the newest compatible non-ARM Oracle Linux image via oci_containerengine_node_pool_option -- see oke.tf's local.resolved_node_image_id. Only set this explicitly to pin a specific image."
   type        = string
+  default     = ""
 }
 
 variable "node_shape" {
@@ -158,9 +159,28 @@ variable "postgres_db_version" {
 }
 
 variable "postgres_shape" {
-  description = "A real OCI PostgreSQL shape name (distinct from Compute/OKE shape names), e.g. \"PostgreSQL.VM.Standard.E4.Flex.2.32GB\" -- verify against the current /shapes API output for the target region before applying, shape availability varies by region."
+  # Was "PostgreSQL.VM.Standard.E4.Flex.2.32GB" -- verified against Oracle's own current Supported
+  # Shapes page (docs.oracle.com/en-us/iaas/Content/postgresql/supported-shapes.htm) and that shape
+  # does not exist; OCI Database with PostgreSQL only offers E5 and Standard3 flex families (no
+  # E4), a real bug this fixes rather than assumed correct from an earlier pass. Defaulting to the
+  # true flexible shape (not one of its fixed 2.32GB/4.64GB/... presets) so
+  # postgres_instance_ocpu_count/postgres_instance_memory_in_gbs below can size it down to the
+  # real minimum (1 OCPU/16GB) for dev/test rather than being stuck at a fixed preset's floor.
+  description = "A real OCI PostgreSQL shape name (distinct from Compute/OKE shape names) -- verify against the current Supported Shapes page for the target region before applying, shape availability varies by region."
   type        = string
-  default     = "PostgreSQL.VM.Standard.E4.Flex.2.32GB"
+  default     = "PostgreSQL.VM.Standard.E5.Flex"
+}
+
+variable "postgres_instance_ocpu_count" {
+  description = "Only meaningful when postgres_shape is a *.Flex shape (not one of its fixed N.NGB presets) -- OCI errors if this is set alongside a fixed-preset shape. Left null (omitted) by default since the fixed-preset shapes encode their own OCPU/memory. PostgreSQL.VM.Standard.E5.Flex's own real minimum is 1."
+  type        = number
+  default     = null
+}
+
+variable "postgres_instance_memory_in_gbs" {
+  description = "See postgres_instance_ocpu_count's own comment -- same Flex-shape-only caveat. PostgreSQL.VM.Standard.E5.Flex's own real minimum is 16."
+  type        = number
+  default     = null
 }
 
 variable "postgres_admin_password" {
