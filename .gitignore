@@ -4,6 +4,12 @@ target/
 .DS_Store
 **/.DS_Store
 .env
+
+# Local Claude Code launch config and MCP server list -- machine-specific
+# (encryption keys are dev-only placeholders, but this file shouldn't be
+# tracked regardless), and .mcp.json carries per-developer API key placeholders.
+.claude/
+.mcp.json
 infra/aws/production.env
 infra/k8s/overlays/aws-prod/generated/
 *.tfvars

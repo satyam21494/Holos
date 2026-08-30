@@ -4,6 +4,20 @@
  * Reference -> semantic -> component aliases. This file is loaded last on
  * sign-in and authenticated product surfaces so older page styles keep their
  * layout while the whole product shares one quiet observability palette.
+ *
+ * IMPORTANT -- on every page that also loads liquid-glass.css (all 13
+ * authenticated static pages plus the graph editor), that file loads AFTER
+ * this one and its own `.product-page`/`.workspace-page` rules redeclare the
+ * same --product-* names -- so its values win in the cascade, not these.
+ * Editing --product-panel/--product-signal/etc. here has NO visible effect
+ * on those pages; edit the matching token in liquid-glass.css instead.
+ * These declarations are kept here (not deleted) because --product-shadow
+ * and --product-green-soft are NOT redefined in liquid-glass.css, and
+ * several files (product-shell.css, inbox.css, operate.css, setup-shell.css,
+ * agent-builder-shell.css) consume --product-shadow with no fallback value
+ * -- removing this file's definition would silently drop their box-shadows.
+ * The --holos-ref-* primitives below are still this file's own; nothing
+ * else defines those.
  */
 
 :root {
