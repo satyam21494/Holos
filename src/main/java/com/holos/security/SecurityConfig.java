@@ -266,6 +266,10 @@ public class SecurityConfig {
                         // real signup endpoint is -- there is no principal to authenticate as before
                         // the tenant (and its first API key) exist yet.
                         .requestMatchers("/api/v1/signup").permitAll()
+                        // Razorpay Standard Checkout: a checkout button is, by nature, something a
+                        // not-yet-authenticated visitor clicks -- same reasoning as /api/v1/signup
+                        // above. CheckoutController's own javadoc covers the rest.
+                        .requestMatchers("/api/v1/checkout/**").permitAll()
                         .requestMatchers(
                                 "/voice/twilio/inbound",
                                 "/voice/twilio/status",
@@ -301,6 +305,8 @@ public class SecurityConfig {
                                 "/industry-solution.html",
                                 "/voice/demo",
                                 "/voice-demo.html",
+                                // Standard Checkout integration test page -- see CheckoutController.
+                                "/checkout-demo.html",
                                 "/assets/**",
                                 "/favicon.ico",
                                 "/robots.txt",

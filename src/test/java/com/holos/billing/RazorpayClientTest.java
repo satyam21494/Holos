@@ -107,6 +107,60 @@ class RazorpayClientTest {
     }
 
     @Test
+    void createOrderSendsAutoCaptureAndReturnsTheOrderId() throws Exception {
+        server.createContext("/", exchange -> {
+            receivedPaths.add(exchange.getRequestURI().getPath());
+            receivedBodies.add(readBody(exchange.getRequestBody()));
+            byte[] payload = ("{\"id\":\"order_live1\",\"entity\":\"order\",\"amount\":50000,"
+                    + "\"currency\":\"INR\",\"status\":\"created\"}").getBytes(StandardCharsets.UTF_8);
+            exchange.sendResponseHeaders(200, payload.length);
+            try (OutputStream out = exchange.getResponseBody()) {
+                out.write(payload);
+            }
+        });
+        server.start();
+        resolveBaseUrl();
+        RazorpayProperties properties = new RazorpayProperties();
+        properties.setKeyId("rzp_test_key");
+        properties.setKeySecret("rzp_test_secret");
+        RazorpayClient client = new RazorpayClient(objectMapper, properties, baseUrl);
+
+        RazorpayOrderResult result = client.createOrder(50000L, "INR", "receipt_1");
+
+        assertThat(result.orderId()).isEqualTo("order_live1");
+        assertThat(result.amountPaise()).isEqualTo(50000L);
+        assertThat(result.currency()).isEqualTo("INR");
+        assertThat(receivedPaths).containsExactly("/v1/orders");
+        assertThat(receivedBodies.get(0))
+                .contains("\"amount\":50000")
+                .contains("\"currency\":\"INR\"")
+                .contains("\"payment_capture\":1")
+                .contains("\"receipt\":\"receipt_1\"");
+    }
+
+    @Test
+    void createOrderOmitsReceiptWhenNotSupplied() throws Exception {
+        server.createContext("/", exchange -> {
+            receivedBodies.add(readBody(exchange.getRequestBody()));
+            byte[] payload = "{\"id\":\"order_live2\",\"amount\":100,\"currency\":\"INR\"}".getBytes(StandardCharsets.UTF_8);
+            exchange.sendResponseHeaders(200, payload.length);
+            try (OutputStream out = exchange.getResponseBody()) {
+                out.write(payload);
+            }
+        });
+        server.start();
+        resolveBaseUrl();
+        RazorpayProperties properties = new RazorpayProperties();
+        properties.setKeyId("rzp_test_key");
+        properties.setKeySecret("rzp_test_secret");
+        RazorpayClient client = new RazorpayClient(objectMapper, properties, baseUrl);
+
+        client.createOrder(100L, "INR", null);
+
+        assertThat(receivedBodies.get(0)).doesNotContain("receipt");
+    }
+
+    @Test
     void aNonSuccessResponseThrowsWithTheRealRazorpayErrorMessage() throws Exception {
         server.createContext("/", exchange -> {
             byte[] payload = "{\"error\":{\"code\":\"BAD_REQUEST_ERROR\",\"description\":\"customer_id is invalid\"}}"

@@ -89,6 +89,31 @@ public class RazorpayClient {
         return new RazorpayInvoiceResult(response.path("id").asText(), shortUrl);
     }
 
+    /**
+     * {@code POST /v1/orders} — the primitive Razorpay's Standard Checkout (the browser-modal
+     * flow, distinct from {@link #createInvoice}'s hosted-invoice-page flow) needs a real order id
+     * to open against. {@code payment_capture: 1} auto-captures on a successful payment rather
+     * than requiring a separate manual-capture call — the standard, recommended default for this
+     * flow (confirmed against Razorpay's own Orders API docs, not assumed). {@code receipt} is
+     * genuinely optional on Razorpay's side; passed through only when the caller supplied one.
+     */
+    public RazorpayOrderResult createOrder(long amountPaise, String currency, String receipt) {
+        Map<String, Object> body = new java.util.LinkedHashMap<>();
+        body.put("amount", amountPaise);
+        body.put("currency", currency);
+        body.put("payment_capture", 1);
+        if (receipt != null && !receipt.isBlank()) {
+            body.put("receipt", receipt);
+        }
+
+        JsonNode response = send("POST", "/v1/orders", body);
+        return new RazorpayOrderResult(
+                response.path("id").asText(),
+                response.path("amount").asLong(amountPaise),
+                response.path("currency").asText(currency)
+        );
+    }
+
     private JsonNode send(String method, String path, Map<String, Object> body) {
         try {
             String credentials = Base64.getEncoder().encodeToString(

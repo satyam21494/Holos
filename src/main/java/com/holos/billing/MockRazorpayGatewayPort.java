@@ -33,4 +33,11 @@ public class MockRazorpayGatewayPort implements RazorpayGatewayPort {
         );
         return new RazorpayInvoiceResult(null, null);
     }
+
+    @Override
+    public RazorpayOrderResult createOrder(long amountPaise, String currency, String receipt) {
+        log.info("Mock billing: no Razorpay order created amountPaise={} currency={} receipt={}",
+                amountPaise, currency, receipt);
+        return new RazorpayOrderResult(null, amountPaise, currency);
+    }
 }
