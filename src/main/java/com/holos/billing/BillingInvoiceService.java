@@ -74,6 +74,24 @@ public class BillingInvoiceService {
         ));
     }
 
+    /**
+     * Same as {@link #generateInvoice}, except the amount is never taken from a caller — it's the
+     * tenant's own current {@link TenantBillingAccount#getPlan()} priced through {@link
+     * BillingPlanPolicy#monthlyAmountPaise}. Closes the correctness gap {@link #generateInvoice}
+     * otherwise leaves open for the common case: nothing before this method ever checked that an
+     * invoiced amount actually matched the plan a tenant is paying for, so a caller-supplied
+     * {@code amountPaise} could silently drift from {@link BillingPlanPolicy} (a stale price, a
+     * copy-paste from the wrong plan) with no invoice-time signal that anything was wrong.
+     */
+    @Transactional
+    public BillingInvoice generateSubscriptionInvoice(String tenantId, Instant periodStart, Instant periodEnd) {
+        TenantBillingAccount account = accountRepository.findByTenantId(tenantId)
+                .orElseThrow(() -> new EntityNotFoundException("No billing account for tenant: " + tenantId));
+        long amountPaise = BillingPlanPolicy.monthlyAmountPaise(account.getPlan());
+        String description = account.getPlan() + " subscription (" + periodStart + " to " + periodEnd + ")";
+        return generateInvoice(tenantId, periodStart, periodEnd, amountPaise, "INR", description);
+    }
+
     @Transactional(readOnly = true)
     public List<BillingInvoice> list(String tenantId) {
         return invoiceRepository.findByTenantIdOrderByCreatedAtDesc(tenantId);

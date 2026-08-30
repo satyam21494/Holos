@@ -8,6 +8,7 @@ import jakarta.validation.Valid;
 import java.util.List;
 import java.time.Instant;
 import org.springframework.http.HttpStatus;
+import org.springframework.http.ResponseEntity;
 import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
@@ -37,6 +38,7 @@ public class BillingController {
     private final BillingLimitService limitService;
     private final BillingPaymentEventService paymentEventService;
     private final TenantOnboardingService tenantOnboardingService;
+    private final BillingPlanUpgradeService planUpgradeService;
 
     public BillingController(
             BillingAccountService accountService,
@@ -44,7 +46,8 @@ public class BillingController {
             BillingPlanChangeService planChangeService,
             BillingLimitService limitService,
             BillingPaymentEventService paymentEventService,
-            TenantOnboardingService tenantOnboardingService
+            TenantOnboardingService tenantOnboardingService,
+            BillingPlanUpgradeService planUpgradeService
     ) {
         this.accountService = accountService;
         this.invoiceService = invoiceService;
@@ -52,6 +55,7 @@ public class BillingController {
         this.limitService = limitService;
         this.paymentEventService = paymentEventService;
         this.tenantOnboardingService = tenantOnboardingService;
+        this.planUpgradeService = planUpgradeService;
     }
 
     @PutMapping("/account")
@@ -62,6 +66,44 @@ public class BillingController {
         TenantBillingAccount account = planChangeService.changePlan(
                 tenantId, request.plan(), "Selected from billing account", tenant.displayName(), tenant.ownerEmail());
         return TenantBillingAccountResponse.from(account);
+    }
+
+    /** Step 1 of the paid upgrade path: create a real Razorpay order for {@code plan}'s rate-card
+     * price. Does not change the tenant's plan yet — see {@link #verifyPlanUpgrade}. Distinct from
+     * {@link #selectPlan}, which changes the plan immediately with no payment at all (correct for
+     * FREE, or an admin override; not correct for a self-serve paid upgrade). */
+    @PostMapping("/plan-upgrade/orders")
+    @ResponseStatus(HttpStatus.CREATED)
+    public PlanUpgradeOrderResponse createPlanUpgradeOrder(
+            @PathVariable String tenantId, @Valid @RequestBody PlanUpgradeOrderRequest request
+    ) {
+        try {
+            return planUpgradeService.createOrder(tenantId, request.plan());
+        } catch (EntityNotFoundException exception) {
+            throw new ResponseStatusException(HttpStatus.NOT_FOUND, exception.getMessage());
+        } catch (IllegalArgumentException exception) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, exception.getMessage());
+        } catch (CheckoutProviderNotConfiguredException exception) {
+            throw new ResponseStatusException(HttpStatus.SERVICE_UNAVAILABLE, exception.getMessage());
+        }
+    }
+
+    /** Step 2: verify the signature Razorpay's checkout modal handed back and, only on a genuine
+     * match, actually apply {@code plan} and record the payment. A mismatch returns 400 and leaves
+     * the tenant's plan untouched — the same "don't act on an unverified client claim" rule {@link
+     * CheckoutController#verifyPayment} already applies. */
+    @PostMapping("/plan-upgrade/orders/verify")
+    public ResponseEntity<PlanUpgradeResponse> verifyPlanUpgrade(
+            @PathVariable String tenantId, @Valid @RequestBody VerifyPlanUpgradeRequest request
+    ) {
+        try {
+            PlanUpgradeResponse response = planUpgradeService.verifyAndApply(tenantId, request);
+            return response.verified() ? ResponseEntity.ok(response) : ResponseEntity.badRequest().body(response);
+        } catch (EntityNotFoundException exception) {
+            throw new ResponseStatusException(HttpStatus.NOT_FOUND, exception.getMessage());
+        } catch (IllegalStateException exception) {
+            throw new ResponseStatusException(HttpStatus.CONFLICT, exception.getMessage());
+        }
     }
 
     @GetMapping("/account")
@@ -80,6 +122,24 @@ public class BillingController {
             BillingInvoice invoice = invoiceService.generateInvoice(
                     tenantId, request.periodStart(), request.periodEnd(),
                     request.amountPaise(), request.currency(), request.description());
+            return BillingInvoiceResponse.from(invoice);
+        } catch (EntityNotFoundException exception) {
+            throw new ResponseStatusException(HttpStatus.NOT_FOUND, exception.getMessage());
+        }
+    }
+
+    /** Same idea as {@link #generateInvoice}, except the amount is never a caller-supplied number —
+     * see {@link BillingInvoiceService#generateSubscriptionInvoice}. Use this for an ordinary
+     * monthly subscription charge; use {@code POST /invoices} directly for anything that genuinely
+     * needs a custom amount (an ENTERPRISE quote, a credit, a correction). */
+    @PostMapping("/invoices/subscription")
+    @ResponseStatus(HttpStatus.CREATED)
+    public BillingInvoiceResponse generateSubscriptionInvoice(
+            @PathVariable String tenantId, @Valid @RequestBody GenerateSubscriptionInvoiceRequest request
+    ) {
+        try {
+            BillingInvoice invoice = invoiceService.generateSubscriptionInvoice(
+                    tenantId, request.periodStart(), request.periodEnd());
             return BillingInvoiceResponse.from(invoice);
         } catch (EntityNotFoundException exception) {
             throw new ResponseStatusException(HttpStatus.NOT_FOUND, exception.getMessage());

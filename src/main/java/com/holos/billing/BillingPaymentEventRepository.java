@@ -16,4 +16,9 @@ public interface BillingPaymentEventRepository extends JpaRepository<BillingPaym
     /** Whether a tenant has any outstanding failure left -- the gate {@link BillingDunningService}
      * checks before restoring reliability/reactivating an account on a later invoice.paid. */
     boolean existsByTenantIdAndResolvedAtIsNull(String tenantId);
+
+    /** {@link BillingPlanUpgradeService#verifyAndApply} checks this before applying a plan-upgrade
+     * payment -- a real Razorpay payment id is unique, so a hit here means this exact payment was
+     * already processed (a retried/duplicated client call), not a second real payment. */
+    Optional<BillingPaymentEvent> findByTenantIdAndProviderPaymentId(String tenantId, String providerPaymentId);
 }
