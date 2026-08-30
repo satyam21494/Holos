@@ -1,0 +1,12 @@
+holos.co.in, www.holos.co.in {
+    encode gzip
+
+    header {
+        Cache-Control "no-cache"
+        X-Content-Type-Options nosniff
+        Referrer-Policy strict-origin-when-cross-origin
+        X-Frame-Options DENY
+    }
+
+    reverse_proxy 127.0.0.1:18080
+}

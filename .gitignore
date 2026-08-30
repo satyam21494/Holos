@@ -35,3 +35,8 @@ infra/on-prem/backups/
 infra/on-prem/certs/
 infra/on-prem/caddy_data/
 infra/on-prem/caddy_config/
+infra/oci/dev/runtime.env
+infra/oci/dev/backups/
+infra/oci/production.env
+*.tfstate
+*.tfstate.*

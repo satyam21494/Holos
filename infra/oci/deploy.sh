@@ -10,9 +10,11 @@ set -euo pipefail
 : "${IMAGE:?IMAGE is required}"
 
 runtime_dir="${RUNNER_TEMP:-/tmp}/holos-oci"
+umask 077
 mkdir -p "$runtime_dir"
+trap 'rm -f "$runtime_dir/runtime.env" "$runtime_dir/tls.key" "$runtime_dir/tls.crt" "$runtime_dir/kubeconfig"' EXIT
 
-oci ce cluster create-kubeconfig \
+oci --config-file "$OCI_CONFIG_FILE" ce cluster create-kubeconfig \
   --cluster-id "$OCI_CLUSTER_ID" \
   --file "$runtime_dir/kubeconfig" \
   --region "$OCI_REGION" \
@@ -37,14 +39,17 @@ kubectl -n bank-voice-agent create secret tls bank-voice-agent-tls \
 # both writing the same Secret name is a real ownership conflict, not just duplicate work.
 runtime_env="$runtime_dir/runtime.env"
 : > "$runtime_env"
+export BILLING_PROVIDER="${BILLING_PROVIDER:-mock}"
+export BANK_API_PROVIDER="${BANK_API_PROVIDER:-mock}"
 for name in \
   DATABASE_URL DATABASE_USERNAME DATABASE_PASSWORD REDIS_HOST REDIS_PORT REDIS_PASSWORD \
-  KAFKA_BOOTSTRAP_SERVERS PUBLIC_BASE_URL OPENAI_API_KEY OPENAI_WEBHOOK_SECRET \
+  KAFKA_BOOTSTRAP_SERVERS PUBLIC_BASE_URL CORS_ALLOWED_ORIGINS OPENAI_API_KEY OPENAI_WEBHOOK_SECRET \
   TWILIO_ACCOUNT_SID TWILIO_AUTH_TOKEN TWILIO_FROM_NUMBER EXOTEL_TOKEN SERVICE_API_KEY \
   ADMIN_PASSWORD SUPPORT_PASSWORD OPERATOR_PASSWORD AUDITOR_PASSWORD \
   BANK_API_PROVIDER BANK_API_BASE_URL BANK_API_AUTH_TYPE BANK_API_BEARER_TOKEN BANK_API_API_KEY \
   BANK_API_OAUTH2_TOKEN_URL BANK_API_OAUTH2_CLIENT_ID BANK_API_OAUTH2_CLIENT_SECRET \
   BANK_API_KEY_STORE_PASSWORD BANK_API_TRUST_STORE_PASSWORD TRANSCRIPT_ENCRYPTION_KEY \
+  PROVIDER_CREDENTIAL_ENCRYPTION_KEY OTP_PEPPER \
   BILLING_PROVIDER RAZORPAY_KEY_ID RAZORPAY_KEY_SECRET RAZORPAY_WEBHOOK_SECRET; do
   printf '%s=%s\n' "$name" "${!name:-}" >> "$runtime_env"
 done

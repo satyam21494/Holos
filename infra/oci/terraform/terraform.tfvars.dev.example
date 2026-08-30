@@ -24,7 +24,7 @@ environment  = "dev"
 
 tenancy_ocid   = "ocid1.tenancy.oc1..replace-me"
 compartment_id = "ocid1.compartment.oc1..replace-me"
-region         = "ap-mumbai-1" # match wherever your tenancy/compartment actually lives
+region         = "ap-hyderabad-1" # match the intended deployment region
 
 domain_name = "holos.co.in"
 

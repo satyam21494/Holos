@@ -1,0 +1,14 @@
+[Unit]
+Description=Private tunnel from Holos app VM to the public Holos HTTPS edge
+Wants=network-online.target
+After=network-online.target
+
+[Service]
+Type=simple
+User=opc
+ExecStart=/usr/bin/ssh -N -i /home/opc/.ssh/holos-edge-tunnel -o BatchMode=yes -o ExitOnForwardFailure=yes -o ServerAliveInterval=30 -o ServerAliveCountMax=3 -R 127.0.0.1:18080:10.40.3.35:8080 opc@129.225.126.149
+Restart=always
+RestartSec=5
+
+[Install]
+WantedBy=multi-user.target

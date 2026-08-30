@@ -40,13 +40,17 @@ async function verifyPayment(payload) {
 }
 
 payButton.addEventListener("click", async () => {
+  if (typeof window.Razorpay !== "function") {
+    setStatus("Razorpay could not load. Reload the page before trying again.", "error");
+    return;
+  }
   const rupees = Number(amountInput.value);
   if (!Number.isFinite(rupees) || rupees <= 0) {
     setStatus("Enter a valid amount.", "error");
     return;
   }
   const amountPaise = Math.round(rupees * 100);
-  if (amountPaise < 100) {
+  if (!Number.isSafeInteger(amountPaise) || amountPaise < 100) {
     setStatus("Minimum amount is ₹1 (100 paise).", "error");
     return;
   }
@@ -63,13 +67,20 @@ payButton.addEventListener("click", async () => {
     return;
   }
 
+  const live = order.keyId.startsWith("rzp_live_");
+  if (live && !window.confirm(`This is a LIVE payment of ${order.currency} ${(order.amountPaise / 100).toFixed(2)} to Holos. Completing checkout will charge real money. Continue?`)) {
+    setStatus("Live checkout cancelled. No payment submitted.");
+    payButton.disabled = false;
+    return;
+  }
+
   const checkout = new window.Razorpay({
     key: order.keyId,
     order_id: order.orderId,
     amount: order.amountPaise,
     currency: order.currency,
     name: "Holos",
-    description: "Checkout demo payment",
+    description: live ? "Holos live payment" : "Holos test payment",
     handler: async (response) => {
       setStatus("Verifying payment…");
       try {
@@ -100,6 +111,6 @@ payButton.addEventListener("click", async () => {
     payButton.disabled = false;
   });
 
-  setStatus("Opening checkout…");
+  setStatus(live ? "Opening LIVE checkout. This payment uses real money." : "Opening test checkout…");
   checkout.open();
 });

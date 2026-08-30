@@ -6,7 +6,7 @@ on:
       environment:
         description: GitHub deployment environment
         required: true
-        default: prod
+        default: staging
         type: choice
         options:
           - staging
@@ -28,6 +28,7 @@ jobs:
       OCI_CONFIG_FILE: ${{ runner.temp }}/oci/config
       OCI_CLI_AUTH: api_key
       OCI_REGION: ${{ vars.OCI_REGION }}
+      OCI_CLUSTER_ID: ${{ vars.OCI_CLUSTER_ID }}
       OCI_TENANCY_OCID: ${{ vars.OCI_TENANCY_OCID }}
       OCI_USER_OCID: ${{ vars.OCI_USER_OCID }}
       OCI_FINGERPRINT: ${{ vars.OCI_FINGERPRINT }}
@@ -64,6 +65,12 @@ jobs:
       BANK_API_KEY_STORE_PASSWORD: ${{ secrets.BANK_API_KEY_STORE_PASSWORD }}
       BANK_API_TRUST_STORE_PASSWORD: ${{ secrets.BANK_API_TRUST_STORE_PASSWORD }}
       TRANSCRIPT_ENCRYPTION_KEY: ${{ secrets.TRANSCRIPT_ENCRYPTION_KEY }}
+      PROVIDER_CREDENTIAL_ENCRYPTION_KEY: ${{ secrets.PROVIDER_CREDENTIAL_ENCRYPTION_KEY }}
+      OTP_PEPPER: ${{ secrets.OTP_PEPPER }}
+      BILLING_PROVIDER: ${{ vars.BILLING_PROVIDER }}
+      RAZORPAY_KEY_ID: ${{ secrets.RAZORPAY_KEY_ID }}
+      RAZORPAY_KEY_SECRET: ${{ secrets.RAZORPAY_KEY_SECRET }}
+      RAZORPAY_WEBHOOK_SECRET: ${{ secrets.RAZORPAY_WEBHOOK_SECRET }}
       TLS_CERTIFICATE: ${{ secrets.TLS_CERTIFICATE }}
       TLS_PRIVATE_KEY: ${{ secrets.TLS_PRIVATE_KEY }}
 
@@ -87,28 +94,13 @@ jobs:
           python -m pip install --quiet oci-cli
           oci --version
 
-      - name: Set up Terraform
-        uses: hashicorp/setup-terraform@v3
-        with:
-          terraform_version: 1.12.2
-
-      - name: Terraform init
-        run: terraform -chdir=infra/oci/terraform init -backend=false
-
-      - name: Terraform apply OCI foundation
+      # Provision separately with durable state and a reviewed plan. An ephemeral runner must
+      # never create a second foundation simply because it cannot see the previous state.
+      - name: Verify existing OKE cluster
         run: |
-          terraform -chdir=infra/oci/terraform apply -auto-approve \
-            -var="tenancy_ocid=${OCI_TENANCY_OCID}" \
-            -var="compartment_id=${OCI_COMPARTMENT_OCID}" \
-            -var="region=${OCI_REGION}" \
-            -var="kubernetes_version=${{ vars.OKE_KUBERNETES_VERSION }}" \
-            -var="node_image_id=${{ vars.OCI_NODE_IMAGE_ID }}" \
-            -var="node_shape=${{ vars.OKE_NODE_SHAPE }}" \
-            -var="node_ocpus=${{ vars.OKE_NODE_OCPUS }}" \
-            -var="node_memory_in_gbs=${{ vars.OKE_NODE_MEMORY_GB }}" \
-            -var="node_pool_size=${{ vars.OKE_NODE_DESIRED_SIZE }}" \
-            -var="cluster_endpoint_public=${{ vars.OKE_CLUSTER_ENDPOINT_PUBLIC }}"
-          echo "OCI_CLUSTER_ID=$(terraform -chdir=infra/oci/terraform output -raw oke_cluster_id)" >> "$GITHUB_ENV"
+          : "${OCI_CLUSTER_ID:?Configure an existing OCI_CLUSTER_ID; use infra/oci/dev for small VM deployments}"
+          oci --config-file "$OCI_CONFIG_FILE" ce cluster get --cluster-id "$OCI_CLUSTER_ID" --region "$OCI_REGION" \
+            --query 'data."lifecycle-state"' --raw-output
 
       - name: Deploy Holos to OKE
         env:

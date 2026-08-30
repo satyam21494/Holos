@@ -261,6 +261,8 @@ public class SecurityConfig {
                         UsernamePasswordAuthenticationFilter.class
                 )
                 .authorizeHttpRequests(authorize -> authorize
+                        // Container error dispatches must retain the controller's HTTP status.
+                        .dispatcherTypeMatchers(jakarta.servlet.DispatcherType.ERROR).permitAll()
                         .requestMatchers("/health", "/actuator/health/**").permitAll()
                         // Self-serve tenant creation: deliberately unauthenticated, the same way any
                         // real signup endpoint is -- there is no principal to authenticate as before

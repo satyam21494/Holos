@@ -246,6 +246,10 @@
     </dependencies>
 
     <repositories>
+        <repository>
+            <id>central</id>
+            <url>https://repo.maven.apache.org/maven2</url>
+        </repository>
         <!-- OpenSAML (spring-security-saml2-service-provider's transitive dependency) is not on
              Maven Central; Shibboleth publishes it here. Required by Spring Security's own SAML2
              documentation, not an ad-hoc addition. -->
@@ -341,6 +345,28 @@
                             </arguments>
                             <workingDirectory>${project.basedir}</workingDirectory>
                             <skip>${frontend.skip}</skip>
+                        </configuration>
+                    </execution>
+                </executions>
+            </plugin>
+            <!-- prepare-package runs after process-resources; copy the freshly built UI again. -->
+            <plugin>
+                <groupId>org.apache.maven.plugins</groupId>
+                <artifactId>maven-resources-plugin</artifactId>
+                <executions>
+                    <execution>
+                        <id>package-fresh-frontend</id>
+                        <phase>prepare-package</phase>
+                        <goals><goal>copy-resources</goal></goals>
+                        <configuration>
+                            <outputDirectory>${project.build.outputDirectory}/static/assets</outputDirectory>
+                            <overwrite>true</overwrite>
+                            <resources>
+                                <resource>
+                                    <directory>src/main/resources/static/assets</directory>
+                                    <filtering>false</filtering>
+                                </resource>
+                            </resources>
                         </configuration>
                     </execution>
                 </executions>

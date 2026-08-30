@@ -1,0 +1,105 @@
+name: holos-dev
+
+x-logging: &logging
+  driver: json-file
+  options:
+    max-size: "10m"
+    max-file: "3"
+
+services:
+  app:
+    image: ${CONTAINER_IMAGE:?Set a versioned CONTAINER_IMAGE in runtime.env}
+    restart: unless-stopped
+    env_file: runtime.env
+    environment:
+      SPRING_PROFILES_ACTIVE: prod
+      APP_ENV: oci-dev
+      APP_SECURITY_ENABLED: "true"
+      PORT: "8080"
+      MANAGEMENT_PORT: "8081"
+      DATABASE_URL: jdbc:postgresql://postgres:5432/holos
+      DATABASE_USERNAME: holos
+      DB_POOL_MAX_SIZE: "5"
+      DB_POOL_MIN_IDLE: "1"
+      REDIS_HOST: localhost
+      KAFKA_BOOTSTRAP_SERVERS: localhost:9092
+      SESSION_REDIS_ENABLED: "false"
+      OUTBOX_RELAY_ENABLED: "false"
+      MANAGEMENT_HEALTH_REDIS_ENABLED: "false"
+      MANAGEMENT_ENDPOINT_HEALTH_GROUP_READINESS_INCLUDE: readinessState,db
+      OTEL_TRACING_ENABLED: "false"
+      REALTIME_PROVIDER: mock
+      BANK_API_PROVIDER: mock
+      SMS_PROVIDER: mock
+      WHATSAPP_PROVIDER: mock
+      CRM_PROVIDER: mock
+      METERING_PROVIDER: mock
+      CAMPAIGN_DISPATCHER_ENABLED: "false"
+      TELEPHONY_PROVISIONING_ENABLED: "false"
+      PLIVO_NUMBER_MANAGEMENT_ENABLED: "false"
+      PLIVO_SIP_MANAGEMENT_ENABLED: "false"
+      JAVA_TOOL_OPTIONS: -XX:MaxRAMPercentage=60 -XX:ActiveProcessorCount=1
+    ports:
+      - "127.0.0.1:${HOST_APP_PORT:-8080}:8080"
+      - "127.0.0.1:${HOST_MANAGEMENT_PORT:-8081}:8081"
+    mem_limit: 1536m
+    cpus: 1.0
+    pids_limit: 256
+    read_only: true
+    tmpfs:
+      - /tmp:size=128m,mode=1777
+    cap_drop: [ALL]
+    security_opt: [no-new-privileges:true]
+    logging: *logging
+    depends_on:
+      postgres:
+        condition: service_healthy
+    healthcheck:
+      test: [CMD-SHELL, "wget -qO- http://127.0.0.1:8081/actuator/health/readiness | grep -q '\"status\":\"UP\"'"]
+      interval: 15s
+      timeout: 5s
+      start_period: 180s
+      retries: 8
+    stop_grace_period: 30s
+
+  postgres:
+    image: postgres:16-alpine
+    restart: unless-stopped
+    environment:
+      POSTGRES_DB: holos
+      POSTGRES_USER: holos
+      POSTGRES_PASSWORD: ${DATABASE_PASSWORD:?Set DATABASE_PASSWORD}
+    command: [postgres, -c, shared_buffers=128MB, -c, max_connections=30]
+    volumes:
+      - postgres-data:/var/lib/postgresql/data
+    mem_limit: 512m
+    cpus: 0.5
+    pids_limit: 128
+    logging: *logging
+    healthcheck:
+      test: [CMD-SHELL, "pg_isready -U holos -d holos"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+
+  caddy:
+    image: caddy:2.8-alpine
+    restart: unless-stopped
+    profiles: [edge]
+    environment:
+      HOLOS_DOMAIN: ${HOLOS_DOMAIN:?Set HOLOS_DOMAIN}
+    ports: ["80:80", "443:443"]
+    volumes:
+      - ./Caddyfile:/etc/caddy/Caddyfile:ro
+      - caddy-data:/data
+      - caddy-config:/config
+    mem_limit: 128m
+    logging: *logging
+    depends_on:
+      app:
+        condition: service_healthy
+
+volumes:
+  postgres-data:
+  caddy-data:
+  caddy-config:

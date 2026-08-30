@@ -1,5 +1,9 @@
 # Holos OCI Infrastructure
 
+For the current no-customer testing phase, use [the single-VM development path](dev/README.md).
+The OKE path below is larger and its managed PostgreSQL option has a substantially
+higher baseline footprint than self-hosted PostgreSQL on one test VM.
+
 This directory is the active production infrastructure path for Holos. It is
 separate from the Spring Boot application and provisions the OCI foundation
 needed to run the platform on Oracle Kubernetes Engine (OKE).
