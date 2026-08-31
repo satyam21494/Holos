@@ -93,3 +93,49 @@ For app-only rollback, set `CONTAINER_IMAGE` to the previous version and rerun
 deployment. Do not roll an older app across incompatible schema changes. Restore
 a dump to a separate empty database first and verify it before switching over.
 Never use `docker compose down -v` unless intentionally destroying the test data.
+
+## Migrating to a managed OCI Postgres instance (B1)
+
+This path's `postgres` service (a self-hosted `postgres:16-alpine` container on
+the same VM, manually backed up via `backup.sh`) is a deliberate, lighter-weight
+alternative to `infra/oci/terraform/managed-services.tf`'s `oci_psql_db_system`
+resource -- a real OCI Database with PostgreSQL, with automated daily backups
+and point-in-time recovery. Moving from one to the other is a real cutover with
+real data, not a config flag flip. In order:
+
+1. **Resolve the Terraform state question first.** `infra/oci/terraform/main.tf`
+   defines its own VCN; if the VCN this VM's subnet lives in was hand-built
+   rather than applied from this exact Terraform, `terraform apply` will try to
+   create a second, colliding one. Either `terraform import` the existing
+   VCN/subnets, or set the new `postgres_subnet_id` variable
+   (`managed-services.tf`) to target an existing subnet's real OCID directly
+   without this module managing the VCN at all -- verify which case applies
+   against the actual OCI console before choosing.
+2. **Configure a real Terraform backend.** `versions.tf` has a commented,
+   filled-in template for an OCI Object Storage S3-compatible backend -- local
+   state on one machine is not a safe place to keep state for a real database.
+3. **Set the real variables** (`compartment_id`, `postgres_shape`,
+   `postgres_admin_password` via `TF_VAR_postgres_admin_password`, backup/PITR
+   window overrides if the defaults don't fit) and `create_managed_postgres = true`,
+   then `terraform apply`. This provisions a real, billed OCI resource.
+4. **Migrate the data**: `./migrate-to-managed-postgres.sh`, run on the VM itself
+   (it uses `--network host`, a Linux-only Docker feature) with `DATABASE_URL`/
+   `DATABASE_USERNAME`/`DATABASE_PASSWORD` set to the new instance's real
+   values from `terraform output`. It dumps the live local database and
+   restores into the managed instance, then prints a verification checklist --
+   read it; a clean `pg_restore` exit code is not the same as "every row made it."
+5. **Cut over**: once verified, set `DATABASE_URL`/`DATABASE_USERNAME`/
+   `DATABASE_PASSWORD` in `runtime.env` to the managed instance, then deploy with
+   both compose files so the app stops depending on the local container:
+   ```sh
+   docker compose -f compose.yaml -f compose.managed-postgres.yaml \
+     --env-file runtime.env up -d --wait app
+   ```
+   `compose.managed-postgres.yaml` is an override, not a replacement -- the base
+   `compose.yaml` and its `postgres` service definition are untouched either way;
+   this only changes what a given `up` invocation actually starts.
+6. **Retire the local container** only after production has run against the
+   managed instance long enough to trust it, and only once you have a real
+   backup of the managed instance's own data (its automated daily backup, not
+   the one-time migration dump) -- then `docker compose -f compose.yaml stop postgres`
+   and, once confident, remove the `postgres-data` volume.

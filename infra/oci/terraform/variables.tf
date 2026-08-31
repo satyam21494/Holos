@@ -208,6 +208,12 @@ variable "postgres_pitr_restore_days" {
   default     = 7
 }
 
+variable "postgres_subnet_id" {
+  description = "B1 (docs/production-launch-roadmap.md): when the tenancy's real private subnet already exists outside this Terraform's own state (e.g. a VCN created by hand, or applied from a different machine whose state isn't available here), set this to that subnet's real OCID and the oci_psql_db_system resource targets it directly instead of oci_core_subnet.private.id. Left blank (the default) uses this module's own private subnet, which requires this same apply to also own the VCN -- verify which case actually applies before setting create_managed_postgres = true; importing a hand-built VCN into this module's state (terraform import) is the alternative to using this variable, not something this variable does for you."
+  type        = string
+  default     = ""
+}
+
 variable "redis_host" {
   type    = string
   default = ""
