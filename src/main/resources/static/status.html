@@ -1,0 +1,169 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Holos Status</title>
+  <style>
+    :root { color-scheme: light dark; }
+    body {
+      margin: 0; min-height: 100svh;
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Arial, sans-serif;
+      background: #0a0a0a; color: #f5f5f5;
+    }
+    main { max-width: 720px; margin: 0 auto; padding: 48px 24px 80px; }
+    header { display: flex; align-items: center; gap: 12px; margin-bottom: 28px; }
+    header h1 { margin: 0; font-size: 20px; font-weight: 700; }
+    header .brand { color: #a3a3a3; font-size: 13px; }
+
+    .banner {
+      border-radius: 14px; padding: 20px 22px; display: flex; align-items: center; gap: 14px;
+      border: 1px solid #262626; background: #141414; margin-bottom: 32px;
+    }
+    .banner .dot { width: 12px; height: 12px; border-radius: 50%; flex: none; }
+    .banner .label { font-size: 16px; font-weight: 700; }
+    .banner .sub { font-size: 13px; color: #a3a3a3; margin-top: 2px; }
+    .banner[data-health="OPERATIONAL"] .dot { background: #7cd992; box-shadow: 0 0 0 4px rgba(124, 217, 146, 0.15); }
+    .banner[data-health="OPERATIONAL"] .label { color: #7cd992; }
+    .banner[data-health="DEGRADED_PERFORMANCE"] .dot { background: #f3c94a; box-shadow: 0 0 0 4px rgba(243, 201, 74, 0.15); }
+    .banner[data-health="DEGRADED_PERFORMANCE"] .label { color: #f3c94a; }
+    .banner[data-health="MAJOR_OUTAGE"] .dot { background: #ff7594; box-shadow: 0 0 0 4px rgba(255, 117, 148, 0.15); }
+    .banner[data-health="MAJOR_OUTAGE"] .label { color: #ff7594; }
+
+    section { margin-bottom: 36px; }
+    section > h2 { font-size: 13px; text-transform: uppercase; letter-spacing: 0.06em; color: #a3a3a3; margin: 0 0 14px; }
+    .empty { font-size: 14px; color: #737373; padding: 4px 0; }
+
+    .incident { border: 1px solid #262626; border-radius: 12px; padding: 16px 18px; margin-bottom: 12px; background: #111; }
+    .incident-head { display: flex; align-items: baseline; justify-content: space-between; gap: 12px; flex-wrap: wrap; }
+    .incident-title { font-size: 15px; font-weight: 600; }
+    .badge { font-size: 11px; text-transform: uppercase; letter-spacing: 0.04em; padding: 3px 8px; border-radius: 999px; font-weight: 700; }
+    .badge[data-severity="MINOR"] { background: rgba(243, 201, 74, 0.15); color: #f3c94a; }
+    .badge[data-severity="MAJOR"] { background: rgba(255, 149, 68, 0.15); color: #ff9544; }
+    .badge[data-severity="CRITICAL"] { background: rgba(255, 117, 148, 0.15); color: #ff7594; }
+    .incident-time { font-size: 12px; color: #737373; margin-top: 2px; }
+
+    .timeline { margin-top: 12px; display: grid; gap: 10px; }
+    .update { display: grid; grid-template-columns: 84px 1fr; gap: 10px; font-size: 13px; }
+    .update .status { font-weight: 700; text-transform: uppercase; font-size: 11px; letter-spacing: 0.03em; color: #d8f34a; }
+    .update .msg { color: #d4d4d4; line-height: 1.5; }
+    .update .when { color: #737373; font-size: 11px; margin-top: 2px; }
+
+    footer { font-size: 12px; color: #525252; text-align: center; margin-top: 40px; }
+    #load-error { display: none; font-size: 13px; color: #ff7594; text-align: center; padding: 24px 0; }
+  </style>
+</head>
+<body>
+  <main>
+    <header>
+      <h1>Holos</h1>
+      <span class="brand">Status</span>
+    </header>
+
+    <div class="banner" id="banner" data-health="OPERATIONAL">
+      <div class="dot"></div>
+      <div>
+        <div class="label" id="banner-label">Checking status&hellip;</div>
+        <div class="sub" id="banner-sub"></div>
+      </div>
+    </div>
+
+    <div id="load-error">Could not load status right now. Refresh to try again.</div>
+
+    <section>
+      <h2>Active incidents</h2>
+      <div id="active-incidents"><div class="empty">Loading&hellip;</div></div>
+    </section>
+
+    <section>
+      <h2>Past 14 days</h2>
+      <div id="recent-incidents"><div class="empty">Loading&hellip;</div></div>
+    </section>
+
+    <footer>Updated automatically every 30 seconds.</footer>
+  </main>
+
+  <script>
+    const HEALTH_LABEL = {
+      OPERATIONAL: 'All systems operational',
+      DEGRADED_PERFORMANCE: 'Degraded performance',
+      MAJOR_OUTAGE: 'Major outage',
+    };
+    const HEALTH_SUB = {
+      OPERATIONAL: 'Everything is running normally.',
+      DEGRADED_PERFORMANCE: 'Some functionality may be affected. See details below.',
+      MAJOR_OUTAGE: 'Holos is experiencing a significant outage. See details below.',
+    };
+
+    function fmtTime(iso) {
+      return new Date(iso).toLocaleString(undefined, {
+        month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit',
+      });
+    }
+
+    function renderIncident(incident) {
+      const el = document.createElement('div');
+      el.className = 'incident';
+      const updates = incident.updates.map((u) => `
+        <div class="update">
+          <div>
+            <div class="status">${u.status}</div>
+            <div class="when">${fmtTime(u.postedAt)}</div>
+          </div>
+          <div class="msg">${escapeHtml(u.message)}</div>
+        </div>
+      `).join('');
+      el.innerHTML = `
+        <div class="incident-head">
+          <div class="incident-title">${escapeHtml(incident.title)}</div>
+          <span class="badge" data-severity="${incident.severity}">${incident.severity}</span>
+        </div>
+        <div class="incident-time">Started ${fmtTime(incident.createdAt)}${incident.resolvedAt ? ` &middot; Resolved ${fmtTime(incident.resolvedAt)}` : ''}</div>
+        <div class="timeline">${updates}</div>
+      `;
+      return el;
+    }
+
+    function escapeHtml(text) {
+      const div = document.createElement('div');
+      div.textContent = text;
+      return div.innerHTML;
+    }
+
+    function renderList(containerId, incidents, emptyText) {
+      const container = document.getElementById(containerId);
+      container.innerHTML = '';
+      if (incidents.length === 0) {
+        const empty = document.createElement('div');
+        empty.className = 'empty';
+        empty.textContent = emptyText;
+        container.appendChild(empty);
+        return;
+      }
+      incidents.forEach((incident) => container.appendChild(renderIncident(incident)));
+    }
+
+    async function loadStatus() {
+      try {
+        const response = await fetch('/api/v1/status', { cache: 'no-store' });
+        if (!response.ok) throw new Error('status ' + response.status);
+        const data = await response.json();
+
+        const banner = document.getElementById('banner');
+        banner.dataset.health = data.health;
+        document.getElementById('banner-label').textContent = HEALTH_LABEL[data.health] || data.health;
+        document.getElementById('banner-sub').textContent = HEALTH_SUB[data.health] || '';
+
+        renderList('active-incidents', data.activeIncidents, 'No active incidents.');
+        renderList('recent-incidents', data.recentIncidents, 'No incidents in the past 14 days.');
+        document.getElementById('load-error').style.display = 'none';
+      } catch (error) {
+        document.getElementById('load-error').style.display = 'block';
+      }
+    }
+
+    loadStatus();
+    setInterval(loadStatus, 30000);
+  </script>
+</body>
+</html>
