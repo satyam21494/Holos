@@ -61,13 +61,25 @@ resource "oci_vault_secret" "app_runtime" {
 # type field, not set in this module) and a different policy shape. A dedicated dynamic group
 # here, not a reuse of autoscaling.tf's, for least-privilege separation: the policy below grants
 # read secret-family, no autoscaler node-pool permissions, and vice versa.
+#
+# C2 update: this originally matched every instance in the whole compartment (a real, if
+# accidental, over-grant -- the two unrelated website VMs in the same compartment would also
+# have been able to read this secret). The compose-based deployment path (infra/oci/dev/
+# fetch-secrets-from-vault.sh) has no OKE worker-node pool to match at all -- it runs on one
+# specific Compute instance -- so var.secrets_reader_instance_id, when set, narrows the rule to
+# exactly that instance's own OCID instead. Left unset (the default) preserves the original
+# compartment-wide rule so this is not a breaking change to an existing OKE-based apply.
 resource "oci_identity_dynamic_group" "secrets_reader" {
   count = var.enable_vault_secrets ? 1 : 0
 
   compartment_id = var.tenancy_ocid
   name           = "${local.name_prefix}-secrets-reader"
-  description    = "Matches the OKE worker node instances External Secrets Operator runs on, for instance-principal auth to OCI Vault."
-  matching_rule  = "ALL {instance.compartment.id = '${var.compartment_id}'}"
+  description    = "Matches the instance(s) authorized to read the app's runtime secret from OCI Vault -- either every instance in the compartment (the OKE worker-node-pool default) or one specific instance when var.secrets_reader_instance_id is set."
+  matching_rule = var.secrets_reader_instance_id != "" ? (
+    "ALL {instance.id = '${var.secrets_reader_instance_id}'}"
+    ) : (
+    "ALL {instance.compartment.id = '${var.compartment_id}'}"
+  )
 }
 
 resource "oci_identity_policy" "secrets_reader" {
@@ -75,7 +87,7 @@ resource "oci_identity_policy" "secrets_reader" {
 
   compartment_id = var.compartment_id
   name           = "${local.name_prefix}-secrets-reader"
-  description    = "Lets External Secrets Operator read the app's runtime secret from OCI Vault."
+  description    = "Lets the authorized instance(s) (see oci_identity_dynamic_group.secrets_reader) read the app's runtime secret from OCI Vault."
   statements = [
     "Allow dynamic-group ${oci_identity_dynamic_group.secrets_reader[0].name} to read secret-family in compartment id ${var.compartment_id}",
   ]
