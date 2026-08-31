@@ -90,6 +90,33 @@ public class TenantTelephonyCredentialResolver {
                 });
     }
 
+    public ResolvedHolosGatewayCredentials holosGatewayFor(String tenantId) {
+        return repository.findByTenantIdAndProviderAndEnabledTrue(tenantId, TelephonyCredentialProvider.HOLOS_GATEWAY)
+                .map(credential -> new ResolvedHolosGatewayCredentials(
+                        credential.getAccountSid(),
+                        credential.getApiKey(),
+                        credential.getAuthToken(),
+                        credential.getSubdomain(),
+                        credential.getSmsSenderId(),
+                        credential.getSmsDltEntityId(),
+                        credential.getSmsDltTemplateId(),
+                        credential.getCredentialSource()
+                ))
+                .orElseGet(() -> {
+                    AgentProperties.HolosGateway gateway = properties.getVoice().getHolosGateway();
+                    return new ResolvedHolosGatewayCredentials(
+                            gateway.getAccountId(),
+                            gateway.getApiKey(),
+                            gateway.getApiToken(),
+                            gateway.getBaseHost(),
+                            gateway.getSmsSenderId(),
+                            gateway.getSmsDltEntityId(),
+                            gateway.getSmsDltTemplateId(),
+                            TelephonyCredentialSource.PLATFORM_SHARED_DEFAULT
+                    );
+                });
+    }
+
     public ResolvedPlivoCredentials plivoFor(String tenantId) {
         return repository.findByTenantIdAndProviderAndEnabledTrue(tenantId, TelephonyCredentialProvider.PLIVO)
                 .map(credential -> new ResolvedPlivoCredentials(
@@ -108,6 +135,17 @@ public class TenantTelephonyCredentialResolver {
      * keeps going through Exotel exactly as before -- this is additive, not a default change. */
     public boolean hasKaleyraConnected(String tenantId) {
         return repository.findByTenantIdAndProviderAndEnabledTrue(tenantId, TelephonyCredentialProvider.KALEYRA)
+                .isPresent();
+    }
+
+    /** Whether this India tenant has connected their own Holos-gateway credential row (as opposed
+     * to riding the platform's shared default) -- {@code holosGatewayFor} already falls back
+     * correctly either way, so this only matters for a caller that needs to know which case it's
+     * in (e.g. to decide whether to meter a send), not for {@code MarketRoutedSmsProviderPort}'s
+     * own routing, which always resolves through {@link #holosGatewayFor} once Kaleyra isn't
+     * connected. */
+    public boolean hasHolosGatewayConnected(String tenantId) {
+        return repository.findByTenantIdAndProviderAndEnabledTrue(tenantId, TelephonyCredentialProvider.HOLOS_GATEWAY)
                 .isPresent();
     }
 }

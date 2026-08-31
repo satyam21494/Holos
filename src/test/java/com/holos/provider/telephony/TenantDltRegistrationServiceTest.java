@@ -108,6 +108,52 @@ class TenantDltRegistrationServiceTest {
     }
 
     @Test
+    void activatingWithNoProviderAndNoAccountSuppliedDefaultsToThePlatformManagedHolosGatewayPath() {
+        // The general (provider-parameterized) overload defaults to HOLOS_GATEWAY when no
+        // provider is given -- the decision to move off Exotel as the default India SMS vendor.
+        // The Exotel-specific 5-arg convenience overload (see the test above) still always passes
+        // EXOTEL explicitly and is unaffected by this default.
+        TenantDltRegistration registration = readyToActivate();
+        when(repository.findByTenantId("acme-dlt")).thenReturn(Optional.of(registration));
+        when(credentialService.connectPlatformManagedHolosGateway(any(), any(), any(), any()))
+                .thenReturn(mock(TenantTelephonyCredential.class));
+
+        TenantDltRegistration result = service.activate("acme-dlt", null, null, null, null, null);
+
+        verify(credentialService).connectPlatformManagedHolosGateway(
+                eq("acme-dlt"), eq("ACMEUT"), eq("PE12345"), eq("TPL98765"));
+        verify(credentialService, never()).connectPlatformManagedExotel(any(), any(), any(), any());
+        verify(credentialService, never()).connectPlatformManagedKaleyra(any(), any(), any(), any());
+        assertThat(result.getStatus()).isEqualTo(DltRegistrationStatus.ACTIVE);
+    }
+
+    @Test
+    void activatingAgainstTheHolosGatewayWithAnAccountSuppliedUsesTheTenantProvidedPathInstead() {
+        TenantDltRegistration registration = readyToActivate();
+        when(repository.findByTenantId("acme-dlt")).thenReturn(Optional.of(registration));
+        when(credentialService.connect(any(), any(), any(), any(), any(), any(), any(), any(), any(), any(), any(), any()))
+                .thenReturn(mock(TenantTelephonyCredential.class));
+
+        service.activate("acme-dlt", TelephonyCredentialProvider.HOLOS_GATEWAY,
+                "HGtenant", "tenant-key", "tenant-token", "sms-gateway.holos.internal");
+
+        verify(credentialService).connect(
+                eq("acme-dlt"), eq(TelephonyCredentialProvider.HOLOS_GATEWAY), eq("HGtenant"), eq("tenant-token"),
+                eq("tenant-key"), eq(null), eq("sms-gateway.holos.internal"), eq("ACMEUT"), eq("PE12345"), eq("TPL98765"),
+                eq(null), eq("dlt-registration"));
+        verify(credentialService, never()).connectPlatformManagedHolosGateway(any(), any(), any(), any());
+    }
+
+    @Test
+    void activatingAgainstAnUnsupportedProviderIsRejected() {
+        TenantDltRegistration registration = readyToActivate();
+        when(repository.findByTenantId("acme-dlt")).thenReturn(Optional.of(registration));
+
+        assertThatThrownBy(() -> service.activate("acme-dlt", TelephonyCredentialProvider.TWILIO, null, null, null, null))
+                .isInstanceOf(IllegalArgumentException.class);
+    }
+
+    @Test
     void activatingBeforeTemplateApprovalIsRejected() {
         TenantDltRegistration registration = new TenantDltRegistration(
                 "acme-dlt", DltPlatform.JIO_TRUECONNECT, "Acme Utilities", "22AAAAA0000A1Z5", "AAAAA0000A", "Jane Doe");

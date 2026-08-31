@@ -37,7 +37,9 @@ class TenantDltRegistrationApiTest {
     }
 
     @Test
-    void theFullWizardEndsWithAPlatformManagedExotelCredentialCarryingTheTenantsOwnSenderId() throws Exception {
+    void theFullWizardEndsWithAPlatformManagedHolosGatewayCredentialCarryingTheTenantsOwnSenderId() throws Exception {
+        // No provider named in the /activate call -- defaults to HOLOS_GATEWAY, the default India
+        // SMS vendor since the decision to move off Exotel (see MarketRoutedSmsProviderPort).
         String tenant = "dlt-wizard-full-flow";
 
         mockMvc.perform(post("/api/v1/tenants/" + tenant + "/dlt-registration")
@@ -84,7 +86,7 @@ class TenantDltRegistrationApiTest {
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.status", is("ACTIVE")));
 
-        mockMvc.perform(get("/api/v1/tenants/" + tenant + "/telephony-credentials/EXOTEL"))
+        mockMvc.perform(get("/api/v1/tenants/" + tenant + "/telephony-credentials/HOLOS_GATEWAY"))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.credentialSource", is("PLATFORM_MANAGED_SUBACCOUNT")))
                 .andExpect(jsonPath("$.smsSenderId", is("ACMEUT")));
