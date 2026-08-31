@@ -272,6 +272,12 @@ public class SecurityConfig {
                         // not-yet-authenticated visitor clicks -- same reasoning as /api/v1/signup
                         // above. CheckoutController's own javadoc covers the rest.
                         .requestMatchers("/api/v1/checkout/**").permitAll()
+                        // Tenant status page (H3, docs/production-launch-roadmap.md): must work with
+                        // no session -- a tenant checking it specifically because something might be
+                        // wrong must not be blocked by a login. SystemStatusController's own javadoc
+                        // covers the reasoning; SystemIncidentAdminController (the write side) is
+                        // gated separately, below, by @PreAuthorize, not by this permitAll.
+                        .requestMatchers("/status", "/status.html", "/api/v1/status").permitAll()
                         .requestMatchers(
                                 "/voice/twilio/inbound",
                                 "/voice/twilio/status",
