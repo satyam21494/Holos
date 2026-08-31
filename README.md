@@ -83,6 +83,23 @@ The root page is the public Holos product site. It links into the browser voice 
 
 Production base URL: `https://holos.co.in`
 
+### Demo data
+
+To check the UI against realistic data instead of empty states, run with the `demo-seed` profile:
+
+```bash
+SPRING_PROFILES_ACTIVE=demo-seed mvn spring-boot:run
+```
+
+`DemoDataSeeder` (`com.holos.devtools`) then populates 10 tenants (`demo-tenant-01`..`10`, one per
+industry) on startup, each with a published agent, a phone number, a telephony credential, six
+completed calls with real transcripts (a mix of intents, verifications, and escalations), a
+campaign, and a knowledge base — plus three platform-wide status incidents (one resolved, one
+active, one CERT-In-reportable and reported). Each tenant's real API key is logged at startup;
+sign in at `/signin.html` with the workspace id and that key. Safe to re-run — it skips any tenant
+that already exists. Only active under this profile, so it never runs against a real deployment.
+Does not seed CRM connections, webhooks, QA scores, post-call analysis, or DLT registrations.
+
 ## Vibe Agent Studio
 
 The Agent Builder includes a review-first no-code path from an intended customer outcome to a
