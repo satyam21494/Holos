@@ -9,7 +9,8 @@
   <title>Holos Dashboard</title>
   <link rel="stylesheet" href="/assets/foundation.css?v=20260809j">
   <link rel="stylesheet" href="/assets/product-shell.css?v=20260809j">
-  <link rel="stylesheet" href="/assets/dashboard.css?v=20260809j">
+  <link rel="stylesheet" href="/assets/dashboard.css?v=20260901a">
+  <link rel="stylesheet" href="/assets/console.css?v=20260820e">
   <link rel="stylesheet" href="/assets/workspace-shell.css?v=20260824a">
   <link rel="stylesheet" href="/assets/workspace-demo.css?v=20260824a">
   <link rel="stylesheet" href="/assets/authenticated-theme.css?v=20260825b">
@@ -22,6 +23,7 @@
   <script defer src="/assets/workspace-shell.js?v=20260830a"></script>
   <script defer src="/assets/product-motion.js?v=20260809j"></script>
   <script defer src="/assets/dashboard.js?v=20260809j"></script>
+  <script defer src="/assets/admin-ops.js?v=20260901a"></script>
 </head>
 <body class="product-page workspace-page dashboard-page" data-dashboard-endpoint="/api/v1/admin/dashboard">
 <a class="skip-link" href="#dashboard-content">Skip to dashboard</a>
@@ -72,6 +74,8 @@
       <a href="#recent-calls"><i data-lucide="radio"></i><span>Live calls</span><small>02</small></a>
       <a href="#card-cases"><i data-lucide="credit-card"></i><span>Card cases</span><small>03</small></a>
       <a href="#audit-logs"><i data-lucide="scroll-text"></i><span>Audit stream</span><small>04</small></a>
+      <a href="#compliance"><i data-lucide="shield-check"></i><span>Compliance</span><small>05</small></a>
+      <a href="#incidents"><i data-lucide="siren"></i><span>Incidents</span><small>06</small></a>
     </nav>
 
     <div class="ops-sidebar-context">
@@ -234,6 +238,113 @@
       </div>
       <div class="ops-empty" id="auditEmpty">No audit events match this view.</div>
     </section>
+
+    <section class="ops-panel product-panel" id="compliance" data-product-reveal>
+      <div class="ops-panel-head">
+        <div><span class="product-kicker">DPDP / audit evidence</span><h2>Compliance</h2></div>
+        <small id="complianceUpdatedAt">Not loaded</small>
+      </div>
+
+      <div class="metric-grid" aria-label="Compliance report">
+        <article class="metric-cell product-panel" data-tone="cyan"><span><i data-lucide="phone"></i> Call sessions</span><strong id="cxTotalSessions">0</strong><small>Total</small></article>
+        <article class="metric-cell product-panel" data-tone="green"><span><i data-lucide="mic"></i> Recording consent</span><strong id="cxRecordingConsent">0</strong><small>Sessions</small></article>
+        <article class="metric-cell product-panel" data-tone="coral"><span><i data-lucide="user-round-plus"></i> Escalated</span><strong id="cxEscalated">0</strong><small>Sessions</small></article>
+        <article class="metric-cell product-panel" data-tone="amber"><span><i data-lucide="lock"></i> Legal hold</span><strong id="cxLegalHold">0</strong><small>Sessions</small></article>
+        <article class="metric-cell product-panel" data-tone="signal"><span><i data-lucide="clock-alert"></i> Expired retention</span><strong id="cxExpiredRetention">0</strong><small>Sessions</small></article>
+        <article class="metric-cell product-panel" data-tone="blue"><span><i data-lucide="scroll-text"></i> Audit events</span><strong id="cxAuditEvents">0</strong><small><span id="cxImmutableAuditEvents">0</span> immutable</small></article>
+      </div>
+
+      <div class="ops-panel-toolbar">
+        <p><i class="product-status-dot"></i> <span id="cxRecordingCaptureNote">Checking call-recording capture status…</span></p>
+        <button class="product-icon-button" id="complianceRefresh" type="button" aria-label="Refresh compliance report" title="Refresh compliance report"><i data-lucide="refresh-cw"></i></button>
+      </div>
+
+      <form class="field-grid" id="complianceActionForm" novalidate>
+        <div class="field"><label for="cxSessionId">Session ID</label><input id="cxSessionId" placeholder="call-8F31" required></div>
+        <div class="field"><label for="cxHoldReason">Legal-hold reason</label><input id="cxHoldReason" placeholder="Required to place a hold"></div>
+        <div class="field"><label for="cxReleasedBy">Released by</label><input id="cxReleasedBy" placeholder="operator"></div>
+      </form>
+      <div class="ops-actions">
+        <button class="product-button" type="button" id="cxExportButton">Request export</button>
+        <button class="product-button" type="button" id="cxDeletionButton">Request deletion</button>
+        <button class="product-button product-button--signal" type="button" id="cxHoldButton">Place legal hold</button>
+        <button class="product-button" type="button" id="cxReleaseButton">Release legal hold</button>
+      </div>
+
+      <div class="admin-result product-panel" id="cxResult" hidden>
+        <div class="admin-result-head"><strong id="cxResultTitle"></strong><button class="product-icon-button" type="button" id="cxResultClose" aria-label="Close result"><i data-lucide="x"></i></button></div>
+        <pre id="cxResultBody"></pre>
+      </div>
+    </section>
+
+    <section class="ops-panel product-panel" id="incidents" data-product-reveal>
+      <div class="ops-panel-head">
+        <div><span class="product-kicker">Status page / CERT-In</span><h2>Incidents</h2></div>
+        <small id="incidentCount">0 records</small>
+      </div>
+
+      <div class="ops-panel-toolbar incident-overdue-banner" id="certInOverdueBanner" hidden>
+        <p><i data-lucide="alarm-clock"></i> <span id="certInOverdueText"></span></p>
+      </div>
+
+      <form class="field-grid" id="createIncidentForm" novalidate>
+        <div class="field"><label for="incTitle">Title</label><input id="incTitle" maxlength="200" required></div>
+        <div class="field">
+          <label for="incSeverity">Severity</label>
+          <select id="incSeverity">
+            <option value="MINOR">Minor</option>
+            <option value="MAJOR" selected>Major</option>
+            <option value="CRITICAL">Critical</option>
+          </select>
+        </div>
+        <div class="field"><label for="incMessage">First update message</label><input id="incMessage" maxlength="2000" required></div>
+        <div class="field">
+          <label for="incCertInReportable"><input type="checkbox" id="incCertInReportable"> CERT-In reportable</label>
+          <span class="hint">Starts the real 6-hour clock (Directions No. 20(3)/2022-CERT-In)</span>
+        </div>
+        <div class="field" id="incCertInCategoryField" hidden>
+          <label for="incCertInCategory">CERT-In category (Annexure I)</label>
+          <select id="incCertInCategory">
+            <option value="TARGETED_SCANNING_OR_PROBING">Targeted scanning/probing of critical networks/systems</option>
+            <option value="COMPROMISE_OF_CRITICAL_SYSTEMS">Compromise of critical systems/information</option>
+            <option value="UNAUTHORISED_ACCESS">Unauthorised access of IT systems/data</option>
+            <option value="WEBSITE_DEFACEMENT_OR_INTRUSION">Website defacement or intrusion</option>
+            <option value="MALICIOUS_CODE_ATTACK">Malicious code attack (virus/worm/Trojan/ransomware/etc.)</option>
+            <option value="ATTACK_ON_SERVERS_OR_NETWORK_DEVICES">Attack on servers/network devices</option>
+            <option value="IDENTITY_THEFT_SPOOFING_OR_PHISHING">Identity theft, spoofing, and phishing</option>
+            <option value="DOS_OR_DDOS_ATTACK">Denial of Service / Distributed Denial of Service</option>
+            <option value="ATTACK_ON_CRITICAL_INFRASTRUCTURE">Attack on critical infrastructure / SCADA / OT</option>
+            <option value="ATTACK_ON_APPLICATION">Attack on application (e-governance, e-commerce, etc.)</option>
+            <option value="DATA_BREACH">Data breach</option>
+            <option value="DATA_LEAK">Data leak</option>
+            <option value="ATTACK_ON_IOT_DEVICES">Attack on IoT devices/systems</option>
+            <option value="ATTACK_ON_DIGITAL_PAYMENT_SYSTEMS">Attack affecting digital payment systems</option>
+            <option value="ATTACK_THROUGH_MALICIOUS_MOBILE_APPS">Attack through malicious mobile apps</option>
+            <option value="FAKE_MOBILE_APP">Fake mobile app</option>
+            <option value="UNAUTHORISED_ACCESS_TO_SOCIAL_MEDIA">Unauthorised access to social media accounts</option>
+            <option value="ATTACK_ON_CLOUD_COMPUTING_SYSTEMS">Attack on cloud computing systems</option>
+            <option value="ATTACK_ON_EMERGING_TECH">Attack on emerging tech (blockchain, IoT-adjacent, robotics, etc.)</option>
+            <option value="ATTACK_ON_AI_OR_ML_SYSTEMS">Attack on AI/ML systems</option>
+          </select>
+        </div>
+      </form>
+      <div class="ops-actions">
+        <button class="product-button product-button--signal" type="button" id="createIncidentButton">Create incident</button>
+      </div>
+
+      <div class="table-wrap">
+        <table class="ops-table">
+          <thead><tr><th>Incident</th><th>Severity</th><th>Status</th><th>Created</th><th>CERT-In</th><th>Actions</th></tr></thead>
+          <tbody id="incidentsBody"></tbody>
+        </table>
+      </div>
+      <div class="ops-empty" id="incidentsEmpty">No incidents recorded.</div>
+
+      <div class="admin-result product-panel" id="incidentActionPanel" hidden>
+        <div class="admin-result-head"><strong id="incidentActionTitle"></strong><button class="product-icon-button" type="button" id="incidentActionClose" aria-label="Close"><i data-lucide="x"></i></button></div>
+        <div id="incidentActionBody"></div>
+      </div>
+    </section>
   </main>
 </div>
 
@@ -255,6 +366,8 @@
   <a href="#recent-calls"><i data-lucide="radio"></i><span>Calls</span></a>
   <a href="#card-cases"><i data-lucide="credit-card"></i><span>Cases</span></a>
   <a href="#audit-logs"><i data-lucide="scroll-text"></i><span>Audit</span></a>
+  <a href="#compliance"><i data-lucide="shield-check"></i><span>Compliance</span></a>
+  <a href="#incidents"><i data-lucide="siren"></i><span>Incidents</span></a>
 </nav>
 </body>
 </html>
