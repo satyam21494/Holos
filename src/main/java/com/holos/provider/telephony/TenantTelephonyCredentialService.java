@@ -104,6 +104,27 @@ public class TenantTelephonyCredentialService {
         ), "platform");
     }
 
+    /** The Holos in-house-gateway equivalent of {@link #connectPlatformManagedExotel}: uses the
+     * platform's own shared gateway account ({@code agent.voice.holos-gateway.*}) but the
+     * tenant's *own* DLT-registered sender id/entity/template, tagged {@link
+     * TelephonyCredentialSource#PLATFORM_MANAGED_SUBACCOUNT} so {@code
+     * HolosGatewaySmsClient.sendWithResult} meters every send back to the tenant. Reached through
+     * {@link TenantDltRegistrationService#activate} once a tenant's DLT registration is approved
+     * and no provider was explicitly chosen -- the default India SMS path since the decision to
+     * move off Exotel. */
+    @Transactional
+    public TenantTelephonyCredential connectPlatformManagedHolosGateway(
+            String tenantId, String smsSenderId, String smsDltEntityId, String smsDltTemplateId
+    ) {
+        AgentProperties.HolosGateway platformGateway = properties.getVoice().getHolosGateway();
+        return replace(tenantId, TelephonyCredentialProvider.HOLOS_GATEWAY, new TenantTelephonyCredential(
+                tenantId, TelephonyCredentialProvider.HOLOS_GATEWAY,
+                platformGateway.getAccountId(), platformGateway.getApiToken(), platformGateway.getApiKey(),
+                null, platformGateway.getBaseHost(), smsSenderId, smsDltEntityId, smsDltTemplateId,
+                TelephonyCredentialSource.PLATFORM_MANAGED_SUBACCOUNT
+        ), "platform");
+    }
+
     /** The Plivo equivalent of {@link #provisionTwilioSubaccount}: creates a real Plivo Subaccount
      * under the platform's own master account ({@link PlivoSubaccountClient}, authenticated with
      * {@code agent.voice.plivo.auth-id}/{@code auth-token} — never a tenant's own credentials) and
@@ -183,6 +204,7 @@ public class TenantTelephonyCredentialService {
         return switch (provider) {
             case EXOTEL -> "api.in.exotel.com";
             case KALEYRA -> "api.in.kaleyra.io";
+            case HOLOS_GATEWAY -> properties.getVoice().getHolosGateway().getBaseHost();
             default -> subdomain;
         };
     }

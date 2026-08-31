@@ -312,6 +312,7 @@ public class AgentProperties {
         private final Exotel exotel = new Exotel();
         private final Plivo plivo = new Plivo();
         private final Kaleyra kaleyra = new Kaleyra();
+        private final HolosGateway holosGateway = new HolosGateway();
         private final OpenAi openai = new OpenAi();
 
         public boolean isBrowserDemoEnabled() {
@@ -336,6 +337,10 @@ public class AgentProperties {
 
         public Kaleyra getKaleyra() {
             return kaleyra;
+        }
+
+        public HolosGateway getHolosGateway() {
+            return holosGateway;
         }
 
         public OpenAi getOpenai() {
@@ -524,6 +529,84 @@ public class AgentProperties {
 
         public void setStatusCallbackPath(String statusCallbackPath) {
             this.statusCallbackPath = statusCallbackPath;
+        }
+
+        public String getSmsSenderId() {
+            return smsSenderId;
+        }
+
+        public void setSmsSenderId(String smsSenderId) {
+            this.smsSenderId = smsSenderId;
+        }
+
+        public String getSmsDltEntityId() {
+            return smsDltEntityId;
+        }
+
+        public void setSmsDltEntityId(String smsDltEntityId) {
+            this.smsDltEntityId = smsDltEntityId;
+        }
+
+        public String getSmsDltTemplateId() {
+            return smsDltTemplateId;
+        }
+
+        public void setSmsDltTemplateId(String smsDltTemplateId) {
+            this.smsDltTemplateId = smsDltTemplateId;
+        }
+    }
+
+    /**
+     * Holos's own in-house SMS gateway ({@code com.holos.provider.sms.HolosGatewaySmsClient}) --
+     * the real replacement for Exotel as this codebase's default India SMS path, per an explicit
+     * decision to move off a third-party vendor. Scaffolded structurally identical to {@link
+     * Exotel} (same field shape: account id, api key/token pair, base host, SMS sender id and DLT
+     * linkage) so the resolver/routing/metering code paths need no special-casing -- {@code
+     * baseHost}/{@code accountId}/{@code apiKey}/{@code apiToken} below are placeholders until the
+     * real gateway's actual endpoint and auth scheme are filled in; nothing here is fabricated
+     * against a real spec that doesn't exist yet.
+     */
+    public static class HolosGateway {
+        private String accountId = "";
+        private String apiKey = "";
+        private String apiToken = "";
+        /** Placeholder -- replace with the real in-house gateway's actual host once known. Built
+         * the same "https://" + host shape {@link Exotel}/{@link Kaleyra} already use. */
+        private String baseHost = "sms-gateway.holos.internal";
+        private String smsSenderId = "";
+        private String smsDltEntityId = "";
+        private String smsDltTemplateId = "";
+
+        public String getAccountId() {
+            return accountId;
+        }
+
+        public void setAccountId(String accountId) {
+            this.accountId = accountId;
+        }
+
+        public String getApiKey() {
+            return apiKey;
+        }
+
+        public void setApiKey(String apiKey) {
+            this.apiKey = apiKey;
+        }
+
+        public String getApiToken() {
+            return apiToken;
+        }
+
+        public void setApiToken(String apiToken) {
+            this.apiToken = apiToken;
+        }
+
+        public String getBaseHost() {
+            return baseHost;
+        }
+
+        public void setBaseHost(String baseHost) {
+            this.baseHost = baseHost;
         }
 
         public String getSmsSenderId() {

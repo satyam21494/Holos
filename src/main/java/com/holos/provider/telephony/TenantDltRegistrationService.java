@@ -23,13 +23,17 @@ import org.springframework.transaction.annotation.Transactional;
  *   template text.</li>
  *   <li>{@link #activate} -- once all three are approved, wires the tenant's own sender
  *   id/entity/template ids into a real {@link TenantTelephonyCredential} via
- *   {@link TenantTelephonyCredentialService#connect}, either against the tenant's own Exotel
- *   account (if they supply one -- then it is {@link TelephonyCredentialSource#TENANT_PROVIDED},
- *   their own Exotel bill) or against the platform's shared Exotel account (if they don't -- then
- *   it is {@link TelephonyCredentialSource#PLATFORM_MANAGED_SUBACCOUNT}, Holos's own Exotel bill,
- *   metered back to the tenant by {@code ExotelSmsClient.send} exactly like a real Twilio
- *   Subaccount is). Either way the SMS goes out under the tenant's own registered brand, not
- *   Holos's shared default sender id -- that is the entire point of doing this.</li>
+ *   {@link TenantTelephonyCredentialService#connect}, either against the tenant's own account
+ *   for the chosen provider (if they supply one -- then it is
+ *   {@link TelephonyCredentialSource#TENANT_PROVIDED}, their own vendor bill) or against the
+ *   platform's shared account for that provider (if they don't -- then it is
+ *   {@link TelephonyCredentialSource#PLATFORM_MANAGED_SUBACCOUNT}, Holos's own bill, metered back
+ *   to the tenant exactly like a real Twilio Subaccount is). Defaults to Holos's own in-house
+ *   gateway ({@link TelephonyCredentialProvider#HOLOS_GATEWAY}) since the decision to move off
+ *   Exotel as the default India SMS vendor; {@link TelephonyCredentialProvider#EXOTEL} stays
+ *   available for a tenant explicitly choosing it. Either way the SMS goes out under the tenant's
+ *   own registered brand, not Holos's shared default sender id -- that is the entire point of
+ *   doing this.</li>
  * </ol>
  */
 @Service
@@ -125,15 +129,18 @@ public class TenantDltRegistrationService {
     }
 
     /** Same shape as {@link #activate(String, String, String, String, String)}, generalized to let
-     * a tenant activate their approved DLT registration against either
-     * {@link TelephonyCredentialProvider#EXOTEL} or {@link TelephonyCredentialProvider#KALEYRA} --
-     * "Keep Kaleyra for SMS/DLT with exotel" made both valid options, since DLT sender-id/entity/
-     * template registration is a TRAI requirement tied to the tenant's brand, not to a specific
-     * vendor account. {@code accountSid}/{@code apiKey}/{@code apiToken}/{@code subdomain} null
-     * together means "use the platform's own shared account for the chosen provider"; supplying
-     * {@code accountSid} brings the tenant's own account for that provider instead. Once activated,
-     * {@code MarketRoutedSmsProviderPort} routes this tenant's India SMS through whichever provider
-     * was chosen here (see {@code TenantTelephonyCredentialResolver#hasKaleyraConnected}). */
+     * a tenant activate their approved DLT registration against
+     * {@link TelephonyCredentialProvider#HOLOS_GATEWAY} (the default), {@link
+     * TelephonyCredentialProvider#KALEYRA}, or (dormant, kept for a tenant already on it)
+     * {@link TelephonyCredentialProvider#EXOTEL} -- DLT sender-id/entity/template registration is
+     * a TRAI requirement tied to the tenant's brand, not to a specific vendor account, so which
+     * provider actually sends is a separate choice. {@code accountSid}/{@code apiKey}/
+     * {@code apiToken}/{@code subdomain} null together means "use the platform's own shared
+     * account for the chosen provider"; supplying {@code accountSid} brings the tenant's own
+     * account for that provider instead. Once activated, {@code MarketRoutedSmsProviderPort}
+     * routes this tenant's India SMS through whichever provider was chosen here (see
+     * {@code TenantTelephonyCredentialResolver#hasKaleyraConnected}/
+     * {@code #hasHolosGatewayConnected}). */
     @Transactional
     public TenantDltRegistration activate(
             String tenantId,
@@ -143,10 +150,12 @@ public class TenantDltRegistrationService {
             String apiToken,
             String subdomain
     ) {
-        TelephonyCredentialProvider effectiveProvider = provider == null ? TelephonyCredentialProvider.EXOTEL : provider;
-        if (effectiveProvider != TelephonyCredentialProvider.EXOTEL && effectiveProvider != TelephonyCredentialProvider.KALEYRA) {
+        TelephonyCredentialProvider effectiveProvider = provider == null ? TelephonyCredentialProvider.HOLOS_GATEWAY : provider;
+        if (effectiveProvider != TelephonyCredentialProvider.EXOTEL
+                && effectiveProvider != TelephonyCredentialProvider.KALEYRA
+                && effectiveProvider != TelephonyCredentialProvider.HOLOS_GATEWAY) {
             throw new IllegalArgumentException(
-                    "DLT registration can only activate against EXOTEL or KALEYRA, got: " + effectiveProvider);
+                    "DLT registration can only activate against HOLOS_GATEWAY, EXOTEL, or KALEYRA, got: " + effectiveProvider);
         }
 
         TenantDltRegistration registration = require(tenantId);
@@ -154,10 +163,10 @@ public class TenantDltRegistrationService {
 
         boolean bringsOwnAccount = accountSid != null && !accountSid.isBlank();
         if (bringsOwnAccount && effectiveProvider == TelephonyCredentialProvider.KALEYRA) {
-            // Kaleyra has one secret (its api-key), not Exotel's separate api-key/api-token pair --
-            // TenantTelephonyCredential.authToken is where that single secret belongs (see
-            // TenantTelephonyCredentialResolver.kaleyraFor), so it is the `apiKey` param that maps
-            // to the authToken slot here, not `apiToken`.
+            // Kaleyra has one secret (its api-key), not Exotel's/the gateway's separate
+            // api-key/api-token pair -- TenantTelephonyCredential.authToken is where that single
+            // secret belongs (see TenantTelephonyCredentialResolver.kaleyraFor), so it is the
+            // `apiKey` param that maps to the authToken slot here, not `apiToken`.
             credentialService.connect(
                     tenantId, effectiveProvider,
                     accountSid, apiKey, null, null, subdomain,
@@ -179,8 +188,13 @@ public class TenantDltRegistrationService {
                     tenantId,
                     registration.getApprovedSenderId(), registration.getPrincipalEntityId(), registration.getDltTemplateId()
             );
-        } else {
+        } else if (effectiveProvider == TelephonyCredentialProvider.EXOTEL) {
             credentialService.connectPlatformManagedExotel(
+                    tenantId,
+                    registration.getApprovedSenderId(), registration.getPrincipalEntityId(), registration.getDltTemplateId()
+            );
+        } else {
+            credentialService.connectPlatformManagedHolosGateway(
                     tenantId,
                     registration.getApprovedSenderId(), registration.getPrincipalEntityId(), registration.getDltTemplateId()
             );
