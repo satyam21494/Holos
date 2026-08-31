@@ -59,6 +59,11 @@ output "vault_secret_name" {
   value       = try(oci_vault_secret.app_runtime[0].secret_name, null)
 }
 
+output "vault_secret_id" {
+  description = "C2's Compose-path consumer -- infra/oci/dev/fetch-secrets-from-vault.sh's SECRET_OCID. Unlike vault_secret_name (which ExternalSecret looks up by name), the OCI CLI's `secrets secret-bundle get` needs the actual OCID."
+  value       = try(oci_vault_secret.app_runtime[0].id, null)
+}
+
 output "log_group_id" {
   description = "OCID to substitute for <OCI_LOG_ANALYTICS_LOG_GROUP_ID> in the upstream Fluentd DaemonSet manifest -- see infra/oci/README.md's 'Centralized log shipping' section."
   value       = try(oci_logging_log_group.app[0].id, null)

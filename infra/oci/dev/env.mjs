@@ -43,7 +43,34 @@ function main() {
     console.log(`Configuration valid. Billing: ${env.BILLING_PROVIDER === 'mock' ? 'mock' : env.RAZORPAY_KEY_ID.startsWith('rzp_live_') ? 'LIVE (real charges)' : 'Razorpay test'}.`);
     return;
   }
-  if (command !== 'init' || !file || !args[0]) throw new Error('Usage: node env.mjs init runtime.env https://dev.example.com [--razorpay-from path] [--allow-live-payments] OR validate runtime.env');
+  if (command === 'merge') {
+    // C2 (docs/production-launch-roadmap.md): the write side of fetch-secrets-from-vault.sh --
+    // updates only the keys present in a real OCI Vault secret bundle, leaving every
+    // deployment-topology key `init` also wrote (CONTAINER_IMAGE, HOLOS_DOMAIN,
+    // PUBLIC_BASE_URL, CORS_ALLOWED_ORIGINS, BILLING_PROVIDER, RAZORPAY_KEY_ID,
+    // ALLOW_LIVE_PAYMENTS) untouched -- Vault holds secrets, not the deploy topology, and this
+    // command has no way to know what those other values should be even if it wanted to change
+    // them. Re-validates before writing, the same as `init` already does, so a malformed or
+    // incomplete Vault secret is caught here rather than surfacing later as a boot failure.
+    if (!file || !args[0]) throw new Error('Usage: node env.mjs merge runtime.env secrets.json');
+    const env = parseEnv(readFileSync(file, 'utf8'));
+    const secrets = JSON.parse(readFileSync(args[0], 'utf8'));
+    if (typeof secrets !== 'object' || secrets === null || Array.isArray(secrets)) {
+      throw new Error('secrets.json must contain a flat JSON object of string values');
+    }
+    for (const [key, value] of Object.entries(secrets)) {
+      if (typeof value !== 'string') throw new Error(`${key}: secret values must be strings, not ${typeof value}`);
+      if (/[\r\n'\u0000]/.test(value)) throw new Error(`Unsupported character in ${key}`);
+      env[key] = value;
+    }
+    validate(env);
+    const content = Object.entries(env).map(([key, value]) => `${key}='${value}'`).join('\n') + '\n';
+    writeFileSync(file, content, { mode: 0o600 });
+    chmodSync(file, 0o600);
+    console.log(`Merged ${Object.keys(secrets).length} key(s) from ${args[0]} into ${file} and re-validated.`);
+    return;
+  }
+  if (command !== 'init' || !file || !args[0]) throw new Error('Usage: node env.mjs init runtime.env https://dev.example.com [--razorpay-from path] [--allow-live-payments] OR node env.mjs validate runtime.env OR node env.mjs merge runtime.env secrets.json');
   const origin = new URL(args[0]).origin;
   const env = parseEnv(readFileSync(new URL('./runtime.env.example', import.meta.url), 'utf8'));
   env.CONTAINER_IMAGE = args.includes('--image') ? args[args.indexOf('--image') + 1] : 'holos:dev';

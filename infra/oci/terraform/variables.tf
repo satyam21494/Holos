@@ -129,6 +129,12 @@ variable "app_secrets" {
   default     = {}
 }
 
+variable "secrets_reader_instance_id" {
+  description = "C2 (docs/production-launch-roadmap.md): when set, oci_identity_dynamic_group.secrets_reader (vault.tf) matches exactly this Compute instance's real OCID instead of every instance in the whole compartment. Set this for the Compose-based deployment path (infra/oci/dev/fetch-secrets-from-vault.sh, one specific VM) -- leave blank (the default, matching the original behavior) for the OKE worker-node-pool path this variable didn't originally distinguish from."
+  type        = string
+  default     = ""
+}
+
 variable "postgres_host" {
   type    = string
   default = ""

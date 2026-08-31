@@ -139,3 +139,45 @@ real data, not a config flag flip. In order:
    backup of the managed instance's own data (its automated daily backup, not
    the one-time migration dump) -- then `docker compose -f compose.yaml stop postgres`
    and, once confident, remove the `postgres-data` volume.
+
+## Real secrets via OCI Vault (C2)
+
+Today `env.mjs init` writes every credential once, in plaintext, to
+`runtime.env` (mode 0600) -- the only copy that ever exists. Rotating one
+means editing that file by hand over SSH. `infra/oci/terraform/vault.tf`
+(`enable_vault_secrets`) provisions a real OCI Vault holding those same
+values as one JSON secret; this path pulls from it instead. This is a
+decision, not a requirement -- plaintext-on-disk with a restricted VM is a
+real, defensible tradeoff at this scale; do this only if real rotation
+without SSH access matters enough to justify it.
+
+1. **Set `secrets_reader_instance_id`** (the new Terraform variable) to this
+   VM's real OCID before applying -- leaving it blank grants every instance
+   in the compartment read access to the secret, including the unrelated
+   website VMs sharing the compartment.
+2. **Set `app_secrets`** (`TF_VAR_app_secrets`, a JSON object) to every real
+   value currently in `runtime.env`'s secret fields (`DATABASE_PASSWORD`,
+   `ADMIN_PASSWORD`, `SUPPORT_PASSWORD`, `OPERATOR_PASSWORD`,
+   `AUDITOR_PASSWORD`, `SERVICE_API_KEY`, `TRANSCRIPT_ENCRYPTION_KEY`,
+   `PROVIDER_CREDENTIAL_ENCRYPTION_KEY`, `OTP_PEPPER`, and the Razorpay
+   values if billing is live) -- not the deployment-topology fields
+   (`CONTAINER_IMAGE`, `HOLOS_DOMAIN`, etc.), which stay local to
+   `runtime.env` and are never Vault's concern.
+3. **Set `enable_vault_secrets = true`** and `terraform apply` -- this is a
+   real, billed OCI resource, and (per its own dynamic group/policy) a real
+   IAM change in the tenancy. Applying the IAM policy specifically is
+   something to run yourself directly, not delegate.
+4. **Install the OCI CLI on the VM** if it isn't already, then pull the
+   secret in:
+   ```sh
+   SECRET_OCID=$(terraform output -raw vault_secret_id) # or read it from the console
+   ./fetch-secrets-from-vault.sh
+   ```
+   This merges Vault's values into the existing `runtime.env` (via
+   `env.mjs merge`) -- it only touches the keys Vault actually holds, and
+   re-validates before writing, same as `init` does.
+5. **Restart the app** for the new values to take effect:
+   `docker compose --env-file runtime.env -f compose.yaml up -d --wait app`.
+6. **Rotating a secret** afterward is: update `app_secrets` in Terraform,
+   `apply`, re-run `fetch-secrets-from-vault.sh`, restart the container --
+   no manual file editing over SSH.
