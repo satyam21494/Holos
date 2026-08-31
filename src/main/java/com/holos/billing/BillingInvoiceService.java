@@ -8,6 +8,7 @@ import java.util.List;
 import java.util.stream.Collectors;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -28,19 +29,22 @@ public class BillingInvoiceService {
     private final RazorpayGatewayPort gateway;
     private final UsageLedgerQueryService usageLedgerQueryService;
     private final BillingOverageRepository overageRepository;
+    private final ApplicationEventPublisher eventPublisher;
 
     public BillingInvoiceService(
             BillingInvoiceRepository invoiceRepository,
             TenantBillingAccountRepository accountRepository,
             RazorpayGatewayPort gateway,
             UsageLedgerQueryService usageLedgerQueryService,
-            BillingOverageRepository overageRepository
+            BillingOverageRepository overageRepository,
+            ApplicationEventPublisher eventPublisher
     ) {
         this.invoiceRepository = invoiceRepository;
         this.accountRepository = accountRepository;
         this.gateway = gateway;
         this.usageLedgerQueryService = usageLedgerQueryService;
         this.overageRepository = overageRepository;
+        this.eventPublisher = eventPublisher;
     }
 
     @Transactional
@@ -73,10 +77,16 @@ public class BillingInvoiceService {
             status = BillingInvoiceStatus.FAILED;
         }
 
-        return invoiceRepository.save(new BillingInvoice(
+        BillingInvoice invoice = invoiceRepository.save(new BillingInvoice(
                 tenantId, periodStart, periodEnd, amountPaise, taxPaise, currency,
                 result.razorpayInvoiceId(), result.shortUrl(), status
         ));
+        if (status == BillingInvoiceStatus.ISSUED) {
+            // AFTER_COMMIT-listened (see BillingInvoiceNotificationService) -- if this transaction
+            // later rolls back, the email is never sent for an invoice that doesn't durably exist.
+            eventPublisher.publishEvent(new InvoiceIssuedEvent(invoice.getId(), tenantId));
+        }
+        return invoice;
     }
 
     /**
@@ -128,6 +138,7 @@ public class BillingInvoiceService {
             RazorpayInvoiceResult result = gateway.createInvoice(account.getRazorpayCustomerId(), "Retry invoice",
                     invoice.getTotalAmountPaise(), invoice.getCurrency(), usageNotes);
             invoice.markIssued(result.razorpayInvoiceId(), result.shortUrl());
+            eventPublisher.publishEvent(new InvoiceIssuedEvent(invoice.getId(), tenantId));
         } catch (RazorpayApiException exception) {
             log.warn("Razorpay invoice retry failed for tenant={} invoiceId={}: {}",
                     tenantId, invoiceId, exception.getMessage());

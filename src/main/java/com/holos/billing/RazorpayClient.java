@@ -136,6 +136,47 @@ public class RazorpayClient {
         );
     }
 
+    /** {@code GET /v1/payments?from=&to=&count=&skip=} — confirmed against Razorpay's own Payments
+     * API docs: {@code from}/{@code to} are UNIX seconds, {@code count} maxes out at 100 per page,
+     * {@code skip} pages through the rest. Paginates until a page comes back with fewer than 100
+     * items (the real "no more pages" signal, not a guessed one), capped at 50 pages (5,000
+     * payments) as a hard backstop against an unbounded loop if Razorpay's own pagination ever
+     * misbehaves -- {@link BillingReconciliationService} is meant to run over a bounded recent
+     * window (days, not years), so this ceiling is far above any real single run. */
+    private static final int PAGE_SIZE = 100;
+    private static final int MAX_PAGES = 50;
+
+    public List<RazorpayPaymentRecord> listPayments(java.time.Instant from, java.time.Instant to) {
+        List<RazorpayPaymentRecord> results = new java.util.ArrayList<>();
+        for (int page = 0; page < MAX_PAGES; page++) {
+            int skip = page * PAGE_SIZE;
+            String path = "/v1/payments?from=" + from.getEpochSecond() + "&to=" + to.getEpochSecond()
+                    + "&count=" + PAGE_SIZE + "&skip=" + skip;
+            JsonNode response = send("GET", path, null);
+            JsonNode items = response.path("items");
+            if (!items.isArray() || items.isEmpty()) {
+                break;
+            }
+            for (JsonNode item : items) {
+                results.add(new RazorpayPaymentRecord(
+                        item.path("id").asText(null),
+                        item.path("order_id").isNull() ? null : item.path("order_id").asText(null),
+                        item.path("invoice_id").isNull() ? null : item.path("invoice_id").asText(null),
+                        item.path("amount").asLong(0),
+                        item.path("currency").asText("INR"),
+                        item.path("status").asText(null),
+                        item.path("method").asText(null),
+                        item.path("amount_refunded").asLong(0),
+                        java.time.Instant.ofEpochSecond(item.path("created_at").asLong(0))
+                ));
+            }
+            if (items.size() < PAGE_SIZE) {
+                break;
+            }
+        }
+        return results;
+    }
+
     /** At most 2 retries (3 attempts total) on a transient failure — a connection drop, a timeout,
      * or a 5xx from Razorpay's own side — with a short exponential backoff between them. A 4xx
      * (bad request, auth failure, a real business rejection like an invalid amount) is never
@@ -189,12 +230,18 @@ public class RazorpayClient {
         try {
             String credentials = Base64.getEncoder().encodeToString(
                     (properties.getKeyId() + ":" + properties.getKeySecret()).getBytes(StandardCharsets.UTF_8));
-            HttpRequest request = HttpRequest.newBuilder(URI.create(baseUrl + path))
+            HttpRequest.Builder requestBuilder = HttpRequest.newBuilder(URI.create(baseUrl + path))
                     .timeout(Duration.ofSeconds(20))
-                    .header("Authorization", "Basic " + credentials)
-                    .header("Content-Type", "application/json")
-                    .method(method, HttpRequest.BodyPublishers.ofString(objectMapper.writeValueAsString(body)))
-                    .build();
+                    .header("Authorization", "Basic " + credentials);
+            // GET (body == null, used by #listPayments) carries no request body and no
+            // Content-Type header; every other call here is a POST with a real JSON body.
+            if (body == null) {
+                requestBuilder.method(method, HttpRequest.BodyPublishers.noBody());
+            } else {
+                requestBuilder.header("Content-Type", "application/json")
+                        .method(method, HttpRequest.BodyPublishers.ofString(objectMapper.writeValueAsString(body)));
+            }
+            HttpRequest request = requestBuilder.build();
 
             HttpResponse<String> response = httpClient.send(request, HttpResponse.BodyHandlers.ofString());
             if (response.statusCode() < 200 || response.statusCode() >= 300) {

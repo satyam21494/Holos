@@ -1,5 +1,7 @@
 package com.holos.billing;
 
+import java.time.Instant;
+import java.util.List;
 import java.util.Optional;
 
 /**
@@ -27,4 +29,9 @@ public interface RazorpayGatewayPort {
      * this port does not enforce that constraint itself, since only Razorpay's own API knows the
      * original payment's actual captured amount to validate against. */
     RazorpayRefundResult refundPayment(String razorpayPaymentId, long amountPaise, String notes);
+
+    /** Every real payment Razorpay recorded in {@code [from, to)} — the ground truth {@link
+     * BillingReconciliationService} compares Holos's own records against. Empty under the mock
+     * gateway: there is no real Razorpay account to list anything from. */
+    List<RazorpayPaymentRecord> listPayments(Instant from, Instant to);
 }

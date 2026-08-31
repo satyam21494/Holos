@@ -27,8 +27,10 @@ class BillingInvoiceServiceTest {
     private final RazorpayGatewayPort gateway = mock(RazorpayGatewayPort.class);
     private final UsageLedgerQueryService usageLedgerQueryService = mock(UsageLedgerQueryService.class);
     private final BillingOverageRepository overageRepository = mock(BillingOverageRepository.class);
+    private final org.springframework.context.ApplicationEventPublisher eventPublisher =
+            mock(org.springframework.context.ApplicationEventPublisher.class);
     private final BillingInvoiceService service = new BillingInvoiceService(
-            invoiceRepository, accountRepository, gateway, usageLedgerQueryService, overageRepository);
+            invoiceRepository, accountRepository, gateway, usageLedgerQueryService, overageRepository, eventPublisher);
 
     @Test
     void generatingWithoutABillingAccountFails() {

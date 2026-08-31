@@ -1,5 +1,7 @@
 package com.holos.billing;
 
+import java.time.Instant;
+import java.util.List;
 import java.util.Optional;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.stereotype.Component;
@@ -35,5 +37,10 @@ public class RealRazorpayGatewayPort implements RazorpayGatewayPort {
     @Override
     public RazorpayRefundResult refundPayment(String razorpayPaymentId, long amountPaise, String notes) {
         return client.refundPayment(razorpayPaymentId, amountPaise, notes);
+    }
+
+    @Override
+    public List<RazorpayPaymentRecord> listPayments(Instant from, Instant to) {
+        return client.listPayments(from, to);
     }
 }
