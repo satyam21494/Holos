@@ -134,7 +134,7 @@ certificates/allowlisting:
 Provider stack for this phase, in small-tech order (all already coded, just
 need real credentials flipped on):
 - WhatsApp: **Gupshup** (India, already the codebase's primary India adapter)
-- SMS: **Holos's own in-house gateway** (default India path as of 2026-09-01, replacing Exotel per an explicit decision to move off a third-party vendor — see `HolosGatewaySmsClient`; scaffolded to Exotel's proven wire shape, but not yet pointed at a real endpoint/auth, so it needs the same real-credentials-and-live-sandbox-proof step A2 asks for once the actual gateway spec is final. `ExotelSmsClient`/Kaleyra stay in the codebase, dormant/opt-in, not deleted.)
+- SMS: **Holos's own in-house gateway** (default India path as of 2026-09-01, PR [#102](https://github.com/satyam21494/Holos/pull/102), replacing Exotel per an explicit decision to move off a third-party vendor — see `HolosGatewaySmsClient`; scaffolded to Exotel's proven wire shape, but not yet pointed at a real endpoint/auth, so it needs the same real-credentials-and-live-sandbox-proof step A2 asks for once the actual gateway spec is final. `ExotelSmsClient`/Kaleyra stay in the codebase, dormant/opt-in, not deleted.)
 - CRM: **LeadSquared** (per the user's own prior decision, recorded in memory, as the first CRM to integrate for India BFSI)
 - Billing: **Razorpay** (India-first, already the only real billing adapter)
 - Bank/core-system data: the generic adapter or the discom data-access ladder — whichever partner is secured first
