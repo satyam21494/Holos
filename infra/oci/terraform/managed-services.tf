@@ -27,7 +27,11 @@ resource "oci_psql_db_system" "postgres" {
   instance_memory_size_in_gbs = var.postgres_instance_memory_in_gbs
 
   network_details {
-    subnet_id = oci_core_subnet.private.id
+    # See postgres_subnet_id's own description: defaults to this module's own private subnet,
+    # but can target a subnet this Terraform doesn't manage at all (a hand-built VCN, or one
+    # applied from state that isn't available here) -- verify which case applies before relying
+    # on either.
+    subnet_id = var.postgres_subnet_id != "" ? var.postgres_subnet_id : oci_core_subnet.private.id
   }
 
   storage_details {

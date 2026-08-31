@@ -1,0 +1,33 @@
+name: holos-dev
+
+# B1 (docs/production-launch-roadmap.md): a Compose override, not a change to compose.yaml's own
+# defaults -- the current self-hosted `postgres` service stays exactly as-is for anyone not
+# opting into this. Used together with compose.yaml (`-f compose.yaml -f
+# compose.managed-postgres.yaml`), this drops app's dependency on the local postgres container
+# and points it at a real external Postgres instead (a managed OCI Database with PostgreSQL --
+# see infra/oci/terraform/managed-services.tf's oci_psql_db_system). The base file's `postgres`
+# service definition still exists in the merged config, but nothing depends on it and
+# `up ... app` only starts services actually referenced -- it is never started, and its volume is
+# never touched.
+#
+# Usage, after the managed instance exists and the data migration (migrate-to-managed-postgres.sh)
+# has been run and verified:
+#   docker compose -f compose.yaml -f compose.managed-postgres.yaml --env-file runtime.env \
+#     up -d --wait app
+#
+# runtime.env must set DATABASE_URL (the managed instance's real jdbc:postgresql://host:port/db
+# endpoint, from `terraform output` against managed-services.tf) and DATABASE_USERNAME/
+# DATABASE_PASSWORD for the real admin user created via postgres_username/postgres_admin_password
+# at apply time -- there is no default for either DATABASE_URL or DATABASE_USERNAME here
+# (deliberately, unlike compose.yaml's own hardcoded local-container values): a managed database
+# has no sensible default to silently fall back to.
+services:
+  app:
+    # Compose merges depends_on as a map by default -- an empty {} here does NOT clear the base
+    # file's postgres dependency (verified live with `docker compose config`, not assumed); !reset
+    # is the actual Compose Specification tag for "replace, don't merge," confirmed against a real
+    # `docker compose config` run showing the merged depends_on is genuinely empty with this tag.
+    depends_on: !reset {}
+    environment:
+      DATABASE_URL: ${DATABASE_URL:?Set DATABASE_URL to the managed Postgres instance's real endpoint}
+      DATABASE_USERNAME: ${DATABASE_USERNAME:?Set DATABASE_USERNAME to the managed instance's admin user}
