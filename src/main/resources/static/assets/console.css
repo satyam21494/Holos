@@ -339,6 +339,14 @@
   align-items: center;
 }
 
+/* The lone submit CTA on signup (#signin-form's own equivalent button fills its grid column
+   full-width automatically) -- without this it sizes to its label like any other .btn-row button,
+   reading as noticeably lower-priority than the adjacent sign-in page's full-bleed submit for what
+   is the same "single most important action on this page" role. */
+#signup-submit {
+  width: 100%;
+}
+
 /* ---------- feedback ---------- */
 
 .note {
