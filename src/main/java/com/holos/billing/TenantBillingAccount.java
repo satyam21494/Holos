@@ -10,6 +10,7 @@ import jakarta.persistence.Id;
 import jakarta.persistence.PrePersist;
 import jakarta.persistence.PreUpdate;
 import jakarta.persistence.Table;
+import java.time.Duration;
 import java.time.Instant;
 import java.util.Objects;
 
@@ -48,6 +49,30 @@ public class TenantBillingAccount {
     @Column(name = "updated_at", nullable = false)
     private Instant updatedAt;
 
+    /** The tenant's current billing cycle -- {@code null} until {@link #startNewBillingPeriod} is
+     * first called (only {@link BillingAccountService#ensureAccount} does, for a real account; a
+     * bare {@code new TenantBillingAccount(...)} in a test stays without one on purpose, so
+     * existing tests that don't care about proration aren't forced to set it). {@link
+     * BillingProrationService} treats a null period, or {@code now} past {@link
+     * #currentPeriodEnd}, as "nothing paid for a live period right now" -- full price, no
+     * proration. */
+    @Column(name = "current_period_start")
+    private Instant currentPeriodStart;
+
+    @Column(name = "current_period_end")
+    private Instant currentPeriodEnd;
+
+    /** Unused-portion-of-a-downgrade credit ({@link BillingProrationService.DowngradeCredit}),
+     * consumed by {@link #useCredit} against a later upgrade's prorated charge. Never negative. */
+    @Column(name = "credit_balance_paise", nullable = false)
+    private long creditBalancePaise;
+
+    /** Set by {@code POST /billing/account/cancel}; {@code BillingRenewalJob} downgrades to FREE
+     * once {@link #currentPeriodEnd} passes rather than cutting the tenant off mid-cycle -- they
+     * already paid for the days remaining. */
+    @Column(name = "cancel_at_period_end", nullable = false)
+    private boolean cancelAtPeriodEnd;
+
     protected TenantBillingAccount() {
     }
 
@@ -72,6 +97,39 @@ public class TenantBillingAccount {
 
     public void changePlan(BillingPlan plan) {
         this.plan = Objects.requireNonNull(plan, "plan");
+    }
+
+    /** Starts (or restarts) a fixed 30-day billing cycle from {@code now} -- called on first
+     * account creation, on a successful paid plan-upgrade (a real payment resets "when the next
+     * charge is due" to today), and by {@code BillingRenewalJob} rolling a cycle forward. Does
+     * NOT reset {@link #creditBalancePaise} -- unused credit survives a renewal until actually
+     * consumed by {@link #useCredit}. */
+    public void startNewBillingPeriod(Instant now) {
+        this.currentPeriodStart = Objects.requireNonNull(now, "now");
+        this.currentPeriodEnd = now.plus(Duration.ofDays(30));
+    }
+
+    public void addCredit(long amountPaise) {
+        if (amountPaise > 0) {
+            this.creditBalancePaise += amountPaise;
+        }
+    }
+
+    /** Applies up to {@code amountPaise} of the available balance and returns exactly how much was
+     * actually deducted -- never more than either the requested amount or the balance itself, so a
+     * caller can never drive the balance negative by asking for more credit than exists. */
+    public long useCredit(long amountPaise) {
+        long applied = Math.max(0, Math.min(amountPaise, creditBalancePaise));
+        this.creditBalancePaise -= applied;
+        return applied;
+    }
+
+    public void scheduleCancellation() {
+        this.cancelAtPeriodEnd = true;
+    }
+
+    public void clearScheduledCancellation() {
+        this.cancelAtPeriodEnd = false;
     }
 
     /** Called only by {@link BillingDunningService} once a tenant's unresolved payment failures
@@ -114,5 +172,21 @@ public class TenantBillingAccount {
 
     public Instant getUpdatedAt() {
         return updatedAt;
+    }
+
+    public Instant getCurrentPeriodStart() {
+        return currentPeriodStart;
+    }
+
+    public Instant getCurrentPeriodEnd() {
+        return currentPeriodEnd;
+    }
+
+    public long getCreditBalancePaise() {
+        return creditBalancePaise;
+    }
+
+    public boolean isCancelAtPeriodEnd() {
+        return cancelAtPeriodEnd;
     }
 }

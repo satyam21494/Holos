@@ -43,7 +43,15 @@ public class CheckoutController {
             throw new ResponseStatusException(HttpStatus.SERVICE_UNAVAILABLE, ex.getMessage());
         } catch (RazorpayApiException ex) {
             log.warn("Razorpay order creation failed: {}", ex.getMessage());
-            HttpStatus status = ex.getStatusCode() == 401 ? HttpStatus.UNAUTHORIZED : HttpStatus.INTERNAL_SERVER_ERROR;
+            // 503 is this codebase's own synthesized code for "Razorpay is unavailable right now"
+            // (a network failure, or RazorpayCircuitBreaker short-circuiting after repeated
+            // failures) -- surfaced as SERVICE_UNAVAILABLE so a caller knows to retry later,
+            // distinct from a real 401/other error Razorpay itself returned.
+            HttpStatus status = switch (ex.getStatusCode()) {
+                case 401 -> HttpStatus.UNAUTHORIZED;
+                case 503 -> HttpStatus.SERVICE_UNAVAILABLE;
+                default -> HttpStatus.INTERNAL_SERVER_ERROR;
+            };
             throw new ResponseStatusException(status, ex.getMessage());
         }
     }

@@ -31,6 +31,13 @@ public class BillingPaymentEvent {
     @Column(name = "provider_payment_id", length = 120)
     private String providerPaymentId;
 
+    /** {@code null} for every payment event recorded before this field existed (dunning-recorded
+     * failures never carried an amount, nor did the admin-facing record endpoint) -- only
+     * populated by {@link BillingPlanUpgradeService}, which is exactly what {@link
+     * BillingRefundService} needs to know how much a given real payment moved before refunding it. */
+    @Column(name = "amount_paise")
+    private Long amountPaise;
+
     @Enumerated(EnumType.STRING)
     @Column(nullable = false, length = 20)
     private BillingPaymentStatus status;
@@ -60,10 +67,18 @@ public class BillingPaymentEvent {
             String tenantId, Long invoiceId, String provider, String providerPaymentId,
             BillingPaymentStatus status, String failureCode, String failureMessage
     ) {
+        this(tenantId, invoiceId, provider, providerPaymentId, null, status, failureCode, failureMessage);
+    }
+
+    public BillingPaymentEvent(
+            String tenantId, Long invoiceId, String provider, String providerPaymentId, Long amountPaise,
+            BillingPaymentStatus status, String failureCode, String failureMessage
+    ) {
         this.tenantId = tenantId;
         this.invoiceId = invoiceId;
         this.provider = provider;
         this.providerPaymentId = providerPaymentId;
+        this.amountPaise = amountPaise;
         this.status = status;
         this.failureCode = failureCode;
         this.failureMessage = failureMessage;
@@ -93,6 +108,7 @@ public class BillingPaymentEvent {
     public Long getInvoiceId() { return invoiceId; }
     public String getProvider() { return provider; }
     public String getProviderPaymentId() { return providerPaymentId; }
+    public Long getAmountPaise() { return amountPaise; }
     public BillingPaymentStatus getStatus() { return status; }
     public String getFailureCode() { return failureCode; }
     public String getFailureMessage() { return failureMessage; }

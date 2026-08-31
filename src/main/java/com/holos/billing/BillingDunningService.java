@@ -1,5 +1,6 @@
 package com.holos.billing;
 
+import com.holos.observability.OperationalMetrics;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -53,20 +54,39 @@ public class BillingDunningService {
     private final BillingPaymentEventRepository paymentEventRepository;
     private final BillingReliabilityRepository reliabilityRepository;
     private final BillingAccountService accountService;
+    private final OperationalMetrics operationalMetrics;
 
     public BillingDunningService(
             BillingPaymentEventRepository paymentEventRepository,
             BillingReliabilityRepository reliabilityRepository,
-            BillingAccountService accountService
+            BillingAccountService accountService,
+            OperationalMetrics operationalMetrics
     ) {
         this.paymentEventRepository = paymentEventRepository;
         this.reliabilityRepository = reliabilityRepository;
         this.accountService = accountService;
+        this.operationalMetrics = operationalMetrics;
     }
 
+    /** Idempotent against Razorpay's own webhook redelivery (Razorpay retries on any non-2xx, and
+     * can deliver more than once even on success): a redelivered {@code payment.failed}/{@code
+     * invoice.expired} for the exact same {@code providerPaymentId} as the invoice's current
+     * unresolved event is the SAME failed attempt being reported twice, not a second real failure
+     * -- it's recognized and skipped rather than calling {@link BillingPaymentEvent#retry()} again,
+     * which would otherwise double-escalate a tenant toward suspension for one real failure. A
+     * genuinely different {@code providerPaymentId} (the customer tried paying again and failed
+     * again) still counts as a real new attempt. {@code null} {@code providerPaymentId} (the {@code
+     * invoice.expired} case, which has no payment behind it) is never treated as a duplicate of a
+     * prior null-id failure, since two such events could be two genuinely different terminal
+     * signals. */
     @Transactional
     public void recordFailure(BillingInvoice invoice, String providerPaymentId, String failureCode, String failureMessage) {
-        BillingPaymentEvent event = paymentEventRepository.findFirstByInvoiceIdAndResolvedAtIsNull(invoice.getId())
+        var existingEvent = paymentEventRepository.findFirstByInvoiceIdAndResolvedAtIsNull(invoice.getId());
+        if (existingEvent.isPresent() && providerPaymentId != null
+                && providerPaymentId.equals(existingEvent.get().getProviderPaymentId())) {
+            return;
+        }
+        BillingPaymentEvent event = existingEvent
                 .map(existing -> {
                     existing.retry();
                     return existing;
@@ -75,6 +95,7 @@ public class BillingDunningService {
                         invoice.getTenantId(), invoice.getId(), "razorpay", providerPaymentId,
                         BillingPaymentStatus.FAILED, failureCode, failureMessage));
         paymentEventRepository.save(event);
+        operationalMetrics.recordBillingPaymentFailure(invoice.getTenantId(), "razorpay");
         escalate(invoice.getTenantId(), event.getAttemptCount());
     }
 

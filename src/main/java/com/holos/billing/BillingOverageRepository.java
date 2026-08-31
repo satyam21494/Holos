@@ -10,4 +10,10 @@ public interface BillingOverageRepository extends JpaRepository<BillingOverage, 
     Optional<BillingOverage> findByTenantIdAndPeriodStartAndMetricAndStatus(
             String tenantId, Instant periodStart, BillingLimitMetric metric, BillingOverageStatus status);
     Optional<BillingOverage> findByIdAndTenantId(Long id, String tenantId);
+
+    /** The unbilled overage charges {@link BillingInvoiceService#generateSubscriptionInvoice} sums
+     * on top of the plan price -- an ACKNOWLEDGED overage still owes money (acknowledging is just
+     * "the tenant has seen this," not "this is waived"); only WAIVED and already-INVOICED rows are
+     * excluded. */
+    List<BillingOverage> findByTenantIdAndStatusIn(String tenantId, List<BillingOverageStatus> statuses);
 }

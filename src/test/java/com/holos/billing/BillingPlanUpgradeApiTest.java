@@ -46,6 +46,19 @@ class BillingPlanUpgradeApiTest {
     @Autowired
     private ObjectMapper objectMapper;
 
+    @Autowired
+    private BillingCheckoutOrderRepository checkoutOrderRepository;
+
+    /** Stands in for {@link BillingPlanUpgradeService#createOrder} actually having run against a
+     * real gateway -- this test class runs under the default mock gateway (which can't produce a
+     * real order at all, see {@code creatingAnOrderUnderTheDefaultMockProviderReturns503...}
+     * below), so {@code /plan-upgrade/orders/verify}'s own order lookup needs a real {@link
+     * BillingCheckoutOrder} row to find, the same one a real create-order call would have left. */
+    private void seedCheckoutOrder(String tenantId, BillingPlan plan, String orderId, long amountPaise) {
+        checkoutOrderRepository.save(new BillingCheckoutOrder(
+                tenantId, plan, null, orderId, true, amountPaise, BillingTaxPolicy.taxPaise(amountPaise), 0, "INR"));
+    }
+
     private void onboard(String tenantId) throws Exception {
         mockMvc.perform(post("/api/v1/platform/tenants")
                         .contentType(MediaType.APPLICATION_JSON)
@@ -81,7 +94,7 @@ class BillingPlanUpgradeApiTest {
 
         mockMvc.perform(post("/api/v1/tenants/" + tenant + "/billing/plan-upgrade/orders")
                         .contentType(MediaType.APPLICATION_JSON)
-                        .content(objectMapper.writeValueAsString(new PlanUpgradeOrderRequest(BillingPlan.STARTER))))
+                        .content(objectMapper.writeValueAsString(new PlanUpgradeOrderRequest(BillingPlan.STARTER, null))))
                 .andExpect(status().isNotFound());
     }
 
@@ -93,7 +106,7 @@ class BillingPlanUpgradeApiTest {
 
         mockMvc.perform(post("/api/v1/tenants/" + tenant + "/billing/plan-upgrade/orders")
                         .contentType(MediaType.APPLICATION_JSON)
-                        .content(objectMapper.writeValueAsString(new PlanUpgradeOrderRequest(BillingPlan.FREE))))
+                        .content(objectMapper.writeValueAsString(new PlanUpgradeOrderRequest(BillingPlan.FREE, null))))
                 .andExpect(status().isBadRequest());
     }
 
@@ -105,7 +118,7 @@ class BillingPlanUpgradeApiTest {
 
         mockMvc.perform(post("/api/v1/tenants/" + tenant + "/billing/plan-upgrade/orders")
                         .contentType(MediaType.APPLICATION_JSON)
-                        .content(objectMapper.writeValueAsString(new PlanUpgradeOrderRequest(BillingPlan.ENTERPRISE))))
+                        .content(objectMapper.writeValueAsString(new PlanUpgradeOrderRequest(BillingPlan.ENTERPRISE, null))))
                 .andExpect(status().isBadRequest());
     }
 
@@ -117,7 +130,7 @@ class BillingPlanUpgradeApiTest {
 
         mockMvc.perform(post("/api/v1/tenants/" + tenant + "/billing/plan-upgrade/orders")
                         .contentType(MediaType.APPLICATION_JSON)
-                        .content(objectMapper.writeValueAsString(new PlanUpgradeOrderRequest(BillingPlan.GROWTH))))
+                        .content(objectMapper.writeValueAsString(new PlanUpgradeOrderRequest(BillingPlan.GROWTH, null))))
                 .andExpect(status().isServiceUnavailable());
     }
 
@@ -129,6 +142,7 @@ class BillingPlanUpgradeApiTest {
 
         String orderId = "order_upgrade_1";
         String paymentId = "pay_upgrade_1";
+        seedCheckoutOrder(tenant, BillingPlan.STARTER, orderId, BillingPlanPolicy.monthlyAmountPaise(BillingPlan.STARTER));
         String signature = sign(orderId + "|" + paymentId);
         VerifyPlanUpgradeRequest request = new VerifyPlanUpgradeRequest(BillingPlan.STARTER, orderId, paymentId, signature);
 
@@ -160,6 +174,7 @@ class BillingPlanUpgradeApiTest {
 
         String orderId = "order_upgrade_2";
         String paymentId = "pay_upgrade_2";
+        seedCheckoutOrder(tenant, BillingPlan.STARTER, orderId, BillingPlanPolicy.monthlyAmountPaise(BillingPlan.STARTER));
         String signature = sign(orderId + "|" + "a_different_payment");
         VerifyPlanUpgradeRequest request = new VerifyPlanUpgradeRequest(BillingPlan.STARTER, orderId, paymentId, signature);
 
@@ -185,6 +200,7 @@ class BillingPlanUpgradeApiTest {
 
         String orderId = "order_upgrade_3";
         String paymentId = "pay_upgrade_3";
+        seedCheckoutOrder(tenant, BillingPlan.STARTER, orderId, BillingPlanPolicy.monthlyAmountPaise(BillingPlan.STARTER));
         String signature = sign(orderId + "|" + paymentId);
         VerifyPlanUpgradeRequest request = new VerifyPlanUpgradeRequest(BillingPlan.STARTER, orderId, paymentId, signature);
         String body = objectMapper.writeValueAsString(request);

@@ -7,6 +7,8 @@ public record BillingInvoiceResponse(
         Instant periodStart,
         Instant periodEnd,
         long amountPaise,
+        long taxPaise,
+        long totalAmountPaise,
         String currency,
         String razorpayInvoiceId,
         String razorpayShortUrl,
@@ -19,6 +21,7 @@ public record BillingInvoiceResponse(
     public static BillingInvoiceResponse from(BillingInvoice invoice) {
         return new BillingInvoiceResponse(
                 invoice.getId(), invoice.getPeriodStart(), invoice.getPeriodEnd(), invoice.getAmountPaise(),
+                invoice.getTaxPaise(), invoice.getTotalAmountPaise(),
                 invoice.getCurrency(), invoice.getRazorpayInvoiceId(), invoice.getRazorpayShortUrl(),
                 invoice.getRazorpayPaymentId(), invoice.getPaidAt(), invoice.getStatus(), invoice.getCreatedAt()
         );

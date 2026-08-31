@@ -71,8 +71,13 @@ public class BillingLimitService {
             if (overage.signum() > 0) {
                 overageRepository.findByTenantIdAndPeriodStartAndMetricAndStatus(
                                 tenantId, periodStart, metric, BillingOverageStatus.OPEN)
-                        .orElseGet(() -> overageRepository.save(new BillingOverage(
-                                tenantId, periodStart, periodEnd, metric, quantity, quota)));
+                        .orElseGet(() -> {
+                            long rate = BillingPlanPolicy.overageRatePaisePerUnit(account.getPlan(), metric);
+                            long amountPaise = overage.multiply(BigDecimal.valueOf(rate))
+                                    .setScale(0, java.math.RoundingMode.HALF_UP).longValueExact();
+                            return overageRepository.save(new BillingOverage(
+                                    tenantId, periodStart, periodEnd, metric, quantity, quota, amountPaise));
+                        });
             }
         }
         BillingQuotaSnapshot snapshot = snapshotRepository.findByTenantIdAndPeriodStart(tenantId, periodStart)

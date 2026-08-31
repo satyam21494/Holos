@@ -133,6 +133,30 @@ public class OperationalMetrics {
                 .increment();
     }
 
+    /** {@link com.holos.billing.BillingDunningService} calls this on every real payment failure it
+     * escalates -- an alert rule on this counter's rate is the "notice a payment-pipeline anomaly
+     * before support tickets pile up" half of billing operability. */
+    public void recordBillingPaymentFailure(String tenantId, String provider) {
+        Counter.builder("bank_voice_agent_billing_payment_failure_total")
+                .description("Real payment failures recorded against a tenant's billing account.")
+                .tag("tenant", tenantTag(tenantId))
+                .tag("provider", safe(provider))
+                .register(registry)
+                .increment();
+    }
+
+    /** {@link com.holos.billing.BillingRefundService} calls this on every refund attempt,
+     * succeeded or not -- a spike in {@code outcome=failed} is a real signal (a misconfigured
+     * gateway, a payment id that no longer exists on Razorpay's side) worth alerting on. */
+    public void recordBillingRefund(String tenantId, String outcome) {
+        Counter.builder("bank_voice_agent_billing_refund_total")
+                .description("Refund attempts against a tenant's billing account, by outcome.")
+                .tag("tenant", tenantTag(tenantId))
+                .tag("outcome", safe(outcome))
+                .register(registry)
+                .increment();
+    }
+
     public void recordRateLimitRejected(String scope) {
         Counter.builder("bank_voice_agent_rate_limit_rejected_total")
                 .description("Requests rejected by an in-process rate limit.")

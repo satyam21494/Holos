@@ -28,7 +28,8 @@ import org.springframework.test.web.servlet.MockMvc;
  * HttpServer}, the same discipline {@link CheckoutOrderCreationApiTest} already established for
  * the sibling generic-checkout endpoint -- proves the full controller-to-real-HTTP-client path for
  * a plan-upgrade order, including that the amount actually sent to Razorpay is the rate-card price
- * ({@link BillingPlanPolicy#monthlyAmountPaise}), not something the client controls. */
+ * plus GST ({@link BillingPlanPolicy#monthlyAmountPaise}, {@link BillingTaxPolicy}), not something
+ * the client controls. */
 @SpringBootTest(properties = {
         "agent.provider.billing=razorpay",
         "agent.razorpay.key-id=rzp_test_planupgrade_key",
@@ -79,22 +80,26 @@ class PlanUpgradeOrderCreationApiTest {
                 .andExpect(status().isOk());
 
         long starterPrice = BillingPlanPolicy.monthlyAmountPaise(BillingPlan.STARTER);
+        long taxPaise = BillingTaxPolicy.taxPaise(starterPrice);
+        long totalPaise = starterPrice + taxPaise;
         server.createContext("/v1/orders", exchange -> {
             String requestBody = new String(exchange.getRequestBody().readAllBytes(), StandardCharsets.UTF_8);
-            if (!requestBody.contains("\"amount\":" + starterPrice)) {
+            if (!requestBody.contains("\"amount\":" + totalPaise)) {
                 respond(exchange, 400, "{\"error\":{\"description\":\"unexpected amount: " + requestBody + "\"}}");
                 return;
             }
             respond(exchange, 200,
-                    "{\"id\":\"order_real_upgrade\",\"amount\":" + starterPrice + ",\"currency\":\"INR\",\"status\":\"created\"}");
+                    "{\"id\":\"order_real_upgrade\",\"amount\":" + totalPaise + ",\"currency\":\"INR\",\"status\":\"created\"}");
         });
 
         mockMvc.perform(post("/api/v1/tenants/" + tenant + "/billing/plan-upgrade/orders")
                         .contentType(MediaType.APPLICATION_JSON)
-                        .content(objectMapper.writeValueAsString(new PlanUpgradeOrderRequest(BillingPlan.STARTER))))
+                        .content(objectMapper.writeValueAsString(new PlanUpgradeOrderRequest(BillingPlan.STARTER, null))))
                 .andExpect(status().isCreated())
                 .andExpect(jsonPath("$.orderId").value("order_real_upgrade"))
                 .andExpect(jsonPath("$.amountPaise").value(starterPrice))
+                .andExpect(jsonPath("$.taxPaise").value(taxPaise))
+                .andExpect(jsonPath("$.totalAmountPaise").value(totalPaise))
                 .andExpect(jsonPath("$.currency").value("INR"))
                 .andExpect(jsonPath("$.plan").value("STARTER"))
                 .andExpect(jsonPath("$.keyId").value("rzp_test_planupgrade_key"));

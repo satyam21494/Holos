@@ -21,4 +21,10 @@ public interface RazorpayGatewayPort {
      * {@link #createInvoice}: no customer id, no hosted invoice page, just the order a browser
      * checkout modal opens against. */
     RazorpayOrderResult createOrder(long amountPaise, String currency, String receipt);
+
+    /** Refunds a real captured payment — see {@link BillingRefundService}. {@code amountPaise}
+     * less than the original payment is a genuine partial refund, Razorpay's own supported case;
+     * this port does not enforce that constraint itself, since only Razorpay's own API knows the
+     * original payment's actual captured amount to validate against. */
+    RazorpayRefundResult refundPayment(String razorpayPaymentId, long amountPaise, String notes);
 }

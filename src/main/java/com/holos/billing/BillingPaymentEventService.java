@@ -22,7 +22,7 @@ public class BillingPaymentEventService {
             throw new EntityNotFoundException("Invoice not found: " + request.invoiceId());
         }
         return repository.save(new BillingPaymentEvent(tenantId, request.invoiceId(), request.provider(),
-                request.providerPaymentId(), request.status(), request.failureCode(), request.failureMessage()));
+                request.providerPaymentId(), request.amountPaise(), request.status(), request.failureCode(), request.failureMessage()));
     }
 
     @Transactional(readOnly = true)

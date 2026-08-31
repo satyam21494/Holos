@@ -44,7 +44,7 @@ class RazorpayWebhookApiTest {
     void invoicePaidWithAValidSignatureMarksTheMatchingInvoicePaid() throws Exception {
         BillingInvoice invoice = invoiceRepository.save(new BillingInvoice(
                 "razorpay-webhook-tenant", Instant.parse("2026-08-01T00:00:00Z"), Instant.parse("2026-08-31T23:59:59Z"),
-                50000L, "INR", "inv_webhook_1", "https://rzp.io/i/webhook1", BillingInvoiceStatus.ISSUED));
+                50000L, 0L, "INR", "inv_webhook_1", "https://rzp.io/i/webhook1", BillingInvoiceStatus.ISSUED));
 
         String body = """
                 {"event":"invoice.paid","payload":{"invoice":{"entity":{"id":"inv_webhook_1","payment_id":"pay_webhook_1"}}}}""";
@@ -65,7 +65,7 @@ class RazorpayWebhookApiTest {
     void redeliveryOfTheSameEventIsIdempotent() throws Exception {
         invoiceRepository.save(new BillingInvoice(
                 "razorpay-webhook-tenant", Instant.parse("2026-08-01T00:00:00Z"), Instant.parse("2026-08-31T23:59:59Z"),
-                50000L, "INR", "inv_webhook_2", "https://rzp.io/i/webhook2", BillingInvoiceStatus.ISSUED));
+                50000L, 0L, "INR", "inv_webhook_2", "https://rzp.io/i/webhook2", BillingInvoiceStatus.ISSUED));
 
         String body = """
                 {"event":"invoice.paid","payload":{"invoice":{"entity":{"id":"inv_webhook_2","payment_id":"pay_webhook_2"}}}}""";
@@ -86,7 +86,7 @@ class RazorpayWebhookApiTest {
     void aRequestWithAnInvalidSignatureIsRejectedBeforeTouchingAnyInvoice() throws Exception {
         BillingInvoice invoice = invoiceRepository.save(new BillingInvoice(
                 "razorpay-webhook-tenant", Instant.parse("2026-08-01T00:00:00Z"), Instant.parse("2026-08-31T23:59:59Z"),
-                50000L, "INR", "inv_webhook_3", "https://rzp.io/i/webhook3", BillingInvoiceStatus.ISSUED));
+                50000L, 0L, "INR", "inv_webhook_3", "https://rzp.io/i/webhook3", BillingInvoiceStatus.ISSUED));
 
         String body = """
                 {"event":"invoice.paid","payload":{"invoice":{"entity":{"id":"inv_webhook_3","payment_id":"pay_webhook_3"}}}}""";
@@ -150,7 +150,7 @@ class RazorpayWebhookApiTest {
     void firstPaymentFailedDegradesReliabilityWithoutBlockingUsage() throws Exception {
         invoiceRepository.save(new BillingInvoice(
                 "razorpay-dunning-tenant-1", Instant.parse("2026-08-01T00:00:00Z"), Instant.parse("2026-08-31T23:59:59Z"),
-                50000L, "INR", "inv_dunning_1", "https://rzp.io/i/dunning1", BillingInvoiceStatus.ISSUED));
+                50000L, 0L, "INR", "inv_dunning_1", "https://rzp.io/i/dunning1", BillingInvoiceStatus.ISSUED));
 
         String body = """
                 {"event":"payment.failed","payload":{"payment":{"entity":{
@@ -177,7 +177,7 @@ class RazorpayWebhookApiTest {
         accountRepository.save(new TenantBillingAccount("razorpay-dunning-tenant-2", BillingPlan.GROWTH, null));
         invoiceRepository.save(new BillingInvoice(
                 "razorpay-dunning-tenant-2", Instant.parse("2026-08-01T00:00:00Z"), Instant.parse("2026-08-31T23:59:59Z"),
-                75000L, "INR", "inv_dunning_2", "https://rzp.io/i/dunning2", BillingInvoiceStatus.ISSUED));
+                75000L, 0L, "INR", "inv_dunning_2", "https://rzp.io/i/dunning2", BillingInvoiceStatus.ISSUED));
 
         for (int attempt = 1; attempt <= 4; attempt++) {
             String body = """
@@ -204,7 +204,7 @@ class RazorpayWebhookApiTest {
     void invoiceExpiredMarksTheInvoiceFailedAndEscalates() throws Exception {
         invoiceRepository.save(new BillingInvoice(
                 "razorpay-dunning-tenant-3", Instant.parse("2026-08-01T00:00:00Z"), Instant.parse("2026-08-31T23:59:59Z"),
-                50000L, "INR", "inv_dunning_3", "https://rzp.io/i/dunning3", BillingInvoiceStatus.ISSUED));
+                50000L, 0L, "INR", "inv_dunning_3", "https://rzp.io/i/dunning3", BillingInvoiceStatus.ISSUED));
 
         String body = """
                 {"event":"invoice.expired","payload":{"invoice":{"entity":{"id":"inv_dunning_3"}}}}""";
@@ -226,7 +226,7 @@ class RazorpayWebhookApiTest {
         accountRepository.save(new TenantBillingAccount("razorpay-dunning-tenant-4", BillingPlan.GROWTH, null));
         invoiceRepository.save(new BillingInvoice(
                 "razorpay-dunning-tenant-4", Instant.parse("2026-08-01T00:00:00Z"), Instant.parse("2026-08-31T23:59:59Z"),
-                50000L, "INR", "inv_dunning_4", "https://rzp.io/i/dunning4", BillingInvoiceStatus.ISSUED));
+                50000L, 0L, "INR", "inv_dunning_4", "https://rzp.io/i/dunning4", BillingInvoiceStatus.ISSUED));
 
         for (int attempt = 1; attempt <= 4; attempt++) {
             String failBody = """
