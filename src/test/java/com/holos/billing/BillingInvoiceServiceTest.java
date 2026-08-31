@@ -26,8 +26,9 @@ class BillingInvoiceServiceTest {
     private final TenantBillingAccountRepository accountRepository = mock(TenantBillingAccountRepository.class);
     private final RazorpayGatewayPort gateway = mock(RazorpayGatewayPort.class);
     private final UsageLedgerQueryService usageLedgerQueryService = mock(UsageLedgerQueryService.class);
+    private final BillingOverageRepository overageRepository = mock(BillingOverageRepository.class);
     private final BillingInvoiceService service = new BillingInvoiceService(
-            invoiceRepository, accountRepository, gateway, usageLedgerQueryService);
+            invoiceRepository, accountRepository, gateway, usageLedgerQueryService, overageRepository);
 
     @Test
     void generatingWithoutABillingAccountFails() {
@@ -58,8 +59,12 @@ class BillingInvoiceServiceTest {
 
         assertThat(invoice.getRazorpayInvoiceId()).isEqualTo("inv_1");
         assertThat(invoice.getStatus()).isEqualTo(BillingInvoiceStatus.ISSUED);
+        // 18% GST on top of the base amount -- BillingTaxPolicy, not a caller-supplied figure.
+        assertThat(invoice.getAmountPaise()).isEqualTo(499900L);
+        assertThat(invoice.getTaxPaise()).isEqualTo(89982L);
+        assertThat(invoice.getTotalAmountPaise()).isEqualTo(589882L);
         verify(gateway).createInvoice(
-                eq("cust_1"), eq("August 2026 subscription"), eq(499900L), eq("INR"),
+                eq("cust_1"), eq("August 2026 subscription"), eq(589882L), eq("INR"),
                 eq("STT: 120.500000 min; LLM: 4200 tokens")
         );
     }

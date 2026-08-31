@@ -10,13 +10,15 @@ public record BillingOverageResponse(
         BillingLimitMetric metric,
         BigDecimal quantity,
         BigDecimal quota,
+        long amountPaise,
         BillingOverageStatus status,
         Instant createdAt,
-        Instant resolvedAt
+        Instant resolvedAt,
+        Long invoiceId
 ) {
     public static BillingOverageResponse from(BillingOverage overage) {
         return new BillingOverageResponse(overage.getId(), overage.getPeriodStart(), overage.getPeriodEnd(),
-                overage.getMetric(), overage.getQuantity(), overage.getQuota(), overage.getStatus(),
-                overage.getCreatedAt(), overage.getResolvedAt());
+                overage.getMetric(), overage.getQuantity(), overage.getQuota(), overage.getAmountPaise(),
+                overage.getStatus(), overage.getCreatedAt(), overage.getResolvedAt(), overage.getInvoiceId());
     }
 }

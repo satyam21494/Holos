@@ -27,17 +27,20 @@ public class BillingInvoiceService {
     private final TenantBillingAccountRepository accountRepository;
     private final RazorpayGatewayPort gateway;
     private final UsageLedgerQueryService usageLedgerQueryService;
+    private final BillingOverageRepository overageRepository;
 
     public BillingInvoiceService(
             BillingInvoiceRepository invoiceRepository,
             TenantBillingAccountRepository accountRepository,
             RazorpayGatewayPort gateway,
-            UsageLedgerQueryService usageLedgerQueryService
+            UsageLedgerQueryService usageLedgerQueryService,
+            BillingOverageRepository overageRepository
     ) {
         this.invoiceRepository = invoiceRepository;
         this.accountRepository = accountRepository;
         this.gateway = gateway;
         this.usageLedgerQueryService = usageLedgerQueryService;
+        this.overageRepository = overageRepository;
     }
 
     @Transactional
@@ -54,10 +57,12 @@ public class BillingInvoiceService {
                         .map(total -> "%s: %s %s".formatted(total.component(), total.quantity().toPlainString(), total.unit()))
                         .collect(Collectors.joining("; "));
 
+        long taxPaise = BillingTaxPolicy.taxPaise(amountPaise);
+        long totalPaise = amountPaise + taxPaise;
         RazorpayInvoiceResult result;
         BillingInvoiceStatus status;
         try {
-            result = gateway.createInvoice(account.getRazorpayCustomerId(), description, amountPaise, currency, usageNotes);
+            result = gateway.createInvoice(account.getRazorpayCustomerId(), description, totalPaise, currency, usageNotes);
             status = BillingInvoiceStatus.ISSUED;
         } catch (RazorpayApiException exception) {
             // Logged, not swallowed -- a FAILED row with no reason anywhere is undebuggable, which
@@ -69,27 +74,38 @@ public class BillingInvoiceService {
         }
 
         return invoiceRepository.save(new BillingInvoice(
-                tenantId, periodStart, periodEnd, amountPaise, currency,
+                tenantId, periodStart, periodEnd, amountPaise, taxPaise, currency,
                 result.razorpayInvoiceId(), result.shortUrl(), status
         ));
     }
 
     /**
-     * Same as {@link #generateInvoice}, except the amount is never taken from a caller — it's the
-     * tenant's own current {@link TenantBillingAccount#getPlan()} priced through {@link
-     * BillingPlanPolicy#monthlyAmountPaise}. Closes the correctness gap {@link #generateInvoice}
-     * otherwise leaves open for the common case: nothing before this method ever checked that an
-     * invoiced amount actually matched the plan a tenant is paying for, so a caller-supplied
-     * {@code amountPaise} could silently drift from {@link BillingPlanPolicy} (a stale price, a
-     * copy-paste from the wrong plan) with no invoice-time signal that anything was wrong.
+     * Same as {@link #generateInvoice}, except the base amount is never taken from a caller — it's
+     * the tenant's own current {@link TenantBillingAccount#getPlan()} priced through {@link
+     * BillingPlanPolicy#monthlyAmountPaise}, plus any real, unbilled overage ({@link
+     * BillingOverage#getAmountPaise()}) accumulated since the last subscription invoice. Closes two
+     * correctness gaps {@link #generateInvoice} otherwise leaves open: nothing before this method
+     * ever checked that an invoiced amount actually matched the plan a tenant is paying for (a
+     * caller-supplied {@code amountPaise} could silently drift from {@link BillingPlanPolicy}), and
+     * {@link BillingOverage} used to be purely informational — flagged, never actually billed.
+     * Every OPEN or ACKNOWLEDGED overage gets folded in and marked {@code INVOICED} against this
+     * invoice's id; a WAIVED one never is.
      */
     @Transactional
     public BillingInvoice generateSubscriptionInvoice(String tenantId, Instant periodStart, Instant periodEnd) {
         TenantBillingAccount account = accountRepository.findByTenantId(tenantId)
                 .orElseThrow(() -> new EntityNotFoundException("No billing account for tenant: " + tenantId));
-        long amountPaise = BillingPlanPolicy.monthlyAmountPaise(account.getPlan());
-        String description = account.getPlan() + " subscription (" + periodStart + " to " + periodEnd + ")";
-        return generateInvoice(tenantId, periodStart, periodEnd, amountPaise, "INR", description);
+        List<BillingOverage> billableOverages = overageRepository.findByTenantIdAndStatusIn(
+                tenantId, List.of(BillingOverageStatus.OPEN, BillingOverageStatus.ACKNOWLEDGED));
+        long overageTotalPaise = billableOverages.stream().mapToLong(BillingOverage::getAmountPaise).sum();
+        long planPricePaise = BillingPlanPolicy.monthlyAmountPaise(account.getPlan());
+        long amountPaise = planPricePaise + overageTotalPaise;
+
+        String description = account.getPlan() + " subscription (" + periodStart + " to " + periodEnd + ")"
+                + (billableOverages.isEmpty() ? "" : ", includes " + billableOverages.size() + " overage charge(s)");
+        BillingInvoice invoice = generateInvoice(tenantId, periodStart, periodEnd, amountPaise, "INR", description);
+        billableOverages.forEach(overage -> overage.markInvoiced(invoice.getId()));
+        return invoice;
     }
 
     @Transactional(readOnly = true)
@@ -110,7 +126,7 @@ public class BillingInvoiceService {
                 .collect(Collectors.joining("; "));
         try {
             RazorpayInvoiceResult result = gateway.createInvoice(account.getRazorpayCustomerId(), "Retry invoice",
-                    invoice.getAmountPaise(), invoice.getCurrency(), usageNotes);
+                    invoice.getTotalAmountPaise(), invoice.getCurrency(), usageNotes);
             invoice.markIssued(result.razorpayInvoiceId(), result.shortUrl());
         } catch (RazorpayApiException exception) {
             log.warn("Razorpay invoice retry failed for tenant={} invoiceId={}: {}",

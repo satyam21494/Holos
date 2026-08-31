@@ -7,6 +7,7 @@ public record BillingPaymentEventResponse(
         Long invoiceId,
         String provider,
         String providerPaymentId,
+        Long amountPaise,
         BillingPaymentStatus status,
         String failureCode,
         String failureMessage,
@@ -17,7 +18,8 @@ public record BillingPaymentEventResponse(
 ) {
     public static BillingPaymentEventResponse from(BillingPaymentEvent event) {
         return new BillingPaymentEventResponse(event.getId(), event.getInvoiceId(), event.getProvider(),
-                event.getProviderPaymentId(), event.getStatus(), event.getFailureCode(), event.getFailureMessage(),
-                event.getAttemptCount(), event.getNextRetryAt(), event.getOccurredAt(), event.getResolvedAt());
+                event.getProviderPaymentId(), event.getAmountPaise(), event.getStatus(), event.getFailureCode(),
+                event.getFailureMessage(), event.getAttemptCount(), event.getNextRetryAt(), event.getOccurredAt(),
+                event.getResolvedAt());
     }
 }

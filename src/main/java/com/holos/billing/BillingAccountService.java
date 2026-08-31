@@ -1,5 +1,6 @@
 package com.holos.billing;
 
+import java.time.Instant;
 import java.util.Optional;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -30,7 +31,9 @@ public class BillingAccountService {
         }
 
         String razorpayCustomerId = gateway.createCustomer(displayName, ownerEmail, null).orElse(null);
-        return repository.save(new TenantBillingAccount(tenantId, plan, razorpayCustomerId));
+        TenantBillingAccount account = new TenantBillingAccount(tenantId, plan, razorpayCustomerId);
+        account.startNewBillingPeriod(Instant.now());
+        return repository.save(account);
     }
 
     @Transactional(readOnly = true)

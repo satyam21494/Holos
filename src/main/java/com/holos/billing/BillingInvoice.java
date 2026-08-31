@@ -34,8 +34,15 @@ public class BillingInvoice {
     @Column(name = "period_end", nullable = false, updatable = false)
     private Instant periodEnd;
 
+    /** The pre-tax base amount -- for a subscription invoice, the plan price plus any billed
+     * overage; for an ad-hoc invoice, whatever the caller supplied. {@link #getTaxPaise()} is GST
+     * on top of this ({@link BillingTaxPolicy}); the amount actually charged via Razorpay is the
+     * sum of the two. */
     @Column(name = "amount_paise", nullable = false, updatable = false)
     private long amountPaise;
+
+    @Column(name = "tax_paise", nullable = false, updatable = false)
+    private long taxPaise;
 
     @Column(nullable = false, updatable = false, length = 3)
     private String currency;
@@ -68,6 +75,7 @@ public class BillingInvoice {
             Instant periodStart,
             Instant periodEnd,
             long amountPaise,
+            long taxPaise,
             String currency,
             String razorpayInvoiceId,
             String razorpayShortUrl,
@@ -77,6 +85,7 @@ public class BillingInvoice {
         this.periodStart = Objects.requireNonNull(periodStart, "periodStart");
         this.periodEnd = Objects.requireNonNull(periodEnd, "periodEnd");
         this.amountPaise = amountPaise;
+        this.taxPaise = taxPaise;
         this.currency = Objects.requireNonNull(currency, "currency");
         this.razorpayInvoiceId = razorpayInvoiceId;
         this.razorpayShortUrl = razorpayShortUrl;
@@ -106,6 +115,14 @@ public class BillingInvoice {
 
     public long getAmountPaise() {
         return amountPaise;
+    }
+
+    public long getTaxPaise() {
+        return taxPaise;
+    }
+
+    public long getTotalAmountPaise() {
+        return amountPaise + taxPaise;
     }
 
     public String getCurrency() {

@@ -31,4 +31,9 @@ public class RealRazorpayGatewayPort implements RazorpayGatewayPort {
     public RazorpayOrderResult createOrder(long amountPaise, String currency, String receipt) {
         return client.createOrder(amountPaise, currency, receipt);
     }
+
+    @Override
+    public RazorpayRefundResult refundPayment(String razorpayPaymentId, long amountPaise, String notes) {
+        return client.refundPayment(razorpayPaymentId, amountPaise, notes);
+    }
 }

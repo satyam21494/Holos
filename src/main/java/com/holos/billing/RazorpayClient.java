@@ -114,7 +114,78 @@ public class RazorpayClient {
         );
     }
 
+    /** {@code POST /v1/payments/{id}/refund} — confirmed against Razorpay's own Refunds API docs.
+     * {@code amount} is genuinely optional on Razorpay's side (omitting it refunds the full
+     * captured amount); this codebase always passes it explicitly since {@link
+     * BillingRefundService} already knows the exact amount to refund and an explicit amount is
+     * one less thing that can silently drift from what the caller intended. */
+    public RazorpayRefundResult refundPayment(String razorpayPaymentId, long amountPaise, String notes) {
+        Map<String, Object> body = new java.util.LinkedHashMap<>();
+        body.put("amount", amountPaise);
+        if (notes != null && !notes.isBlank()) {
+            // Same "notes must be a dictionary, not a string" API shape createInvoice already
+            // learned the hard way against the real API -- applied here from the start.
+            body.put("notes", Map.of("reason", notes));
+        }
+
+        JsonNode response = send("POST", "/v1/payments/" + razorpayPaymentId + "/refund", body);
+        return new RazorpayRefundResult(
+                response.path("id").asText(),
+                response.path("amount").asLong(amountPaise),
+                response.path("status").asText("processed")
+        );
+    }
+
+    /** At most 2 retries (3 attempts total) on a transient failure — a connection drop, a timeout,
+     * or a 5xx from Razorpay's own side — with a short exponential backoff between them. A 4xx
+     * (bad request, auth failure, a real business rejection like an invalid amount) is never
+     * retried: retrying an error that will fail identically every time only adds latency, and for
+     * a signature/auth failure specifically, retrying could look like probing. This is the "retry
+     * with backoff" half of provider-outage robustness; see {@link RazorpayCircuitBreaker} for the
+     * "stop hammering a provider that's genuinely down" half. */
+    private static final int MAX_ATTEMPTS = 3;
+    private static final Duration INITIAL_BACKOFF = Duration.ofMillis(100);
+
+    private final RazorpayCircuitBreaker circuitBreaker = new RazorpayCircuitBreaker();
+
     private JsonNode send(String method, String path, Map<String, Object> body) {
+        circuitBreaker.assertClosed();
+        RazorpayApiException lastFailure = null;
+        for (int attempt = 1; attempt <= MAX_ATTEMPTS; attempt++) {
+            try {
+                JsonNode result = sendOnce(method, path, body);
+                circuitBreaker.recordSuccess();
+                return result;
+            } catch (RazorpayApiException ex) {
+                // A real, well-formed error response from Razorpay itself, or a 503 this class
+                // itself synthesized for a raw network failure (see #sendOnce). 4xx is a
+                // client-side problem (bad request, auth failure) that will fail identically on
+                // retry; only >=500 (Razorpay's own side having a bad moment, or our own network
+                // failure) is worth another attempt.
+                if (ex.getStatusCode() < 500) {
+                    circuitBreaker.recordSuccess(); // a real response, even an error one, is not an outage signal
+                    throw ex;
+                }
+                lastFailure = ex;
+            }
+            circuitBreaker.recordFailure();
+            if (attempt < MAX_ATTEMPTS) {
+                sleepBeforeRetry(attempt);
+            }
+        }
+        throw lastFailure;
+    }
+
+    private void sleepBeforeRetry(int attempt) {
+        try {
+            Thread.sleep(INITIAL_BACKOFF.multipliedBy(1L << (attempt - 1)).toMillis());
+        } catch (InterruptedException ex) {
+            Thread.currentThread().interrupt();
+            throw new IllegalStateException("Razorpay API retry backoff interrupted", ex);
+        }
+    }
+
+    private JsonNode sendOnce(String method, String path, Map<String, Object> body) {
         try {
             String credentials = Base64.getEncoder().encodeToString(
                     (properties.getKeyId() + ":" + properties.getKeySecret()).getBytes(StandardCharsets.UTF_8));
@@ -131,7 +202,11 @@ public class RazorpayClient {
             }
             return objectMapper.readTree(response.body());
         } catch (IOException ex) {
-            throw new IllegalStateException("Unable to call Razorpay API", ex);
+            // A connection drop, a reset, a DNS blip -- transient by nature, distinct from a real
+            // HTTP error response. Synthesized as a 503 (a real HTTP code Razorpay itself would
+            // plausibly return for "try again"), not a separate exception type, specifically so it
+            // retries the same way a real 5xx from Razorpay's own side does in #send.
+            throw new RazorpayApiException(503, "Razorpay call failed: network error - " + ex.getMessage());
         } catch (InterruptedException ex) {
             Thread.currentThread().interrupt();
             throw new IllegalStateException("Razorpay API call interrupted", ex);

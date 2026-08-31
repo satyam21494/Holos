@@ -41,4 +41,29 @@ public final class BillingPlanPolicy {
             case ENTERPRISE -> 0;
         };
     }
+
+    /** Per-unit rate charged for usage beyond a plan's {@link #quota}, in paise -- what turns
+     * {@link BillingOverage} from a purely informational record into a real amount owed (see
+     * {@link BillingLimitService#evaluate} where it's computed, and {@link
+     * BillingInvoiceService#generateSubscriptionInvoice} where it's actually billed). Zero for
+     * FREE (a tenant on FREE has no payment method on file to charge against -- {@link
+     * BillingLimitService}'s existing hard block at quota is the only enforcement that applies)
+     * and for ENTERPRISE (its quota is already unlimited, so overage never triggers). A higher
+     * plan's per-unit rate is deliberately lower than a lower plan's -- the same volume-discount
+     * shape the plan prices themselves already have. */
+    public static long overageRatePaisePerUnit(BillingPlan plan, BillingLimitMetric metric) {
+        return switch (plan) {
+            case FREE, ENTERPRISE -> 0;
+            case STARTER -> switch (metric) {
+                case VOICE_MINUTES -> 800;
+                case MESSAGES -> 50;
+                case TOOL_CALLS -> 50;
+            };
+            case GROWTH -> switch (metric) {
+                case VOICE_MINUTES -> 600;
+                case MESSAGES -> 30;
+                case TOOL_CALLS -> 30;
+            };
+        };
+    }
 }

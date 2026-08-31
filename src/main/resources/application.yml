@@ -327,6 +327,17 @@ agent:
     # RazorpayWebhookController rejects every request when this is blank; there is no "disabled"
     # mode, unlike the other webhook properties in this file (see RazorpayWebhookProperties).
     webhook-secret: ${RAZORPAY_WEBHOOK_SECRET:}
+  billing:
+    renewal:
+      # false (default): BillingRenewalJob never runs -- the same "a real-money automatic action
+      # needs an explicit operator opt-in" reasoning CampaignDispatcher/KnowledgeBaseResyncScheduler
+      # already apply. true: a periodic sweep (see sweep-interval-ms) generates real subscription
+      # invoices and downgrades cancelled accounts to FREE at cycle end -- do not enable before a
+      # real pilot partner exists to renew.
+      enabled: ${BILLING_RENEWAL_ENABLED:false}
+      # How often the sweep runs, in milliseconds. Default hourly -- billing cycles are 30 real
+      # days long, so hourly slop on exactly when a renewal fires is immaterial.
+      sweep-interval-ms: ${BILLING_RENEWAL_SWEEP_INTERVAL_MS:3600000}
   security:
     enabled: ${APP_SECURITY_ENABLED:true}
     require-verified-customer-for-account-data: true

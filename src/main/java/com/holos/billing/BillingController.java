@@ -1,15 +1,18 @@
 package com.holos.billing;
 
+import com.holos.security.AuthenticatedActor;
 import com.holos.security.rbac.TenantAdminAuthorization;
 import com.holos.tenant.TenantOnboardingService;
 import com.holos.tenant.TenantResponse;
 import jakarta.persistence.EntityNotFoundException;
 import jakarta.validation.Valid;
 import java.util.List;
+import java.util.Optional;
 import java.time.Instant;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.access.prepost.PreAuthorize;
+import org.springframework.security.core.Authentication;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
@@ -39,6 +42,9 @@ public class BillingController {
     private final BillingPaymentEventService paymentEventService;
     private final TenantOnboardingService tenantOnboardingService;
     private final BillingPlanUpgradeService planUpgradeService;
+    private final BillingProrationService prorationService;
+    private final BillingRefundService refundService;
+    private final BillingTimelineService timelineService;
 
     public BillingController(
             BillingAccountService accountService,
@@ -47,7 +53,10 @@ public class BillingController {
             BillingLimitService limitService,
             BillingPaymentEventService paymentEventService,
             TenantOnboardingService tenantOnboardingService,
-            BillingPlanUpgradeService planUpgradeService
+            BillingPlanUpgradeService planUpgradeService,
+            BillingProrationService prorationService,
+            BillingRefundService refundService,
+            BillingTimelineService timelineService
     ) {
         this.accountService = accountService;
         this.invoiceService = invoiceService;
@@ -56,15 +65,55 @@ public class BillingController {
         this.paymentEventService = paymentEventService;
         this.tenantOnboardingService = tenantOnboardingService;
         this.planUpgradeService = planUpgradeService;
+        this.prorationService = prorationService;
+        this.refundService = refundService;
+        this.timelineService = timelineService;
     }
 
+    /** One merged, time-ordered view across plan changes, payments, invoices, overages, and
+     * refunds -- see {@link BillingTimelineService}. */
+    @GetMapping("/timeline")
+    public List<BillingTimelineEntry> timeline(@PathVariable String tenantId) {
+        return timelineService.timeline(tenantId);
+    }
+
+    /** Changing plan with no payment involved -- correct for FREE, or an admin override. Moving to
+     * a cheaper plan mid-cycle here still earns real proration credit ({@link
+     * BillingProrationService#calculateDowngradeCredit}) for the unused portion already paid, even
+     * though this endpoint itself never charges anything; moving to a self-serve paid plan should
+     * go through {@link #createPlanUpgradeOrder} instead so the tenant actually pays for it. */
     @PutMapping("/account")
     public TenantBillingAccountResponse selectPlan(
             @PathVariable String tenantId, @Valid @RequestBody SelectBillingPlanRequest request
     ) {
         TenantResponse tenant = tenantOnboardingService.get(tenantId);
+        Optional<TenantBillingAccount> existing = accountService.find(tenantId);
+        BillingProrationService.DowngradeCredit credit = existing
+                .map(account -> prorationService.calculateDowngradeCredit(account, request.plan(), Instant.now()))
+                .orElse(new BillingProrationService.DowngradeCredit(0));
+
         TenantBillingAccount account = planChangeService.changePlan(
                 tenantId, request.plan(), "Selected from billing account", tenant.displayName(), tenant.ownerEmail());
+        account.addCredit(credit.creditPaise());
+        return TenantBillingAccountResponse.from(account);
+    }
+
+    /** Marks the account to downgrade to FREE once the current paid cycle ends, rather than
+     * cutting the tenant off mid-cycle they already paid for -- {@code BillingRenewalJob} performs
+     * the actual downgrade once {@link TenantBillingAccount#getCurrentPeriodEnd()} passes. */
+    @PostMapping("/account/cancel")
+    public TenantBillingAccountResponse cancelAtPeriodEnd(@PathVariable String tenantId) {
+        TenantBillingAccount account = accountService.find(tenantId)
+                .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "No billing account for tenant: " + tenantId));
+        account.scheduleCancellation();
+        return TenantBillingAccountResponse.from(account);
+    }
+
+    @PostMapping("/account/cancel/undo")
+    public TenantBillingAccountResponse undoCancelAtPeriodEnd(@PathVariable String tenantId) {
+        TenantBillingAccount account = accountService.find(tenantId)
+                .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "No billing account for tenant: " + tenantId));
+        account.clearScheduledCancellation();
         return TenantBillingAccountResponse.from(account);
     }
 
@@ -78,13 +127,20 @@ public class BillingController {
             @PathVariable String tenantId, @Valid @RequestBody PlanUpgradeOrderRequest request
     ) {
         try {
-            return planUpgradeService.createOrder(tenantId, request.plan());
+            return planUpgradeService.createOrder(tenantId, request);
         } catch (EntityNotFoundException exception) {
             throw new ResponseStatusException(HttpStatus.NOT_FOUND, exception.getMessage());
         } catch (IllegalArgumentException exception) {
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST, exception.getMessage());
         } catch (CheckoutProviderNotConfiguredException exception) {
             throw new ResponseStatusException(HttpStatus.SERVICE_UNAVAILABLE, exception.getMessage());
+        } catch (RazorpayApiException exception) {
+            HttpStatus status = switch (exception.getStatusCode()) {
+                case 401 -> HttpStatus.UNAUTHORIZED;
+                case 503 -> HttpStatus.SERVICE_UNAVAILABLE;
+                default -> HttpStatus.INTERNAL_SERVER_ERROR;
+            };
+            throw new ResponseStatusException(status, exception.getMessage());
         }
     }
 
@@ -103,6 +159,8 @@ public class BillingController {
             throw new ResponseStatusException(HttpStatus.NOT_FOUND, exception.getMessage());
         } catch (IllegalStateException exception) {
             throw new ResponseStatusException(HttpStatus.CONFLICT, exception.getMessage());
+        } catch (IllegalArgumentException exception) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, exception.getMessage());
         }
     }
 
@@ -158,6 +216,32 @@ public class BillingController {
         } catch (EntityNotFoundException exception) {
             throw new ResponseStatusException(HttpStatus.NOT_FOUND, exception.getMessage());
         }
+    }
+
+    /** Refunds a real, previously-SUCCEEDED payment through Razorpay's own Refunds API -- see
+     * {@link BillingRefundService}. Records a FAILED audit row (200, not an error) if Razorpay
+     * itself rejects the refund attempt; only a genuine input problem (wrong payment id, an
+     * invalid amount, a payment with no recorded amount) is a 4xx. */
+    @PostMapping("/refunds")
+    @ResponseStatus(HttpStatus.CREATED)
+    public BillingRefundResponse refundPayment(
+            @PathVariable String tenantId, @Valid @RequestBody RefundPaymentRequest request, Authentication authentication
+    ) {
+        try {
+            String requestedBy = AuthenticatedActor.resolve(authentication, "unknown");
+            return BillingRefundResponse.from(refundService.refund(tenantId, request, requestedBy));
+        } catch (EntityNotFoundException exception) {
+            throw new ResponseStatusException(HttpStatus.NOT_FOUND, exception.getMessage());
+        } catch (IllegalArgumentException exception) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, exception.getMessage());
+        } catch (CheckoutProviderNotConfiguredException exception) {
+            throw new ResponseStatusException(HttpStatus.SERVICE_UNAVAILABLE, exception.getMessage());
+        }
+    }
+
+    @GetMapping("/refunds")
+    public List<BillingRefundResponse> refunds(@PathVariable String tenantId) {
+        return refundService.list(tenantId).stream().map(BillingRefundResponse::from).toList();
     }
 
     @GetMapping("/limits")
