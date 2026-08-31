@@ -10,6 +10,7 @@ import jakarta.persistence.Id;
 import jakarta.persistence.PrePersist;
 import jakarta.persistence.PreUpdate;
 import jakarta.persistence.Table;
+import java.time.Duration;
 import java.time.Instant;
 import java.util.Objects;
 
@@ -50,6 +51,34 @@ public class SystemIncident {
     @Column(name = "resolved_at")
     private Instant resolvedAt;
 
+    /** D7 (docs/production-launch-roadmap.md): CERT-In's April 2022 Directions make certain
+     * incident categories (see {@link CertInIncidentCategory}, Annexure I) mandatorily reportable
+     * within 6 hours. {@link #certInDeadline} is locked in at {@link #prePersist} time -- exactly
+     * {@code createdAt + 6h} -- once, for the incident's whole life; it never moves even if this
+     * flag is set on a later update. */
+    @Column(name = "cert_in_reportable", nullable = false)
+    private boolean certInReportable;
+
+    @Enumerated(EnumType.STRING)
+    @Column(name = "cert_in_category", length = 60)
+    private CertInIncidentCategory certInCategory;
+
+    @Column(name = "cert_in_deadline")
+    private Instant certInDeadline;
+
+    /** Set only once a human actually files the report with CERT-In -- there is no CERT-In
+     * submission API to call automatically, the Directions name email/phone/fax as the real
+     * channels. Null means "not yet reported," the state {@code OperationalMetrics}' overdue
+     * gauge alerts on. */
+    @Column(name = "cert_in_reported_at")
+    private Instant certInReportedAt;
+
+    @Column(name = "cert_in_reported_by", length = 160)
+    private String certInReportedBy;
+
+    @Column(name = "cert_in_reference", length = 300)
+    private String certInReference;
+
     protected SystemIncident() {
     }
 
@@ -65,6 +94,9 @@ public class SystemIncident {
         Instant now = Instant.now();
         this.createdAt = now;
         this.updatedAt = now;
+        if (certInReportable && certInDeadline == null) {
+            this.certInDeadline = now.plus(Duration.ofHours(6));
+        }
     }
 
     @PreUpdate
@@ -79,6 +111,24 @@ public class SystemIncident {
         }
     }
 
+    /** Only meaningful before the incident is first saved -- {@link #prePersist} is what actually
+     * computes {@link #certInDeadline} from {@code createdAt}, once, for this incident's whole
+     * life. Calling this on an already-persisted incident sets the category but never moves an
+     * already-locked-in deadline. */
+    public void markCertInReportable(CertInIncidentCategory category) {
+        this.certInReportable = true;
+        this.certInCategory = Objects.requireNonNull(category, "category");
+    }
+
+    public void markCertInReported(String reportedBy, String reference) {
+        if (!certInReportable) {
+            throw new IllegalStateException("Incident " + id + " was never marked CERT-In reportable");
+        }
+        this.certInReportedAt = Instant.now();
+        this.certInReportedBy = Objects.requireNonNull(reportedBy, "reportedBy");
+        this.certInReference = reference;
+    }
+
     public Long getId() { return id; }
     public String getTitle() { return title; }
     public SystemIncidentSeverity getSeverity() { return severity; }
@@ -87,4 +137,10 @@ public class SystemIncident {
     public Instant getCreatedAt() { return createdAt; }
     public Instant getUpdatedAt() { return updatedAt; }
     public Instant getResolvedAt() { return resolvedAt; }
+    public boolean isCertInReportable() { return certInReportable; }
+    public CertInIncidentCategory getCertInCategory() { return certInCategory; }
+    public Instant getCertInDeadline() { return certInDeadline; }
+    public Instant getCertInReportedAt() { return certInReportedAt; }
+    public String getCertInReportedBy() { return certInReportedBy; }
+    public String getCertInReference() { return certInReference; }
 }

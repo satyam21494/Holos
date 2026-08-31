@@ -45,8 +45,47 @@ public class SystemIncidentAdminController {
     @PreAuthorize("hasAnyRole('ADMIN','OPERATOR')")
     public SystemIncidentResponse create(@Valid @RequestBody CreateIncidentRequest request, Authentication authentication) {
         String createdBy = AuthenticatedActor.resolve(authentication, "unknown");
-        SystemIncident incident = statusService.createIncident(request.title(), request.severity(), request.message(), createdBy);
+        SystemIncident incident = statusService.createIncident(request.title(), request.severity(), request.message(), createdBy,
+                request.certInReportable(), request.certInCategory());
         return statusService.toResponse(incident);
+    }
+
+    /** D7: incidents past their 6-hour CERT-In deadline with no report filed yet. */
+    @GetMapping("/cert-in/overdue")
+    @PreAuthorize("hasAnyRole('ADMIN','OPERATOR','AUDITOR')")
+    public List<SystemIncidentResponse> overdueCertInReports() {
+        return statusService.overdueCertInReports();
+    }
+
+    /** D7: a draft report for a human to review, edit, and actually file with CERT-In via their
+     * real channels -- there is no submission API to call automatically. */
+    @GetMapping(value = "/{id}/cert-in/draft", produces = "text/plain")
+    @PreAuthorize("hasAnyRole('ADMIN','OPERATOR')")
+    public String certInReportDraft(@PathVariable Long id) {
+        try {
+            return statusService.certInReportDraft(id);
+        } catch (EntityNotFoundException exception) {
+            throw new ResponseStatusException(HttpStatus.NOT_FOUND, exception.getMessage());
+        } catch (IllegalStateException exception) {
+            throw new ResponseStatusException(HttpStatus.CONFLICT, exception.getMessage());
+        }
+    }
+
+    /** D7: recorded only once a human has actually filed the report through CERT-In's real
+     * channels (email/phone/fax) -- there is nothing for this endpoint to submit on its own. */
+    @PostMapping("/{id}/cert-in/mark-reported")
+    @PreAuthorize("hasAnyRole('ADMIN','OPERATOR')")
+    public SystemIncidentResponse markCertInReported(
+            @PathVariable Long id, @Valid @RequestBody MarkCertInReportedRequest request, Authentication authentication
+    ) {
+        try {
+            String reportedBy = AuthenticatedActor.resolve(authentication, "unknown");
+            return statusService.markCertInReported(id, reportedBy, request.reference());
+        } catch (EntityNotFoundException exception) {
+            throw new ResponseStatusException(HttpStatus.NOT_FOUND, exception.getMessage());
+        } catch (IllegalStateException exception) {
+            throw new ResponseStatusException(HttpStatus.CONFLICT, exception.getMessage());
+        }
     }
 
     @PostMapping("/{id}/updates")

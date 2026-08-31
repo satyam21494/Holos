@@ -5,6 +5,7 @@ import com.holos.domain.CallIntent;
 import com.holos.domain.EscalationReason;
 import com.holos.events.OutboxEventRepository;
 import com.holos.events.OutboxEventStatus;
+import com.holos.status.SystemIncidentRepository;
 import io.micrometer.core.instrument.Counter;
 import io.micrometer.core.instrument.DistributionSummary;
 import io.micrometer.core.instrument.Gauge;
@@ -24,6 +25,7 @@ public class OperationalMetrics {
     public OperationalMetrics(
             MeterRegistry registry,
             OutboxEventRepository outboxEventRepository,
+            SystemIncidentRepository systemIncidentRepository,
             AgentProperties properties
     ) {
         this.properties = properties;
@@ -34,6 +36,16 @@ public class OperationalMetrics {
                         repository -> repository.countByStatus(OutboxEventStatus.PENDING)
                 )
                 .description("Pending transactional outbox events waiting for Kafka publication.")
+                .register(registry);
+        // D7: a CERT-In-reportable incident (Annexure I) past its 6-hour deadline with no report
+        // filed yet -- a real legal-deadline breach, not just an operational nuisance, so the
+        // matching alert rule (infra/observability/alerts.yml) fires with for: 0m.
+        Gauge.builder(
+                        "bank_voice_agent_cert_in_incidents_overdue",
+                        systemIncidentRepository,
+                        repository -> repository.countByCertInReportableTrueAndCertInReportedAtIsNullAndCertInDeadlineBefore(Instant.now())
+                )
+                .description("CERT-In-reportable incidents past their 6-hour reporting deadline with no report filed yet.")
                 .register(registry);
     }
 
