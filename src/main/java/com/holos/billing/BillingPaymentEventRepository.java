@@ -21,4 +21,10 @@ public interface BillingPaymentEventRepository extends JpaRepository<BillingPaym
      * payment -- a real Razorpay payment id is unique, so a hit here means this exact payment was
      * already processed (a retried/duplicated client call), not a second real payment. */
     Optional<BillingPaymentEvent> findByTenantIdAndProviderPaymentId(String tenantId, String providerPaymentId);
+
+    /** Not tenant-scoped, unlike every other finder here -- {@link BillingReconciliationService}
+     * reconciles against Razorpay's single platform-wide payments feed, which carries no tenant
+     * id of its own; a real Razorpay payment id is globally unique regardless of which tenant it
+     * belongs to. */
+    Optional<BillingPaymentEvent> findByProviderPaymentId(String providerPaymentId);
 }

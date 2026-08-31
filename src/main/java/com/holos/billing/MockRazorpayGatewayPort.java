@@ -1,5 +1,7 @@
 package com.holos.billing;
 
+import java.time.Instant;
+import java.util.List;
 import java.util.Optional;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -46,5 +48,11 @@ public class MockRazorpayGatewayPort implements RazorpayGatewayPort {
         log.info("Mock billing: no Razorpay refund created razorpayPaymentId={} amountPaise={}",
                 razorpayPaymentId, amountPaise);
         return new RazorpayRefundResult(null, amountPaise, "mock");
+    }
+
+    @Override
+    public List<RazorpayPaymentRecord> listPayments(Instant from, Instant to) {
+        log.info("Mock billing: no real Razorpay payments to list between {} and {}", from, to);
+        return List.of();
     }
 }

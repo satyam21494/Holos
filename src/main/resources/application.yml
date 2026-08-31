@@ -48,6 +48,20 @@ spring:
       port: ${REDIS_PORT:6379}
       password: ${REDIS_PASSWORD:}
       timeout: ${REDIS_TIMEOUT:2s}
+  mail:
+    # Only meaningful when agent.provider.email=smtp -- SmtpEmailPort's JavaMailSender bean.
+    # Blank host (the default) means Spring Boot's mail auto-configuration registers no
+    # JavaMailSender at all, which is fine under the default mock email provider.
+    host: ${SMTP_HOST:}
+    port: ${SMTP_PORT:587}
+    username: ${SMTP_USERNAME:}
+    password: ${SMTP_PASSWORD:}
+    properties:
+      mail:
+        smtp:
+          auth: true
+          starttls:
+            enable: true
   kafka:
     bootstrap-servers: ${KAFKA_BOOTSTRAP_SERVERS:localhost:9092}
     consumer:
@@ -305,6 +319,11 @@ agent:
     # agent.provider.payment above, which is in-call customer bill-pay (BBPS), not this --
     # tenant subscription billing.
     billing: ${BILLING_PROVIDER:mock}
+    # mock (default): MockEmailPort logs only, sends nothing real. smtp: SmtpEmailPort via
+    # spring-boot-starter-mail's JavaMailSender -- also requires spring.mail.host (and usually
+    # username/password) below to be set for real, or the app fails to boot with a clear
+    # "no qualifying bean of type JavaMailSender" error rather than silently sending nothing.
+    email: ${EMAIL_PROVIDER:mock}
   gupshup:
     api-key: ${GUPSHUP_API_KEY:}
     source-number: ${GUPSHUP_SOURCE_NUMBER:}
@@ -338,6 +357,11 @@ agent:
       # How often the sweep runs, in milliseconds. Default hourly -- billing cycles are 30 real
       # days long, so hourly slop on exactly when a renewal fires is immaterial.
       sweep-interval-ms: ${BILLING_RENEWAL_SWEEP_INTERVAL_MS:3600000}
+  email:
+    # The address a real (agent.provider.email=smtp) invoice notification email claims to be
+    # from -- distinct from spring.mail.username (the SMTP login), which is often a different,
+    # unbranded address for many transactional-email providers.
+    from-address: ${EMAIL_FROM_ADDRESS:billing@holos.co.in}
   security:
     enabled: ${APP_SECURITY_ENABLED:true}
     require-verified-customer-for-account-data: true

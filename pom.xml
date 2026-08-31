@@ -98,6 +98,22 @@
             <artifactId>spring-boot-starter-websocket</artifactId>
         </dependency>
         <dependency>
+            <!-- Real SMTP delivery for BillingInvoiceNotificationService, gated behind
+                 agent.provider.email=smtp the same way every other real provider adapter in this
+                 codebase is; SmtpEmailPort is the only consumer of the JavaMailSender bean this
+                 starter auto-configures. -->
+            <groupId>org.springframework.boot</groupId>
+            <artifactId>spring-boot-starter-mail</artifactId>
+        </dependency>
+        <dependency>
+            <!-- InvoicePdfService's PDF renderer. Apache licensed, actively maintained, no
+                 commercial licensing concerns (ruled out iText 7's AGPL/commercial dual license for
+                 that reason). Version pinned explicitly, not part of the Spring Boot BOM. -->
+            <groupId>org.apache.pdfbox</groupId>
+            <artifactId>pdfbox</artifactId>
+            <version>3.0.8</version>
+        </dependency>
+        <dependency>
             <groupId>org.flywaydb</groupId>
             <artifactId>flyway-core</artifactId>
         </dependency>
