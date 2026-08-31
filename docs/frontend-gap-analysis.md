@@ -1,10 +1,18 @@
 # Holos — Frontend Gap Analysis
 
-**Audited:** 2026-08-20 · **Last updated:** 2026-08-20 (P0, P1, most of P2, all of P3's UI surfaces)
+**Audited:** 2026-08-20 · **Last updated:** 2026-09-01 (staff/platform-admin surfaces — see §8)
 **Scope:** every HTML page, JS/TS bundle, and frontend build path in this repository, cross-referenced
 against all 144 backend HTTP endpoints.
 **Method:** static analysis of `src/main/resources/static/`, `web/`, `console/`, and every
 `@RestController`/`@Controller` in `src/main/java/com/holos/`. Every claim below cites a file.
+
+**2026-09-01 update:** the P3 status below ("every tenant-scoped endpoint has a UI") was still
+accurate, but the original audit never scoped platform-admin-only endpoints
+(`/api/v1/admin/**`) the way it scoped tenant ones. Re-checked directly against the current
+routes: `dashboard.html` called exactly one of the three admin endpoint groups
+(`/api/v1/admin/dashboard`) — `ComplianceController` and `SystemIncidentAdminController`
+(including D7's CERT-In workflow) were curl/Postman/MockMvc-only. Closed in PR
+[#103](https://github.com/satyam21494/Holos/pull/103) — see §9.
 
 ---
 
@@ -475,3 +483,48 @@ The account shell now exists: a customer can sign up, connect a carrier, put an 
 and see whether calls answer — and the graph editor finally admits the roles it was built for. What
 remains is a real tenant login (§4), and a flow canvas that can branch (§6.2) before "customers
 build their own agent" is true in the way a customer would mean it.
+
+---
+
+## 9. Staff/platform-admin surfaces (2026-09-01)
+
+The audits above (§0–§8) all scoped **tenant-scoped** endpoints — the ones a customer's own
+account reaches. They never asked the same question of **platform-admin-only** endpoints
+(`/api/v1/admin/**`, gated `ADMIN`/`OPERATOR`/`AUDITOR` at the URL layer, `SecurityConfig`), so
+"every tenant-scoped endpoint has a UI" quietly coexisted with a real gap one layer up.
+
+**What was found.** Three admin endpoint groups exist on `main`; `dashboard.html` called exactly
+one:
+
+| Endpoint group | Frontend before this section |
+|---|---|
+| `GET /api/v1/admin/dashboard` | ✅ `dashboard.html` |
+| `GET/POST /api/v1/admin/compliance/*` (`ComplianceController`) | ❌ none — curl/Postman/`ComplianceApiTest` only |
+| `GET/POST /api/v1/admin/status/incidents/*` (`SystemIncidentAdminController`, incl. D7's CERT-In endpoints) | ❌ none — `status.html` is the separate, public, read-only page; the admin write/CERT-In side had zero UI |
+
+This mattered in practice: D7's own CERT-In draft-report flow is explicitly meant for a human to
+read and act on within a 6-hour legal deadline, and the only way to reach it was a raw HTTP client.
+
+**What was built (PR [#103](https://github.com/satyam21494/Holos/pull/103)).** Two new sections
+added to the existing `dashboard.html` shell (not a separate page — same role gate, same nav,
+same `ops-panel`/`ops-table`/`badge` conventions as its other sections), wired by a new
+`admin-ops.js`:
+
+- **Compliance** — the real `ComplianceReport` counts, an explicit note on whether call-recording
+  capture is actually implemented (D4), and a session-scoped action form (export, deletion, place/
+  release legal hold) that posts to the real endpoints and shows the real response.
+- **Incidents** — the full incident list with severity/status/CERT-In-state badges, an overdue
+  banner sourced from the same `cert-in/overdue` endpoint the `OperationalMetrics` gauge and
+  Alertmanager route already alert on, a create-incident form (including the 20 real Annexure I
+  categories), and per-row actions to post an update, view the CERT-In draft report, or mark one
+  reported.
+
+Verified live in the browser (real 403 states from `@PreAuthorize` with no principal, then
+monkey-patched `fetch` responses proving every rendering path — the same technique H3's own
+verification used, for the same reason: there's no way to hold a real admin session without a live
+login in this environment).
+
+**Now:** every platform-admin endpoint group has a UI, same as every tenant-scoped one. What
+remains open is a separate, harder question this section didn't attempt: whether curl/Postman
+being sufficient for *some* even-more-internal admin action (e.g. a one-off data fix) is a
+deliberate simplicity choice or a gap nobody's looked for yet.
