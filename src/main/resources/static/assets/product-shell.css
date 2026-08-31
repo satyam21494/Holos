@@ -179,6 +179,15 @@
   pointer-events: auto;
 }
 
+/* On a header with no middle nav (signin.html, signup.html: just brand + meta), the meta block
+   auto-places into this grid's middle "auto" track instead of the right-hand "1fr" one, landing
+   near the header's horizontal center instead of flush right against the theme toggle's natural
+   position. Force it into the last column whenever it's the header's second (and last) child. */
+.product-header-inner > .product-header-meta:nth-child(2):last-child {
+  grid-column: 3;
+  justify-self: end;
+}
+
 .product-brand {
   min-width: max-content;
   display: inline-flex;
