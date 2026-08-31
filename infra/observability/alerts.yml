@@ -72,3 +72,12 @@ groups:
         annotations:
           summary: AI provider failures
           description: AI provider failures exceeded 3 in 5 minutes.
+
+      - alert: HolosCertInReportOverdue
+        expr: bank_voice_agent_cert_in_incidents_overdue > 0
+        for: 0m
+        labels:
+          severity: critical
+        annotations:
+          summary: CERT-In 6-hour report overdue
+          description: A CERT-In-reportable incident (Directions No. 20(3)/2022-CERT-In) has passed its 6-hour reporting deadline with no report filed yet.

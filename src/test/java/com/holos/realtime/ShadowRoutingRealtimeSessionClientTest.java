@@ -39,7 +39,8 @@ class ShadowRoutingRealtimeSessionClientTest {
     @BeforeEach
     void setUp() {
         meterRegistry = new SimpleMeterRegistry();
-        operationalMetrics = new OperationalMetrics(meterRegistry, mock(OutboxEventRepository.class), new AgentProperties());
+        operationalMetrics = new OperationalMetrics(meterRegistry, mock(OutboxEventRepository.class),
+                mock(com.holos.status.SystemIncidentRepository.class), new AgentProperties());
     }
 
     @AfterEach

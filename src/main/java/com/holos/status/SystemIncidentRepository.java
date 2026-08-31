@@ -15,4 +15,14 @@ public interface SystemIncidentRepository extends JpaRepository<SystemIncident, 
 
     /** Everything, newest first -- the admin management view. */
     List<SystemIncident> findAllByOrderByCreatedAtDesc();
+
+    /** D7: what {@code OperationalMetrics}' overdue-report gauge counts -- a CERT-In-reportable
+     * incident whose 6-hour deadline has passed with no report recorded yet. Reused for the
+     * "approaching deadline" warning gauge too, with a future {@code deadlineBefore} bound instead
+     * of {@code Instant.now()}. */
+    long countByCertInReportableTrueAndCertInReportedAtIsNullAndCertInDeadlineBefore(Instant deadlineBefore);
+
+    /** Every CERT-In-reportable incident not yet reported, oldest deadline first -- the admin
+     * "still owe CERT-In a report" view. */
+    List<SystemIncident> findByCertInReportableTrueAndCertInReportedAtIsNullOrderByCertInDeadlineAsc();
 }

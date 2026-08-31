@@ -18,7 +18,8 @@ class SystemStatusServiceTest {
 
     private final SystemIncidentRepository incidentRepository = mock(SystemIncidentRepository.class);
     private final SystemIncidentUpdateRepository updateRepository = mock(SystemIncidentUpdateRepository.class);
-    private final SystemStatusService service = new SystemStatusService(incidentRepository, updateRepository);
+    private final CertInProperties certInProperties = new CertInProperties();
+    private final SystemStatusService service = new SystemStatusService(incidentRepository, updateRepository, certInProperties);
 
     @Test
     void noActiveIncidentsMeansOperational() {
@@ -104,6 +105,67 @@ class SystemStatusServiceTest {
         assertThatThrownBy(() -> service.postUpdate(99L,
                 new PostIncidentUpdateRequest(SystemIncidentStatus.IDENTIFIED, "..."), "ops@holos.example"))
                 .isInstanceOf(EntityNotFoundException.class);
+    }
+
+    @Test
+    void creatingACertInReportableIncidentSetsTheCategoryAndComputesADeadline() {
+        SystemIncident saved = new SystemIncident("Card data leak", SystemIncidentSeverity.CRITICAL, "ops@holos.example");
+        saved.markCertInReportable(CertInIncidentCategory.DATA_LEAK);
+        ReflectionTestUtils.setField(saved, "id", 2L);
+        when(incidentRepository.save(any())).thenReturn(saved);
+
+        SystemIncident incident = service.createIncident(
+                "Card data leak", SystemIncidentSeverity.CRITICAL, "Investigating a possible data leak.", "ops@holos.example",
+                true, CertInIncidentCategory.DATA_LEAK);
+
+        assertThat(incident.isCertInReportable()).isTrue();
+        assertThat(incident.getCertInCategory()).isEqualTo(CertInIncidentCategory.DATA_LEAK);
+    }
+
+    @Test
+    void markingAnIncidentThatWasNeverCertInReportableAsReportedFails() {
+        SystemIncident incident = new SystemIncident("Routine blip", SystemIncidentSeverity.MINOR, "ops@holos.example");
+        when(incidentRepository.findById(3L)).thenReturn(Optional.of(incident));
+
+        assertThatThrownBy(() -> service.markCertInReported(3L, "ops@holos.example", "REF-1"))
+                .isInstanceOf(IllegalStateException.class);
+    }
+
+    @Test
+    void markingACertInReportableIncidentAsReportedRecordsWhoAndWhen() {
+        SystemIncident incident = new SystemIncident("Card data leak", SystemIncidentSeverity.CRITICAL, "ops@holos.example");
+        incident.markCertInReportable(CertInIncidentCategory.DATA_LEAK);
+        when(incidentRepository.findById(4L)).thenReturn(Optional.of(incident));
+        when(updateRepository.findByIncidentIdOrderByPostedAtAsc(any())).thenReturn(List.of());
+
+        service.markCertInReported(4L, "ciso@holos.example", "CERT-IN-REF-42");
+
+        assertThat(incident.getCertInReportedAt()).isNotNull();
+        assertThat(incident.getCertInReportedBy()).isEqualTo("ciso@holos.example");
+        assertThat(incident.getCertInReference()).isEqualTo("CERT-IN-REF-42");
+    }
+
+    @Test
+    void certInReportDraftIncludesTheOfficialCategoryWordingAndThePlaceholderPocFields() {
+        SystemIncident incident = new SystemIncident("Card data leak", SystemIncidentSeverity.CRITICAL, "ops@holos.example");
+        incident.markCertInReportable(CertInIncidentCategory.DATA_LEAK);
+        ReflectionTestUtils.setField(incident, "createdAt", java.time.Instant.now());
+        ReflectionTestUtils.setField(incident, "certInDeadline", java.time.Instant.now().plusSeconds(3600));
+        when(incidentRepository.findById(5L)).thenReturn(Optional.of(incident));
+        when(updateRepository.findByIncidentIdOrderByPostedAtAsc(any())).thenReturn(List.of());
+
+        String draft = service.certInReportDraft(5L);
+
+        assertThat(draft).contains("DRAFT").contains(CertInIncidentCategory.DATA_LEAK.getOfficialDescription())
+                .contains("<CONFIGURE agent.cert-in.poc.*>");
+    }
+
+    @Test
+    void certInReportDraftForANonReportableIncidentFails() {
+        SystemIncident incident = new SystemIncident("Routine blip", SystemIncidentSeverity.MINOR, "ops@holos.example");
+        when(incidentRepository.findById(6L)).thenReturn(Optional.of(incident));
+
+        assertThatThrownBy(() -> service.certInReportDraft(6L)).isInstanceOf(IllegalStateException.class);
     }
 
     @Test

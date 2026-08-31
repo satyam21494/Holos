@@ -35,7 +35,7 @@ class SystemIncidentAdminApiTest {
     void creatingThenUpdatingAnIncidentRoundTripsThroughTheRealEndpointsAndShowsUpInPublicStatus() throws Exception {
         String createBody = objectMapper.writeValueAsString(
                 new CreateIncidentRequest("Elevated call failure rate", SystemIncidentSeverity.MAJOR,
-                        "We are investigating an increase in failed calls."));
+                        "We are investigating an increase in failed calls.", false, null));
 
         String createResponse = mockMvc.perform(post("/api/v1/admin/status/incidents")
                         .contentType(MediaType.APPLICATION_JSON).content(createBody))
@@ -74,7 +74,7 @@ class SystemIncidentAdminApiTest {
                 .andExpect(jsonPath("$.length()", greaterThanOrEqualTo(0)));
 
         String createBody = objectMapper.writeValueAsString(
-                new CreateIncidentRequest("Should be rejected", SystemIncidentSeverity.MINOR, "n/a"));
+                new CreateIncidentRequest("Should be rejected", SystemIncidentSeverity.MINOR, "n/a", false, null));
         mockMvc.perform(post("/api/v1/admin/status/incidents")
                         .contentType(MediaType.APPLICATION_JSON).content(createBody))
                 .andExpect(status().isForbidden());
@@ -83,7 +83,7 @@ class SystemIncidentAdminApiTest {
     @Test
     void anUnauthenticatedRequestToCreateIsDenied() throws Exception {
         String createBody = objectMapper.writeValueAsString(
-                new CreateIncidentRequest("Should be rejected", SystemIncidentSeverity.MINOR, "n/a"));
+                new CreateIncidentRequest("Should be rejected", SystemIncidentSeverity.MINOR, "n/a", false, null));
         mockMvc.perform(post("/api/v1/admin/status/incidents")
                         .contentType(MediaType.APPLICATION_JSON).content(createBody))
                 .andExpect(status().isForbidden());
@@ -97,5 +97,71 @@ class SystemIncidentAdminApiTest {
         mockMvc.perform(post("/api/v1/admin/status/incidents/999999/updates")
                         .contentType(MediaType.APPLICATION_JSON).content(updateBody))
                 .andExpect(status().isNotFound());
+    }
+
+    @Test
+    @WithMockUser(username = "ciso-anita", roles = "OPERATOR")
+    void aCertInReportableIncidentGetsADraftAndCanBeMarkedReported() throws Exception {
+        String createBody = objectMapper.writeValueAsString(
+                new CreateIncidentRequest("Card data leak", SystemIncidentSeverity.CRITICAL,
+                        "Investigating a possible data leak affecting card numbers.",
+                        true, CertInIncidentCategory.DATA_LEAK));
+
+        String createResponse = mockMvc.perform(post("/api/v1/admin/status/incidents")
+                        .contentType(MediaType.APPLICATION_JSON).content(createBody))
+                .andExpect(status().isCreated())
+                .andExpect(jsonPath("$.certInReportable").value(true))
+                .andExpect(jsonPath("$.certInCategory").value("DATA_LEAK"))
+                .andExpect(jsonPath("$.certInDeadline").isNotEmpty())
+                .andReturn().getResponse().getContentAsString();
+        long incidentId = objectMapper.readTree(createResponse).get("id").asLong();
+
+        mockMvc.perform(get("/api/v1/admin/status/incidents/cert-in/overdue"))
+                .andExpect(status().isOk());
+
+        String draft = mockMvc.perform(get("/api/v1/admin/status/incidents/" + incidentId + "/cert-in/draft"))
+                .andExpect(status().isOk())
+                .andReturn().getResponse().getContentAsString();
+        org.assertj.core.api.Assertions.assertThat(draft)
+                .contains("DRAFT")
+                .contains(CertInIncidentCategory.DATA_LEAK.getOfficialDescription())
+                .contains("incident@cert-in.org.in");
+
+        String markReportedBody = objectMapper.writeValueAsString(new MarkCertInReportedRequest("CERT-IN-ACK-1"));
+        mockMvc.perform(post("/api/v1/admin/status/incidents/" + incidentId + "/cert-in/mark-reported")
+                        .contentType(MediaType.APPLICATION_JSON).content(markReportedBody))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.certInReportedAt").isNotEmpty());
+
+        // Resolve so this CRITICAL incident doesn't keep the shared test database's health at
+        // MAJOR_OUTAGE for every other test in this class that runs afterward.
+        String resolveBody = objectMapper.writeValueAsString(
+                new PostIncidentUpdateRequest(SystemIncidentStatus.RESOLVED, "Contained; no customer card data was exfiltrated."));
+        mockMvc.perform(post("/api/v1/admin/status/incidents/" + incidentId + "/updates")
+                        .contentType(MediaType.APPLICATION_JSON).content(resolveBody))
+                .andExpect(status().isOk());
+    }
+
+    @Test
+    @WithMockUser(roles = "OPERATOR")
+    void requestingADraftForANonCertInReportableIncidentIsAConflict() throws Exception {
+        String createBody = objectMapper.writeValueAsString(
+                new CreateIncidentRequest("Routine blip", SystemIncidentSeverity.MINOR, "Minor latency spike.", false, null));
+        String createResponse = mockMvc.perform(post("/api/v1/admin/status/incidents")
+                        .contentType(MediaType.APPLICATION_JSON).content(createBody))
+                .andExpect(status().isCreated())
+                .andReturn().getResponse().getContentAsString();
+        long incidentId = objectMapper.readTree(createResponse).get("id").asLong();
+
+        mockMvc.perform(get("/api/v1/admin/status/incidents/" + incidentId + "/cert-in/draft"))
+                .andExpect(status().isConflict());
+
+        // Resolve so this incident doesn't keep the shared test database's health at
+        // DEGRADED_PERFORMANCE for every other test in this class that runs afterward.
+        String resolveBody = objectMapper.writeValueAsString(
+                new PostIncidentUpdateRequest(SystemIncidentStatus.RESOLVED, "Latency back to normal."));
+        mockMvc.perform(post("/api/v1/admin/status/incidents/" + incidentId + "/updates")
+                        .contentType(MediaType.APPLICATION_JSON).content(resolveBody))
+                .andExpect(status().isOk());
     }
 }
