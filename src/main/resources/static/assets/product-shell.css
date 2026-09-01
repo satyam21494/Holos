@@ -154,7 +154,16 @@
   font-variant-numeric: tabular-nums;
 }
 
-.product-header {
+/* `.product-page > .product-header` (not just `.product-header`) is deliberate: liquid-glass.css's
+   `.product-page > *` rule (same 0,0,1,0 specificity, loaded later) sets `position: relative` on
+   every direct child of `.product-page` to stack it above that page's decorative ::before overlay
+   -- a real, intentional rule, not something to remove. Without the extra `.product-page >` here
+   to win that specificity tie, this rule silently lost to it and the header stopped sticking to
+   the top of the viewport on every page that loads both stylesheets (effectively all of them) --
+   confirmed via the CSSOM, not assumed: `header.matches(rule.selectorText)` on a live page showed
+   both rules matching, source order deciding. `z-index: 120` here already sits far above that
+   overlay's `z-index: 0`, so `position: sticky` needs no `!important` to keep the same layering. */
+.product-page > .product-header {
   position: sticky;
   z-index: 120;
   top: 0;
