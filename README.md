@@ -85,21 +85,40 @@ Production base URL: `https://holos.co.in`
 
 ### Demo data
 
-To check the UI against realistic data instead of empty states, run with the `demo-seed` profile:
+To check the UI against realistic data instead of empty states, run with the `demo-seed` profile.
+No env vars need exporting first — a `demo-seed`-only `EnvironmentPostProcessor` fills in dev
+encryption keys automatically:
 
 ```bash
 SPRING_PROFILES_ACTIVE=demo-seed mvn spring-boot:run
 ```
 
-`DemoDataSeeder` (`com.holos.devtools`) then populates 10 tenants (`demo-tenant-01`..`10`, one per
-industry) on startup, each with a published agent, a phone number, a telephony credential, ~1,000
-completed calls with real transcripts (~10,000 total, a mix of intents, verifications, and
-escalations), a campaign, and a knowledge base — plus three platform-wide status incidents (one
-resolved, one active, one CERT-In-reportable and reported). Each tenant's real API key is logged
-at startup; sign in at `/signin.html` with the workspace id and that key. Takes roughly 10-15
-seconds to seed everything against local H2. Safe to re-run — it skips any tenant that already
-exists. Only active under this profile, so it never runs against a real deployment. Does not seed
-CRM connections, webhooks, QA scores, post-call analysis, or DLT registrations.
+`DemoDataSeeder` (`com.holos.devtools`) populates **one** tenant (`demo-tenant-01`) on startup with
+real, substantial volume in every section this codebase has a UI for — not just a handful of
+illustrative rows:
+
+- ~10,000 each of: completed calls + real transcripts, QA results, post-call analysis results,
+  phone numbers, campaign targets (10 campaigns × 1,000), and knowledge base chunks.
+- A published agent (+4 draft versions), a telephony credential, an activated India DLT
+  registration, a CRM connection (LeadSquared), 5 webhook subscriptions, 60 monthly billing
+  invoices (5 years), and 500 SMS + 500 WhatsApp delivery records.
+- Plus 3 platform-wide status incidents (one resolved, one active, one CERT-In-reportable and
+  reported).
+
+The tenant's real API key is logged at startup; sign in at `/signin.html` with workspace id
+`demo-tenant-01` and that key. Safe to re-run — skips seeding if the tenant already exists. Only
+active under this profile, so it never runs against a real deployment.
+
+This creates roughly 110,000+ rows total, all held in H2's in-memory database (JVM heap, not
+disk) — give the JVM real headroom for a full run:
+
+```bash
+SPRING_PROFILES_ACTIVE=demo-seed mvn spring-boot:run -Dspring-boot.run.jvmArguments="-Xmx2g"
+```
+
+**Not seeded**: webhook *deliveries* (as opposed to the subscriptions themselves) — a real
+delivery is tied to a real transactional-outbox event, and fabricating that pipeline correctly was
+judged out of scope for this pass.
 
 ## Vibe Agent Studio
 
