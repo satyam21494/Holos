@@ -3,6 +3,23 @@
   padding-bottom: 34px;
 }
 
+/* workspace-shell.css's `.workspace-page .ops-panel { content-visibility: auto;
+   contain-intrinsic-size: auto 320px }` is a real perf win on pages with modest,
+   roughly-uniform panels -- wrong on this one. Confirmed live: every ops-panel section past
+   the initial render margin (audit logs, compliance, incidents, the tenant leaderboard, admin
+   actions) sat frozen at the 320px placeholder -- opacity and reveal-transform aside, the box
+   itself never grew -- until scrolled near, then visibly popped to its real height (audit logs
+   alone runs to ~2000px for 40 rows). A fixed intrinsic size can't work here: these tables
+   range from a handful of rows to hundreds depending on the tenant, and every one of them gets
+   fully replaced via innerHTML on the 10s auto-refresh poll regardless of scroll position, so
+   content-visibility's render-skipping benefit is marginal while the layout-jump cost is real
+   and visible. `.workspace-page.dashboard-page` (0,3,0) beats the 2-class original regardless
+   of stylesheet order. */
+.workspace-page.dashboard-page .ops-panel {
+  content-visibility: visible;
+  contain-intrinsic-size: auto;
+}
+
 .ops-layout {
   width: min(1660px, calc(100% - 24px));
   display: grid;
