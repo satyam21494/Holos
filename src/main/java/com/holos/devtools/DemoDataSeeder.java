@@ -4,10 +4,13 @@ import com.holos.agent.AgentDefinition;
 import com.holos.agent.AgentVersion;
 import com.holos.agent.AgentVersionService;
 import com.holos.agent.AgentVersionStatus;
+import com.holos.auth.CustomerAuthenticationView;
 import com.holos.billing.BillingAccountService;
 import com.holos.billing.BillingInvoiceService;
 import com.holos.billing.BillingPlan;
 import com.holos.campaign.CampaignService;
+import com.holos.card.CardBlockRequest;
+import com.holos.card.CardBlockWorkflowService;
 import com.holos.domain.CallIntent;
 import com.holos.domain.CallSession;
 import com.holos.domain.CustomerVerification;
@@ -34,6 +37,10 @@ import com.holos.provider.telephony.TenantTelephonyCredentialService;
 import com.holos.provider.whatsapp.WhatsAppDeliveryService;
 import com.holos.provider.whatsapp.WhatsAppMessageType;
 import com.holos.provider.whatsapp.WhatsAppSendRequest;
+import com.holos.service.CustomerAuthService;
+import com.holos.tenant.context.TenantAccessSource;
+import com.holos.tenant.context.TenantContext;
+import com.holos.tenant.context.TenantContextHolder;
 import com.holos.qa.QaRubricService;
 import com.holos.qa.QaRunner;
 import com.holos.qa.RubricCriterion;
@@ -145,6 +152,8 @@ public class DemoDataSeeder implements CommandLineRunner {
     private final IndustryWorkflowService industryWorkflowService;
     private final OutboxEventRepository outboxEventRepository;
     private final WebhookDeliveryRepository webhookDeliveryRepository;
+    private final CustomerAuthService customerAuthService;
+    private final CardBlockWorkflowService cardBlockWorkflowService;
 
     private static final CallIntent[] INTENTS = CallIntent.values();
     private static final EscalationReason[] ESCALATION_REASONS = EscalationReason.values();
@@ -172,7 +181,9 @@ public class DemoDataSeeder implements CommandLineRunner {
             SystemStatusService systemStatusService,
             IndustryWorkflowService industryWorkflowService,
             OutboxEventRepository outboxEventRepository,
-            WebhookDeliveryRepository webhookDeliveryRepository
+            WebhookDeliveryRepository webhookDeliveryRepository,
+            CustomerAuthService customerAuthService,
+            CardBlockWorkflowService cardBlockWorkflowService
     ) {
         this.signupService = signupService;
         this.billingAccountService = billingAccountService;
@@ -197,6 +208,8 @@ public class DemoDataSeeder implements CommandLineRunner {
         this.industryWorkflowService = industryWorkflowService;
         this.outboxEventRepository = outboxEventRepository;
         this.webhookDeliveryRepository = webhookDeliveryRepository;
+        this.customerAuthService = customerAuthService;
+        this.cardBlockWorkflowService = cardBlockWorkflowService;
     }
 
     @Override
@@ -247,6 +260,7 @@ public class DemoDataSeeder implements CommandLineRunner {
         seedBillingInvoices();
         seedSmsAndWhatsAppDeliveries();
         seedFinancialServicesRequests();
+        seedCardBlockCases();
         seedWebhookDeliveries();
     }
 
@@ -580,6 +594,50 @@ public class DemoDataSeeder implements CommandLineRunner {
         }
         log.info("demo-seed: {} financial-services workflow requests seeded ({} card_block, {} across {} other workflows)",
                 cardBlockCount + seededOther, cardBlockCount, seededOther, otherWorkflows.length);
+    }
+
+    private static final int CARD_BLOCK_CASE_COUNT = 120;
+
+    /** Real {@code CardBlockCase} rows -- the actual thing the platform dashboard's "Blocked
+     * cards" tile and {@code blockedCardCaseRows} read from ({@link
+     * com.holos.dashboard.DashboardService}, backed by {@code CardBlockRepository}), which is a
+     * genuinely separate entity from the {@code card_block} {@link IndustryWorkflowRequest} rows
+     * {@link #seedFinancialServicesRequests} seeds -- one is a customer-service ticket referencing
+     * a workflow key, the other is the actual bank-card-blocking domain object a real call's
+     * {@code card_block} tool creates. Seeding 120 workflow tickets alone left "Blocked cards"
+     * showing 0 on the dashboard even with those tickets present -- confirmed live, not assumed.
+     *
+     * <p>Goes through the same real flow a live call takes: {@link CustomerAuthService#startCallAuthentication}
+     * -> {@code requestOtp} -> {@code verifyOtp} (using {@code CustomerAuthProperties}'s own
+     * documented dev-mode OTP, {@code "654321"}, the same one {@link
+     * com.holos.auth.MockOtpServiceClient} checks against) -> {@link CardBlockWorkflowService#blockCard},
+     * so every row ends up genuinely {@code BLOCKED}, not {@code VERIFICATION_FAILED} the way
+     * skipping the OTP step would produce. {@link TenantContextHolder} is set manually around this
+     * block (marked {@link TenantAccessSource#SECURITY_DISABLED}, matching how {@code
+     * AgentProperties.Security} is genuinely off for local/demo runs) since {@link
+     * com.holos.tenant.context.WorkflowTenantResolver#resolve} checks the bound context first and
+     * this seeder runs as a {@code CommandLineRunner}, outside any real HTTP request that would
+     * normally bind one. */
+    private void seedCardBlockCases() {
+        TenantContextHolder.set(new TenantContext(TENANT_ID, TenantAccessSource.SECURITY_DISABLED));
+        try {
+            for (int i = 0; i < CARD_BLOCK_CASE_COUNT; i++) {
+                String callSessionId = "%s-call-%05d".formatted(TENANT_ID, i + 1);
+                String callerNumber = "+1415555%04d".formatted(2000 + (i % 2000));
+                String customerId = "cust-" + callerNumber.replaceFirst("^\\+1", "");
+                CustomerAuthenticationView auth = customerAuthService.startCallAuthentication(
+                        callSessionId, callerNumber, "demo-device-" + i, "VOICE");
+                customerAuthService.requestOtp(auth.authenticationId(), "CARD_BLOCK");
+                customerAuthService.verifyOtp(auth.authenticationId(), "654321");
+                cardBlockWorkflowService.blockCard(new CardBlockRequest(
+                        customerId, auth.authenticationId(), callSessionId,
+                        CARD_BLOCK_REASONS[i % CARD_BLOCK_REASONS.length]));
+                logProgress("card block cases", i + 1, CARD_BLOCK_CASE_COUNT);
+            }
+        } finally {
+            TenantContextHolder.clear();
+        }
+        log.info("demo-seed: {} card block cases seeded (real, OTP-verified, BLOCKED CardBlockCase rows)", CARD_BLOCK_CASE_COUNT);
     }
 
     /** Real {@link WebhookDelivery} rows, fanned out against the actual outbox events this run
