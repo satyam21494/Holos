@@ -13,6 +13,8 @@ import com.holos.domain.CallSession;
 import com.holos.domain.CustomerVerification;
 import com.holos.domain.EscalationReason;
 import com.holos.industry.IndustryType;
+import com.holos.industry.workflow.IndustryWorkflowRequest;
+import com.holos.industry.workflow.IndustryWorkflowService;
 import com.holos.knowledgebase.KnowledgeBase;
 import com.holos.knowledgebase.KnowledgeBaseIngestService;
 import com.holos.knowledgebase.KnowledgeBaseService;
@@ -48,6 +50,11 @@ import com.holos.status.SystemStatusService;
 import com.holos.telephony.PhoneNumberSeries;
 import com.holos.telephony.TenantPhoneNumber;
 import com.holos.telephony.TenantPhoneNumberRepository;
+import com.holos.events.OutboxEvent;
+import com.holos.events.OutboxEventRepository;
+import com.holos.webhook.WebhookDelivery;
+import com.holos.webhook.WebhookDeliveryRepository;
+import com.holos.webhook.WebhookSubscription;
 import java.time.Duration;
 import java.time.Instant;
 import java.time.temporal.ChronoUnit;
@@ -58,6 +65,7 @@ import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.boot.CommandLineRunner;
 import org.springframework.context.annotation.Profile;
+import org.springframework.data.domain.PageRequest;
 import org.springframework.stereotype.Component;
 
 /**
@@ -77,15 +85,27 @@ import org.springframework.stereotype.Component;
  *
  * <p><b>What deliberately does not get 10,000</b>, and why: billing invoices (one per real month --
  * 10,000 would be ~833 years of history; seeded 60, five years' worth), CRM connection / DLT
- * registration (both genuinely one-per-tenant by schema design), webhook subscriptions (a tenant
- * configuring 10,000 distinct target URLs isn't a real shape; seeded 5), agent versions (a real
- * authoring history, not a bulk list; seeded 5). SMS/WhatsApp delivery history is seeded at a
- * smaller real volume (500 each) tied to a subset of the calls, since it is a notification-send
- * log, not the primary thing a tenant pages through by the thousand.
+ * registration (both genuinely one-per-tenant by schema design -- see {@link
+ * com.holos.provider.crm.CrmConnection}'s own javadoc; there is no "multiple CRMs for one tenant"
+ * to seed, that would mean changing real schema, not seed data), agent versions (a real authoring
+ * history per agent, not a bulk list; 2-4 versions per agent). SMS/WhatsApp delivery history is
+ * seeded at a smaller real volume (500 each) tied to a subset of the calls, since it is a
+ * notification-send log, not the primary thing a tenant pages through by the thousand.
  *
- * <p><b>Real gaps, not silently skipped</b>: webhook *deliveries* (as opposed to the subscriptions
- * themselves) are not seeded -- a real delivery is tied to a real transactional-outbox event, and
- * fabricating that pipeline correctly was judged out of scope for this pass.
+ * <p><b>Multiple providers, multiple agents</b>: 4 telephony credentials (voice: TWILIO, PLIVO;
+ * SMS/DLT: KALEYRA, HOLOS_GATEWAY -- see {@link #seedTelephonyCredential}), 20 distinct agents
+ * covering the {@code FinancialServicesModule} workflow catalogue (card safety, loans, fraud, KYC,
+ * branch services, etc. -- see {@link #seedAgentVersions}), and 300 real {@code financial-services}
+ * workflow requests (120 {@code card_block} plus a spread across 15 other workflow keys -- see
+ * {@link #seedFinancialServicesRequests}, which also required adding {@link
+ * com.holos.industry.financial.FinancialServicesWorkflowController} itself: every other industry
+ * already had this controller, financial services -- the platform's own primary focus -- did not,
+ * so {@code GET .../financial-services/requests} 404'd unconditionally before this pass).
+ *
+ * <p><b>Real gaps, not silently skipped</b>: webhook deliveries are now seeded too (see {@link
+ * #seedWebhookDeliveries}), fanned out against this run's own real outbox events rather than a
+ * fabricated relay pipeline -- the one thing still not simulated is an actual HTTP POST to a
+ * target URL, since none of these target URLs are real.
  *
  * <p><b>Memory:</b> a full run creates roughly 110,000+ rows total (the transcript entries alone
  * are ~3-5x the call count). Against the default H2 in-memory database, every one of those rows
@@ -122,6 +142,9 @@ public class DemoDataSeeder implements CommandLineRunner {
     private final SmsDeliveryService smsDeliveryService;
     private final WhatsAppDeliveryService whatsAppDeliveryService;
     private final SystemStatusService systemStatusService;
+    private final IndustryWorkflowService industryWorkflowService;
+    private final OutboxEventRepository outboxEventRepository;
+    private final WebhookDeliveryRepository webhookDeliveryRepository;
 
     private static final CallIntent[] INTENTS = CallIntent.values();
     private static final EscalationReason[] ESCALATION_REASONS = EscalationReason.values();
@@ -146,7 +169,10 @@ public class DemoDataSeeder implements CommandLineRunner {
             com.holos.webhook.WebhookSubscriptionService webhookSubscriptionService,
             SmsDeliveryService smsDeliveryService,
             WhatsAppDeliveryService whatsAppDeliveryService,
-            SystemStatusService systemStatusService
+            SystemStatusService systemStatusService,
+            IndustryWorkflowService industryWorkflowService,
+            OutboxEventRepository outboxEventRepository,
+            WebhookDeliveryRepository webhookDeliveryRepository
     ) {
         this.signupService = signupService;
         this.billingAccountService = billingAccountService;
@@ -168,6 +194,9 @@ public class DemoDataSeeder implements CommandLineRunner {
         this.smsDeliveryService = smsDeliveryService;
         this.whatsAppDeliveryService = whatsAppDeliveryService;
         this.systemStatusService = systemStatusService;
+        this.industryWorkflowService = industryWorkflowService;
+        this.outboxEventRepository = outboxEventRepository;
+        this.webhookDeliveryRepository = webhookDeliveryRepository;
     }
 
     @Override
@@ -215,25 +244,67 @@ public class DemoDataSeeder implements CommandLineRunner {
         seedCampaigns();
         seedKnowledgeBase();
         seedCrmConnection();
-        seedWebhookSubscriptions();
         seedBillingInvoices();
         seedSmsAndWhatsAppDeliveries();
+        seedFinancialServicesRequests();
+        seedWebhookDeliveries();
     }
 
-    /** 5 versions -- a real authoring history (several drafts, one published), not a bulk list. */
+    /** One real, distinct agent per named BFSI desk this codebase's own {@code
+     * FinancialServicesModule} workflow catalogue implies -- 20 agents, not one generic "Holos
+     * Demo Workspace Agent" reused everywhere, so the agent library, the phone-number binding
+     * picker, and the graph editor's agent dropdown all have a real, varied list to render. Each
+     * gets 2 draft versions + 1 production version (a real, modest authoring history) rather than
+     * the 5-version depth the very first agent used to get alone -- with 20 agents that would be
+     * 100 versions for no real benefit; the first ("Card Safety Desk", also the one bound to the
+     * main phone number) keeps a slightly deeper history for realism. */
+    private static final String[][] AGENT_PERSONAS = {
+            {"Card Safety Desk", "card_block"},
+            {"Card Services", "card_replacement_request"},
+            {"Loan Support", "loan_missed_payment_inquiry"},
+            {"Loan Originations", "loan_application_status"},
+            {"EMI Assistant", "loan_emi_inquiry"},
+            {"Fraud & Disputes", "fraud_report"},
+            {"Dispute Resolution", "transaction_dispute"},
+            {"KYC Desk", "kyc_document_update"},
+            {"Account Services", "account_details_inquiry"},
+            {"Balance & Statements", "mini_statement"},
+            {"Fund Transfers", "fund_transfer_status"},
+            {"Standing Instructions", "standing_instruction_setup"},
+            {"Cheque Services", "cheque_book_request"},
+            {"Branch Concierge", "branch_appointment_booking"},
+            {"FD & RD Desk", "fd_rate_inquiry"},
+            {"Locker Services", "locker_service_inquiry"},
+            {"Complaint Tracking", "complaint_status_tracking"},
+            {"Nominee & Profile", "nominee_update"},
+            {"Account Closure", "account_closure_request"},
+            {"Customer Authentication", "customer_authentication"}
+    };
+
     private AgentDefinition seedAgentVersions(String displayName, IndustryType industry) {
-        AgentDefinition agent = agentVersionService.createAgent(TENANT_ID, displayName + " Agent", industry.slug());
-        for (int v = 1; v <= 4; v++) {
-            agentVersionService.createSinglePromptVersion(agent,
-                    "Draft v" + v + ": You are the " + displayName + " voice agent. Be concise, verify identity "
-                            + "before account actions, and hand off to a human whenever the caller asks for one.");
+        AgentDefinition primary = null;
+        for (int i = 0; i < AGENT_PERSONAS.length; i++) {
+            String name = AGENT_PERSONAS[i][0];
+            String primaryWorkflow = AGENT_PERSONAS[i][1];
+            AgentDefinition agent = agentVersionService.createAgent(TENANT_ID, name, industry.slug());
+            int draftCount = i == 0 ? 4 : 2;
+            for (int v = 1; v <= draftCount; v++) {
+                agentVersionService.createSinglePromptVersion(agent,
+                        "Draft v" + v + ": You are the " + name + " voice agent for " + displayName + ". "
+                                + "Be concise, verify identity before account actions, focus on " + primaryWorkflow
+                                + ", and hand off to a human whenever the caller asks for one.");
+            }
+            AgentVersion production = agentVersionService.createSinglePromptVersion(agent,
+                    "You are the " + name + " voice agent for " + displayName + ". Be concise, verify identity "
+                            + "before account actions, focus on " + primaryWorkflow + ", and hand off to a human "
+                            + "whenever the caller asks for one.");
+            agentVersionService.promote(production, AgentVersionStatus.PRODUCTION, "demo-seed");
+            if (i == 0) {
+                primary = agent;
+            }
         }
-        AgentVersion production = agentVersionService.createSinglePromptVersion(agent,
-                "You are the " + displayName + " voice agent. Be concise, verify identity before account actions, "
-                        + "and hand off to a human whenever the caller asks for one.");
-        agentVersionService.promote(production, AgentVersionStatus.PRODUCTION, "demo-seed");
-        log.info("demo-seed: agent + 5 versions seeded (1 production, 4 draft)");
-        return agent;
+        log.info("demo-seed: {} agents seeded, each with a production version + draft history", AGENT_PERSONAS.length);
+        return primary;
     }
 
     /** 10,000 phone numbers -- a real large list to page through; only the first is bound to the
@@ -262,12 +333,35 @@ public class DemoDataSeeder implements CommandLineRunner {
         log.info("demo-seed: {} phone numbers seeded", TARGET_LARGE_SECTION_SIZE);
     }
 
+    /** Multiple voice and SMS providers connected side by side -- {@link TelephonyCredentialProvider}
+     * is a real per-(tenant, provider) row (see {@code TenantTelephonyCredentialService.list}), not
+     * a single-slot field, so a tenant genuinely can (and in practice often does, to avoid a single
+     * vendor's outage taking down every channel) have more than one connected at once. Seeds both
+     * real voice providers (TWILIO, PLIVO) and both non-default India SMS/DLT providers this
+     * codebase supports (KALEYRA, HOLOS_GATEWAY) -- EXOTEL is deliberately left unconnected here:
+     * it stays wired and dormant in the codebase (see its own enum javadoc) but is no longer the
+     * default a real new tenant would pick, so a demo tenant realistically wouldn't have it either. */
     private void seedTelephonyCredential() {
         telephonyCredentialService.connect(
                 TENANT_ID, TelephonyCredentialProvider.TWILIO,
                 "AC" + TENANT_ID.replace("-", "") + "0000000000000000".substring(0, 10),
                 "demo-auth-token-" + TENANT_ID, null, "+9180" + "04500000", null, null, null, null,
                 null, "demo-seed");
+        telephonyCredentialService.connect(
+                TENANT_ID, TelephonyCredentialProvider.PLIVO,
+                "MA" + TENANT_ID.replace("-", "") + "0000000000000000".substring(0, 10),
+                "demo-plivo-auth-token-" + TENANT_ID, null, "+9180" + "04500001", null, null, null, null,
+                null, "demo-seed");
+        telephonyCredentialService.connect(
+                TENANT_ID, TelephonyCredentialProvider.KALEYRA,
+                "demo-kaleyra-sid-" + TENANT_ID, "demo-kaleyra-api-key-" + TENANT_ID, null, null,
+                "demo-kaleyra.holos.example", "HOLDEMO", "PE-DEMO-001", "TPL-DEMO-001", null, "demo-seed");
+        telephonyCredentialService.connect(
+                TENANT_ID, TelephonyCredentialProvider.HOLOS_GATEWAY,
+                "demo-gateway-account-" + TENANT_ID, "demo-gateway-token-" + TENANT_ID,
+                "demo-gateway-key-" + TENANT_ID, null, "demo-gateway.holos.example",
+                "HOLDEMO", "PE-DEMO-001", "TPL-DEMO-001", null, "demo-seed");
+        log.info("demo-seed: 4 telephony credentials seeded (voice: TWILIO, PLIVO; SMS/DLT: KALEYRA, HOLOS_GATEWAY)");
     }
 
     /** India DLT registration, fully activated -- singular by design (one registration per
@@ -400,18 +494,6 @@ public class DemoDataSeeder implements CommandLineRunner {
         log.info("demo-seed: CRM connection (LeadSquared) seeded");
     }
 
-    /** 5 subscriptions -- a tenant configuring 10,000 distinct webhook target URLs isn't a real
-     * shape. Deliveries are NOT seeded here; see this class's own javadoc for why. */
-    private void seedWebhookSubscriptions() {
-        String[] eventGroups = {
-                "call.completed", "call.escalated", "campaign.completed", "billing.invoice.issued", "knowledge_base.updated"
-        };
-        for (String eventType : eventGroups) {
-            webhookSubscriptionService.create(TENANT_ID, "https://example-crm.demo.holos.internal/webhooks/" + eventType, eventType);
-        }
-        log.info("demo-seed: 5 webhook subscriptions seeded");
-    }
-
     /** 60 monthly invoices (five years) -- one invoice per real calendar month is a hard,
      * meaningful cap; 10,000 would be ~833 years of billing history, which is not a real shape any
      * UI needs to page through. */
@@ -455,6 +537,108 @@ public class DemoDataSeeder implements CommandLineRunner {
         }
         log.info("demo-seed: {} SMS + {} WhatsApp deliveries seeded in {}s", SMS_WHATSAPP_COUNT, SMS_WHATSAPP_COUNT,
                 (System.currentTimeMillis() - startedAt) / 1000.0);
+    }
+
+    private static final String[] CARD_BLOCK_REASONS = {
+            "Card reported lost", "Card reported stolen", "Suspected skimming at ATM",
+            "Unrecognized transaction on statement", "Card left at merchant terminal", "Phishing SMS received"
+    };
+
+    /** Real {@code financial-services} workflow requests via the controller/service this pass
+     * added (see {@link FinancialServicesWorkflowController}) -- previously impossible to seed at
+     * all since {@code GET .../financial-services/requests} had no controller behind it and 404'd
+     * unconditionally. Weighted toward {@code card_block} (120 of the 300) since that's the
+     * concrete gap flagged directly -- "card blocker issues" -- plus a realistic spread across the
+     * rest of {@link com.holos.industry.financial.FinancialServicesModule}'s workflow catalogue so
+     * the requests list isn't one workflow key repeated 300 times. */
+    private void seedFinancialServicesRequests() {
+        int cardBlockCount = 120;
+        for (int i = 0; i < cardBlockCount; i++) {
+            String customer = "+1415555%04d".formatted(2000 + (i % 2000));
+            String reason = CARD_BLOCK_REASONS[i % CARD_BLOCK_REASONS.length];
+            industryWorkflowService.create(TENANT_ID, IndustryType.FINANCIAL_SERVICES, new IndustryWorkflowRequest(
+                    "card_block", customer, reason + " -- caller requested an immediate block.",
+                    "CB-DEMO-%04d".formatted(i + 1)));
+        }
+        String[] otherWorkflows = {
+                "loan_missed_payment_inquiry", "loan_application_status", "fraud_report", "transaction_dispute",
+                "kyc_document_update", "account_details_inquiry", "fund_transfer_status",
+                "standing_instruction_setup", "cheque_book_request", "branch_appointment_booking",
+                "fd_rate_inquiry", "locker_service_inquiry", "complaint_status_tracking", "nominee_update",
+                "account_closure_request"
+        };
+        int perWorkflow = 12;
+        int seededOther = 0;
+        for (String workflowKey : otherWorkflows) {
+            for (int i = 0; i < perWorkflow; i++) {
+                String customer = "+1415555%04d".formatted(2000 + ((cardBlockCount + seededOther) % 2000));
+                industryWorkflowService.create(TENANT_ID, IndustryType.FINANCIAL_SERVICES, new IndustryWorkflowRequest(
+                        workflowKey, customer, "Demo " + workflowKey.replace('_', ' ') + " request #" + (i + 1) + ".",
+                        "WF-DEMO-%s-%02d".formatted(workflowKey, i + 1)));
+                seededOther++;
+            }
+        }
+        log.info("demo-seed: {} financial-services workflow requests seeded ({} card_block, {} across {} other workflows)",
+                cardBlockCount + seededOther, cardBlockCount, seededOther, otherWorkflows.length);
+    }
+
+    /** Real {@link WebhookDelivery} rows, fanned out against the actual outbox events this run
+     * produced -- the earlier version of this seeder deliberately skipped deliveries as "out of
+     * scope"; skipped no longer applies once the fan-out only needs matching real events already
+     * on hand, not a fabricated relay pipeline. Also fixes a latent bug in the subscriptions
+     * themselves: they were created with dot-case event-type strings ("call.completed") that never
+     * match anything this codebase actually publishes (real {@code DomainEvent} types are
+     * PascalCase, e.g. {@code TenantOnboarded}, {@code SmsDeliveryCreated}) -- {@link
+     * WebhookSubscription#matches} does a raw string comparison with no catalog validation behind
+     * it, so those 5 subscriptions would never have fired against a real relay poll. Re-seeded
+     * against the real distinct event types this run actually produced, plus one wildcard
+     * subscription (a real, valid configuration -- {@code null} eventTypes matches everything, per
+     * {@link WebhookSubscription#matches}'s own javadoc). */
+    private void seedWebhookDeliveries() {
+        List<OutboxEvent> recentEvents = outboxEventRepository.findByTenantIdOrderByCreatedAtDesc(
+                TENANT_ID, PageRequest.of(0, 1000));
+        if (recentEvents.isEmpty()) {
+            log.info("demo-seed: no outbox events found for {}, skipping webhook deliveries", TENANT_ID);
+            return;
+        }
+        java.util.LinkedHashSet<String> distinctTypes = new java.util.LinkedHashSet<>();
+        recentEvents.forEach(event -> distinctTypes.add(event.getType()));
+
+        List<WebhookSubscription> subscriptions = new ArrayList<>();
+        subscriptions.add(webhookSubscriptionService.create(
+                TENANT_ID, "https://example-crm.demo.holos.internal/webhooks/all-events", null));
+        int perSubscription = Math.max(1, distinctTypes.size() / 4);
+        List<String> typeList = new ArrayList<>(distinctTypes);
+        for (int i = 0; i < typeList.size(); i += perSubscription) {
+            List<String> chunk = typeList.subList(i, Math.min(i + perSubscription, typeList.size()));
+            subscriptions.add(webhookSubscriptionService.create(
+                    TENANT_ID, "https://example-crm.demo.holos.internal/webhooks/" + chunk.get(0),
+                    String.join(",", chunk)));
+        }
+        log.info("demo-seed: {} webhook subscriptions seeded against {} real event types", subscriptions.size(), distinctTypes.size());
+
+        int delivered = 0;
+        int failed = 0;
+        for (OutboxEvent event : recentEvents) {
+            for (WebhookSubscription subscription : subscriptions) {
+                if (!subscription.matches(event.getType())) {
+                    continue;
+                }
+                WebhookDelivery delivery = new WebhookDelivery(subscription.getId(), event.getId());
+                // 90% delivered, 10% still exercising the failure/retry-state UI -- a real relay's
+                // outcome mix, not every row uniformly "succeeded".
+                if (event.getId() % 10 == 0) {
+                    delivery.markAttemptFailed("Webhook endpoint returned 503", 5);
+                    failed++;
+                } else {
+                    delivery.markDelivered();
+                    delivered++;
+                }
+                webhookDeliveryRepository.save(delivery);
+            }
+        }
+        log.info("demo-seed: {} webhook deliveries seeded ({} delivered, {} pending-after-failure)",
+                delivered + failed, delivered, failed);
     }
 
     /** Platform-wide, not tenant-scoped -- see {@link SystemStatusService}. One of each shape the
