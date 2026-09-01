@@ -358,6 +358,7 @@ public class BankApiProperties {
 
         @NotBlank
         private String cardBlockPath = "/customers/{customerId}/cards/primary/block";
+        private String cardUnblockPath = "/customers/{customerId}/cards/primary/unblock";
 
         @NotBlank
         private String loanEmiPath = "/customers/{customerId}/loans/emi";
@@ -435,6 +436,14 @@ public class BankApiProperties {
 
         public void setCardBlockPath(String cardBlockPath) {
             this.cardBlockPath = cardBlockPath;
+        }
+
+        public String getCardUnblockPath() {
+            return cardUnblockPath;
+        }
+
+        public void setCardUnblockPath(String cardUnblockPath) {
+            this.cardUnblockPath = cardUnblockPath;
         }
 
         public String getLoanEmiPath() {

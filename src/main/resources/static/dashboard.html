@@ -23,7 +23,8 @@
   <script defer src="/assets/workspace-shell.js?v=20260830a"></script>
   <script defer src="/assets/product-motion.js?v=20260809j"></script>
   <script defer src="/assets/dashboard.js?v=20260809j"></script>
-  <script defer src="/assets/admin-ops.js?v=20260901a"></script>
+  <script defer src="/assets/admin-ops.js?v=20260902a"></script>
+  <script defer src="/assets/admin-search.js?v=20260902a"></script>
 </head>
 <body class="product-page workspace-page dashboard-page" data-dashboard-endpoint="/api/v1/admin/dashboard">
 <a class="skip-link" href="#dashboard-content">Skip to dashboard</a>
@@ -76,6 +77,8 @@
       <a href="#audit-logs"><i data-lucide="scroll-text"></i><span>Audit stream</span><small>04</small></a>
       <a href="#compliance"><i data-lucide="shield-check"></i><span>Compliance</span><small>05</small></a>
       <a href="#incidents"><i data-lucide="siren"></i><span>Incidents</span><small>06</small></a>
+      <a href="#leaderboard"><i data-lucide="bar-chart-3"></i><span>Tenants</span><small>07</small></a>
+      <a href="#admin-actions"><i data-lucide="user-cog"></i><span>Admin actions</span><small>08</small></a>
     </nav>
 
     <div class="ops-sidebar-context">
@@ -197,13 +200,23 @@
           <div><span class="product-kicker">Sensitive workflow</span><h2>Blocked Card Cases</h2></div>
           <small id="blockedCardCount">0 records</small>
         </div>
+        <div class="ops-panel-toolbar">
+          <div class="product-segmented" role="tablist" aria-label="Filter card cases">
+            <button class="is-active" type="button" aria-selected="true" data-cardblock-filter="">All</button>
+            <button type="button" aria-selected="false" data-cardblock-filter="BLOCKED">Blocked</button>
+            <button type="button" aria-selected="false" data-cardblock-filter="UNBLOCKED">Unblocked</button>
+          </div>
+        </div>
         <div class="table-wrap">
           <table class="ops-table ops-table--cards">
-            <thead><tr><th>Case</th><th>Customer</th><th>Status</th><th>Card</th><th>Reason</th><th>Created</th></tr></thead>
+            <thead><tr><th>Case</th><th>Customer</th><th>Status</th><th>Card</th><th>Reason</th><th>Created</th><th>Actions</th></tr></thead>
             <tbody id="blockedCardsBody"></tbody>
           </table>
         </div>
         <div class="ops-empty" id="blockedCardsEmpty">No blocked-card cases yet.</div>
+        <div class="ops-actions">
+          <button class="product-button" type="button" id="cardBlocksLoadMore">Load more</button>
+        </div>
       </section>
 
       <section class="ops-panel product-panel control-panel" data-product-reveal>
@@ -215,7 +228,7 @@
           <div class="control-service"><i data-lucide="radio-tower"></i><span><strong>Voice gateway</strong><small>Streaming turns</small></span><em><i></i>Healthy</em></div>
           <div class="control-service"><i data-lucide="brain-circuit"></i><span><strong>AI orchestrator</strong><small>Intent and policy</small></span><em><i></i>Healthy</em></div>
           <div class="control-service"><i data-lucide="waypoints"></i><span><strong>Business adapters</strong><small>Scoped tools</small></span><em><i></i>Healthy</em></div>
-          <div class="control-service"><i data-lucide="database-zap"></i><span><strong>Audit outbox</strong><small>Event delivery</small></span><em><i></i>Healthy</em></div>
+          <div class="control-service" id="outboxHealthRow"><i data-lucide="database-zap"></i><span><strong>Audit outbox</strong><small id="outboxHealthDetail">Event delivery</small></span><em id="outboxHealthBadge"><i></i>Checking…</em></div>
         </div>
         <div class="control-trace" aria-hidden="true"><span></span><span></span><span></span></div>
       </section>
@@ -345,6 +358,35 @@
         <div id="incidentActionBody"></div>
       </div>
     </section>
+
+    <section class="ops-panel product-panel" id="leaderboard" data-product-reveal>
+      <div class="ops-panel-head">
+        <div><span class="product-kicker">Cross-tenant comparison</span><h2>Tenant Leaderboard</h2></div>
+        <small id="leaderboardCount">0 tenants</small>
+      </div>
+      <div class="table-wrap">
+        <table class="ops-table">
+          <thead><tr><th>Tenant</th><th>Total calls</th><th>Escalations</th><th>Escalation rate</th><th>Blocked-card cases</th></tr></thead>
+          <tbody id="leaderboardBody"></tbody>
+        </table>
+      </div>
+      <div class="ops-empty" id="leaderboardEmpty">No tenant volume recorded yet.</div>
+    </section>
+
+    <section class="ops-panel product-panel" id="admin-actions" data-product-reveal>
+      <div class="ops-panel-head">
+        <div><span class="product-kicker">Who did what</span><h2>Admin Actions</h2></div>
+        <small id="adminActionsCount">0 records</small>
+      </div>
+      <div class="ops-panel-toolbar"><p><i class="product-status-dot"></i> Platform-staff actions taken from this dashboard — card-block reversals and legal-hold changes today, the highest-risk actions this pass covers.</p></div>
+      <div class="table-wrap">
+        <table class="ops-table">
+          <thead><tr><th>Actor</th><th>Action</th><th>Target</th><th>Details</th><th>Occurred</th></tr></thead>
+          <tbody id="adminActionsBody"></tbody>
+        </table>
+      </div>
+      <div class="ops-empty" id="adminActionsEmpty">No admin actions recorded yet.</div>
+    </section>
   </main>
 </div>
 
@@ -368,6 +410,8 @@
   <a href="#audit-logs"><i data-lucide="scroll-text"></i><span>Audit</span></a>
   <a href="#compliance"><i data-lucide="shield-check"></i><span>Compliance</span></a>
   <a href="#incidents"><i data-lucide="siren"></i><span>Incidents</span></a>
+  <a href="#leaderboard"><i data-lucide="bar-chart-3"></i><span>Tenants</span></a>
+  <a href="#admin-actions"><i data-lucide="user-cog"></i><span>Admin</span></a>
 </nav>
 </body>
 </html>

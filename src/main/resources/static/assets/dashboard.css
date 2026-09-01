@@ -831,6 +831,12 @@
   box-shadow: 0 0 8px currentColor;
 }
 
+/* Real outbox-queue staleness (AdminOpsController's /api/v1/admin/outbox/health), not just a
+   hardcoded "Healthy" label -- see admin-search.js's own comment for why this exists. */
+.control-service em.is-degraded {
+  color: var(--product-coral);
+}
+
 .control-trace {
   position: relative;
   z-index: 1;

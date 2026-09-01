@@ -149,7 +149,10 @@
 
     renderCalls(summary.calls || []);
     renderIntents(summary.intents || {});
-    renderBlockedCards(summary.blockedCardCaseRows || []);
+    // Blocked-card cases are now owned end-to-end by admin-search.js (real pagination, status
+    // filter, and the unblock action all need the full dataset via /api/v1/admin/card-blocks/search,
+    // not this summary's fixed 20-row window) -- rendering it here too would just have the two
+    // implementations fight over #blockedCardsBody every refresh cycle.
     renderAuditLogs(summary.auditLogs || []);
   }
 
@@ -213,21 +216,6 @@
     });
     donut.style.setProperty("--intent-chart", `conic-gradient(${segments.join(",")})`);
     donut.setAttribute("aria-label", `${total} routed intents across ${entries.length} types`);
-  }
-
-  function renderBlockedCards(cases) {
-    setText("blockedCardCount", `${cases.length} records`);
-    toggleEmpty("blockedCardsEmpty", cases.length === 0);
-    document.querySelector("#blockedCardsBody").innerHTML = cases.map((row) => `
-      <tr>
-        <td data-label="Case"><code>${escapeHtml(row.caseId)}</code><br><code>${escapeHtml(row.callSessionId || "")}</code></td>
-        <td data-label="Customer"><code>${escapeHtml(row.customerId)}</code></td>
-        <td data-label="Status">${badge(row.status, row.status)}</td>
-        <td data-label="Card">${escapeHtml(row.maskedCardReference || "-")}</td>
-        <td data-label="Reason">${escapeHtml(row.reason)}</td>
-        <td data-label="Created">${formatTime(row.createdAt)}</td>
-      </tr>
-    `).join("");
   }
 
   function renderAuditLogs(events) {

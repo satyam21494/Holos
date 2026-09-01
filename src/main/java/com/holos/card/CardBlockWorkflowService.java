@@ -72,6 +72,34 @@ public class CardBlockWorkflowService {
         return CardBlockResponse.from(cardBlockCase, "Case loaded.");
     }
 
+    /** Platform-staff-only reversal of a false-positive block -- see {@link
+     * BankCardClient#unblockPrimaryCard}'s own javadoc for why this never existed before: {@link
+     * #blockCard} had no counterpart, so a genuinely wrong block could only ever be corrected by a
+     * database edit. Only {@link CardBlockStatus#BLOCKED} cases are reversible -- one that never
+     * blocked (verification failed) or was already escalated to a human has nothing to reverse. */
+    @Transactional
+    public CardBlockResponse unblockCard(String caseId, String unblockedBy) {
+        CardBlockCase cardBlockCase = repository.findByCaseId(caseId)
+                .orElseThrow(() -> new EntityNotFoundException("Card block case not found: " + caseId));
+        if (cardBlockCase.getStatus() != CardBlockStatus.BLOCKED) {
+            throw new IllegalStateException(
+                    "Only a BLOCKED case can be unblocked; " + caseId + " is " + cardBlockCase.getStatus());
+        }
+        bankCardClient.unblockPrimaryCard(cardBlockCase.getCustomerId());
+        cardBlockCase.markUnblocked();
+        eventPublisher.publish(DomainEvent.forTenant(
+                "CardUnblocked",
+                cardBlockCase.getCaseId(),
+                cardBlockCase.getTenantId(),
+                Map.of(
+                        "customerId", cardBlockCase.getCustomerId(),
+                        "status", cardBlockCase.getStatus().name(),
+                        "unblockedBy", unblockedBy
+                )
+        ));
+        return CardBlockResponse.from(cardBlockCase, "Card unblocked. The customer's card is active again.");
+    }
+
     private void publish(String type, CardBlockCase cardBlockCase) {
         eventPublisher.publish(DomainEvent.forTenant(
                 type,

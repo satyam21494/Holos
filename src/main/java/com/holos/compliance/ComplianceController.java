@@ -1,5 +1,6 @@
 package com.holos.compliance;
 
+import com.holos.dashboard.AdminActionAuditService;
 import com.holos.security.AuthenticatedActor;
 import jakarta.validation.Valid;
 import org.springframework.security.access.prepost.PreAuthorize;
@@ -16,9 +17,11 @@ import org.springframework.web.bind.annotation.RestController;
 public class ComplianceController {
 
     private final ComplianceService complianceService;
+    private final AdminActionAuditService adminActionAuditService;
 
-    public ComplianceController(ComplianceService complianceService) {
+    public ComplianceController(ComplianceService complianceService, AdminActionAuditService adminActionAuditService) {
         this.complianceService = complianceService;
+        this.adminActionAuditService = adminActionAuditService;
     }
 
     @GetMapping("/api/v1/admin/compliance/report")
@@ -51,8 +54,11 @@ public class ComplianceController {
             @Valid @RequestBody PlaceLegalHoldRequest request,
             Authentication authentication
     ) {
-        return LegalHoldResponse.from(complianceService.placeLegalHold(
-                sessionId, request.reason(), AuthenticatedActor.resolve(authentication, request.placedBy())));
+        String actor = AuthenticatedActor.resolve(authentication, request.placedBy());
+        LegalHoldResponse response = LegalHoldResponse.from(
+                complianceService.placeLegalHold(sessionId, request.reason(), actor));
+        adminActionAuditService.record(actor, "PLACE_LEGAL_HOLD", "CallSession", sessionId, request.reason());
+        return response;
     }
 
     @DeleteMapping("/api/v1/admin/compliance/legal-hold")
@@ -62,8 +68,10 @@ public class ComplianceController {
             @RequestParam(defaultValue = "operator") String releasedBy,
             Authentication authentication
     ) {
-        return LegalHoldResponse.from(complianceService.releaseLegalHold(
-                sessionId, AuthenticatedActor.resolve(authentication, releasedBy)));
+        String actor = AuthenticatedActor.resolve(authentication, releasedBy);
+        LegalHoldResponse response = LegalHoldResponse.from(complianceService.releaseLegalHold(sessionId, actor));
+        adminActionAuditService.record(actor, "RELEASE_LEGAL_HOLD", "CallSession", sessionId, null);
+        return response;
     }
 
     public record ComplianceRequestAccepted(String sessionId, String status, int affectedRows) {

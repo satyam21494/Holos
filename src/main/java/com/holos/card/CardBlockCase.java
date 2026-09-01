@@ -151,4 +151,12 @@ public class CardBlockCase {
     public void markEscalated() {
         this.status = CardBlockStatus.ESCALATED;
     }
+
+    /** Reverses a block -- only meaningful from {@link CardBlockStatus#BLOCKED}, enforced by the
+     * caller ({@code CardBlockWorkflowService.unblockCard}), not here: this class doesn't own the
+     * "who's allowed to reverse a block" policy, the same division of responsibility {@link
+     * #markBlocked} already keeps by not itself deciding when it's called. */
+    public void markUnblocked() {
+        this.status = CardBlockStatus.UNBLOCKED;
+    }
 }

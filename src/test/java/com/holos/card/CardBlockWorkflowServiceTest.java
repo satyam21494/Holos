@@ -1,8 +1,10 @@
 package com.holos.card;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import com.holos.auth.CustomerAuthenticationView;
+import jakarta.persistence.EntityNotFoundException;
 import com.holos.auth.VerifiedAuthenticationFixture;
 import com.holos.events.OutboxEventRepository;
 import com.holos.events.OutboxEventStatus;
@@ -71,5 +73,43 @@ class CardBlockWorkflowServiceTest {
         assertThat(outboxEventRepository.findByStatusOrderByCreatedAtAsc(OutboxEventStatus.PENDING))
                 .singleElement()
                 .satisfies(event -> assertThat(event.getType()).isEqualTo("CardBlockVerificationFailed"));
+    }
+
+    @Test
+    void unblockReversesARealBlockedCase() {
+        CustomerAuthenticationView authentication = VerifiedAuthenticationFixture.create(
+                customerAuthService, "card-workflow-unblock", "+15551001002");
+        CardBlockResponse blocked = cardBlockWorkflowService.blockCard(new CardBlockRequest(
+                authentication.customerId(), authentication.authenticationId(),
+                "card-workflow-unblock", "Customer reported stolen card"));
+        outboxEventRepository.deleteAll();
+
+        CardBlockResponse unblocked = cardBlockWorkflowService.unblockCard(blocked.caseId(), "test-operator");
+
+        assertThat(unblocked.status()).isEqualTo(CardBlockStatus.UNBLOCKED);
+        assertThat(repository.findByCaseId(blocked.caseId()).orElseThrow().getStatus())
+                .isEqualTo(CardBlockStatus.UNBLOCKED);
+        assertThat(outboxEventRepository.findByStatusOrderByCreatedAtAsc(OutboxEventStatus.PENDING))
+                .singleElement()
+                .satisfies(event -> {
+                    assertThat(event.getType()).isEqualTo("CardUnblocked");
+                    assertThat(event.getPayloadJson()).contains("test-operator");
+                });
+    }
+
+    @Test
+    void unblockRejectsACaseThatWasNeverBlocked() {
+        CardBlockResponse failedVerification = cardBlockWorkflowService.blockCard(new CardBlockRequest(
+                "cust_1002", "auth_missing", "card-workflow-unblock-rejected", "Customer reported stolen card"));
+
+        assertThatThrownBy(() -> cardBlockWorkflowService.unblockCard(failedVerification.caseId(), "test-operator"))
+                .isInstanceOf(IllegalStateException.class)
+                .hasMessageContaining("VERIFICATION_FAILED");
+    }
+
+    @Test
+    void unblockRejectsAnUnknownCaseId() {
+        assertThatThrownBy(() -> cardBlockWorkflowService.unblockCard("cb_does-not-exist", "test-operator"))
+                .isInstanceOf(EntityNotFoundException.class);
     }
 }
