@@ -439,9 +439,16 @@ public class DemoDataSeeder implements CommandLineRunner {
             smsDeliveryService.send(TENANT_ID,
                     new SmsMessage(TENANT_ID, toNumber, "Your OTP is " + (100000 + i % 900000) + ". Valid for 5 minutes."),
                     "OTP", null);
+            // sessionWindowOpen=true -- a real, not fabricated, choice: this is a follow-up right
+            // after the customer's own call (seeded above), which is exactly the scenario that
+            // legitimately opens WhatsApp's 24h business-messaging session window. Without this,
+            // WhatsAppDeliveryService correctly refuses a business-initiated free-form TEXT send
+            // with no approved template -- confirmed live: this was the real, deterministic cause
+            // of every "crash" during earlier verification, not a memory/environment issue as
+            // first suspected.
             whatsAppDeliveryService.send(TENANT_ID, new WhatsAppSendRequest(
                     toNumber, WhatsAppMessageType.TEXT, "Your recent call summary is ready to review.",
-                    null, null, null, Map.of(), null, null, null, null, false));
+                    null, null, null, Map.of(), null, null, null, null, true));
             if ((i + 1) % 50 == 0) {
                 log.info("demo-seed: SMS/WhatsApp deliveries -- {}/{}", i + 1, SMS_WHATSAPP_COUNT);
             }
