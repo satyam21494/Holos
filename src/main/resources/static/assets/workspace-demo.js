@@ -474,7 +474,15 @@
       var versionSelect = Array.prototype.slice.call(document.querySelectorAll(".graph-editor select")).find(function (select) { return version && Array.prototype.slice.call(select.options).some(function (option) { return option.value === version.versionId; }); });
       if (!versionSelect) return;
       setNativeValue(versionSelect, version.versionId);
-      var load = Array.prototype.slice.call(document.querySelectorAll(".graph-editor button")).find(function (candidate) { return candidate.textContent.trim() === "Load into canvas" || candidate.textContent.trim() === "Load"; });
+      // "Load version" is the real button's current label -- "Load into canvas"/"Load" were
+      // whatever it was called when this demo script was first written; without the real label
+      // here this whole "ready-to-configure agents" library silently does nothing past setting
+      // the version dropdown (confirmed via getElementsByTagName: the version select DOES update,
+      // but no click ever fires, so nothing loads into the canvas).
+      var load = Array.prototype.slice.call(document.querySelectorAll(".graph-editor button")).find(function (candidate) {
+        var text = candidate.textContent.trim();
+        return text === "Load version" || text === "Load into canvas" || text === "Load";
+      });
       if (load) load.click();
     }, 220);
   }
