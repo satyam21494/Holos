@@ -9,7 +9,7 @@
   <title>Holos Dashboard</title>
   <link rel="stylesheet" href="/assets/foundation.css?v=20260809j">
   <link rel="stylesheet" href="/assets/product-shell.css?v=20260901a">
-  <link rel="stylesheet" href="/assets/dashboard.css?v=20260901a">
+  <link rel="stylesheet" href="/assets/dashboard.css?v=20260902d">
   <link rel="stylesheet" href="/assets/console.css?v=20260901a">
   <link rel="stylesheet" href="/assets/workspace-shell.css?v=20260824a">
   <link rel="stylesheet" href="/assets/workspace-demo.css?v=20260824a">
@@ -22,9 +22,9 @@
   <script defer src="/assets/session.js?v=20260830a"></script>
   <script defer src="/assets/workspace-shell.js?v=20260830a"></script>
   <script defer src="/assets/product-motion.js?v=20260809j"></script>
-  <script defer src="/assets/dashboard.js?v=20260809j"></script>
-  <script defer src="/assets/admin-ops.js?v=20260902a"></script>
-  <script defer src="/assets/admin-search.js?v=20260902a"></script>
+  <script defer src="/assets/dashboard.js?v=20260902b"></script>
+  <script defer src="/assets/admin-ops.js?v=20260902b"></script>
+  <script defer src="/assets/admin-search.js?v=20260902b"></script>
 </head>
 <body class="product-page workspace-page dashboard-page" data-dashboard-endpoint="/api/v1/admin/dashboard">
 <a class="skip-link" href="#dashboard-content">Skip to dashboard</a>
@@ -388,6 +388,13 @@
       <div class="ops-empty" id="adminActionsEmpty">No admin actions recorded yet.</div>
     </section>
   </main>
+</div>
+
+<div class="record-detail-overlay" id="recordDetailOverlay" hidden>
+  <div class="admin-result record-detail" id="recordDetailPanel" role="dialog" aria-modal="true" aria-labelledby="recordDetailTitle">
+    <div class="admin-result-head"><strong id="recordDetailTitle"></strong><button class="product-icon-button" type="button" id="recordDetailClose" aria-label="Close"><i data-lucide="x"></i></button></div>
+    <dl class="record-detail-fields" id="recordDetailFields"></dl>
+  </div>
 </div>
 
 <footer class="product-footer">

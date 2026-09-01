@@ -169,7 +169,7 @@
     setText("incidentCount", `${incidents.length} record${incidents.length === 1 ? "" : "s"}`);
     toggleEmpty("incidentsEmpty", incidents.length === 0);
     document.querySelector("#incidentsBody").innerHTML = incidents.map((incident) => `
-      <tr data-id="${incident.id}">
+      <tr data-id="${incident.id}" data-record="${escapeHtml(JSON.stringify(incident))}" data-record-title="Incident ${escapeHtml(incident.title)}" tabindex="0">
         <td data-label="Incident"><strong>${escapeHtml(incident.title)}</strong><br><code>#${incident.id}</code></td>
         <td data-label="Severity">${badge(incident.severity, severityStyle(incident.severity))}</td>
         <td data-label="Status">${badge(incident.status, statusStyle(incident.status))}</td>

@@ -173,7 +173,7 @@
     setText("callCount", `${filtered.length} of ${calls.length} records`);
     toggleEmpty("callsEmpty", filtered.length === 0);
     document.querySelector("#callsBody").innerHTML = filtered.map((call) => `
-      <tr>
+      <tr data-record="${escapeHtml(JSON.stringify(call))}" data-record-title="Call ${escapeHtml(call.sessionId)}" tabindex="0">
         <td data-label="Session"><code>${escapeHtml(call.sessionId)}</code></td>
         <td data-label="Caller">${escapeHtml(call.callerPhoneNumber || "unknown")}<br><code>${escapeHtml(call.customerId || "")}</code></td>
         <td data-label="Intent">${badge(call.intent)}</td>
@@ -228,7 +228,7 @@
     setText("auditCount", `${filtered.length} of ${events.length} records`);
     toggleEmpty("auditEmpty", filtered.length === 0);
     document.querySelector("#auditBody").innerHTML = filtered.map((event) => `
-      <tr>
+      <tr data-record="${escapeHtml(JSON.stringify(event))}" data-record-title="Audit event ${escapeHtml(event.eventId)}" tabindex="0">
         <td data-label="Event"><code>${escapeHtml(event.eventId)}</code></td>
         <td data-label="Type">${escapeHtml(event.type)}</td>
         <td data-label="Aggregate"><code>${escapeHtml(event.aggregateId)}</code></td>

@@ -1195,6 +1195,76 @@
   border: 1px solid rgba(255, 117, 148, 0.4);
 }
 
+/* ---------- record detail overlay -- every table row opens one of these ---------- */
+
+/* `.record-detail-overlay { position: fixed }` alone loses to liquid-glass.css's
+   `.product-page > *` (position: relative) -- same tie (both one-class specificity),
+   liquid-glass.css just loads later in <head>. The exact same collision this project's
+   sticky-header fix hit; same fix -- raise specificity with the real parent element. */
+body.product-page > .record-detail-overlay {
+  position: fixed;
+  inset: 0;
+  z-index: 200;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 24px;
+  background: rgba(3, 4, 6, 0.72);
+  backdrop-filter: blur(3px);
+}
+
+.record-detail {
+  /* Deliberately NOT .product-panel: liquid-glass.js auto-enhances every .product-panel
+     (".product-panel:not(.glass-surface)") via a MutationObserver-driven size/position capture
+     that runs against this panel while it's still `hidden` (0x0, no layout) -- the panel then
+     gets stuck at that captured size once shown. A fixed-position modal that's hidden until
+     clicked just isn't a shape that auto-enhance was built for, so it opts out entirely and
+     restates the same look .product-panel gives everything else, applied directly instead. */
+  width: min(560px, 100%);
+  max-height: min(80vh, 640px);
+  overflow: auto;
+  margin-top: 0;
+  position: relative;
+  border: 1px solid var(--product-line);
+  border-radius: var(--product-radius);
+  background:
+    linear-gradient(130deg, rgba(var(--product-on-surface), 0.055), transparent 38%, rgba(85, 221, 255, 0.018)),
+    rgba(var(--product-panel-rgb), 0.96);
+  box-shadow: inset 0 1px 0 rgba(var(--product-on-surface), 0.045), var(--product-shadow);
+  backdrop-filter: blur(18px) saturate(1.15);
+}
+
+.record-detail-fields {
+  display: grid;
+  grid-template-columns: minmax(120px, 40%) 1fr;
+  gap: 10px 16px;
+  margin: 0;
+}
+
+.record-detail-fields dt {
+  color: var(--product-dim);
+  font-size: 0.72rem;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  padding-top: 2px;
+}
+
+.record-detail-fields dd {
+  margin: 0;
+  font-family: "SFMono-Regular", Consolas, monospace;
+  font-size: 0.82rem;
+  word-break: break-word;
+  white-space: pre-wrap;
+}
+
+.ops-table tbody tr[data-record] {
+  cursor: pointer;
+}
+
+.ops-table tbody tr[data-record]:hover {
+  background: rgba(255, 255, 255, 0.04);
+}
+
 .incident-overdue-banner p {
   display: flex;
   align-items: center;
