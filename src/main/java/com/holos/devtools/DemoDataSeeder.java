@@ -41,11 +41,11 @@ import org.springframework.stereotype.Component;
 
 /**
  * Populates 10 realistic tenants (one per {@link IndustryType}, minus one, cycled) with an agent,
- * a phone number, a telephony credential, several completed calls with real transcripts across a
- * spread of intents/outcomes, a campaign, and a knowledge base -- plus a handful of platform-wide
- * status incidents -- so every UI page built against real data (console, operations, knowledge,
- * billing, status, the admin compliance/incidents dashboard) has something real to render instead
- * of an empty state.
+ * a phone number, a telephony credential, ~1,000 completed calls each (~10,000 total) with real
+ * transcripts across a spread of intents/outcomes, a campaign, and a knowledge base -- plus a
+ * handful of platform-wide status incidents -- so every UI page built against real data (console,
+ * operations, knowledge, billing, status, the admin compliance/incidents dashboard) has real
+ * volume to render against, not just a handful of illustrative rows.
  *
  * <p>Deliberately goes through the same real services/entry points a live request would (
  * {@link SignupService}, {@link AgentVersionService}, {@link CallSessionPersistence#complete},
@@ -65,7 +65,13 @@ public class DemoDataSeeder implements CommandLineRunner {
 
     private static final Logger log = LoggerFactory.getLogger(DemoDataSeeder.class);
     private static final int TENANT_COUNT = 10;
-    private static final int CALLS_PER_TENANT = 6;
+    /** ~10,000 calls total across the 10 tenants -- enough real call/transcript volume to check
+     * call-history pagination, the dashboard's intent mix, and compliance counts under real load,
+     * not just a handful of rows. Each call does a real {@link CallSessionPersistence#complete}
+     * (a session upsert plus several transcript-line inserts), so seeding all of them is genuinely
+     * slow -- budget a few minutes of startup time under this profile, not seconds. */
+    private static final int CALLS_PER_TENANT = 1000;
+    private static final int PROGRESS_LOG_EVERY = 100;
 
     private final SignupService signupService;
     private final BillingAccountService billingAccountService;
@@ -167,16 +173,21 @@ public class DemoDataSeeder implements CommandLineRunner {
     }
 
     private void seedCalls(String tenantId, String tenantPhoneNumber, int tenantIndex) {
+        long startedAt = System.currentTimeMillis();
         for (int c = 0; c < CALLS_PER_TENANT; c++) {
-            String sessionId = "%s-call-%02d".formatted(tenantId, c + 1);
+            String sessionId = "%s-call-%04d".formatted(tenantId, c + 1);
             CallIntent intent = INTENTS[(tenantIndex + c) % INTENTS.length];
             boolean escalate = c % 3 == 0;
-            String callerNumber = "+1415555%04d".formatted(2000 + tenantIndex * 10 + c);
+            // 10,000 distinct caller numbers per tenant would overflow a plausible +1415555XXXX
+            // range, so callers repeat across a realistic-sized pool instead of every call
+            // inventing a brand-new never-again-seen number -- the same way a real support line
+            // sees the same customers call back.
+            String callerNumber = "+1415555%04d".formatted(2000 + tenantIndex * 100 + (c % 400));
 
             CallSession session = new CallSession(sessionId, callerNumber, tenantId);
             session.setCurrentIntent(intent);
             session.setVerification(c % 4 == 3 ? CustomerVerification.FAILED : CustomerVerification.VERIFIED);
-            session.setConfidence(0.62 + (c * 0.06));
+            session.setConfidence(0.55 + (c % 40) * 0.01);
             session.markConsentDisclosed();
             session.markRecordingProceeded();
             session.appendRedactedTranscript("agent", "Thanks for calling, this call may be recorded. How can I help today?");
@@ -192,7 +203,13 @@ public class DemoDataSeeder implements CommandLineRunner {
                 session.appendRedactedTranscript("customer", "No, that's everything. Thank you.");
             }
             callSessionPersistence.complete(session, Instant.now());
+
+            if ((c + 1) % PROGRESS_LOG_EVERY == 0) {
+                log.info("demo-seed: {} -- {}/{} calls seeded", tenantId, c + 1, CALLS_PER_TENANT);
+            }
         }
+        long elapsedMs = System.currentTimeMillis() - startedAt;
+        log.info("demo-seed: {} -- {} calls seeded in {}s", tenantId, CALLS_PER_TENANT, elapsedMs / 1000.0);
     }
 
     /** Platform-wide, not tenant-scoped -- see {@link SystemStatusService}. One of each shape the

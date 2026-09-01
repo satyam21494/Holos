@@ -92,13 +92,14 @@ SPRING_PROFILES_ACTIVE=demo-seed mvn spring-boot:run
 ```
 
 `DemoDataSeeder` (`com.holos.devtools`) then populates 10 tenants (`demo-tenant-01`..`10`, one per
-industry) on startup, each with a published agent, a phone number, a telephony credential, six
-completed calls with real transcripts (a mix of intents, verifications, and escalations), a
-campaign, and a knowledge base — plus three platform-wide status incidents (one resolved, one
-active, one CERT-In-reportable and reported). Each tenant's real API key is logged at startup;
-sign in at `/signin.html` with the workspace id and that key. Safe to re-run — it skips any tenant
-that already exists. Only active under this profile, so it never runs against a real deployment.
-Does not seed CRM connections, webhooks, QA scores, post-call analysis, or DLT registrations.
+industry) on startup, each with a published agent, a phone number, a telephony credential, ~1,000
+completed calls with real transcripts (~10,000 total, a mix of intents, verifications, and
+escalations), a campaign, and a knowledge base — plus three platform-wide status incidents (one
+resolved, one active, one CERT-In-reportable and reported). Each tenant's real API key is logged
+at startup; sign in at `/signin.html` with the workspace id and that key. Takes roughly 10-15
+seconds to seed everything against local H2. Safe to re-run — it skips any tenant that already
+exists. Only active under this profile, so it never runs against a real deployment. Does not seed
+CRM connections, webhooks, QA scores, post-call analysis, or DLT registrations.
 
 ## Vibe Agent Studio
 
