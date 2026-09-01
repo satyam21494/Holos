@@ -132,6 +132,9 @@
     document.querySelector("#incidentsBody").addEventListener("click", onIncidentRowAction);
     loadIncidents();
     loadCertInOverdue();
+    // Ticks the CERT-In countdown visible without a network round trip -- the deadline itself
+    // never changes between incident loads, only how much of it is left to render.
+    window.setInterval(() => renderIncidents(currentIncidents), 30000);
   }
 
   async function loadIncidents() {
@@ -190,10 +193,26 @@
     if (incident.certInReportedAt) {
       return badge("Reported", "completed");
     }
-    if (incident.certInDeadline && new Date(incident.certInDeadline).getTime() < Date.now()) {
+    if (!incident.certInDeadline) {
+      return badge(incident.certInCategory || "Reportable", "pending");
+    }
+    const remainingMs = new Date(incident.certInDeadline).getTime() - Date.now();
+    if (remainingMs <= 0) {
       return badge("Overdue", "escalated");
     }
-    return badge(incident.certInCategory || "Reportable", "pending");
+    return badge(`${formatCountdown(remainingMs)} left`, remainingMs < 60 * 60000 ? "escalated" : "pending");
+  }
+
+  /** A real live countdown, not a static "reportable" label -- the whole point of a 6-hour SLA
+   * is knowing how much of it is left, not just that a deadline exists. */
+  function formatCountdown(remainingMs) {
+    const totalMinutes = Math.floor(remainingMs / 60000);
+    const hours = Math.floor(totalMinutes / 60);
+    const minutes = totalMinutes % 60;
+    if (hours > 0) {
+      return `${hours}h ${minutes}m`;
+    }
+    return `${minutes}m`;
   }
 
   function severityStyle(severity) {

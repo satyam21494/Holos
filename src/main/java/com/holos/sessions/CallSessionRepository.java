@@ -1,5 +1,6 @@
 package com.holos.sessions;
 
+import com.holos.domain.CallIntent;
 import java.util.List;
 import java.util.Optional;
 import java.time.Instant;
@@ -7,6 +8,7 @@ import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
 import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.data.jpa.repository.Query;
+import org.springframework.data.repository.query.Param;
 
 public interface CallSessionRepository extends JpaRepository<CallSessionRecord, Long> {
 
@@ -47,4 +49,33 @@ public interface CallSessionRepository extends JpaRepository<CallSessionRecord, 
     @Query("select count(session) from CallSessionRecord session where session.retentionUntil is not null and session.retentionUntil < CURRENT_TIMESTAMP and session.legalHold = false")
     long countExpiredRetentionWithoutLegalHold();
 
+    /** Admin-dashboard cross-tenant search -- every filter optional, so the same query serves an
+     * unfiltered "browse everything" page and a narrowed one. {@code query} matches a session id
+     * or caller phone number substring, case-insensitively, since a real operator searching from a
+     * support ticket usually has one of those two, not an exact tenant+intent+status combination.
+     */
+    @Query("select session from CallSessionRecord session where "
+            + "(:tenantId is null or session.tenantId = :tenantId) and "
+            + "(:intent is null or session.currentIntent = :intent) and "
+            + "(:status is null or session.status = :status) and "
+            + "(:query is null or lower(session.sessionId) like :query or lower(session.callerPhoneNumber) like :query) "
+            + "order by session.startedAt desc")
+    Page<CallSessionRecord> search(
+            @Param("tenantId") String tenantId,
+            @Param("intent") CallIntent intent,
+            @Param("status") CallSessionStatus status,
+            @Param("query") String query,
+            Pageable pageable);
+
+    /** Per-tenant summary for the platform leaderboard -- one round trip instead of N. */
+    @Query("select session.tenantId as tenantId, count(session) as totalCalls, "
+            + "sum(case when session.escalationRequired = true then 1 else 0 end) as escalations "
+            + "from CallSessionRecord session group by session.tenantId")
+    List<TenantCallSummary> tenantLeaderboard();
+
+    interface TenantCallSummary {
+        String getTenantId();
+        long getTotalCalls();
+        long getEscalations();
+    }
 }

@@ -2,7 +2,9 @@ package com.holos.events;
 
 import java.util.Collection;
 import java.util.List;
+import java.util.Optional;
 import jakarta.persistence.LockModeType;
+import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
 import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.data.jpa.repository.Lock;
@@ -48,4 +50,22 @@ public interface OutboxEventRepository extends JpaRepository<OutboxEvent, Long> 
     @Query("select event from OutboxEvent event where event.webhookFannedOutAt is null "
             + "order by event.createdAt asc")
     List<OutboxEvent> lockBatchUnfannedOutForWebhooks(Pageable pageable);
+
+    /** Admin-dashboard audit-log search -- every filter optional, {@code query} matching the event
+     * id or aggregate id substring, case-insensitively (the two identifiers an operator following
+     * up on a specific case actually has in hand). */
+    @Query("select event from OutboxEvent event where "
+            + "(:tenantId is null or event.tenantId = :tenantId) and "
+            + "(:type is null or event.type = :type) and "
+            + "(:query is null or lower(event.eventId) like :query or lower(event.aggregateId) like :query) "
+            + "order by event.createdAt desc")
+    Page<OutboxEvent> search(
+            @Param("tenantId") String tenantId, @Param("type") String type, @Param("query") String query,
+            Pageable pageable);
+
+    /** Health-check support: the oldest event still sitting in {@code PENDING} tells you how stale
+     * the relay backlog actually is, not just whether one exists -- a queue with 3 pending events
+     * from 2 seconds ago is healthy; one with 3 pending events from 2 hours ago is not, and {@link
+     * #countByStatus} alone can't tell those apart. */
+    Optional<OutboxEvent> findFirstByStatusOrderByCreatedAtAsc(OutboxEventStatus status);
 }

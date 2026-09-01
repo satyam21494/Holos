@@ -15,6 +15,7 @@ import org.springframework.stereotype.Component;
 public class HttpBankCardClient implements BankCardClient {
 
     private static final String OPERATION = "block_card";
+    private static final String UNBLOCK_OPERATION = "unblock_card";
 
     private final CoreBankingHttpGateway gateway;
     private final BankApiProperties properties;
@@ -46,8 +47,27 @@ public class HttpBankCardClient implements BankCardClient {
         );
     }
 
+    @Override
+    public void unblockPrimaryCard(String customerId) {
+        String operationReference = UUID.randomUUID().toString();
+        CardUnblockBankRequest request = new CardUnblockBankRequest(properties.getChannel(), operationReference);
+        gateway.post(
+                UNBLOCK_OPERATION,
+                properties.getEndpoints().getCardUnblockPath(),
+                Map.of("customerId", customerId),
+                request,
+                Map.of("Idempotency-Key", operationReference)
+        );
+    }
+
     private record CardBlockBankRequest(
             String reason,
+            String channel,
+            String operationReference
+    ) {
+    }
+
+    private record CardUnblockBankRequest(
             String channel,
             String operationReference
     ) {
