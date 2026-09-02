@@ -9,7 +9,7 @@
   <title>Holos Console</title>
   <link rel="stylesheet" href="/assets/foundation.css?v=20260820a">
   <link rel="stylesheet" href="/assets/product-shell.css?v=20260901a">
-  <link rel="stylesheet" href="/assets/console.css?v=20260902a">
+  <link rel="stylesheet" href="/assets/console.css?v=20260902b">
   <link rel="stylesheet" href="/assets/setup-shell.css?v=20260824c">
   <link rel="stylesheet" href="/assets/workspace-shell.css?v=20260824a">
   <link rel="stylesheet" href="/assets/workspace-demo.css?v=20260824a">
@@ -22,7 +22,7 @@
   <script defer src="/assets/session.js?v=20260830a"></script>
   <script defer src="/assets/setup-shell.js?v=20260824d"></script>
   <script defer src="/assets/workspace-shell.js?v=20260830a"></script>
-  <script defer src="/assets/console.js?v=20260902a"></script>
+  <script defer src="/assets/console.js?v=20260902b"></script>
 </head>
 <body class="product-page workspace-page setup-page">
 <a class="skip-link" href="#console-main">Skip to the console</a>
@@ -269,6 +269,8 @@
         <p>
           Agents are versioned. Editing never changes a live version — you author a new one and
           promote it, so you can always see what answered a given call.
+          <span class="hint-inline">Click an agent below to see its versions and, for a
+            Conversation Flow version, the flow itself.</span>
         </p>
         <div class="rows" id="agent-rows"></div>
         <div class="btn-row">
@@ -302,6 +304,28 @@
   </details>
   </div>
 </main>
+
+<div class="agent-detail-overlay" id="agentDetailOverlay" hidden>
+  <div class="agent-detail-panel" id="agentDetailPanel" role="dialog" aria-modal="true" aria-labelledby="agentDetailTitle">
+    <div class="agent-detail-head">
+      <div>
+        <strong id="agentDetailTitle"></strong>
+        <span class="row-mono" id="agentDetailId"></span>
+      </div>
+      <button class="btn btn-sm" type="button" id="agentDetailClose" aria-label="Close">Close</button>
+    </div>
+    <div class="agent-detail-body">
+      <section class="agent-detail-versions">
+        <span class="step-subhead">Versions</span>
+        <div class="rows" id="agentDetailVersionRows"></div>
+      </section>
+      <section class="agent-detail-flow">
+        <span class="step-subhead" id="agentDetailFlowHeading">Selected version</span>
+        <div id="agentDetailFlowBody"></div>
+      </section>
+    </div>
+  </div>
+</div>
 
 </body>
 </html>
