@@ -27,7 +27,78 @@
     initOutboxHealth();
     initLeaderboard();
     initAdminActions();
+    initRecordDetail();
   });
+
+  // ---------------------------------------------------------------------- record detail ----
+  // Every table on this dashboard (calls, audit logs, card cases, incidents, the leaderboard,
+  // admin actions) renders its rows with the full record serialized into a data-record
+  // attribute -- one shared delegated listener here opens the same detail overlay for any of
+  // them, rather than five different single-purpose modals. Delegated on `document` since rows
+  // are re-rendered constantly (auto-refresh, search, load-more) and a listener bound to a
+  // specific tbody would need re-attaching after every render; delegation just reads whatever
+  // is in the DOM at click time.
+
+  function initRecordDetail() {
+    const overlay = document.querySelector("#recordDetailOverlay");
+    if (!overlay) return;
+    document.addEventListener("click", (event) => {
+      if (event.target.closest("button, a, input, select, textarea")) {
+        return; // A row's own action (Unblock, Post update, ...) takes priority over "view".
+      }
+      const row = event.target.closest("tr[data-record]");
+      if (row) openRecordDetail(row);
+    });
+    document.addEventListener("keydown", (event) => {
+      if (event.key !== "Enter" && event.key !== " ") return;
+      const row = event.target.closest("tr[data-record]");
+      if (!row) return;
+      event.preventDefault();
+      openRecordDetail(row);
+    });
+    document.querySelector("#recordDetailClose").addEventListener("click", closeRecordDetail);
+    overlay.addEventListener("click", (event) => {
+      if (event.target === overlay) closeRecordDetail();
+    });
+    document.addEventListener("keydown", (event) => {
+      if (event.key === "Escape" && !overlay.hidden) closeRecordDetail();
+    });
+  }
+
+  function openRecordDetail(row) {
+    let record;
+    try {
+      record = JSON.parse(row.dataset.record);
+    } catch {
+      return;
+    }
+    setText("recordDetailTitle", row.dataset.recordTitle || "Record detail");
+    document.querySelector("#recordDetailFields").innerHTML = Object.entries(record)
+      .map(([key, value]) => `
+        <dt>${escapeHtml(splitCamelCase(key))}</dt>
+        <dd>${escapeHtml(formatFieldValue(value))}</dd>
+      `).join("");
+    document.querySelector("#recordDetailOverlay").hidden = false;
+  }
+
+  function closeRecordDetail() {
+    document.querySelector("#recordDetailOverlay").hidden = true;
+  }
+
+  function splitCamelCase(key) {
+    const spaced = key.replace(/([a-z0-9])([A-Z])/g, "$1 $2");
+    return spaced.charAt(0).toUpperCase() + spaced.slice(1);
+  }
+
+  function formatFieldValue(value) {
+    if (value === null || value === undefined || value === "") {
+      return "-";
+    }
+    if (typeof value === "object") {
+      return JSON.stringify(value, null, 2);
+    }
+    return String(value);
+  }
 
   // ---------------------------------------------------------- cross-dataset search ----
   // The existing #callsSearch / #auditSearch boxes only ever filtered the ~30-40 rows the
@@ -53,7 +124,7 @@
       setText("callCount", `${page.body.totalElements} matching (searched every tenant, not just this window)`);
       toggleEmpty("callsEmpty", rows.length === 0);
       document.querySelector("#callsBody").innerHTML = rows.map((call) => `
-        <tr>
+        <tr data-record="${escapeHtml(JSON.stringify(call))}" data-record-title="Call ${escapeHtml(call.sessionId)}" tabindex="0">
           <td data-label="Session"><code>${escapeHtml(call.sessionId)}</code><br><code>${escapeHtml(call.tenantId)}</code></td>
           <td data-label="Caller">${escapeHtml(call.callerPhoneNumber || "unknown")}<br><code>${escapeHtml(call.customerId || "")}</code></td>
           <td data-label="Intent">${badge(call.intent)}</td>
@@ -78,7 +149,7 @@
       setText("auditCount", `${page.body.totalElements} matching (searched every tenant, not just this window)`);
       toggleEmpty("auditEmpty", rows.length === 0);
       document.querySelector("#auditBody").innerHTML = rows.map((event) => `
-        <tr>
+        <tr data-record="${escapeHtml(JSON.stringify(event))}" data-record-title="Audit event ${escapeHtml(event.eventId)}" tabindex="0">
           <td data-label="Event"><code>${escapeHtml(event.eventId)}</code></td>
           <td data-label="Type">${escapeHtml(event.type)}</td>
           <td data-label="Aggregate"><code>${escapeHtml(event.aggregateId)}</code></td>
@@ -142,7 +213,7 @@
     setText("blockedCardCount", `${cardBlocksRows.length} of ${totalElements} records`);
     toggleEmpty("blockedCardsEmpty", cardBlocksRows.length === 0);
     document.querySelector("#blockedCardsBody").innerHTML = cardBlocksRows.map((row) => `
-      <tr>
+      <tr data-record="${escapeHtml(JSON.stringify(row))}" data-record-title="Card case ${escapeHtml(row.caseId)}" tabindex="0">
         <td data-label="Case"><code>${escapeHtml(row.caseId)}</code><br><code>${escapeHtml(row.callSessionId || "")}</code></td>
         <td data-label="Customer"><code>${escapeHtml(row.customerId)}</code></td>
         <td data-label="Status">${badge(row.status, row.status)}</td>
@@ -213,7 +284,7 @@
       setText("leaderboardCount", `${rows.length} tenant${rows.length === 1 ? "" : "s"}`);
       toggleEmpty("leaderboardEmpty", rows.length === 0);
       document.querySelector("#leaderboardBody").innerHTML = rows.map((row) => `
-        <tr>
+        <tr data-record="${escapeHtml(JSON.stringify(row))}" data-record-title="Tenant ${escapeHtml(row.tenantId)}" tabindex="0">
           <td data-label="Tenant"><code>${escapeHtml(row.tenantId)}</code></td>
           <td data-label="Total calls">${row.totalCalls}</td>
           <td data-label="Escalations">${row.escalations}</td>
@@ -241,7 +312,7 @@
       setText("adminActionsCount", `${page.body.totalElements} records`);
       toggleEmpty("adminActionsEmpty", rows.length === 0);
       document.querySelector("#adminActionsBody").innerHTML = rows.map((row) => `
-        <tr>
+        <tr data-record="${escapeHtml(JSON.stringify(row))}" data-record-title="Admin action ${escapeHtml(row.action)}" tabindex="0">
           <td data-label="Actor"><code>${escapeHtml(row.actor)}</code></td>
           <td data-label="Action">${badge(row.action)}</td>
           <td data-label="Target">${escapeHtml(row.targetType)} <code>${escapeHtml(row.targetId)}</code></td>

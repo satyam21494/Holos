@@ -420,6 +420,263 @@
 .row select:focus-visible { outline: 3px solid var(--product-cyan, #55ddff); outline-offset: 1px; }
 .row .btn { min-height: 36px; padding: 7px 13px; font-size: 0.84rem; }
 
+.rows tbody { display: contents; }
+
+.ops-table tbody tr[data-agent-id],
+.rows .row[data-agent-id] {
+  cursor: pointer;
+}
+.rows .row[data-agent-id]:hover {
+  border-color: var(--product-cyan, #55ddff);
+}
+
+/* ---------- agent detail overlay ---------- */
+/* Same "position: fixed loses to liquid-glass.css's .product-page > * (position: relative)"
+   collision the dashboard's own record-detail overlay hit, same fix -- raise specificity with
+   the real parent element rather than fighting stylesheet load order. Deliberately its own
+   .agent-detail-panel rather than .product-panel, for the same reason the dashboard's modal
+   isn't one either: liquid-glass.js auto-enhances every .product-panel with a pointer/tilt
+   effect keyed off its size at classify() time, which runs while this panel is still hidden. */
+body.product-page > .agent-detail-overlay {
+  position: fixed;
+  inset: 0;
+  z-index: 200;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 24px;
+  background: rgba(3, 4, 6, 0.72);
+  backdrop-filter: blur(3px);
+}
+
+.agent-detail-panel {
+  width: min(760px, 100%);
+  max-height: min(84vh, 720px);
+  overflow: auto;
+  position: relative;
+  border: 1px solid var(--product-line, rgba(255, 255, 255, 0.12));
+  border-radius: var(--product-radius, 12px);
+  background: var(--product-panel-raised, #131920);
+  box-shadow: 0 24px 60px rgba(0, 0, 0, 0.45);
+}
+
+.agent-detail-head {
+  position: sticky;
+  top: 0;
+  z-index: 1;
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 16px 18px;
+  border-bottom: 1px solid var(--product-line, rgba(255, 255, 255, 0.12));
+  background: var(--product-panel-raised, #131920);
+}
+
+.agent-detail-head strong {
+  display: block;
+  font-size: 1rem;
+}
+
+.agent-detail-head .row-mono {
+  font-size: 0.78rem;
+  color: var(--product-dim, #5f6a72);
+}
+
+.agent-detail-body {
+  display: grid;
+  grid-template-columns: minmax(220px, 280px) 1fr;
+  gap: 18px;
+  padding: 16px 18px 20px;
+}
+
+@media (max-width: 720px) {
+  .agent-detail-body { grid-template-columns: 1fr; }
+}
+
+.agent-detail-versions .row {
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 4px;
+  cursor: pointer;
+}
+.agent-detail-versions .row.is-selected {
+  border-color: var(--product-cyan, #55ddff);
+  background: rgba(85, 221, 255, 0.06);
+}
+.agent-detail-versions .row-head {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  width: 100%;
+}
+.agent-detail-versions .row-meta {
+  font-size: 0.74rem;
+  color: var(--product-dim, #5f6a72);
+}
+
+.agent-detail-flow .prompt-text {
+  margin: 0;
+  padding: 12px 13px;
+  border: 1px solid var(--product-line, rgba(255, 255, 255, 0.12));
+  border-radius: 7px;
+  background: var(--product-panel, #0e1319);
+  font-size: 0.82rem;
+  line-height: 1.6;
+  white-space: pre-wrap;
+  word-break: break-word;
+  max-height: 420px;
+  overflow: auto;
+}
+
+.agent-detail-flow .flow-empty {
+  padding: 16px;
+  border: 1px dashed var(--product-line-strong, rgba(255, 255, 255, 0.18));
+  border-radius: 7px;
+  color: var(--product-muted, #8c99a2);
+  font-size: 0.84rem;
+}
+
+.flow-diagram-wrap {
+  border: 1px solid var(--product-line, rgba(255, 255, 255, 0.12));
+  border-radius: 7px;
+  background: var(--product-panel, #0e1319);
+  overflow: auto;
+}
+
+.flow-diagram-wrap svg text {
+  font-family: "SFMono-Regular", Consolas, "Liberation Mono", monospace;
+  fill: var(--product-text, #f2f2f2);
+}
+
+.flow-node-rect {
+  fill: var(--product-panel-raised, #131920);
+  stroke: var(--product-line-strong, rgba(255, 255, 255, 0.22));
+  stroke-width: 1.5;
+}
+.flow-node-rect.is-tool {
+  stroke: var(--product-amber, #ffb340);
+}
+.flow-node-label {
+  font-size: 11px;
+  font-weight: 650;
+}
+.flow-node-phase {
+  font-size: 9px;
+  fill: var(--product-dim, #5f6a72);
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+}
+.flow-edge-line {
+  stroke: var(--product-line-strong, rgba(255, 255, 255, 0.32));
+  stroke-width: 1.5;
+  fill: none;
+}
+.flow-edge-label {
+  font-size: 9px;
+  fill: var(--product-cyan, #55ddff);
+}
+
+/* A short label separating "what's already connected" (.rows above) from "connect one more"
+   (the form below) -- same weight/size as a .field label, not a full step-title, since it's a
+   subdivision within one step, not a step of its own. */
+.step-subhead {
+  margin: 4px 0 10px;
+  font-size: 0.78rem;
+  font-weight: 650;
+  color: var(--product-muted, #8c99a2);
+  text-transform: uppercase;
+  letter-spacing: 0.03em;
+}
+
+.rows-count {
+  font-size: 0.78rem;
+  color: var(--product-dim, #5f6a72);
+}
+
+.row .btn.is-danger {
+  color: var(--product-danger, #ff756f);
+  border-color: rgba(255, 117, 105, 0.35);
+}
+.row .btn.is-danger:hover:not(:disabled) {
+  background: rgba(255, 117, 105, 0.1);
+}
+
+/* ---------- quick test (inline test-session chat, per agent row) ---------- */
+
+.test-panel {
+  margin: 4px 0 14px;
+  padding: 12px 13px;
+  border: 1px solid var(--product-line, rgba(255, 255, 255, 0.12));
+  border-radius: 7px;
+  background: var(--product-panel-raised, #131920);
+}
+
+.test-panel-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  margin-bottom: 10px;
+}
+
+.test-panel-title {
+  font-size: 0.84rem;
+  font-weight: 650;
+}
+
+.test-panel-transcript {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  max-height: 260px;
+  overflow-y: auto;
+  margin-bottom: 10px;
+}
+
+.test-panel-transcript:empty::before {
+  content: "Send a message to start the test session.";
+  color: var(--product-dim, #5f6a72);
+  font-size: 0.82rem;
+}
+
+.test-panel-turn {
+  max-width: 80%;
+  padding: 8px 11px;
+  border-radius: 8px;
+  font-size: 0.85rem;
+  line-height: 1.5;
+}
+
+.test-panel-turn.is-user {
+  align-self: flex-end;
+  background: var(--product-signal, #e6ff63);
+  color: #0b0d05;
+}
+
+.test-panel-turn.is-agent {
+  align-self: flex-start;
+  background: var(--product-panel, #0e1319);
+  border: 1px solid var(--product-line, rgba(255, 255, 255, 0.12));
+}
+
+.test-panel-form {
+  display: flex;
+  gap: 8px;
+}
+
+.test-panel-form input {
+  flex: 1;
+  min-height: 38px;
+  padding: 7px 11px;
+  border-radius: 6px;
+  border: 1px solid var(--product-line-strong, rgba(255, 255, 255, 0.18));
+  background: var(--product-input-bg, #101216);
+  color: var(--product-text, #f2f2f2);
+  font-size: 0.85rem;
+}
+.test-panel-form input:focus-visible { outline: 3px solid var(--product-cyan, #55ddff); outline-offset: 1px; }
+
 .empty .hint {
   display: block;
   font-size: 0.78rem;

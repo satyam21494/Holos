@@ -34,7 +34,14 @@
   var conductorResultPrompt = document.querySelector("#conductor-result-prompt");
   var conductorResultLink = document.querySelector("#conductor-result-link");
 
-  var state = { tenantId: "", credentials: [], numbers: [], agents: [], productionAgentIds: [] };
+  var state = {
+    tenantId: "", credentials: [], numbers: [], agents: [], productionAgentIds: [],
+    productionVersionByAgent: {}, versionsByAgent: {}
+  };
+  var NUMBERS_PAGE_SIZE = 25;
+  var AGENTS_PAGE_SIZE = 10;
+  var numbersRendered = 0;
+  var agentsRendered = 0;
 
   /* ---------- plumbing ---------- */
 
@@ -155,16 +162,75 @@
       .then(function () { button.disabled = false; });
   });
 
+  /* Every provider console.js has ever connected for this tenant -- previously fetched into
+     state.credentials and used only internally to pick one for the call-path hop, never shown.
+     A tenant with several providers connected (a real, supported shape -- multiple credential
+     rows per tenant, one per provider) had no way to see or manage any of them here. */
+  var carrierRows = document.querySelector("#carrier-rows");
+
+  function renderCredentials() {
+    if (!state.credentials.length) {
+      carrierRows.innerHTML =
+        '<div class="empty"><p>No carrier connected yet.</p>' +
+        '<p class="hint">Calls use the platform\'s shared test account until you connect one below.</p></div>';
+      return;
+    }
+    carrierRows.innerHTML = state.credentials.map(function (c) {
+      var identity = c.provider === "TWILIO" ? c.fromNumber : c.accountSid;
+      var managed = c.credentialSource !== "TENANT_PROVIDED";
+      return '<div class="row" data-provider="' + esc(c.provider) + '">' +
+        "<span>" + esc(c.provider) + "</span>" +
+        '<span class="tag ' + (c.enabled ? "is-bound" : "is-unbound") + '">' +
+          (c.enabled ? "connected" : "disabled") + "</span>" +
+        (managed ? '<span class="tag">platform-managed</span>' : "") +
+        '<span class="row-mono">' + esc(identity || "—") + "</span>" +
+        '<span class="row-spacer"></span>' +
+        '<button class="btn btn-sm is-danger" type="button" data-disconnect="' + esc(c.provider) + '">Disconnect</button>' +
+        "</div>";
+    }).join("");
+  }
+
+  carrierRows.addEventListener("click", function (event) {
+    var button = event.target.closest("[data-disconnect]");
+    if (!button) return;
+    var provider = button.getAttribute("data-disconnect");
+    if (!window.confirm("Disconnect " + provider + "? Calls and SMS on this provider stop working immediately.")) {
+      return;
+    }
+    button.disabled = true;
+    api("/telephony-credentials/" + encodeURIComponent(provider), { method: "DELETE" })
+      .then(function () {
+        setNote(carrierForm, "ok", provider + " disconnected.");
+        return refresh();
+      })
+      .catch(function (error) {
+        setNote(carrierForm, "err", error.message);
+        button.disabled = false;
+      });
+  });
+
   /* ---------- numbers ---------- */
 
   var numbersStep = document.querySelector("#step-numbers");
   var numberRows = document.querySelector("#number-rows");
 
-  function renderNumbers() {
+  var numbersLoadMore = document.querySelector("#numbers-load-more");
+  var numbersCount = document.querySelector("#numbers-count");
+
+  // Paged client-side: GET /phone-numbers still returns the tenant's whole list in one response
+  // (confirmed live against this codebase's own demo-seed tenant: 10,000 rows) -- real server-side
+  // pagination is the more complete fix but changes that endpoint's response shape, which the
+  // existing NumberProvisioningApiTest assertions (a plain JSON array) depend on. Paging the render
+  // only is the contained fix that stops a five-figure tenant from freezing the tab, without an
+  // API contract change; a real Page<> response is a natural follow-up, not done here.
+  function renderNumbers(reset) {
+    if (reset) numbersRendered = 0;
     if (!state.numbers.length) {
       numberRows.innerHTML =
         '<div class="empty"><p>No numbers in this workspace yet.</p>' +
         '<p class="hint">Numbers are provisioned through your carrier, then bound to an agent here.</p></div>';
+      numbersLoadMore.hidden = true;
+      numbersCount.textContent = "";
       return;
     }
 
@@ -172,7 +238,10 @@
       return '<option value="' + esc(a.agentId) + '">' + esc(a.name) + "</option>";
     }).join("");
 
-    numberRows.innerHTML = state.numbers.map(function (n) {
+    numbersRendered = Math.min(state.numbers.length, Math.max(numbersRendered, NUMBERS_PAGE_SIZE));
+    var visible = state.numbers.slice(0, numbersRendered);
+
+    numberRows.innerHTML = visible.map(function (n) {
       var bound = Boolean(n.agentId);
       return '<div class="row" data-number-id="' + esc(n.id) + '">' +
         '<span class="row-mono">' + esc(n.phoneNumber) + "</span>" +
@@ -188,12 +257,20 @@
         "</div>";
     }).join("");
 
-    state.numbers.forEach(function (n) {
+    visible.forEach(function (n) {
       if (!n.agentId) return;
       var select = numberRows.querySelector('[data-number-id="' + n.id + '"] [data-bind]');
       if (select) select.value = n.agentId;
     });
+
+    numbersLoadMore.hidden = numbersRendered >= state.numbers.length;
+    numbersCount.textContent = numbersRendered + " of " + state.numbers.length + " shown";
   }
+
+  numbersLoadMore.addEventListener("click", function () {
+    numbersRendered += NUMBERS_PAGE_SIZE;
+    renderNumbers(false);
+  });
 
   numberRows.addEventListener("click", function (event) {
     var button = event.target.closest("[data-bind-save]");
@@ -223,24 +300,45 @@
   var agentStep = document.querySelector("#step-agent");
   var agentRows = document.querySelector("#agent-rows");
 
-  function renderAgents() {
+  var agentsLoadMore = document.querySelector("#agents-load-more");
+  var agentsCount = document.querySelector("#agents-count");
+
+  function renderAgents(reset) {
+    if (reset) agentsRendered = 0;
     if (!state.agents.length) {
       agentRows.innerHTML =
         '<div class="empty"><p>No agents yet.</p>' +
         "<p class=\"hint\">Open the builder to create one and lay out its conversation flow.</p></div>";
+      agentsLoadMore.hidden = true;
+      agentsCount.textContent = "";
       return;
     }
-    agentRows.innerHTML = state.agents.map(function (a) {
+
+    agentsRendered = Math.min(state.agents.length, Math.max(agentsRendered, AGENTS_PAGE_SIZE));
+    var visible = state.agents.slice(0, agentsRendered);
+
+    agentRows.innerHTML = visible.map(function (a) {
       var live = state.productionAgentIds.indexOf(a.agentId) !== -1;
-      return '<div class="row">' +
+      var production = state.productionVersionByAgent[a.agentId];
+      var testable = live && production && production.testable;
+      return '<div class="row" data-agent-id="' + esc(a.agentId) + '" tabindex="0">' +
         "<span>" + esc(a.name) + "</span>" +
         '<span class="row-mono">' + esc(a.agentId) + "</span>" +
         '<span class="row-spacer"></span>' +
         '<span class="tag ' + (live ? "is-bound" : "is-unbound") + '">' +
           (live ? "production" : "no production version") + "</span>" +
+        (testable ? '<button class="btn btn-sm" type="button" data-test-agent="' + esc(a.agentId) + '" data-test-agent-name="' + esc(a.name) + '">Test</button>' : "") +
         "</div>";
     }).join("");
+
+    agentsLoadMore.hidden = agentsRendered >= state.agents.length;
+    agentsCount.textContent = agentsRendered + " of " + state.agents.length + " shown";
   }
+
+  agentsLoadMore.addEventListener("click", function () {
+    agentsRendered += AGENTS_PAGE_SIZE;
+    renderAgents(false);
+  });
 
   /* ---------- call path ---------- */
 
@@ -316,8 +414,19 @@
         return Promise.all(state.agents.map(function (a) {
           return api("/agents/" + encodeURIComponent(a.agentId) + "/versions")
             .then(function (versions) {
-              var live = (versions || []).some(function (v) { return v.status === "PRODUCTION"; });
-              return live ? a.agentId : null;
+              var production = (versions || []).find(function (v) { return v.status === "PRODUCTION"; });
+              // Quick test only works for a CONVERSATION_FLOW version -- FlowTestSessionService
+              // rejects a SINGLE_PROMPT one outright (no execution path outside a real call), which
+              // is what Conductor's "Draft your first agent" above actually produces. Recorded here
+              // so the Test button only ever appears where it can really work.
+              state.versionsByAgent[a.agentId] = versions || [];
+              if (production) {
+                state.productionVersionByAgent[a.agentId] = {
+                  versionId: production.versionId,
+                  testable: production.agentType === "CONVERSATION_FLOW"
+                };
+              }
+              return production ? a.agentId : null;
             })
             .catch(function () { return null; });
         }));
@@ -335,8 +444,8 @@
 
   function loadCredentials() {
     return api("/telephony-credentials")
-      .then(function (list) { state.credentials = list || []; })
-      .catch(function () { state.credentials = []; });
+      .then(function (list) { state.credentials = list || []; renderCredentials(); })
+      .catch(function () { state.credentials = []; renderCredentials(); });
   }
 
   function loadOnboarding() {
@@ -376,8 +485,8 @@
     return Promise.all([loadCredentials(), loadAgents(), loadOnboarding()])
       .then(loadNumbers)
       .then(function () {
-        renderAgents();
-        renderNumbers();
+        renderAgents(true);
+        renderNumbers(true);
         renderCallPath();
       });
   }
@@ -451,6 +560,321 @@
         .then(function () { conductorSubmit.disabled = false; });
     });
   }
+
+  /* ---------- quick test: a real test-session chat, right on this page ---------- */
+  // Previously the "Test it" checklist step could only ever say "open the builder and click Test
+  // agent" -- there was no way to try an agent without leaving Setup. Reuses the exact same
+  // FlowTestSessionController the graph editor's own test panel calls; CONVERSATION_FLOW versions
+  // only (see loadAgents' own comment for why), which is also why this button only appears on
+  // rows where it will actually work rather than failing on click.
+
+  var testPanel = document.querySelector("#agent-test-panel");
+  var testPanelTitle = document.querySelector("#test-panel-title");
+  var testPanelTranscript = document.querySelector("#test-panel-transcript");
+  var testPanelForm = document.querySelector("#test-panel-form");
+  var testPanelInput = document.querySelector("#test-panel-input");
+  var testPanelSend = document.querySelector("#test-panel-send");
+  var testPanelClose = document.querySelector("#test-panel-close");
+  var activeTestSessionId = null;
+
+  agentRows.addEventListener("click", function (event) {
+    var button = event.target.closest("[data-test-agent]");
+    if (!button) return;
+    var agentId = button.getAttribute("data-test-agent");
+    var agentName = button.getAttribute("data-test-agent-name");
+    var production = state.productionVersionByAgent[agentId];
+    if (!production) return;
+    startTest(agentId, production.versionId, agentName);
+  });
+
+  /* ---------- agent detail: versions + flow diagram ---------- */
+  // The Test button (above) already owns clicks on its own element; this listener owns every
+  // other click on a row, so opening details and running a quick test never fight over the
+  // same click the way they would if both were bound to the whole row.
+
+  agentRows.addEventListener("click", function (event) {
+    if (event.target.closest("button")) return;
+    var row = event.target.closest("[data-agent-id]");
+    if (row) openAgentDetail(row.getAttribute("data-agent-id"));
+  });
+  agentRows.addEventListener("keydown", function (event) {
+    if (event.key !== "Enter" && event.key !== " ") return;
+    if (event.target.closest("button")) return;
+    var row = event.target.closest("[data-agent-id]");
+    if (!row) return;
+    event.preventDefault();
+    openAgentDetail(row.getAttribute("data-agent-id"));
+  });
+
+  var agentDetailOverlay = document.querySelector("#agentDetailOverlay");
+  var agentDetailTitle = document.querySelector("#agentDetailTitle");
+  var agentDetailId = document.querySelector("#agentDetailId");
+  var agentDetailVersionRows = document.querySelector("#agentDetailVersionRows");
+  var agentDetailFlowHeading = document.querySelector("#agentDetailFlowHeading");
+  var agentDetailFlowBody = document.querySelector("#agentDetailFlowBody");
+  document.querySelector("#agentDetailClose").addEventListener("click", closeAgentDetail);
+  agentDetailOverlay.addEventListener("click", function (event) {
+    if (event.target === agentDetailOverlay) closeAgentDetail();
+  });
+  document.addEventListener("keydown", function (event) {
+    if (event.key === "Escape" && !agentDetailOverlay.hidden) closeAgentDetail();
+  });
+
+  function closeAgentDetail() {
+    agentDetailOverlay.hidden = true;
+  }
+
+  function openAgentDetail(agentId) {
+    var agent = state.agents.find(function (a) { return a.agentId === agentId; });
+    var versions = (state.versionsByAgent[agentId] || []).slice()
+      .sort(function (x, y) { return y.versionNumber - x.versionNumber; });
+    if (!agent || !versions.length) return;
+
+    agentDetailTitle.textContent = agent.name;
+    agentDetailId.textContent = agent.agentId + " · " + (agent.industry || "no industry set");
+
+    agentDetailVersionRows.innerHTML = versions.map(function (v) {
+      return '<div class="row" data-version-id="' + esc(v.versionId) + '">' +
+        '<div class="row-head">' +
+          "<strong>v" + v.versionNumber + "</strong>" +
+          '<span class="tag ' + (v.status === "PRODUCTION" ? "is-bound" : "is-unbound") + '">' +
+            esc(v.status.toLowerCase().replace("_", " ")) + "</span>" +
+          '<span class="row-spacer"></span>' +
+          '<span class="tag">' + esc(v.agentType.replace("_", " ").toLowerCase()) + "</span>" +
+        "</div>" +
+        '<span class="row-meta">Created ' + formatDate(v.createdAt) +
+          (v.promotedAt ? " · promoted " + formatDate(v.promotedAt) + (v.promotedBy ? " by " + esc(v.promotedBy) : "") : "") +
+        "</span>" +
+      "</div>";
+    }).join("");
+
+    var defaultVersion = versions.find(function (v) { return v.status === "PRODUCTION"; }) || versions[0];
+    selectAgentVersion(defaultVersion, agentDetailVersionRows);
+
+    agentDetailVersionRows.onclick = function (event) {
+      var row = event.target.closest("[data-version-id]");
+      if (!row) return;
+      var version = versions.find(function (v) { return v.versionId === row.getAttribute("data-version-id"); });
+      if (version) selectAgentVersion(version, agentDetailVersionRows);
+    };
+
+    agentDetailOverlay.hidden = false;
+  }
+
+  function selectAgentVersion(version, container) {
+    Array.prototype.forEach.call(container.querySelectorAll("[data-version-id]"), function (row) {
+      row.classList.toggle("is-selected", row.getAttribute("data-version-id") === version.versionId);
+    });
+    agentDetailFlowHeading.textContent = "v" + version.versionNumber + " (" + version.status.toLowerCase().replace("_", " ") + ")";
+    agentDetailFlowBody.innerHTML = "";
+
+    if (version.agentType === "CONVERSATION_FLOW" && version.graph && version.graph.nodes && version.graph.nodes.length) {
+      var wrap = document.createElement("div");
+      wrap.className = "flow-diagram-wrap";
+      wrap.appendChild(buildFlowDiagram(version.graph));
+      agentDetailFlowBody.appendChild(wrap);
+      return;
+    }
+    if (version.promptText) {
+      var pre = document.createElement("pre");
+      pre.className = "prompt-text";
+      pre.textContent = version.promptText;
+      agentDetailFlowBody.appendChild(pre);
+      return;
+    }
+    var empty = document.createElement("div");
+    empty.className = "flow-empty";
+    empty.textContent = "This version has no prompt or flow graph yet.";
+    agentDetailFlowBody.appendChild(empty);
+  }
+
+  /* Renders a real FlowGraph (the same nodes/edges the graph editor's own canvas authors) as an
+     inline SVG: uses each node's own x/y when the graph carries a saved layout, otherwise lays
+     nodes out left to right in array order -- the same fallback FlowNode's own javadoc says the
+     editor itself uses for a graph authored without one. */
+  var SVG_NS = "http://www.w3.org/2000/svg";
+  var NODE_W = 132, NODE_H = 52, GRID_X = 190, GRID_Y = 90, PAD = 24;
+
+  function buildFlowDiagram(graph) {
+    var nodes = graph.nodes;
+    var edges = graph.edges || [];
+    var hasLayout = nodes.every(function (n) { return n.x != null && n.y != null; });
+    var positions = {};
+    nodes.forEach(function (n, index) {
+      positions[n.id] = hasLayout
+        ? { x: n.x, y: n.y }
+        : { x: index * GRID_X, y: (index % 2) * GRID_Y };
+    });
+
+    var maxX = Math.max.apply(null, nodes.map(function (n) { return positions[n.id].x; })) + NODE_W;
+    var maxY = Math.max.apply(null, nodes.map(function (n) { return positions[n.id].y; })) + NODE_H;
+
+    var svg = document.createElementNS(SVG_NS, "svg");
+    svg.setAttribute("viewBox", "0 0 " + (maxX + PAD * 2) + " " + (maxY + PAD * 2));
+    svg.setAttribute("width", Math.min(760, maxX + PAD * 2));
+    svg.setAttribute("height", Math.min(420, maxY + PAD * 2));
+
+    var defs = document.createElementNS(SVG_NS, "defs");
+    var marker = document.createElementNS(SVG_NS, "marker");
+    marker.setAttribute("id", "flowArrow");
+    marker.setAttribute("viewBox", "0 0 10 10");
+    marker.setAttribute("refX", "9");
+    marker.setAttribute("refY", "5");
+    marker.setAttribute("markerWidth", "7");
+    marker.setAttribute("markerHeight", "7");
+    marker.setAttribute("orient", "auto-start-reverse");
+    var arrowPath = document.createElementNS(SVG_NS, "path");
+    arrowPath.setAttribute("d", "M0,0 L10,5 L0,10 z");
+    arrowPath.setAttribute("fill", "var(--product-line-strong, rgba(255,255,255,0.5))");
+    marker.appendChild(arrowPath);
+    defs.appendChild(marker);
+    svg.appendChild(defs);
+
+    var g = document.createElementNS(SVG_NS, "g");
+    g.setAttribute("transform", "translate(" + PAD + "," + PAD + ")");
+    svg.appendChild(g);
+
+    edges.forEach(function (edge) {
+      var from = positions[edge.from], to = positions[edge.to];
+      if (!from || !to) return;
+      var x1 = from.x + NODE_W, y1 = from.y + NODE_H / 2;
+      var x2 = to.x, y2 = to.y + NODE_H / 2;
+      var line = document.createElementNS(SVG_NS, "path");
+      var midX = (x1 + x2) / 2;
+      line.setAttribute("d", "M" + x1 + "," + y1 + " C" + midX + "," + y1 + " " + midX + "," + y2 + " " + x2 + "," + y2);
+      line.setAttribute("class", "flow-edge-line");
+      line.setAttribute("marker-end", "url(#flowArrow)");
+      g.appendChild(line);
+      if (edge.when) {
+        var label = document.createElementNS(SVG_NS, "text");
+        label.setAttribute("class", "flow-edge-label");
+        label.setAttribute("x", midX);
+        label.setAttribute("y", (y1 + y2) / 2 - 4);
+        label.setAttribute("text-anchor", "middle");
+        label.textContent = edge.when;
+        g.appendChild(label);
+      }
+    });
+
+    nodes.forEach(function (node) {
+      var pos = positions[node.id];
+      var nodeGroup = document.createElementNS(SVG_NS, "g");
+      nodeGroup.setAttribute("transform", "translate(" + pos.x + "," + pos.y + ")");
+
+      var rect = document.createElementNS(SVG_NS, "rect");
+      rect.setAttribute("class", "flow-node-rect" + (node.toolName ? " is-tool" : ""));
+      rect.setAttribute("width", NODE_W);
+      rect.setAttribute("height", NODE_H);
+      rect.setAttribute("rx", 8);
+      nodeGroup.appendChild(rect);
+
+      var label = document.createElementNS(SVG_NS, "text");
+      label.setAttribute("class", "flow-node-label");
+      label.setAttribute("x", 10);
+      label.setAttribute("y", 22);
+      label.textContent = truncateLabel(node.workflowKey || node.toolName || node.id);
+      nodeGroup.appendChild(label);
+
+      var phase = document.createElementNS(SVG_NS, "text");
+      phase.setAttribute("class", "flow-node-phase");
+      phase.setAttribute("x", 10);
+      phase.setAttribute("y", 38);
+      phase.textContent = node.phase;
+      nodeGroup.appendChild(phase);
+
+      g.appendChild(nodeGroup);
+    });
+
+    return svg;
+  }
+
+  function truncateLabel(text) {
+    return text.length > 18 ? text.slice(0, 17) + "…" : text;
+  }
+
+  function formatDate(value) {
+    if (!value) return "—";
+    var date = new Date(value);
+    return date.toLocaleDateString(undefined, { day: "2-digit", month: "short", year: "numeric" });
+  }
+
+  function startTest(agentId, versionId, agentName) {
+    endTest(); // one test session open at a time -- starting a new one always closes the last.
+    testPanelTitle.textContent = "Testing " + agentName;
+    testPanelTranscript.innerHTML = "";
+    testPanel.hidden = false;
+    testPanelInput.value = "";
+    testPanelInput.disabled = true;
+    testPanelSend.disabled = true;
+    testPanel.scrollIntoView({ behavior: "smooth", block: "nearest" });
+
+    api("/agents/" + encodeURIComponent(agentId) + "/versions/" + encodeURIComponent(versionId) + "/test-sessions", {
+      method: "POST"
+    })
+      .then(function (session) {
+        activeTestSessionId = session.testSessionId;
+        testPanelInput.disabled = false;
+        testPanelSend.disabled = false;
+        testPanelInput.focus();
+      })
+      .catch(function (error) {
+        appendTurn("agent", "Couldn't start a test session: " + error.message);
+      });
+  }
+
+  function endTest() {
+    if (!activeTestSessionId) return;
+    var sessionId = activeTestSessionId;
+    activeTestSessionId = null;
+    api("/test-sessions/" + encodeURIComponent(sessionId), { method: "DELETE" }).catch(function () {
+      // Best-effort cleanup -- the session expires on its own either way.
+    });
+  }
+
+  testPanelClose.addEventListener("click", function () {
+    endTest();
+    testPanel.hidden = true;
+  });
+
+  testPanelForm.addEventListener("submit", function (event) {
+    event.preventDefault();
+    var text = testPanelInput.value.trim();
+    if (!text || !activeTestSessionId) return;
+    appendTurn("user", text);
+    testPanelInput.value = "";
+    testPanelInput.disabled = true;
+    testPanelSend.disabled = true;
+
+    api("/test-sessions/" + encodeURIComponent(activeTestSessionId) + "/turns", {
+      method: "POST",
+      headers: { "Content-Type": "application/json", Accept: "application/json" },
+      body: JSON.stringify({ text: text })
+    })
+      .then(function (turn) {
+        appendTurn("agent", turn.message);
+        if (turn.flowComplete) {
+          appendTurn("agent", "— test complete —");
+          activeTestSessionId = null;
+        }
+      })
+      .catch(function (error) { appendTurn("agent", "Error: " + error.message); })
+      .then(function () {
+        var stillOpen = Boolean(activeTestSessionId);
+        testPanelInput.disabled = !stillOpen;
+        testPanelSend.disabled = !stillOpen;
+        if (stillOpen) testPanelInput.focus();
+      });
+  });
+
+  function appendTurn(role, text) {
+    var bubble = document.createElement("div");
+    bubble.className = "test-panel-turn is-" + role;
+    bubble.textContent = text;
+    testPanelTranscript.appendChild(bubble);
+    testPanelTranscript.scrollTop = testPanelTranscript.scrollHeight;
+  }
+
+  window.addEventListener("beforeunload", endTest);
 
   // Session first, then ?tenant=, then the last one used. See holosResolveWorkspace in session.js:
   // a signed-in workspace fixes this bar, a platform account keeps it a picker.

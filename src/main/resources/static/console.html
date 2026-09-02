@@ -8,8 +8,8 @@
   <meta name="theme-color" content="#050608">
   <title>Holos Console</title>
   <link rel="stylesheet" href="/assets/foundation.css?v=20260820a">
-  <link rel="stylesheet" href="/assets/product-shell.css?v=20260901b">
-  <link rel="stylesheet" href="/assets/console.css?v=20260901a">
+  <link rel="stylesheet" href="/assets/product-shell.css?v=20260901a">
+  <link rel="stylesheet" href="/assets/console.css?v=20260902b">
   <link rel="stylesheet" href="/assets/setup-shell.css?v=20260824c">
   <link rel="stylesheet" href="/assets/workspace-shell.css?v=20260824a">
   <link rel="stylesheet" href="/assets/workspace-demo.css?v=20260824a">
@@ -22,7 +22,7 @@
   <script defer src="/assets/session.js?v=20260830a"></script>
   <script defer src="/assets/setup-shell.js?v=20260824d"></script>
   <script defer src="/assets/workspace-shell.js?v=20260830a"></script>
-  <script defer src="/assets/console.js?v=20260820a"></script>
+  <script defer src="/assets/console.js?v=20260902b"></script>
 </head>
 <body class="product-page workspace-page setup-page">
 <a class="skip-link" href="#console-main">Skip to the console</a>
@@ -184,7 +184,9 @@
           your caller ID is yours. Until you connect one, calls fall back to the platform's shared
           test account.
         </p>
-        <form id="carrier-form" novalidate>
+        <div class="rows" id="carrier-rows"></div>
+        <p class="step-subhead" id="carrier-form-heading">Connect another carrier</p>
+        <form id="carrier-form" novalidate aria-labelledby="carrier-form-heading">
           <div class="field-grid">
             <div class="field" data-field="provider">
               <label for="provider">Carrier</label>
@@ -246,6 +248,10 @@
           platform's default script rather than yours.
         </p>
         <div class="rows" id="number-rows"></div>
+        <div class="btn-row">
+          <button class="btn" type="button" id="numbers-load-more" hidden>Load more</button>
+          <span class="rows-count" id="numbers-count"></span>
+        </div>
         <div class="note" data-note hidden></div>
       </div>
     </details>
@@ -263,8 +269,26 @@
         <p>
           Agents are versioned. Editing never changes a live version — you author a new one and
           promote it, so you can always see what answered a given call.
+          <span class="hint-inline">Click an agent below to see its versions and, for a
+            Conversation Flow version, the flow itself.</span>
         </p>
         <div class="rows" id="agent-rows"></div>
+        <div class="btn-row">
+          <button class="btn" type="button" id="agents-load-more" hidden>Load more</button>
+          <span class="rows-count" id="agents-count"></span>
+        </div>
+        <div id="agent-test-panel" class="test-panel" hidden>
+          <div class="test-panel-head">
+            <span class="test-panel-title" id="test-panel-title">Quick test</span>
+            <button class="btn btn-sm" type="button" id="test-panel-close">Close</button>
+          </div>
+          <div class="test-panel-transcript" id="test-panel-transcript" aria-live="polite"></div>
+          <form class="test-panel-form" id="test-panel-form" novalidate>
+            <label class="sr-only" for="test-panel-input">Message to the agent</label>
+            <input id="test-panel-input" placeholder="Say something to test this agent…" autocomplete="off">
+            <button class="btn btn-primary" type="submit" id="test-panel-send">Send</button>
+          </form>
+        </div>
         <div class="btn-row">
           <a class="btn btn-primary" id="open-builder" href="/graph-editor.html">Open the agent builder</a>
         </div>
@@ -280,6 +304,28 @@
   </details>
   </div>
 </main>
+
+<div class="agent-detail-overlay" id="agentDetailOverlay" hidden>
+  <div class="agent-detail-panel" id="agentDetailPanel" role="dialog" aria-modal="true" aria-labelledby="agentDetailTitle">
+    <div class="agent-detail-head">
+      <div>
+        <strong id="agentDetailTitle"></strong>
+        <span class="row-mono" id="agentDetailId"></span>
+      </div>
+      <button class="btn btn-sm" type="button" id="agentDetailClose" aria-label="Close">Close</button>
+    </div>
+    <div class="agent-detail-body">
+      <section class="agent-detail-versions">
+        <span class="step-subhead">Versions</span>
+        <div class="rows" id="agentDetailVersionRows"></div>
+      </section>
+      <section class="agent-detail-flow">
+        <span class="step-subhead" id="agentDetailFlowHeading">Selected version</span>
+        <div id="agentDetailFlowBody"></div>
+      </section>
+    </div>
+  </div>
+</div>
 
 </body>
 </html>
