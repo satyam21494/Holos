@@ -420,6 +420,106 @@
 .row select:focus-visible { outline: 3px solid var(--product-cyan, #55ddff); outline-offset: 1px; }
 .row .btn { min-height: 36px; padding: 7px 13px; font-size: 0.84rem; }
 
+/* A short label separating "what's already connected" (.rows above) from "connect one more"
+   (the form below) -- same weight/size as a .field label, not a full step-title, since it's a
+   subdivision within one step, not a step of its own. */
+.step-subhead {
+  margin: 4px 0 10px;
+  font-size: 0.78rem;
+  font-weight: 650;
+  color: var(--product-muted, #8c99a2);
+  text-transform: uppercase;
+  letter-spacing: 0.03em;
+}
+
+.rows-count {
+  font-size: 0.78rem;
+  color: var(--product-dim, #5f6a72);
+}
+
+.row .btn.is-danger {
+  color: var(--product-danger, #ff756f);
+  border-color: rgba(255, 117, 105, 0.35);
+}
+.row .btn.is-danger:hover:not(:disabled) {
+  background: rgba(255, 117, 105, 0.1);
+}
+
+/* ---------- quick test (inline test-session chat, per agent row) ---------- */
+
+.test-panel {
+  margin: 4px 0 14px;
+  padding: 12px 13px;
+  border: 1px solid var(--product-line, rgba(255, 255, 255, 0.12));
+  border-radius: 7px;
+  background: var(--product-panel-raised, #131920);
+}
+
+.test-panel-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  margin-bottom: 10px;
+}
+
+.test-panel-title {
+  font-size: 0.84rem;
+  font-weight: 650;
+}
+
+.test-panel-transcript {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  max-height: 260px;
+  overflow-y: auto;
+  margin-bottom: 10px;
+}
+
+.test-panel-transcript:empty::before {
+  content: "Send a message to start the test session.";
+  color: var(--product-dim, #5f6a72);
+  font-size: 0.82rem;
+}
+
+.test-panel-turn {
+  max-width: 80%;
+  padding: 8px 11px;
+  border-radius: 8px;
+  font-size: 0.85rem;
+  line-height: 1.5;
+}
+
+.test-panel-turn.is-user {
+  align-self: flex-end;
+  background: var(--product-signal, #e6ff63);
+  color: #0b0d05;
+}
+
+.test-panel-turn.is-agent {
+  align-self: flex-start;
+  background: var(--product-panel, #0e1319);
+  border: 1px solid var(--product-line, rgba(255, 255, 255, 0.12));
+}
+
+.test-panel-form {
+  display: flex;
+  gap: 8px;
+}
+
+.test-panel-form input {
+  flex: 1;
+  min-height: 38px;
+  padding: 7px 11px;
+  border-radius: 6px;
+  border: 1px solid var(--product-line-strong, rgba(255, 255, 255, 0.18));
+  background: var(--product-input-bg, #101216);
+  color: var(--product-text, #f2f2f2);
+  font-size: 0.85rem;
+}
+.test-panel-form input:focus-visible { outline: 3px solid var(--product-cyan, #55ddff); outline-offset: 1px; }
+
 .empty .hint {
   display: block;
   font-size: 0.78rem;
