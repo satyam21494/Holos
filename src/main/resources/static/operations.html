@@ -10,18 +10,18 @@
   <link rel="stylesheet" href="/assets/foundation.css?v=20260824a">
   <link rel="stylesheet" href="/assets/product-shell.css?v=20260901a">
   <link rel="stylesheet" href="/assets/console.css?v=20260902b">
-  <link rel="stylesheet" href="/assets/operate.css?v=20260824a">
+  <link rel="stylesheet" href="/assets/operate.css?v=20260902b">
   <link rel="stylesheet" href="/assets/workspace-shell.css?v=20260824a">
   <link rel="stylesheet" href="/assets/workspace-demo.css?v=20260824a">
   <link rel="stylesheet" href="/assets/authenticated-theme.css?v=20260825b">
   <link rel="stylesheet" href="/assets/liquid-glass.css?v=20260830f">
   <script defer src="/assets/lucide-0.468.0.min.js"></script>
   <script defer src="/assets/liquid-glass.js?v=20260830f"></script>
-  <script defer src="/assets/workspace-demo.js?v=20260901b"></script>
+  <script defer src="/assets/workspace-demo.js?v=20260902b"></script>
   <script defer src="/assets/site.js?v=20260824a"></script>
   <script defer src="/assets/session.js?v=20260830a"></script>
   <script defer src="/assets/workspace-shell.js?v=20260830a"></script>
-  <script defer src="/assets/operations.js?v=20260824a"></script>
+  <script defer src="/assets/operations.js?v=20260902b"></script>
 </head>
 <body class="product-page workspace-page operate-page">
 <a class="skip-link" href="#operate-main">Skip to operations</a>
@@ -133,5 +133,19 @@
     </div>
   </section>
 </main>
+<dialog class="operate-detail-dialog" id="operate-detail-dialog" aria-labelledby="operate-detail-title">
+  <div class="operate-detail-card">
+    <header>
+      <div>
+        <span id="operate-detail-kicker">Record details</span>
+        <h2 id="operate-detail-title">Details</h2>
+      </div>
+      <button type="button" class="product-icon-button" data-close-detail aria-label="Close details" title="Close details">
+        <i data-lucide="x"></i>
+      </button>
+    </header>
+    <div class="operate-detail-body" id="operate-detail-body"></div>
+  </div>
+</dialog>
 </body>
 </html>

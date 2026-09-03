@@ -1,180 +1,239 @@
-/*
- * The Operate shell uses only current tenant endpoints. Contacts are session-derived until a CRM
- * integration is configured; simulations link to the versioned graph builder instead of showing
- * synthetic results as if they were production evidence.
- */
+/* The operations console reads tenant-owned records. Aggregate cards use server-side queries;
+   call rows remain deliberately paginated rather than becoming a silent sample. */
 (function () {
   "use strict";
-
-  var input = document.querySelector("#tenant-id");
-  var surface = document.querySelector("#operate-surface");
+  var input = document.querySelector("#tenant-id"), surface = document.querySelector("#operate-surface"), PAGE_SIZE = 50;
   if (!input || !surface) return;
-
-  var state = {
-    tenantId: "", active: "analytics", preview: "populated", loading: false, error: "",
-    calls: [], qa: null, flagged: [], campaigns: [], invoices: [], billing: null, profile: null,
-    requests: [], transcript: null, acknowledged: {}
-  };
-  var industryPaths = {
-    CONSUMER_SERVICES: "consumer-services", FINANCIAL_SERVICES: "financial-services",
-    HEALTHCARE: "healthcare", HOTELS: "hotels", INSURANCE: "insurance",
-    RESTAURANTS: "restaurants", RETAIL: "retail", TELECOM: "telecom", UTILITIES: "utilities"
-  };
-  var copy = {
-    analytics: ["Surface 16 / Analytics", "Where the volume went, and what it cost.", "One operational view for every current call, quality result, campaign, and workflow request."],
-    alerting: ["Surface 17 / Alerting", "What is firing, and what you need to catch.", "Signals are derived from escalations, scored calls, and billing state already held by this workspace."],
-    simulation: ["Surface 18 / Simulation testing", "Did this version get worse at anything?", "Review failed production conversations here; use the builder to run controlled agent simulations before publishing."],
-    qa: ["Surface 19-20 / QA & post-call", "Author the rubric. Leave a trail.", "Quality results expose failed criteria and the exact stored call for review without leaving Operations."],
-    contacts: ["Surface 21 / Contacts", "A person, not a phone number.", "This contact view is safely derived from caller sessions until a CRM becomes the identity system of record."],
-    chat: ["Surface 22 / Chat channel", "Every session in one operational record.", "Voice and chat share one governed transcript, redaction boundary, and handoff context."],
-    folders: ["Surface 23-24 / Folders & templates", "Structure for the agents you are operating.", "Current intents, campaigns, and workflow requests form the runtime inventory; versioned graphs live in Agent Builder."]
-  };
-
-  function api(path) {
-    return fetch("/api/v1/tenants/" + encodeURIComponent(state.tenantId) + path, { headers: { Accept: "application/json" } })
-      .then(function (response) {
-        return response.json().catch(function () { return null; }).then(function (body) {
-          if (!response.ok) throw new Error((body && (body.detail || body.message)) || ("Request failed (" + response.status + ")"));
-          return body;
-        });
-      });
-  }
-  function esc(value) { return String(value == null ? "" : value).replace(/[&<>"']/g, function (character) { return { "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[character]; }); }
-  function human(value) { return String(value || "Unclassified").replace(/_/g, " ").replace(/\b\w/g, function (character) { return character.toUpperCase(); }); }
-  function count(value) { return Number(value || 0).toLocaleString(); }
-  function duration(value) { var seconds = Number(value || 0); return Math.floor(seconds / 60) + "m " + String(seconds % 60).padStart(2, "0") + "s"; }
-  function moment(value) { return value ? new Date(value).toLocaleString(undefined, { month: "short", day: "numeric", hour: "2-digit", minute: "2-digit" }) : "No timestamp"; }
-  function money(value, currency) { return new Intl.NumberFormat(undefined, { style: "currency", currency: currency || "INR", maximumFractionDigits: 0 }).format(Number(value || 0) / 100); }
-  function chip(label, tone) { return '<span class="operate-chip operate-chip--' + tone + '">' + esc(label) + "</span>"; }
-  function panel(title, body, meta) { return '<section class="operate-panel"><header class="operate-panel-head"><h2>' + esc(title) + "</h2>" + (meta ? '<span class="operate-panel-meta">' + meta + "</span>" : "") + "</header>" + body + "</section>"; }
+  var state = { tenantId: "", active: "analytics", preview: "populated", loading: false, error: "", filters: { range: "30d", from: "", to: "", query: "", status: "", agentVersionId: "" }, callsPage: { content: [], page: 0, size: PAGE_SIZE, totalElements: 0, totalPages: 0 }, summary: null, priorSummary: null, qa: null, flagged: [], rubrics: [], alerts: [], rules: [], contacts: [], campaigns: [], campaignSummaries: {}, invoices: [], payments: [], crm: null, sms: [], whatsapp: [], webhooks: [], webhookDeliveries: [], profile: null, requests: [], transcript: null, usage: null, selectedQa: {}, simulationPersonas: [], simulationCases: [], simulationRuns: [], simulationResults: [], simulationRegression: null };
+  var industryPaths = { CONSUMER_SERVICES: "consumer-services", FINANCIAL_SERVICES: "financial-services", HEALTHCARE: "healthcare", HOTELS: "hotels", INSURANCE: "insurance", RESTAURANTS: "restaurants", RETAIL: "retail", TELECOM: "telecom", UTILITIES: "utilities" };
+  var copy = { analytics: ["Surface 16 / Analytics", "Where the volume went, and what it cost.", "Tenant-wide, date-bounded metrics. The table is paginated; every metric covers the selected window."], alerting: ["Surface 17 / Alerting", "What is firing, and what you need to catch.", "Persisted alert events, acknowledgements, and resolutions update this workspace for every operator."], simulation: ["Surface 18 / Simulation testing", "Did this version get worse at anything?", "Review production failures here, then use Agent Builder for controlled simulations."], qa: ["Surface 19-20 / QA & post-call", "Author the rubric. Leave a trail.", "The active tenant rubric and scored results come from the same durable QA store used by reviewers."], contacts: ["Surface 21 / Contacts", "A person, not a phone number.", "Contacts, consent, and DNC state come from the tenant ledger. CRM connection state is checked live."], chat: ["Surface 22 / Unified history", "Every session in one operational record.", "Voice transcripts, SMS, and WhatsApp delivery history share one operator timeline."], folders: ["Surface 23-24 / Runtime inventory", "Structure for the agents you are operating.", "Campaign progress, workflow requests, invoices, and webhooks are visible instead of hidden behind counts."] };
+  function esc(v) { return String(v == null ? "" : v).replace(/[&<>"']/g, function (c) { return { "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]; }); }
+  function human(v) { return String(v || "Unclassified").replace(/_/g, " ").replace(/\b\w/g, function (c) { return c.toUpperCase(); }); }
+  function count(v) { return Number(v || 0).toLocaleString(); }
+  function duration(v) { var s = Math.max(0, Math.round(Number(v || 0))); return Math.floor(s / 60) + "m " + String(s % 60).padStart(2, "0") + "s"; }
+  function moment(v) { return v ? new Date(v).toLocaleString(undefined, { month: "short", day: "numeric", hour: "2-digit", minute: "2-digit" }) : "—"; }
+  function money(v, currency) { return new Intl.NumberFormat(undefined, { style: "currency", currency: currency || "INR", maximumFractionDigits: 2 }).format(Number(v || 0) / 100); }
+  function chip(label, tone) { return '<span class="operate-chip operate-chip--' + esc(tone || "good") + '">' + esc(label) + "</span>"; }
+  function panel(title, body, meta) { return '<section class="operate-panel"><header class="operate-panel-head"><h2>' + esc(title) + '</h2>' + (meta ? '<span class="operate-panel-meta">' + meta + "</span>" : "") + "</header>" + body + "</section>"; }
   function metric(label, value, detail, tone) { return '<div class="operate-metric"><strong' + (tone ? ' class="is-' + tone + '"' : "") + ">" + esc(value) + "</strong><span>" + esc(label) + "</span><small>" + esc(detail || "") + "</small></div>"; }
   function empty(title, detail, action) { return '<section class="operate-empty"><i data-lucide="circle-dashed"></i><h2>' + esc(title) + "</h2><p>" + esc(detail) + "</p>" + (action || "") + "</section>"; }
+  function detailValue(key, value) { if (value == null || value === "") return "—"; if (/At$/.test(key) && !isNaN(Date.parse(value))) return new Date(value).toLocaleString(); if (typeof value === "object") return JSON.stringify(value, null, 2); return String(value); }
+  function detailSection(title, record, omitted) { omitted = omitted || []; var keys = Object.keys(record || {}).filter(function (key) { return omitted.indexOf(key) < 0; }); if (!keys.length) return ""; return '<section class="operate-detail-section"><h3>' + esc(title) + '</h3><dl class="operate-detail-list">' + keys.map(function (key) { return '<div><dt>' + esc(human(key)) + '</dt><dd>' + esc(detailValue(key, record[key])) + '</dd></div>'; }).join('') + '</dl></section>'; }
+  function transcriptSection(lines) { if (!lines || !lines.length) return ""; return '<section class="operate-detail-section"><h3>Transcript</h3><div class="operate-detail-transcript">' + lines.map(function (line) { return '<article class="is-' + esc(String(line.speaker || 'agent').toLowerCase()) + '"><strong>' + esc(line.speaker || 'Agent') + (line.status ? ' · ' + esc(human(line.status)) : '') + '</strong><p>' + esc(line.text || line.redactedText || '') + '</p></article>'; }).join('') + '</div></section>'; }
+  function showDetail(type, id) {
+    var record, title, kicker;
+    if (type === 'alert') {
+      record = state.alerts.find(function (item) { return item.eventId === id; });
+      title = record && record.summary;
+      kicker = 'Alert event';
+    } else if (type === 'alert-rule') {
+      record = state.rules.find(function (item) { return item.ruleId === id; });
+      title = record && record.name;
+      kicker = 'Alert rule';
+    } else if (type === 'simulation') {
+      record = state.simulationResults.find(function (item) { return item.resultId === id; });
+      title = record && ('Simulation ' + (record.passed ? 'passed' : 'failed'));
+      kicker = 'Test result';
+    } else if (type === 'simulation-run') {
+      record = state.simulationRuns.find(function (item) { return item.runId === id; });
+      title = record && ('Run ' + record.runId);
+      kicker = 'Simulation run';
+    } else if (type === 'qa') {
+      record = state.flagged.find(function (item) { return item.resultId === id; });
+      title = record && ('QA review · ' + record.sessionId);
+      kicker = 'Post-call quality';
+    } else if (type === 'contact') {
+      record = state.contacts.find(function (item) { return item.contactId === id; });
+      title = record && (record.fullName || record.phoneNumber);
+      kicker = 'Contact record';
+    } else if (type === 'call') {
+      record = calls().find(function (item) { return item.sessionId === id; });
+      title = record && (record.callerPhoneNumber || record.sessionId);
+      kicker = 'Call record';
+    }
+    if (type === 'campaign') {
+      record = state.campaigns.find(function (item) { return String(item.id || item.campaignId) === String(id); });
+      if (record) {
+        record = Object.assign({}, record, { targetSummary: state.campaignSummaries[record.id] || null });
+        title = record.name;
+        kicker = 'Campaign record';
+      }
+    } else if (type === 'workflow') {
+      record = state.requests.find(function (item) { return String(item.requestId || item.id) === String(id); });
+      title = record && (record.workflowKey || record.requestId);
+      kicker = 'Workflow request';
+    } else if (type === 'invoice') {
+      record = state.invoices.find(function (item) { return String(item.invoiceId || item.id) === String(id); });
+      title = record && (record.invoiceId || record.id);
+      kicker = 'Billing invoice';
+    } else if (type === 'webhook') {
+      record = state.webhookDeliveries.find(function (item) { return String(item.deliveryId || item.id) === String(id); });
+      title = record && (record.deliveryId || record.id);
+      kicker = 'Webhook delivery';
+    }
+    if (!record) return;
+    var dialog = document.getElementById('operate-detail-dialog');
+    var body = document.getElementById('operate-detail-body');
+    document.getElementById('operate-detail-title').textContent = title || 'Record details';
+    document.getElementById('operate-detail-kicker').textContent = kicker || 'Record details';
+    var omitted = ['transcript', 'baselineTranscript', 'criterionResults'];
+    var content = detailSection('Details', record, omitted);
+    if (record.criterionResults) content += detailSection('Criterion evidence', record.criterionResults);
+    content += transcriptSection(record.transcript);
+    if (record.baselineTranscript && record.baselineTranscript.length) {
+      content += '<section class="operate-detail-section"><h3>Baseline transcript</h3>'
+        + '<div class="operate-detail-transcript">'
+        + record.baselineTranscript.map(function (line) {
+          return '<article class="is-' + esc(String(line.speaker || 'agent').toLowerCase()) + '"><strong>'
+            + esc(line.speaker || 'Agent') + (line.status ? ' · ' + esc(human(line.status)) : '')
+            + '</strong><p>' + esc(line.text || line.redactedText || '') + '</p></article>';
+        }).join('') + '</div></section>';
+    }
+    body.innerHTML = content || '<p class="operate-muted-copy">No additional details are available.</p>';
+    if (dialog.showModal) dialog.showModal(); else dialog.setAttribute('open', '');
+    window.lucide && window.lucide.createIcons({ nodes: [dialog] });
+  }
   function skeleton() { return '<div class="operate-skeletons" aria-label="Loading"><span></span><span></span><span></span><span></span><span></span><span></span></div>'; }
-  function stats() {
-    var escalated = state.calls.filter(function (call) { return call.escalationRequired || call.status === "ESCALATED"; }).length;
-    var seconds = state.calls.reduce(function (total, call) { return total + Number(call.durationSeconds || 0); }, 0);
-    return { total: state.calls.length, escalated: escalated, contained: state.calls.length - escalated, duration: state.calls.length ? Math.round(seconds / state.calls.length) : 0 };
+  function path(p) { return "/api/v1/tenants/" + encodeURIComponent(state.tenantId) + p; }
+  function request(p, options) { options = options || {}; options.headers = Object.assign({ Accept: "application/json" }, options.headers || {}); return fetch(path(p), options).then(function (response) { return response.json().catch(function () { return null; }).then(function (body) { if (!response.ok) { var error = new Error((body && (body.detail || body.message)) || ("Request failed (" + response.status + ")")); error.status = response.status; throw error; } return body; }); }); }
+  function optional(p, fallback) { return request(p).catch(function (error) { if (error.status === 404) return fallback; throw error; }); }
+  function qs(values) { var p = new URLSearchParams(); Object.keys(values).forEach(function (key) { if (values[key] !== undefined && values[key] !== null && values[key] !== "") p.set(key, values[key]); }); return p.toString(); }
+  function range() { var customFrom = state.filters.from ? new Date(state.filters.from + "T00:00:00") : null, customTo = state.filters.to ? new Date(state.filters.to + "T23:59:59.999") : null, to = customTo || new Date(), from = customFrom || new Date(to), days; if (!customFrom) { days = state.filters.range === "24h" ? 1 : state.filters.range === "7d" ? 7 : state.filters.range === "90d" ? 90 : 30; from.setDate(from.getDate() - days); } else days = Math.max(1, Math.ceil((to - from) / 86400000)); return { from: from, to: to, days: days }; }
+  function callQuery(page) { var r = range(); return qs({ page: page == null ? state.callsPage.page : page, size: PAGE_SIZE, from: r.from.toISOString(), to: r.to.toISOString(), query: state.filters.query, status: state.filters.status, agentVersionId: state.filters.agentVersionId }); }
+  function summaryQuery(prior) { var r = range(), from = r.from, to = r.to; if (prior) { to = new Date(from); from = new Date(to); from.setDate(from.getDate() - r.days); } return qs({ from: from.toISOString(), to: to.toISOString(), agentId: state.filters.agentVersionId }); }
+  function trend(current, previous, higherIsGood) { if (!previous || current == null) return "No prior comparison"; var pct = ((Number(current) - Number(previous)) / Math.abs(Number(previous))) * 100, good = higherIsGood ? pct >= 0 : pct <= 0; return (good ? "▲ " : "▼ ") + Math.abs(pct).toFixed(1) + "% vs prior window"; }
+  function calls() { return state.callsPage.content || []; }
+  function summary() { return state.summary || { calls: 0, escalations: 0, containmentRate: 0, averageHandleTimeSeconds: 0, estimatedCost: 0, qaAverage: 0, failureIntents: {} }; }
+  function toolbar() { function selected(value) { return state.filters.range === value ? " selected" : ""; } function status(value) { return state.filters.status === value ? " selected" : ""; } return '<form class="operate-data-toolbar" data-operations-filters><label><span>Range</span><select name="range"><option value="24h"' + selected("24h") + '>24 hours</option><option value="7d"' + selected("7d") + '>7 days</option><option value="30d"' + selected("30d") + '>30 days</option><option value="90d"' + selected("90d") + '>90 days</option></select></label><label><span>From</span><input type="date" name="from" value="' + esc(state.filters.from) + '"></label><label><span>To</span><input type="date" name="to" value="' + esc(state.filters.to) + '"></label><label class="operate-search"><span>Search</span><input name="query" value="' + esc(state.filters.query) + '" placeholder="Caller, session, customer"></label><label><span>Agent version</span><input name="agentVersionId" value="' + esc(state.filters.agentVersionId) + '" placeholder="All agents"></label><label><span>Status</span><select name="status"><option value=""' + status("") + '>All statuses</option><option value="ACTIVE"' + status("ACTIVE") + '>Active</option><option value="COMPLETED"' + status("COMPLETED") + '>Completed</option><option value="ESCALATED"' + status("ESCALATED") + '>Escalated</option></select></label><button type="submit" class="product-button product-button--quiet">Apply</button><button type="button" class="product-button product-button--quiet" data-export-calls>Export CSV</button></form>'; }
+  function pagination() { var p = state.callsPage, first = p.totalElements ? p.page * p.size + 1 : 0, last = Math.min((p.page + 1) * p.size, p.totalElements); return '<footer class="operate-pagination"><span>Showing ' + count(first) + '–' + count(last) + ' of ' + count(p.totalElements) + ' calls</span><div><button type="button" data-page="' + (p.page - 1) + '"' + (p.page <= 0 ? " disabled" : "") + '>Previous</button><span>Page ' + count(p.page + 1) + ' of ' + count(Math.max(p.totalPages, 1)) + '</span><button type="button" data-page="' + (p.page + 1) + '"' + (p.page + 1 >= p.totalPages ? " disabled" : "") + '>Next</button></div></footer>'; }
+  function callsTable(title) { var rows = calls().length ? calls().map(function (call) { return '<tr class="operate-row-detail" tabindex="0" data-detail-type="call" data-detail-id="' + esc(call.sessionId) + '"><td><strong>' + esc(call.callerPhoneNumber || "Unknown caller") + '</strong><small>' + esc(call.sessionId) + '</small></td><td>' + esc(human(call.currentIntent)) + '</td><td>' + esc(call.agentVersionId || "Unassigned") + '</td><td>' + chip(call.status || "Unknown", call.status === "ESCALATED" ? "danger" : "good") + '</td><td class="operate-table-number">' + esc(duration(call.durationSeconds)) + '</td><td class="operate-table-number">' + Math.round(Number(call.confidence || 0) * 100) + '%</td><td><button type="button" class="operate-table-action" data-open-transcript="' + esc(call.sessionId) + '">Transcript</button></td></tr>'; }).join("") : '<tr><td colspan="7">No calls match this query.</td></tr>'; return panel(title, '<div class="operate-table-wrap"><table class="operate-table"><thead><tr><th>Caller</th><th>Intent</th><th>Agent</th><th>Status</th><th>Duration</th><th>Confidence</th><th></th></tr></thead><tbody>' + rows + '</tbody></table></div>' + pagination()); }
+  function analytics() { var now = summary(), before = state.priorSummary || {}, points = calls().map(function (call, i) { return Math.max(15, Math.min(90, 20 + Number(call.durationSeconds || 0) / 5 + i * 2)); }), line = points.length > 1 ? points.map(function (point, i) { return (i * 100 / (points.length - 1)).toFixed(1) + "," + (100 - point).toFixed(1); }).join(" ") : "0,70 100,48", failures = Object.keys(now.failureIntents || {}); return toolbar() + '<div class="operate-metrics">' + metric("Calls handled", count(now.calls), trend(now.calls, before.calls, true), "cyan") + metric("Contained", (now.containmentRate * 100).toFixed(1) + "%", trend(now.containmentRate, before.containmentRate, true), "good") + metric("Average handle time", duration(now.averageHandleTimeSeconds), trend(now.averageHandleTimeSeconds, before.averageHandleTimeSeconds, false)) + metric("Estimated usage cost", money(now.estimatedCost * 100), "Usage-priced in this window", "amber") + metric("Mean QA score", now.qaAverage ? Number(now.qaAverage).toFixed(1) + "%" : "Not scored", trend(now.qaAverage, before.qaAverage, true), state.flagged.length ? "amber" : "good") + metric("Escalations", count(now.escalations), trend(now.escalations, before.escalations, false), now.escalations ? "danger" : "good") + '</div><div class="operate-grid operate-grid--analytics">' + panel("Call duration pattern", '<div class="operate-chart" role="img" aria-label="Call durations for this result page"><div class="operate-chart-legend"><span><i class="is-cyan"></i> Duration by call</span><span><i class="is-coral"></i> ' + count(now.escalations) + ' escalations</span></div><svg viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden="true"><path d="M0,92 L' + line + ' L100,100 L0,100 Z"></path><polyline points="' + line + '"></polyline></svg><div class="operate-chart-axis"><span>' + esc(state.filters.range) + ' window</span><span>Page ' + count(state.callsPage.page + 1) + '</span></div></div>') + panel("Failure intents", failures.length ? '<ul class="operate-priority-list">' + failures.sort(function (a, b) { return now.failureIntents[b] - now.failureIntents[a]; }).slice(0, 5).map(function (intent) { return '<li><span class="operate-signal-dot is-coral"></span><div><strong>' + esc(human(intent)) + '</strong><small>Escalated sessions in selected window</small></div><b>' + count(now.failureIntents[intent]) + '</b></li>'; }).join("") + '</ul>' : '<p class="operate-muted-copy">No failure intents in the selected window.</p>') + '</div>' + callsTable("Call history"); }
+  function alerting() { var query = state.filters.query.toLowerCase(), matches = function (e) { return !query || [e.summary, e.metric, e.status, e.assignedTo].join(' ').toLowerCase().indexOf(query) >= 0; }, active = state.alerts.filter(function (e) { return e.status !== "RESOLVED" && matches(e); }), resolved = state.alerts.filter(function (e) { return e.status === "RESOLVED" && matches(e); }), rules = state.rules.length ? state.rules.map(function (rule) { return '<div class="operate-row-detail" tabindex="0" data-detail-type="alert-rule" data-detail-id="' + esc(rule.ruleId) + '"><i class="is-' + (rule.severity === "CRITICAL" ? "coral" : rule.severity === "WARNING" ? "amber" : "cyan") + '"></i><strong>' + esc(rule.name) + '</strong><span>' + esc(human(rule.metric)) + ' · threshold ' + esc(rule.threshold) + '</span></div>'; }).join("") : '<p class="operate-muted-copy">No alert rules are configured.</p>', events = active.length ? active.map(function (e) { var tone = e.severity === "CRITICAL" ? "danger" : e.severity === "WARNING" ? "amber" : "cyan"; return '<article class="operate-alert operate-alert--' + tone + ' operate-row-detail" tabindex="0" data-detail-type="alert" data-detail-id="' + esc(e.eventId) + '"><div><span>' + esc(e.severity) + '</span><h2>' + esc(e.summary) + '</h2><p>' + esc(human(e.metric)) + ' observed ' + esc(e.observedValue) + ' against threshold ' + esc(e.threshold) + '. Last seen ' + esc(moment(e.lastSeenAt)) + '.</p><small>' + esc(e.status) + (e.assignedTo ? ' · owned by ' + esc(e.assignedTo) : e.acknowledgedBy ? ' · acknowledged by ' + esc(e.acknowledgedBy) : '') + '</small></div><div class="operate-alert-actions"><button type="button" data-detail-type="alert" data-detail-id="' + esc(e.eventId) + '">Details</button>' + (e.status === "OPEN" ? '<button type="button" data-alert-action="acknowledge" data-alert-id="' + esc(e.eventId) + '">Acknowledge</button>' : '') + '<button type="button" data-alert-action="assign" data-alert-id="' + esc(e.eventId) + '">' + (e.assignedTo ? 'Reassign to me' : 'Assign to me') + '</button><button type="button" data-alert-action="resolve" data-alert-id="' + esc(e.eventId) + '">Resolve</button></div></article>'; }).join("") : empty("Nothing requires attention.", "No persisted alerts are open in this workspace."); return toolbar() + '<div class="operate-alert-layout">' + panel("Rules", '<div class="operate-rule-list">' + rules + '</div>') + '<section class="operate-alert-feed"><header class="operate-feed-head"><div><i class="product-status-dot"></i> Live feed</div><span>' + count(active.length) + ' open · refreshes every 30s</span></header>' + events + (resolved.length ? '<section class="operate-acknowledged"><h2>Resolved</h2>' + resolved.slice(0, 8).map(function (e) { return '<button type="button" class="operate-row-detail" data-detail-type="alert" data-detail-id="' + esc(e.eventId) + '"><span>' + esc(e.summary) + '</span><small>' + esc(moment(e.resolvedAt)) + '</small></button>'; }).join("") + '</section>' : '') + '</section></div>'; }
+  function weakest(result) { var scores = result.criterionResults || {}, keys = Object.keys(scores); return keys.sort(function (a, b) { return Number(scores[a].score || scores[a].value || 0) - Number(scores[b].score || scores[b].value || 0); })[0] || "No criterion supplied"; }
+  function qa() { var criteria = state.rubrics.length ? state.rubrics[0].criteria || [] : [], query = state.filters.query.toLowerCase(), results = state.flagged.filter(function (result) { return !query || [result.sessionId, weakest(result), result.overallScore].join(' ').toLowerCase().indexOf(query) >= 0; }), selected = Object.keys(state.selectedQa).filter(function (key) { return state.selectedQa[key]; }).length, rows = results.length ? results.map(function (result) { return '<tr class="operate-row-detail" tabindex="0" data-detail-type="qa" data-detail-id="' + esc(result.resultId) + '"><td><input type="checkbox" data-qa-select="' + esc(result.resultId) + '"' + (state.selectedQa[result.resultId] ? ' checked' : '') + ' aria-label="Select ' + esc(result.sessionId) + '"></td><td><strong>' + esc(result.sessionId) + '</strong><small>' + esc(moment(result.evaluatedAt)) + '</small></td><td>' + chip(result.overallScore == null ? "Unscored" : Number(result.overallScore).toFixed(1) + "%", "danger") + '</td><td>' + esc(human(weakest(result))) + '</td><td><button class="operate-table-action" type="button" data-detail-type="qa" data-detail-id="' + esc(result.resultId) + '">Details</button> <button class="operate-table-action" type="button" data-open-transcript="' + esc(result.sessionId) + '">Transcript</button></td></tr>'; }).join("") : '<tr><td colspan="5">No call has scored below the active threshold.</td></tr>'; return toolbar() + '<div class="operate-qa-summary"><div><span>Portfolio score</span><strong>' + (state.qa && state.qa.averageScore != null ? Number(state.qa.averageScore).toFixed(1) + '%' : '—') + '</strong></div><div><span>Scored calls</span><strong>' + count(state.qa && state.qa.scoredResults) + '</strong></div><div><span>Below threshold</span><strong class="is-coral">' + count(results.length) + '</strong></div><div><span>Selected</span><strong>' + count(selected) + '</strong><small>Export for review.</small></div></div><div class="operate-qa-layout">' + panel("Active rubric", criteria.length ? '<ol class="operate-criteria">' + criteria.map(function (criterion, i) { return '<li><span>' + String(i + 1).padStart(2, '0') + '</span><div><strong>' + esc(criterion.label || criterion.name || human(criterion.key)) + '</strong><small>' + esc(criterion.description || 'Weighted criterion from the active rubric.') + '</small></div><b>' + esc(criterion.weight == null ? 'Tracked' : Math.round(Number(criterion.weight) * 100) + '%') + '</b></li>'; }).join("") + '</ol>' : '<p class="operate-muted-copy">No registered rubric was returned for this workspace.</p>') + panel("Calls needing review", '<div class="operate-bulk-bar"><span>' + count(selected) + ' selected</span><button type="button" data-export-qa>Export selected</button></div><div class="operate-table-wrap"><table class="operate-table"><thead><tr><th></th><th>Call</th><th>Score</th><th>Weakest criterion</th><th></th></tr></thead><tbody>' + rows + '</tbody></table></div>') + '</div>'; }
+  function contacts() { var crm = state.crm, contacts = state.contacts.filter(function (c) { var q = state.filters.query.toLowerCase(); return !q || [c.fullName, c.phoneNumber, c.email, c.externalReference].join(' ').toLowerCase().indexOf(q) >= 0; }), rows = contacts.length ? contacts.map(function (c) { return '<tr class="operate-row-detail" tabindex="0" data-detail-type="contact" data-detail-id="' + esc(c.contactId) + '"><td><strong>' + esc(c.fullName || c.phoneNumber) + '</strong><small>' + esc(c.phoneNumber) + '</small></td><td>' + chip(human(c.consentStatus), c.consentStatus === 'CONSENTED' ? 'good' : 'amber') + '</td><td>' + chip(human(c.dncStatus), c.dncStatus === 'CLEAR' ? 'good' : 'danger') + '</td><td>' + esc(moment(c.updatedAt)) + '</td><td>' + esc(c.email || c.externalReference || '—') + '</td><td><button class="operate-table-action" type="button" data-detail-type="contact" data-detail-id="' + esc(c.contactId) + '">Details</button></td></tr>'; }).join("") : '<tr><td colspan="6">No imported contacts match this query.</td></tr>'; return toolbar() + '<div class="operate-contact-layout"><aside class="operate-filter-panel"><h2>Contact scope</h2><div><i class="is-good"></i><span>Imported contacts</span><b>' + count(state.contacts.length) + '</b></div><div><i class="is-amber"></i><span>Consent unknown</span><b>' + count(state.contacts.filter(function (c) { return c.consentStatus !== 'CONSENTED'; }).length) + '</b></div><p>' + (crm ? esc(human(crm.provider)) + ' is connected and ' + (crm.enabled === false ? 'disabled.' : 'enabled.') : 'No CRM connection is configured.') + '</p><a href="/integrations" class="product-button product-button--quiet">' + (crm ? 'Manage CRM' : 'Connect CRM') + '</a></aside>' + panel("Contacts", '<div class="operate-table-wrap"><table class="operate-table"><thead><tr><th>Contact</th><th>Consent</th><th>DNC</th><th>Updated</th><th>Identity</th><th></th></tr></thead><tbody>' + rows + '</tbody></table></div>') + '</div>'; }
+  function unified() { var selected = state.transcript && state.transcript.sessionId ? calls().filter(function (call) { return call.sessionId === state.transcript.sessionId; })[0] : calls()[0], entries = state.transcript && selected && state.transcript.sessionId === selected.sessionId ? state.transcript.entries || [] : [], transcriptQuery = state.transcript && state.transcript.query ? state.transcript.query.toLowerCase() : '', turns = entries.filter(function (entry) { return !transcriptQuery || String(entry.redactedText || entry.text || '').toLowerCase().indexOf(transcriptQuery) >= 0; }).map(function (entry) { return '<article class="operate-turn is-' + esc(String(entry.speaker || 'agent').toLowerCase()) + '"><span>' + esc(entry.speaker || 'Agent') + '</span><p>' + esc(entry.redactedText || entry.text || '') + '</p></article>'; }).join('') || '<div class="operate-chat-placeholder"><i data-lucide="messages-square"></i><p>Select a voice session to retrieve its redacted transcript.</p></div>', sessions = calls().map(function (call) { return '<button type="button" class="operate-session-item' + (selected && selected.sessionId === call.sessionId ? ' is-selected' : '') + '" data-open-transcript="' + esc(call.sessionId) + '"><strong>' + esc(call.callerPhoneNumber || 'Unknown caller') + '</strong><span>' + esc(human(call.currentIntent)) + '</span><small>' + esc(moment(call.startedAt)) + '</small></button>'; }).join('') || '<p class="operate-muted-copy">No voice sessions match this query.</p>', history = state.sms.slice(0, 5).map(function (i) { return '<article class="operate-history-item"><span>SMS</span><strong>' + esc(i.toPhoneNumber || i.deliveryId) + '</strong><small>' + esc(human(i.status)) + ' · ' + esc(moment(i.createdAt)) + '</small></article>'; }).concat(state.whatsapp.slice(0, 5).map(function (i) { return '<article class="operate-history-item"><span>WhatsApp</span><strong>' + esc(i.toPhoneNumber || i.deliveryId) + '</strong><small>' + esc(human(i.status)) + ' · ' + esc(moment(i.createdAt)) + '</small></article>'; })).join('') || '<p class="operate-muted-copy">No SMS or WhatsApp deliveries yet.</p>'; return toolbar() + '<div class="operate-chat-layout"><aside class="operate-session-list"><header><h2>Voice sessions</h2><span><i class="product-status-dot"></i> ' + count(state.callsPage.totalElements) + '</span></header>' + sessions + '</aside><section class="operate-transcript-panel"><header><div><h2>' + esc(selected ? (selected.callerPhoneNumber || 'Session') : 'Transcript') + '</h2><span>' + esc(selected ? human(selected.currentIntent) : 'Choose a session') + '</span></div>' + (selected ? chip(selected.status, selected.status === 'ESCALATED' ? 'danger' : 'good') : '') + '</header><div class="operate-transcript-search"><input data-transcript-search placeholder="Search this transcript" value="' + esc(transcriptQuery) + '"></div><div class="operate-transcript-body">' + turns + '</div></section><aside class="operate-session-facts"><h2>Unified history</h2><dl><div><dt>Voice calls</dt><dd>' + count(state.callsPage.totalElements) + '</dd></div><div><dt>SMS deliveries</dt><dd>' + count(state.sms.length) + '</dd></div><div><dt>WhatsApp deliveries</dt><dd>' + count(state.whatsapp.length) + '</dd></div><div><dt>Usage</dt><dd>' + esc(state.usage && state.usage.components ? count(state.usage.components.length) + ' components' : 'Open a call') + '</dd></div></dl>' + history + '</aside></div>'; }
+  function foldersView() {
+    var campaigns = state.campaigns.map(function (c) {
+      var id = c.id || c.campaignId;
+      var s = state.campaignSummaries[id] || {};
+      return '<tr class="operate-row-detail" tabindex="0" data-detail-type="campaign" data-detail-id="' + esc(id) + '"><td><strong>' + esc(c.name) + '</strong><small>' + esc(c.status) + '</small></td><td>' + count(s.totalTargets) + '</td><td>' + count(s.completedTargets) + '</td><td>' + (s.conversionRate == null ? '—' : (Number(s.conversionRate) * 100).toFixed(1) + '%') + '</td></tr>';
+    }).join('') || '<tr><td colspan="4">No campaigns in this workspace.</td></tr>';
+    var requests = state.requests.slice(0, 18).map(function (r) {
+      var id = r.requestId || r.id || r.externalReference;
+      return '<tr class="operate-row-detail" tabindex="0" data-detail-type="workflow" data-detail-id="' + esc(id) + '"><td><strong>' + esc(human(r.workflowKey || r.type || 'Request')) + '</strong><small>' + esc(r.externalReference || id || '') + '</small></td><td>' + chip(human(r.status || 'Open'), r.status === 'COMPLETED' ? 'good' : 'amber') + '</td><td>' + esc(moment(r.createdAt || r.updatedAt)) + '</td></tr>';
+    }).join('') || '<tr><td colspan="3">No workflow requests returned.</td></tr>';
+    var invoices = state.invoices.slice(0, 12).map(function (i) {
+      var id = i.invoiceId || i.id;
+      return '<tr class="operate-row-detail" tabindex="0" data-detail-type="invoice" data-detail-id="' + esc(id) + '"><td><strong>' + esc(id) + '</strong><small>' + esc(moment(i.periodStart || i.createdAt)) + '</small></td><td>' + esc(money(i.totalAmountPaise || i.amountPaise, i.currency)) + '</td><td>' + chip(human(i.status), i.status === 'PAID' ? 'good' : 'amber') + '</td><td>' + (i.razorpayShortUrl ? '<a class="operate-table-action" href="' + esc(i.razorpayShortUrl) + '" target="_blank" rel="noreferrer">Open invoice</a>' : '<button type="button" class="operate-table-action" data-detail-type="invoice" data-detail-id="' + esc(id) + '">Details</button>') + '</td></tr>';
+    }).join('') || '<tr><td colspan="4">No invoices in this workspace.</td></tr>';
+    var deliveries = state.webhookDeliveries.slice(0, 18).map(function (d) {
+      var id = d.deliveryId || d.id;
+      return '<tr class="operate-row-detail" tabindex="0" data-detail-type="webhook" data-detail-id="' + esc(id) + '"><td><strong>' + esc(d.subscriptionId || 'Subscription') + '</strong><small>' + esc(d.eventId || id || '') + '</small></td><td>' + chip(human(d.status), d.status === 'DELIVERED' ? 'good' : d.status === 'FAILED' ? 'danger' : 'amber') + '</td><td>' + count(d.attempts) + '</td><td>' + esc(moment(d.createdAt)) + '</td></tr>';
+    }).join('') || '<tr><td colspan="4">No webhook deliveries in this workspace.</td></tr>';
+    var inventory = '<aside class="operate-folder-sidebar"><header><span>Workspace inventory</span><strong>Live records</strong></header><div><span>Campaigns</span><b>' + count(state.campaigns.length) + '</b></div><div><span>Workflow requests</span><b>' + count(state.requests.length) + '</b></div><div><span>Invoices</span><b>' + count(state.invoices.length) + '</b></div><div><span>Webhook subscriptions</span><b>' + count(state.webhooks.length) + '</b></div><div><span>Webhook deliveries</span><b>' + count(state.webhookDeliveries.length) + '</b></div><p>Choose any row to inspect the complete record, status, identifiers, and timestamps.</p></aside>';
+    return toolbar() + '<div class="operate-folders-shell">' + inventory + '<div class="operate-folder-grid">' + panel('Campaign detail', '<div class="operate-table-wrap"><table class="operate-table"><thead><tr><th>Campaign</th><th>Targets</th><th>Completed</th><th>Conversion</th></tr></thead><tbody>' + campaigns + '</tbody></table></div>', count(state.campaigns.length) + ' campaigns') + panel('Workflow requests', '<div class="operate-table-wrap"><table class="operate-table"><thead><tr><th>Workflow</th><th>Status</th><th>Updated</th></tr></thead><tbody>' + requests + '</tbody></table></div>', count(state.requests.length) + ' total') + panel('Invoices', '<div class="operate-table-wrap"><table class="operate-table"><thead><tr><th>Invoice</th><th>Amount</th><th>Status</th><th></th></tr></thead><tbody>' + invoices + '</tbody></table></div>', count(state.invoices.length) + ' total') + panel('Webhook deliveries', '<div class="operate-table-wrap"><table class="operate-table"><thead><tr><th>Subscription</th><th>Status</th><th>Attempts</th><th>Created</th></tr></thead><tbody>' + deliveries + '</tbody></table></div>', count(state.webhooks.length) + ' subscriptions · ' + count(state.webhookDeliveries.length) + ' deliveries') + '</div></div>';
   }
-  function contacts() {
-    var known = {};
-    return state.calls.filter(function (call) { var key = call.callerPhoneNumber || call.sessionId; if (!key || known[key]) return false; known[key] = true; return true; });
-  }
-  function callsTable(calls, title) {
-    var rows = calls.length ? calls.map(function (call) {
-      var outcome = call.escalationRequired ? chip("Handoff", "amber") : chip("Contained", "good");
-      return '<tr><td><strong>' + esc(call.callerPhoneNumber || "Unknown caller") + '</strong><small>' + esc(call.sessionId || "") + '</small></td><td>' + esc(human(call.currentIntent)) + "</td><td>" + chip(call.status || "Unknown", call.status === "ESCALATED" ? "danger" : "good") + '</td><td class="operate-table-number">' + esc(duration(call.durationSeconds)) + "</td><td>" + outcome + '</td><td><button type="button" class="operate-table-action" data-open-transcript="' + esc(call.sessionId) + '">Review</button></td></tr>';
-    }).join("") : '<tr><td colspan="6">No calls have reached this workspace yet.</td></tr>';
-    return panel(title, '<div class="operate-table-wrap"><table class="operate-table"><thead><tr><th>Caller</th><th>Intent</th><th>Status</th><th>Duration</th><th>Outcome</th><th><span class="sr-only">Review</span></th></tr></thead><tbody>' + rows + "</tbody></table></div>");
-  }
-  function prioritySignals() {
-    var unpaid = state.invoices.filter(function (invoice) { return invoice.status !== "PAID"; }).length;
-    var items = [
-      ["QA results below threshold", state.flagged.length, "Open QA to inspect criteria and a transcript.", "coral"],
-      ["Human handoffs", stats().escalated, "Sessions marked for a person to review.", "amber"],
-      ["Unpaid invoices", unpaid, "Billing status returned by the workspace account.", "cyan"]
-    ];
-    return '<ul class="operate-priority-list">' + items.map(function (item) { return '<li><span class="operate-signal-dot is-' + item[3] + '"></span><div><strong>' + item[0] + '</strong><small>' + item[2] + '</small></div><b>' + count(item[1]) + "</b></li>"; }).join("") + "</ul>";
-  }
-  function renderAnalytics() {
-    var current = stats();
-    var spend = state.invoices.reduce(function (total, invoice) { return total + Number(invoice.amountPaise || 0); }, 0);
-    var qaScore = state.qa && state.qa.averageScore != null ? Math.round(state.qa.averageScore) + "%" : "Not scored";
-    var points = state.calls.slice(0, 12).map(function (call, index) { return Math.min(93, Math.max(18, 24 + Number(call.durationSeconds || 0) / 4 + index * 3)); });
-    var line = points.length > 1 ? points.map(function (point, index) { return (index * 100 / (points.length - 1)).toFixed(1) + "," + (100 - point).toFixed(1); }).join(" ") : "0,72 100,36";
-    return '<div class="operate-metrics">' +
-      metric("Calls handled", count(current.total), "Current loaded window", "cyan") +
-      metric("Contained", current.total ? Math.round(current.contained * 100 / current.total) + "%" : "—", count(current.contained) + " without handoff", "good") +
-      metric("Average handle time", duration(current.duration), "Across current calls") +
-      metric("Recorded spend", money(spend), "Invoices in this workspace", "amber") +
-      metric("Mean QA score", qaScore, count(state.flagged.length) + " below threshold", state.flagged.length ? "amber" : "good") +
-      metric("Escalations", count(current.escalated), "Require human context", current.escalated ? "danger" : "good") +
-      '</div><div class="operate-grid operate-grid--analytics">' +
-      panel("Call volume and escalation", '<div class="operate-chart" role="img" aria-label="Line chart showing the distribution of call handling time in the current window"><div class="operate-chart-legend"><span><i class="is-cyan"></i> Call duration</span><span><i class="is-coral"></i> Escalations ' + count(current.escalated) + "</span></div><svg viewBox=\"0 0 100 100\" preserveAspectRatio=\"none\" aria-hidden=\"true\"><path d=\"M0,92 L" + line + " L100,100 L0,100 Z\"></path><polyline points=\"" + line + '\"></polyline></svg><div class="operate-chart-axis"><span>First call</span><span>Latest call</span></div></div>') +
-      panel("Priority signals", prioritySignals()) + "</div>" + callsTable(state.calls.slice(0, 8), "Breakdown by session");
-  }
-  function alertItems() {
-    var items = [];
-    state.flagged.forEach(function (result) { items.push({ id: "qa-" + result.sessionId, type: "Critical", title: "QA below threshold", detail: "A scored call did not meet the current portfolio threshold.", sessionId: result.sessionId, tone: "danger" }); });
-    state.calls.filter(function (call) { return call.escalationRequired || call.status === "ESCALATED"; }).forEach(function (call) { items.push({ id: "call-" + call.sessionId, type: "Attention", title: "Human handoff required", detail: call.escalationReason || "This session was routed to a person for judgment.", sessionId: call.sessionId, tone: "amber" }); });
-    state.invoices.filter(function (invoice) { return invoice.status !== "PAID"; }).forEach(function (invoice) { items.push({ id: "invoice-" + invoice.id, type: "Billing", title: "Invoice requires review", detail: "An invoice is not marked paid in the billing account.", tone: "cyan" }); });
-    return items;
-  }
-  function renderAlerting() {
-    var all = alertItems();
-    var active = all.filter(function (item) { return !state.acknowledged[item.id]; });
-    var body = active.length ? active.map(function (item) {
-      return '<article class="operate-alert operate-alert--' + item.tone + '"><div><span>' + esc(item.type) + '</span><h2>' + esc(item.title) + '</h2><p>' + esc(item.detail) + '</p></div><div class="operate-alert-actions">' + (item.sessionId ? '<button type="button" data-open-transcript="' + esc(item.sessionId) + '">Open call</button>' : "") + '<button type="button" data-acknowledge="' + esc(item.id) + '">Acknowledge</button></div></article>';
-    }).join("") : empty("Nothing requires attention.", "Current calls, quality results, and billing state contain no unresolved signals.");
-    var acknowledged = all.filter(function (item) { return state.acknowledged[item.id]; });
-    return '<div class="operate-alert-layout">' + panel("Rules", '<div class="operate-rule-list"><div><i class="is-coral"></i><strong>QA below threshold</strong><span>' + count(state.flagged.length) + ' active</span></div><div><i class="is-amber"></i><strong>Handoff required</strong><span>Escalation on any session</span></div><div><i class="is-cyan"></i><strong>Billing status</strong><span>Invoice not marked paid</span></div></div>') + '<section class="operate-alert-feed"><header class="operate-feed-head"><div><i class="product-status-dot"></i> Live feed</div><span>' + count(active.length) + " active</span></header>" + body + (acknowledged.length ? '<section class="operate-acknowledged"><h2>Acknowledged</h2>' + acknowledged.map(function (item) { return '<div><span>' + esc(item.title) + '</span><small>Marked reviewed in this browser</small></div>'; }).join("") + "</section>" : "") + "</section></div>";
-  }
-  function renderSimulation() {
-    var flagged = state.flagged.slice(0, 24);
-    var cells = flagged.length ? flagged.map(function (result) { return '<button type="button" class="operate-run-cell is-failed" data-open-transcript="' + esc(result.sessionId) + '" aria-label="Review failed conversation ' + esc(result.sessionId) + '"></button>'; }).join("") : '<span class="operate-run-empty">No failed QA sessions are available for replay.</span>';
-    return '<div class="operate-simulation-controls"><div><span>Review source</span><strong>Live QA and call history</strong></div><div><span>Candidate changes</span><strong>Versioned agent drafts</strong></div><a class="product-button product-button--signal" href="/graph-editor.html"><i data-lucide="flask-conical"></i> Open builder tests</a></div>' +
-      panel("Regression review", '<div class="operate-run-head"><span>Failed quality sessions are available for replay.</span><b>' + count(flagged.length) + " flagged</b></div><div class=\"operate-run-grid\">" + cells + "</div><p class=\"operate-run-note\">Select a failed session to inspect its stored transcript. New synthetic conversation batches run from Agent Builder so graph and version state remain together.</p>") +
-      panel("Current test signal", '<div class="operate-test-summary"><div><span>Portfolio QA</span><strong>' + esc(state.qa && state.qa.averageScore != null ? Math.round(state.qa.averageScore) + "%" : "Not scored") + '</strong></div><div><span>Threshold</span><strong>70%</strong></div><div><span>Reviewed calls</span><strong>' + count(state.qa && state.qa.scoredResults) + "</strong></div></div>" + (flagged[0] ? '<button class="product-button product-button--quiet" type="button" data-open-transcript="' + esc(flagged[0].sessionId) + '">Open weakest session</button>' : ""));
-  }
-  function renderQa() {
-    var criteria = ["Identity before account data", "Resolved stated intent", "Policy scoped action", "Transcript redaction", "Handoff context"];
-    var rows = state.flagged.length ? state.flagged.map(function (result) { var criterion = result.criterionResults ? Object.keys(result.criterionResults)[0] : "No criterion supplied"; return '<tr><td><strong>' + esc(result.sessionId) + '</strong><small>' + esc(moment(result.evaluatedAt)) + '</small></td><td>' + chip(result.overallScore == null ? "Unscored" : Math.round(result.overallScore) + "%", "danger") + '</td><td>' + esc(human(criterion)) + '</td><td><button class="operate-table-action" type="button" data-open-transcript="' + esc(result.sessionId) + '">Review call</button></td></tr>'; }).join("") : '<tr><td colspan="4">No call has scored below the active threshold.</td></tr>';
-    return '<div class="operate-qa-summary"><div><span>Portfolio score</span><strong>' + esc(state.qa && state.qa.averageScore != null ? Math.round(state.qa.averageScore) + "%" : "—") + '</strong></div><div><span>Scored calls</span><strong>' + count(state.qa && state.qa.scoredResults) + '</strong></div><div><span>Below threshold</span><strong class="is-coral">' + count(state.flagged.length) + "</strong></div></div>" +
-      '<div class="operate-qa-layout">' + panel("Rubric coverage", '<ol class="operate-criteria">' + criteria.map(function (criterion, index) { return '<li><span>' + String(index + 1).padStart(2, "0") + '</span><div><strong>' + esc(criterion) + '</strong><small>Evaluated where applicable to a governed call.</small></div><b>' + (index === 3 && state.flagged.length ? "Review" : "Tracked") + "</b></li>"; }).join("") + "</ol>") + panel("Calls needing review", '<div class="operate-table-wrap"><table class="operate-table"><thead><tr><th>Call</th><th>Score</th><th>Weakest criterion</th><th></th></tr></thead><tbody>' + rows + "</tbody></table></div>") + "</div>";
-  }
-  function renderContacts() {
-    var list = contacts();
-    var rows = list.length ? list.map(function (call) { var repeats = state.calls.filter(function (item) { return item.callerPhoneNumber === call.callerPhoneNumber; }).length; return '<tr><td><strong>' + esc(call.callerPhoneNumber || "Unknown caller") + '</strong><small>Session-derived caller</small></td><td>' + chip(call.escalationRequired ? "Handoff" : "Operational", call.escalationRequired ? "amber" : "good") + '</td><td class="operate-table-number">' + count(repeats) + '</td><td>' + esc(moment(call.startedAt)) + '</td><td>' + esc(human(call.currentIntent)) + '</td><td><button class="operate-table-action" type="button" data-open-transcript="' + esc(call.sessionId) + '">History</button></td></tr>'; }).join("") : '<tr><td colspan="6">Calls will create a session-derived contact row here.</td></tr>';
-    return '<div class="operate-contact-layout"><aside class="operate-filter-panel"><h2>Contact scope</h2><div><i class="is-good"></i><span>Session-derived callers</span><b>' + count(list.length) + '</b></div><div><i class="is-amber"></i><span>Handoff context</span><b>' + count(stats().escalated) + '</b></div><p>Holos only exposes the caller data returned by your call session APIs. Add a CRM connection when identity, consent, and lifecycle records are ready.</p><a href="/integrations" class="product-button product-button--quiet">Connect CRM</a></aside>' + panel("Caller sessions", '<div class="operate-table-wrap"><table class="operate-table"><thead><tr><th>Contact</th><th>Current state</th><th>Sessions</th><th>Last contact</th><th>Intent</th><th></th></tr></thead><tbody>' + rows + "</tbody></table></div>") + "</div>";
-  }
-  function renderChat() {
-    var current = state.transcript && state.transcript.sessionId ? state.calls.filter(function (call) { return call.sessionId === state.transcript.sessionId; })[0] : state.calls[0];
-    var transcript = current && state.transcript && state.transcript.sessionId === current.sessionId ? state.transcript.entries : null;
-    var body = transcript && transcript.length ? transcript.map(function (entry) { return '<article class="operate-turn is-' + esc(String(entry.speaker || "agent").toLowerCase()) + '"><span>' + esc(entry.speaker || "Agent") + '</span><p>' + esc(entry.redactedText || entry.text || "") + "</p></article>"; }).join("") : '<div class="operate-chat-placeholder"><i data-lucide="messages-square"></i><p>Select a session to retrieve its stored, redacted transcript.</p></div>';
-    var sessions = state.calls.slice(0, 7).map(function (call) { return '<button type="button" class="operate-session-item' + (current && call.sessionId === current.sessionId ? " is-selected" : "") + '" data-open-transcript="' + esc(call.sessionId) + '"><strong>' + esc(call.callerPhoneNumber || "Unknown caller") + '</strong><span>' + esc(human(call.currentIntent)) + '</span><small>' + esc(moment(call.startedAt)) + "</small></button>"; }).join("") || '<p class="operate-muted-copy">No sessions are available.</p>';
-    return '<div class="operate-chat-layout"><aside class="operate-session-list"><header><h2>Sessions</h2><span><i class="product-status-dot"></i> ' + count(state.calls.length) + '</span></header>' + sessions + '</aside><section class="operate-transcript-panel"><header><div><h2>' + esc(current ? (current.callerPhoneNumber || "Session") : "Transcript") + '</h2><span>' + esc(current ? human(current.currentIntent) : "Choose a session") + '</span></div>' + (current ? chip(current.status || "Unknown", current.status === "ESCALATED" ? "danger" : "good") : "") + '</header><div class="operate-transcript-body">' + body + '</div></section><aside class="operate-session-facts"><h2>Session</h2><dl><div><dt>Intent</dt><dd>' + esc(current ? human(current.currentIntent) : "—") + '</dd></div><div><dt>Status</dt><dd>' + esc(current ? current.status : "—") + '</dd></div><div><dt>Handoff</dt><dd>' + esc(current && current.escalationRequired ? "Required" : "Not required") + '</dd></div><div><dt>Duration</dt><dd>' + esc(current ? duration(current.durationSeconds) : "—") + '</dd></div></dl><p>Transcript redaction is applied by the service before content is displayed here.</p></aside></div>';
-  }
-  function renderFolders() {
-    var groups = {}, intents;
-    state.calls.forEach(function (call) { var key = human(call.currentIntent); groups[key] = (groups[key] || 0) + 1; });
-    intents = Object.keys(groups).map(function (key) { return { name: key, count: groups[key] }; });
-    var folders = [["Live intent inventory", intents], ["Campaign operations", state.campaigns.map(function (item) { return { name: item.name, count: item.status }; })], ["Workflow requests", state.requests.slice(0, 5).map(function (item) { return { name: human(item.workflowKey || "Request"), count: item.externalReference || "Open" }; })]];
-    var tree = folders.map(function (folder, index) { var items = folder[1]; return '<section class="operate-folder' + (index === 0 ? " is-selected" : "") + '"><div><i data-lucide="folder"></i><strong>' + esc(folder[0]) + '</strong><b>' + count(items.length) + '</b></div><ul>' + (items.length ? items.map(function (item) { return '<li><i data-lucide="git-branch"></i><span>' + esc(item.name) + '</span><small>' + esc(item.count) + "</small></li>"; }).join("") : "<li><span>No active records</span></li>") + "</ul></section>"; }).join("");
-    var cards = intents.slice(0, 6); if (!cards.length) cards = [{ name: "Agent workspace", count: "Create the first conversation-flow version in Agent Builder." }];
-    return '<div class="operate-folders-layout"><aside class="operate-folder-tree"><header><h2>Runtime inventory</h2><span>' + count(intents.length + state.campaigns.length + state.requests.length) + '</span></header>' + tree + '<a class="product-button product-button--quiet" href="/graph-editor.html">Open agent builder</a></aside><section class="operate-template-area"><header><div><h2>Versioned agent work</h2><p>Agent folders, templates, and published graphs are created and promoted in Agent Builder.</p></div><a class="product-button product-button--signal" href="/graph-editor.html"><i data-lucide="workflow"></i> Manage agents</a></header><div class="operate-template-grid">' + cards.map(function (item) { return '<article class="operate-template-card"><h3>' + esc(item.name) + '</h3><p>' + esc(typeof item.count === "number" ? count(item.count) + " current session" + (item.count === 1 ? "" : "s") : item.count) + '</p><a href="/graph-editor.html">Open in builder <i data-lucide="arrow-up-right"></i></a></article>'; }).join("") + "</div></section></div>";
-  }
-  function view() { return { analytics: renderAnalytics, alerting: renderAlerting, simulation: renderSimulation, qa: renderQa, contacts: renderContacts, chat: renderChat, folders: renderFolders }[state.active]; }
-  function render() {
-    var text = copy[state.active];
-    document.getElementById("operate-surface-id").textContent = text[0]; document.getElementById("operate-title").textContent = text[1]; document.getElementById("operate-description").textContent = text[2];
-    document.querySelectorAll(".operate-rail-link").forEach(function (button) { var active = button.dataset.surface === state.active; button.classList.toggle("is-active", active); button.toggleAttribute("aria-current", active); });
-    document.querySelectorAll("[data-state]").forEach(function (button) { button.setAttribute("aria-selected", button.dataset.state === state.preview ? "true" : "false"); });
-    surface.dataset.surface = state.active; surface.dataset.state = state.loading ? "loading" : state.preview;
-    if (state.loading || state.preview === "loading") surface.innerHTML = skeleton();
-    else if (!state.tenantId) surface.innerHTML = empty("Choose a workspace to begin.", "Operations becomes available when your sign-in, a query parameter, or a workspace id provides tenant context.");
-    else if (state.preview === "empty") surface.innerHTML = empty("No records in this view yet.", "This view is ready for the first session, campaign, or quality result returned for the workspace.");
-    else if (state.preview === "error" || state.error) surface.innerHTML = empty("This operational view could not load.", state.error || "Refresh the workspace data. If this continues, verify access to the selected workspace.", '<button class="product-button product-button--quiet" type="button" data-retry><i data-lucide="refresh-cw"></i> Retry</button>');
-    else surface.innerHTML = view()();
-    window.lucide && window.lucide.createIcons({ nodes: [surface] });
-  }
-  function updateCounts() { var alerts = stats().escalated + state.flagged.length, values = { "rail-call-count": state.calls.length, "rail-alert-count": alerts, "rail-test-count": state.flagged.length, "rail-qa-count": state.flagged.length, "rail-contact-count": contacts().length, "rail-chat-count": state.calls.length, "rail-folder-count": Math.max(state.campaigns.length, state.requests.length) }; Object.keys(values).forEach(function (id) { document.getElementById(id).textContent = count(values[id]); }); }
-  function setStatus(label, tone) { var element = document.getElementById("operate-context-status"); element.className = "operate-context-status" + (tone ? " is-" + tone : ""); element.innerHTML = "<i></i>" + esc(label); }
-  function openTranscript(id) { if (!id) return; state.active = "chat"; state.transcript = { sessionId: id, entries: [] }; render(); api("/calls/" + encodeURIComponent(id) + "/transcript").then(function (result) { state.transcript = { sessionId: id, entries: result && result.entries ? result.entries : [] }; state.error = ""; render(); }).catch(function (error) { state.error = error.message; render(); }); }
-  function refresh() {
+  function simulation() { var query = state.filters.query.toLowerCase(), runs = state.simulationRuns.filter(function (run) { return !query || [run.runId, run.status, run.agentId, run.candidateVersionId].join(' ').toLowerCase().indexOf(query) >= 0; }), caseNames = {}; state.simulationCases.forEach(function (testCase) { caseNames[testCase.testCaseId] = testCase.name; }); var results = state.simulationResults.filter(function (result) { return !query || [result.resultId, result.testCaseId, caseNames[result.testCaseId], result.failureReason, result.actualStatus].join(' ').toLowerCase().indexOf(query) >= 0; }), failed = results.filter(function (result) { return !result.passed; }).length, regressions = results.filter(function (result) { return result.regression; }).length, runRows = runs.length ? runs.map(function (run) { return '<tr class="operate-row-detail" tabindex="0" data-detail-type="simulation-run" data-detail-id="' + esc(run.runId) + '"><td><strong>' + esc(run.runId) + '</strong><small>' + esc(moment(run.startedAt)) + '</small></td><td>' + chip(human(run.status), run.status === 'COMPLETED' ? 'good' : 'amber') + '</td><td>' + count(run.passedCases) + ' / ' + count(run.totalCases) + '</td><td>' + count(run.failedCases) + '</td><td><button type="button" class="operate-table-action" data-detail-type="simulation-run" data-detail-id="' + esc(run.runId) + '">Details</button></td></tr>'; }).join('') : '<tr><td colspan="5">No persisted simulation runs.</td></tr>', resultRows = results.length ? results.map(function (result) { return '<tr class="operate-row-detail" tabindex="0" data-detail-type="simulation" data-detail-id="' + esc(result.resultId) + '"><td><strong>' + esc(caseNames[result.testCaseId] || result.testCaseId) + '</strong><small>' + esc(result.resultId) + '</small></td><td>' + chip(result.passed ? 'Passed' : 'Failed', result.passed ? 'good' : 'danger') + '</td><td>' + (result.regression ? chip('Regression', 'danger') : chip('No regression', 'good')) + '</td><td>' + esc(duration(Number(result.durationMs || 0) / 1000)) + '</td><td><button type="button" class="operate-table-action" data-detail-type="simulation" data-detail-id="' + esc(result.resultId) + '">Replay details</button></td></tr>'; }).join('') : '<tr><td colspan="5">No results for the latest run.</td></tr>'; return toolbar() + '<div class="operate-qa-summary"><div><span>Personas</span><strong>' + count(state.simulationPersonas.length) + '</strong></div><div><span>Test cases</span><strong>' + count(state.simulationCases.length) + '</strong></div><div><span>Latest failures</span><strong class="is-coral">' + count(failed) + '</strong></div><div><span>Regressions</span><strong class="is-coral">' + count(regressions) + '</strong><small>Candidate versus baseline.</small></div></div><div class="operate-grid">' + panel('Run history', '<div class="operate-table-wrap"><table class="operate-table"><thead><tr><th>Run</th><th>Status</th><th>Passed</th><th>Failed</th><th></th></tr></thead><tbody>' + runRows + '</tbody></table></div>') + panel('Latest run results', '<div class="operate-run-head"><span>Every cell is a persisted synthetic conversation.</span><b>' + count(results.length) + ' results</b></div><div class="operate-run-grid">' + (results.length ? results.map(function (result, index) { var stateLabel = result.passed ? 'PASS' : 'FAIL'; return '<button type="button" class="operate-run-cell' + (result.passed ? ' is-passed' : ' is-failed') + '" data-detail-type="simulation" data-detail-id="' + esc(result.resultId) + '" aria-label="Open ' + esc(result.passed ? 'passed' : 'failed') + ' simulation result"><span class="operate-run-cell-id">#' + String(index + 1).padStart(2, '0') + '</span><span class="operate-run-cell-state">' + stateLabel + '</span></button>'; }).join('') : '<span class="operate-run-empty">No simulation results.</span>') + '</div><div class="operate-table-wrap"><table class="operate-table"><thead><tr><th>Case</th><th>Verdict</th><th>Comparison</th><th>Duration</th><th></th></tr></thead><tbody>' + resultRows + '</tbody></table></div>') + '</div>'; }
+  function view() { return { analytics: analytics, alerting: alerting, simulation: simulation, qa: qa, contacts: contacts, chat: unified, folders: foldersView }[state.active]; }
+  function updateCounts() { var values = { 'rail-call-count': state.callsPage.totalElements, 'rail-alert-count': state.alerts.filter(function (e) { return e.status !== 'RESOLVED'; }).length, 'rail-test-count': state.simulationResults.length || state.simulationRuns.length, 'rail-qa-count': state.flagged.length, 'rail-contact-count': state.contacts.length, 'rail-chat-count': state.sms.length + state.whatsapp.length, 'rail-folder-count': state.campaigns.length + state.requests.length }; Object.keys(values).forEach(function (id) { document.getElementById(id).textContent = count(values[id]); }); }
+  function setStatus(label, tone) { var e = document.getElementById('operate-context-status'); e.className = 'operate-context-status' + (tone ? ' is-' + tone : ''); e.innerHTML = '<i></i>' + esc(label); }
+  function render() { var text = copy[state.active]; document.getElementById('operate-surface-id').textContent = text[0]; document.getElementById('operate-title').textContent = text[1]; document.getElementById('operate-description').textContent = text[2]; document.querySelectorAll('.operate-rail-link').forEach(function (b) { var active = b.dataset.surface === state.active; b.classList.toggle('is-active', active); b.toggleAttribute('aria-current', active); }); document.querySelectorAll('[data-state]').forEach(function (b) { b.setAttribute('aria-selected', b.dataset.state === state.preview ? 'true' : 'false'); }); surface.dataset.surface = state.active; surface.dataset.state = state.loading ? 'loading' : state.preview; if (state.loading || state.preview === 'loading') surface.innerHTML = skeleton(); else if (!state.tenantId) surface.innerHTML = empty('Choose a workspace to begin.', 'Operations needs a signed-in workspace or a workspace id.'); else if (state.preview === 'empty') surface.innerHTML = empty('No records in this view yet.', 'This view is ready for the first production record.'); else if (state.preview === 'error' || state.error) surface.innerHTML = empty('This operational view could not load.', state.error || 'Refresh the workspace data.', '<button class="product-button product-button--quiet" type="button" data-retry>Retry</button>'); else surface.innerHTML = view()(); window.lucide && window.lucide.createIcons({ nodes: [surface] }); }
+  function campaignSummaries() { return Promise.all(state.campaigns.map(function (c) { return optional('/campaigns/' + encodeURIComponent(c.id) + '/summary', null).then(function (s) { if (s) state.campaignSummaries[c.id] = s; }); })); }
+  function refresh(page) {
     if (!state.tenantId) return;
-    state.loading = true; state.error = ""; setStatus("Refreshing workspace", "loading"); render();
-    Promise.all([api("/calls?page=0&size=50"), api("/qa/portfolio?threshold=70").catch(function () { return null; }), api("/qa/portfolio/flagged?threshold=70").catch(function () { return []; }), api("/campaigns").catch(function () { return []; }), api("/billing/invoices").catch(function () { return []; }), api("/profile").catch(function () { return null; }), api("/billing/account").catch(function () { return null; })])
-      .then(function (result) { state.calls = (result[0] && result[0].content) || []; state.qa = result[1]; state.flagged = result[2] || []; state.campaigns = result[3] || []; state.invoices = result[4] || []; state.profile = result[5]; state.billing = result[6]; var path = state.profile && industryPaths[state.profile.industry]; return path ? api("/" + path + "/requests").catch(function () { return []; }) : []; })
-      .then(function (requests) { state.requests = requests || []; state.loading = false; setStatus("Live workspace data", "good"); updateCounts(); render(); })
-      .catch(function (error) { state.loading = false; state.error = error.message; setStatus("Could not refresh workspace", "danger"); render(); });
+    if (page != null) state.callsPage.page = Math.max(0, Number(page));
+    state.loading = true;
+    state.error = '';
+    setStatus('Refreshing workspace', 'loading');
+    render();
+    Promise.all([
+      request('/calls?' + callQuery()),
+      request('/analytics/summary?' + summaryQuery(false)),
+      request('/analytics/summary?' + summaryQuery(true)).catch(function () { return null; }),
+      optional('/qa/portfolio?threshold=70', null),
+      optional('/qa/portfolio/flagged?threshold=70', []),
+      optional('/qa/rubrics', []),
+      optional('/alerting/events', []),
+      optional('/alerting/rules', []),
+      optional('/contacts', []),
+      optional('/crm/connection', null),
+      optional('/campaigns', []),
+      optional('/billing/invoices', []),
+      optional('/billing/payments', []),
+      optional('/sms/deliveries', []),
+      optional('/whatsapp/deliveries', []),
+      optional('/webhooks', []),
+      optional('/webhooks/deliveries', []),
+      optional('/profile', null),
+      optional('/simulation/personas', []),
+      optional('/simulation/test-cases', []),
+      optional('/simulation/runs', [])
+    ]).then(function (r) {
+      state.callsPage = r[0] || state.callsPage;
+      state.summary = r[1];
+      state.priorSummary = r[2];
+      state.qa = r[3];
+      state.flagged = r[4] || [];
+      state.rubrics = r[5] || [];
+      state.alerts = r[6] || [];
+      state.rules = r[7] || [];
+      state.contacts = r[8] || [];
+      state.crm = r[9];
+      state.campaigns = r[10] || [];
+      state.invoices = r[11] || [];
+      state.payments = r[12] || [];
+      state.sms = r[13] || [];
+      state.whatsapp = r[14] || [];
+      state.webhooks = r[15] || [];
+      state.webhookDeliveries = r[16] || [];
+      state.profile = r[17];
+      state.simulationPersonas = r[18] || [];
+      state.simulationCases = r[19] || [];
+      state.simulationRuns = r[20] || [];
+      var p = state.profile && industryPaths[state.profile.industry];
+      var latestRun = state.simulationRuns[0];
+      return Promise.all([
+        p ? optional('/' + p + '/requests', []) : Promise.resolve([]),
+        campaignSummaries(),
+        latestRun ? optional('/simulation/runs/' + encodeURIComponent(latestRun.runId) + '/results', []) : Promise.resolve([]),
+        latestRun ? optional('/simulation/runs/' + encodeURIComponent(latestRun.runId) + '/regression', null) : Promise.resolve(null)
+      ]);
+    }).then(function (r) {
+      state.requests = r[0] || [];
+      state.simulationResults = r[2] || [];
+      state.simulationRegression = r[3];
+      state.loading = false;
+      setStatus('Live workspace data · auto-refresh 30s', 'good');
+      updateCounts();
+      render();
+    }).catch(function (error) {
+      state.loading = false;
+      state.error = error.message;
+      setStatus('Could not refresh workspace', 'danger');
+      render();
+    });
   }
-  function load(tenantId) { state.tenantId = String(tenantId || "").trim(); if (!state.tenantId) return render(); try { localStorage.setItem("holos-tenant", state.tenantId); } catch (ignore) {} refresh(); }
-
-  document.querySelectorAll("[data-surface]").forEach(function (button) { button.addEventListener("click", function () { state.active = button.dataset.surface; state.preview = "populated"; render(); }); });
-  document.querySelectorAll("[data-state]").forEach(function (button) { button.addEventListener("click", function () { state.preview = button.dataset.state; render(); }); });
-  document.getElementById("load-workspace").addEventListener("click", function () { load(input.value); });
-  document.getElementById("refresh").addEventListener("click", refresh);
-  input.addEventListener("keydown", function (event) { if (event.key === "Enter") { event.preventDefault(); load(input.value); } });
-  surface.addEventListener("click", function (event) { var transcript = event.target.closest("[data-open-transcript]"); var acknowledgment = event.target.closest("[data-acknowledge]"); if (transcript) openTranscript(transcript.dataset.openTranscript); else if (acknowledgment) { state.acknowledged[acknowledgment.dataset.acknowledge] = true; render(); } else if (event.target.closest("[data-retry]")) { state.preview = "populated"; refresh(); } });
-  window.holosResolveWorkspace({ input: input, load: load });
-  render();
+  function load(tenantId) { state.tenantId = String(tenantId || '').trim(); state.callsPage.page = 0; if (!state.tenantId) return render(); try { localStorage.setItem('holos-tenant', state.tenantId); } catch (ignore) {} refresh(0); }
+  function openTranscript(id) { if (!id) return; state.active = 'chat'; state.transcript = { sessionId: id, entries: [], query: '' }; state.usage = null; render(); Promise.all([request('/calls/' + encodeURIComponent(id) + '/transcript'), optional('/calls/' + encodeURIComponent(id) + '/usage', null)]).then(function (r) { state.transcript.entries = (r[0] && r[0].entries) || []; state.usage = r[1]; render(); }).catch(function (error) { state.error = error.message; render(); }); }
+  function exportCalls() { var p = new URLSearchParams(callQuery(0)); p.delete('page'); p.delete('size'); window.location.assign(path('/calls/export?' + p.toString())); }
+  function exportQa() { var chosen = state.flagged.filter(function (r) { return state.selectedQa[r.resultId]; }); if (!chosen.length) return; var rows = ['result_id,session_id,overall_score,weakest_criterion,evaluated_at'].concat(chosen.map(function (r) { return [r.resultId, r.sessionId, r.overallScore, weakest(r), r.evaluatedAt].map(function (v) { return '"' + String(v == null ? '' : v).replace(/"/g, '""') + '"'; }).join(','); })); var link = document.createElement('a'); link.href = URL.createObjectURL(new Blob([rows.join('\n')], { type: 'text/csv' })); link.download = 'holos-qa-review.csv'; link.click(); URL.revokeObjectURL(link.href); }
+  document.querySelectorAll('[data-surface]').forEach(function (b) { b.addEventListener('click', function () { state.active = b.dataset.surface; state.preview = 'populated'; render(); }); }); document.querySelectorAll('[data-state]').forEach(function (b) { b.addEventListener('click', function () { state.preview = b.dataset.state; render(); }); }); document.getElementById('load-workspace').addEventListener('click', function () { load(input.value); }); document.getElementById('refresh').addEventListener('click', function () { refresh(); }); input.addEventListener('keydown', function (e) { if (e.key === 'Enter') { e.preventDefault(); load(input.value); } });
+  surface.addEventListener('submit', function (e) { if (!e.target.matches('[data-operations-filters]')) return; e.preventDefault(); var f = new FormData(e.target); ['range', 'from', 'to', 'query', 'status', 'agentVersionId'].forEach(function (key) { state.filters[key] = String(f.get(key) || ''); }); state.callsPage.page = 0; refresh(0); }); surface.addEventListener('input', function (e) { if (!e.target.matches('[data-transcript-search]') || !state.transcript) return; state.transcript.query = e.target.value; render(); }); surface.addEventListener('change', function (e) { if (!e.target.matches('[data-qa-select]')) return; state.selectedQa[e.target.dataset.qaSelect] = e.target.checked; render(); }); surface.addEventListener('click', function (e) { var t = e.target.closest('[data-open-transcript], [data-page], [data-export-calls], [data-export-qa], [data-alert-action], [data-retry]'); if (!t) return; if (t.dataset.openTranscript) openTranscript(t.dataset.openTranscript); else if (t.dataset.page !== undefined) refresh(t.dataset.page); else if (t.hasAttribute('data-export-calls')) exportCalls(); else if (t.hasAttribute('data-export-qa')) exportQa(); else if (t.dataset.alertAction) request('/alerting/events/' + encodeURIComponent(t.dataset.alertId) + '/' + t.dataset.alertAction, { method: 'POST' }).then(function () { refresh(); }).catch(function (error) { state.error = error.message; render(); }); else if (t.hasAttribute('data-retry')) { state.preview = 'populated'; refresh(); } });
+  surface.addEventListener('click', function (e) {
+    if (e.target.closest('[data-qa-select], [data-open-transcript], [data-page], [data-export-calls], [data-export-qa], [data-alert-action], [data-retry]')) return;
+    var detail = e.target.closest('[data-detail-type][data-detail-id]');
+    if (detail) showDetail(detail.dataset.detailType, detail.dataset.detailId);
+  });
+  surface.addEventListener('keydown', function (e) {
+    if (e.key !== 'Enter' && e.key !== ' ') return;
+    var row = e.target.closest('.operate-row-detail[data-detail-type][data-detail-id]');
+    if (!row || e.target !== row) return;
+    e.preventDefault();
+    showDetail(row.dataset.detailType, row.dataset.detailId);
+  });
+  var detailDialog = document.getElementById('operate-detail-dialog');
+  detailDialog.addEventListener('click', function (e) { if (e.target === detailDialog && detailDialog.close) detailDialog.close(); });
+  detailDialog.querySelector('[data-close-detail]').addEventListener('click', function () { if (detailDialog.close) detailDialog.close(); else detailDialog.removeAttribute('open'); });
+  window.holosResolveWorkspace({ input: input, load: load }); setInterval(function () { if (state.tenantId && !state.loading) refresh(); }, 30000); render();
 })();

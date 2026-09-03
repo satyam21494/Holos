@@ -2,6 +2,8 @@ package com.holos.sessions;
 
 import jakarta.persistence.EntityNotFoundException;
 import java.util.List;
+import java.time.Instant;
+import com.holos.domain.CallIntent;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
 import org.springframework.stereotype.Service;
@@ -34,6 +36,24 @@ public class CallHistoryService {
         return status == null
                 ? repository.findByTenantIdOrderByStartedAtDesc(tenantId, pageable)
                 : repository.findByTenantIdAndStatusOrderByStartedAtDesc(tenantId, status, pageable);
+    }
+
+    public Page<CallSessionRecord> search(
+            String tenantId, CallSessionStatus status, CallIntent intent, String agentVersionId,
+            Instant from, Instant to, String query, Pageable pageable
+    ) {
+        return repository.search(tenantId, status, intent, blankToNull(agentVersionId), from, to, blankToNull(query), pageable);
+    }
+
+    public List<CallSessionRecord> searchAll(
+            String tenantId, CallSessionStatus status, CallIntent intent, String agentVersionId,
+            Instant from, Instant to, String query
+    ) {
+        return repository.searchAll(tenantId, status, intent, blankToNull(agentVersionId), from, to, blankToNull(query));
+    }
+
+    private String blankToNull(String value) {
+        return value == null || value.isBlank() ? null : value.trim();
     }
 
     /**

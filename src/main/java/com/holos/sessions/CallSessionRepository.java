@@ -37,6 +37,48 @@ public interface CallSessionRepository extends JpaRepository<CallSessionRecord, 
     Page<CallSessionRecord> findByTenantIdAndStatusOrderByStartedAtDesc(
             String tenantId, CallSessionStatus status, Pageable pageable);
 
+    /**
+     * The operations console needs to browse the durable history without turning a 10,000-call
+     * workspace into a client-side sample. Query fields are optional, but every predicate stays
+     * tenant-scoped and is executed before pagination.
+     */
+    @Query("select session from CallSessionRecord session where session.tenantId = :tenantId "
+            + "and (:status is null or session.status = :status) "
+            + "and (:intent is null or session.currentIntent = :intent) "
+            + "and (:agentVersionId is null or session.agentVersionId = :agentVersionId) "
+            + "and (:from is null or session.startedAt >= :from) "
+            + "and (:to is null or session.startedAt <= :to) "
+            + "and (:query is null or lower(session.sessionId) like lower(concat('%', :query, '%')) "
+            + "or lower(session.callerPhoneNumber) like lower(concat('%', :query, '%')) "
+            + "or lower(session.customerId) like lower(concat('%', :query, '%'))) ")
+    Page<CallSessionRecord> search(
+            @org.springframework.data.repository.query.Param("tenantId") String tenantId,
+            @org.springframework.data.repository.query.Param("status") CallSessionStatus status,
+            @org.springframework.data.repository.query.Param("intent") com.holos.domain.CallIntent intent,
+            @org.springframework.data.repository.query.Param("agentVersionId") String agentVersionId,
+            @org.springframework.data.repository.query.Param("from") Instant from,
+            @org.springframework.data.repository.query.Param("to") Instant to,
+            @org.springframework.data.repository.query.Param("query") String query,
+            Pageable pageable);
+
+    @Query("select session from CallSessionRecord session where session.tenantId = :tenantId "
+            + "and (:status is null or session.status = :status) "
+            + "and (:intent is null or session.currentIntent = :intent) "
+            + "and (:agentVersionId is null or session.agentVersionId = :agentVersionId) "
+            + "and (:from is null or session.startedAt >= :from) "
+            + "and (:to is null or session.startedAt <= :to) "
+            + "and (:query is null or lower(session.sessionId) like lower(concat('%', :query, '%')) "
+            + "or lower(session.callerPhoneNumber) like lower(concat('%', :query, '%')) "
+            + "or lower(session.customerId) like lower(concat('%', :query, '%'))) order by session.startedAt desc")
+    List<CallSessionRecord> searchAll(
+            @org.springframework.data.repository.query.Param("tenantId") String tenantId,
+            @org.springframework.data.repository.query.Param("status") CallSessionStatus status,
+            @org.springframework.data.repository.query.Param("intent") com.holos.domain.CallIntent intent,
+            @org.springframework.data.repository.query.Param("agentVersionId") String agentVersionId,
+            @org.springframework.data.repository.query.Param("from") Instant from,
+            @org.springframework.data.repository.query.Param("to") Instant to,
+            @org.springframework.data.repository.query.Param("query") String query);
+
     List<CallSessionRecord> findByTenantIdAndStartedAtBetweenOrderByStartedAtAsc(
             String tenantId, Instant from, Instant to);
 

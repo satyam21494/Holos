@@ -1,9 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
-  Background,
-  Controls,
-  MiniMap,
-  ReactFlow,
   ReactFlowProvider,
   addEdge,
   applyEdgeChanges,
@@ -16,19 +12,6 @@ import {
   type NodeChange,
 } from "@xyflow/react";
 import { AnimatePresence } from "framer-motion";
-import {
-  AudioLines,
-  FileInput,
-  FlaskConical,
-  Keyboard,
-  Maximize2,
-  MoreHorizontal,
-  PanelLeftClose,
-  PanelLeftOpen,
-  Plus,
-  Sparkles,
-  WandSparkles,
-} from "lucide-react";
 import {
   ApiError,
   createCustomTool,
@@ -50,21 +33,17 @@ import {
   type AgentVersionStatus,
   type CustomToolCreateRequest,
   type DataRetentionPolicy,
-  type EdgeCondition,
   type ModelCatalogEntryDto,
   type PiiHandling,
   type ToolCatalogDto,
   type WhoSpeaksFirst,
   type WorkflowPhase,
 } from "./api";
-import { PhaseNode, type PhaseNodeData } from "./PhaseNode";
-import { edgeLabel, layoutGraph, toFlowNode, toGraphDto } from "./graphMapping";
-import { EdgeInspector } from "./EdgeInspector";
+import type { PhaseNodeData } from "./PhaseNode";
+import { layoutGraph, toFlowNode, toGraphDto } from "./graphMapping";
 import { TriggerBar } from "./TriggerBar";
-import { PHASE_META } from "./phaseMeta";
 import { EXAMPLE_GRAPH } from "./exampleGraph";
 import { AgentSidebar, type DynamicVariableRow } from "./AgentSidebar";
-import { NodeInspector } from "./NodeInspector";
 import { TestPanel } from "./TestPanel";
 import { SimulationPanel } from "./SimulationPanel";
 import { StatusToast, type Status } from "./StatusToast";
@@ -72,10 +51,12 @@ import { OnboardingOverlay } from "./OnboardingOverlay";
 import { ShortcutsModal } from "./ShortcutsModal";
 import { VibeStudioPanel } from "./VibeStudioPanel";
 import type { AutosaveStatus } from "./costEstimate";
+import { BuilderWorkbench, type WorkbenchTab } from "./BuilderWorkbench";
+import { graphSnapshot, parseSnapshot, validateGraph } from "./builderModel";
+import { CANVAS_FIT_OPTIONS } from "./canvasViewport";
 
 const ONBOARDING_KEY = "holos-graph-editor-onboarded";
 const SIDEBAR_STORAGE_KEY = "holos-graph-editor-sidebar-collapsed";
-const NODE_TYPES = { phaseNode: PhaseNode };
 const DEFAULT_PHASE: WorkflowPhase = "INTAKE";
 
 let nextNodeSeq = 1;
@@ -91,14 +72,9 @@ let nextNodeSeq = 1;
 function GraphEditorAppInner() {
   const [nodes, setNodes] = useState<Node[]>([]);
   const [edges, setEdges] = useState<Edge[]>([]);
-  // Which node's inspector is open — deliberately its own state, not driven by XyFlow's native
-  // Node.selected. XyFlow treats any click outside the pane (a toolbar button, for instance) as
-  // a deselect that fires right after React re-renders, so a node marked `selected: true` by
-  // addNode() got silently unselected the instant that click's native event bubbled to
-  // document — confirmed live, not a hypothetical. See PhaseNodeData.isOpen's own comment.
+  // Workbench selection is kept outside XyFlow so toolbar and properties interactions do not
+  // clear it while the user edits the selected contract.
   const [inspectorNodeId, setInspectorNodeId] = useState<string | null>(null);
-  // Same reasoning as inspectorNodeId: XyFlow's own selection is cleared by any click outside the
-  // pane, so which edge is being edited needs state a toolbar click cannot wipe.
   const [inspectorEdgeId, setInspectorEdgeId] = useState<string | null>(null);
 
   const [tenantId, setTenantId] = useState("");
@@ -168,6 +144,7 @@ function GraphEditorAppInner() {
   const [showTestPanel, setShowTestPanel] = useState(false);
   const [showSimulationPanel, setShowSimulationPanel] = useState(false);
   const [showVibeStudio, setShowVibeStudio] = useState(false);
+  const [workbenchTab, setWorkbenchTab] = useState<WorkbenchTab>("draw");
   const [showOnboarding, setShowOnboarding] = useState(
     () => typeof window !== "undefined" && window.localStorage.getItem(ONBOARDING_KEY) !== "1",
   );
@@ -175,25 +152,47 @@ function GraphEditorAppInner() {
   const [status, setStatus] = useState<Status>({ kind: "idle", message: "" });
 
   const { fitView } = useReactFlow();
-  const canvasRef = useRef<HTMLDivElement | null>(null);
+  const graphHistory = useRef<{
+    initialized: boolean;
+    current: string;
+    past: string[];
+    future: string[];
+    restoring: boolean;
+  }>({ initialized: false, current: "", past: [], future: [], restoring: false });
+  const currentGraphSnapshot = useMemo(() => graphSnapshot(nodes, edges), [nodes, edges]);
+
+  useEffect(() => {
+    const history = graphHistory.current;
+    if (!history.initialized) {
+      history.initialized = true;
+      history.current = currentGraphSnapshot;
+      return;
+    }
+    if (history.restoring) {
+      history.restoring = false;
+      history.current = currentGraphSnapshot;
+      return;
+    }
+    if (history.current !== currentGraphSnapshot) {
+      history.past = [...history.past.slice(-39), history.current];
+      history.future = [];
+      history.current = currentGraphSnapshot;
+    }
+  }, [currentGraphSnapshot]);
 
   useEffect(() => {
     window.localStorage.setItem(SIDEBAR_STORAGE_KEY, sidebarCollapsed ? "1" : "0");
   }, [sidebarCollapsed]);
 
+  const toggleSidebar = useCallback(() => {
+    setSidebarCollapsed((current) => !current);
+    window.requestAnimationFrame(() => document.getElementById("agent-configuration-toggle")?.focus());
+  }, []);
+
   const selectedAgent = useMemo(() => agents.find((a) => a.agentId === agentId), [agents, agentId]);
   const selectedVersion = useMemo(
     () => versions.find((v) => v.versionId === versionId),
     [versions, versionId],
-  );
-  const inspectorNode = useMemo(() => nodes.find((n) => n.id === inspectorNodeId) ?? null, [nodes, inspectorNodeId]);
-  const inspectorEdge = useMemo(() => edges.find((e) => e.id === inspectorEdgeId) ?? null, [edges, inspectorEdgeId]);
-  // The array actually handed to <ReactFlow>: isOpen is a render-time projection, not part of
-  // the canonical node data saved to the server (handleSaveAsNewVersion reads phase/workflowKey
-  // off the un-projected `nodes` state directly).
-  const canvasNodes = useMemo(
-    () => nodes.map((node) => ({ ...node, data: { ...node.data, isOpen: node.id === inspectorNodeId } })),
-    [nodes, inspectorNodeId],
   );
 
   const behaviorConfigDto = useCallback(
@@ -254,6 +253,46 @@ function GraphEditorAppInner() {
     dismissOnboarding();
   }, [dismissOnboarding]);
 
+  const resetGraphHistory = useCallback(() => {
+    graphHistory.current = { initialized: false, current: "", past: [], future: [], restoring: false };
+  }, []);
+
+  const undoGraphChange = useCallback(() => {
+    const history = graphHistory.current;
+    const previous = history.past.pop();
+    if (!previous) {
+      setStatus({ kind: "idle", message: "Nothing to undo yet." });
+      return;
+    }
+    history.future.unshift(history.current);
+    history.current = previous;
+    history.restoring = true;
+    const restored = parseSnapshot(previous);
+    setNodes(restored.nodes);
+    setEdges(restored.edges);
+    setInspectorNodeId(null);
+    setInspectorEdgeId(null);
+    setStatus({ kind: "success", message: "Undid the last graph change." });
+  }, []);
+
+  const redoGraphChange = useCallback(() => {
+    const history = graphHistory.current;
+    const next = history.future.shift();
+    if (!next) {
+      setStatus({ kind: "idle", message: "Nothing to redo yet." });
+      return;
+    }
+    history.past.push(history.current);
+    history.current = next;
+    history.restoring = true;
+    const restored = parseSnapshot(next);
+    setNodes(restored.nodes);
+    setEdges(restored.edges);
+    setInspectorNodeId(null);
+    setInspectorEdgeId(null);
+    setStatus({ kind: "success", message: "Redid the graph change." });
+  }, []);
+
   const onNodesChange = useCallback(
     (changes: NodeChange[]) => setNodes((current) => applyNodeChanges(changes, current)),
     [],
@@ -270,64 +309,14 @@ function GraphEditorAppInner() {
     [],
   );
 
-  const onEdgeClick = useCallback((_: unknown, edge: Edge) => {
-    setInspectorEdgeId(edge.id);
-    setInspectorNodeId(null);
-  }, []);
-
-  const updateInspectorEdgeCondition = useCallback(
-    (next: EdgeCondition | "") => {
-      const when = next === "" ? null : next;
-      setEdges((current) =>
-        current.map((edge) =>
-          edge.id === inspectorEdgeId
-            ? { ...edge, data: { ...edge.data, when }, label: edgeLabel(when) }
-            : edge,
-        ),
-      );
-    },
-    [inspectorEdgeId],
-  );
-
-  const deleteInspectorEdge = useCallback(() => {
-    if (!inspectorEdgeId) return;
-    setEdges((current) => current.filter((edge) => edge.id !== inspectorEdgeId));
-    setInspectorEdgeId(null);
-  }, [inspectorEdgeId]);
   const addNode = useCallback(() => {
     const id = `node-${nextNodeSeq++}`;
     const index = nodes.length;
     const node = toFlowNode(id, { x: 40 + 260 * index, y: 80 }, { phase: DEFAULT_PHASE, workflowKey: "" });
     setNodes((current) => [...current, node]);
     setInspectorNodeId(id);
+    setInspectorEdgeId(null);
   }, [nodes.length]);
-
-  const onNodeClick = useCallback((_: unknown, node: Node) => {
-    setInspectorNodeId(node.id);
-    setInspectorEdgeId(null);
-  }, []);
-  const onPaneClick = useCallback(() => {
-    setInspectorNodeId(null);
-    setInspectorEdgeId(null);
-  }, []);
-
-  const updateInspectorNodeData = useCallback(
-    (next: PhaseNodeData) => {
-      setNodes((current) =>
-        current.map((node) => (node.id === inspectorNodeId ? { ...node, data: next } : node)),
-      );
-    },
-    [inspectorNodeId],
-  );
-
-  const deleteInspectorNode = useCallback(() => {
-    if (!inspectorNodeId) {
-      return;
-    }
-    setNodes((current) => current.filter((node) => node.id !== inspectorNodeId));
-    setEdges((current) => current.filter((edge) => edge.source !== inspectorNodeId && edge.target !== inspectorNodeId));
-    setInspectorNodeId(null);
-  }, [inspectorNodeId]);
 
   const addToolNode = useCallback((tool: ToolCatalogDto) => {
     const baseId = `tool-${tool.toolName.replace(/[^a-zA-Z0-9-_]/g, "-")}`;
@@ -347,14 +336,13 @@ function GraphEditorAppInner() {
       }),
     ]);
     setInspectorNodeId(id);
+    setInspectorEdgeId(null);
     setStatus({ kind: "success", message: `${tool.toolName} added as a governed tool node.` });
   }, [nodes]);
 
-  const closeInspector = useCallback(() => setInspectorNodeId(null), []);
-
   const tidyLayout = useCallback(() => {
     setNodes((current) => current.map((node, index) => ({ ...node, position: { x: 40 + 260 * index, y: 80 } })));
-    window.requestAnimationFrame(() => fitView({ duration: 300 }));
+    window.requestAnimationFrame(() => fitView({ ...CANVAS_FIT_OPTIONS, duration: 300 }));
   }, [fitView]);
 
   const handleListAgents = useCallback(async () => {
@@ -470,6 +458,7 @@ function GraphEditorAppInner() {
 
   const hydrateVersion = useCallback((version: AgentVersionDto) => {
     autosaveArmed.current = false;
+    resetGraphHistory();
     setAgentType(version.agentType);
     setPromptText(version.promptText ?? "");
     if (version.agentType === "CONVERSATION_FLOW" && version.graph) {
@@ -515,7 +504,7 @@ function GraphEditorAppInner() {
     window.setTimeout(() => {
       autosaveArmed.current = true;
     }, 0);
-  }, [tools]);
+  }, [resetGraphHistory, tools]);
 
   const handleLoadVersion = useCallback(async () => {
     if (!versionId) {
@@ -546,6 +535,14 @@ function GraphEditorAppInner() {
     if (!tenantId.trim() || !agentId) {
       setStatus({ kind: "error", message: "Select (or create) an agent before saving." });
       return;
+    }
+    if (agentType === "CONVERSATION_FLOW") {
+      const blockers = validateGraph(nodes, edges, tools).filter((issue) => issue.severity === "error");
+      if (blockers.length > 0) {
+        setWorkbenchTab("review");
+        setStatus({ kind: "error", message: `Preflight blocked save: ${blockers[0].title}. ${blockers[0].detail}` });
+        return;
+      }
     }
     const graph = agentType === "CONVERSATION_FLOW" ? toGraphDto(nodes, edges) : null;
     setStatus({ kind: "busy", message: "Saving new draft version…" });
@@ -594,6 +591,7 @@ function GraphEditorAppInner() {
     agentId,
     nodes,
     edges,
+    tools,
     agentType,
     promptText,
     voiceId,
@@ -696,6 +694,13 @@ function GraphEditorAppInner() {
     if (!selectedVersion || selectedVersion.status !== "DRAFT") {
       return;
     }
+    if (agentType === "CONVERSATION_FLOW") {
+      const blockers = validateGraph(nodes, edges, tools).filter((issue) => issue.severity === "error");
+      if (blockers.length > 0) {
+        setAutosaveStatus("error");
+        return;
+      }
+    }
     setAutosaveStatus("pending");
     const handle = window.setTimeout(async () => {
       setAutosaveStatus("saving");
@@ -741,6 +746,7 @@ function GraphEditorAppInner() {
     piiHandling,
     dynamicVariables,
     toolBindings,
+    tools,
   ]);
 
   useEffect(() => {
@@ -756,26 +762,40 @@ function GraphEditorAppInner() {
       if (typing) {
         return;
       }
+      if ((event.metaKey || event.ctrlKey) && event.key.toLowerCase() === "z") {
+        event.preventDefault();
+        if (event.shiftKey) {
+          redoGraphChange();
+        } else {
+          undoGraphChange();
+        }
+        return;
+      }
+      if ((event.metaKey || event.ctrlKey) && event.key.toLowerCase() === "y") {
+        event.preventDefault();
+        redoGraphChange();
+        return;
+      }
       if (event.key === "?") {
         setShowShortcuts((current) => !current);
       } else if (event.key.toLowerCase() === "n") {
         addNode();
       } else if (event.key.toLowerCase() === "f") {
-        fitView({ duration: 300 });
+        fitView({ ...CANVAS_FIT_OPTIONS, duration: 300 });
       } else if (event.key.toLowerCase() === "t") {
         tidyLayout();
       }
     }
     window.addEventListener("keydown", onKeyDown);
     return () => window.removeEventListener("keydown", onKeyDown);
-  }, [addNode, fitView, tidyLayout, handleSaveAsNewVersion]);
+  }, [addNode, fitView, tidyLayout, handleSaveAsNewVersion, redoGraphChange, undoGraphChange]);
 
   return (
     <div className="graph-editor">
       <div className="graph-editor-shell">
         <AgentSidebar
           collapsed={sidebarCollapsed}
-          onToggleCollapsed={() => setSidebarCollapsed((c) => !c)}
+          onToggleCollapsed={toggleSidebar}
           tenantId={tenantId}
           onTenantIdChange={setTenantId}
           onListAgents={handleListAgents}
@@ -840,200 +860,69 @@ function GraphEditorAppInner() {
         />
 
         <div className="graph-editor-main">
-          <div className="graph-editor-toolbar" data-lg-toolbar="three-zone">
-            <div className="graph-editor-toolbar-leading" data-lg-toolbar-zone="leading">
-              <button
-                type="button"
-                className="graph-editor-toolbar-icon"
-                onClick={() => setSidebarCollapsed((current) => !current)}
-                aria-label={sidebarCollapsed ? "Expand agent configuration" : "Collapse agent configuration"}
-                aria-pressed={!sidebarCollapsed}
-                title={sidebarCollapsed ? "Expand agent configuration" : "Collapse agent configuration"}
-              >
-                {sidebarCollapsed ? <PanelLeftOpen aria-hidden="true" /> : <PanelLeftClose aria-hidden="true" />}
-              </button>
-              <div className="graph-editor-toolbar-title">
-                <strong>Agent builder</strong>
-                <span>{selectedAgent?.name ?? "Select an agent"}</span>
-              </div>
-            </div>
-
-            <div className="graph-editor-toolbar-center" data-lg-toolbar-zone="center" aria-label="Canvas commands">
-              <button className="toolbar-command toolbar-command--core" type="button" onClick={addNode} disabled={agentType !== "CONVERSATION_FLOW"}>
-                <Plus aria-hidden="true" /> <span>Add node</span>
-              </button>
-              <button className="toolbar-command toolbar-command--core" type="button" onClick={() => fitView({ duration: 300 })}>
-                <Maximize2 aria-hidden="true" /> <span>Fit view</span>
-              </button>
-              <button className="toolbar-command toolbar-command--core" type="button" onClick={tidyLayout} disabled={agentType !== "CONVERSATION_FLOW" || nodes.length === 0}>
-                <WandSparkles aria-hidden="true" /> <span>Tidy</span>
-              </button>
-              <button type="button" onClick={loadExample} className="toolbar-command toolbar-command--secondary" disabled={agentType !== "CONVERSATION_FLOW"}>
-                <FileInput aria-hidden="true" /> <span>Example</span>
-              </button>
-              <button
-                type="button"
-                className="toolbar-command toolbar-command--secondary"
-                onClick={() => setShowVibeStudio((current) => !current)}
-                disabled={!tenantId.trim() || !agentId}
-                title={!tenantId.trim() || !agentId ? "Select an agent first" : "Open Vibe Agent Studio"}
-              >
-                <Sparkles aria-hidden="true" /> <span>Vibe Studio</span>
-              </button>
-              <details className="graph-editor-toolbar-overflow" data-lg-popover>
-                <summary aria-label="More canvas commands" title="More canvas commands">
-                  <MoreHorizontal aria-hidden="true" />
-                </summary>
-                <div className="graph-editor-toolbar-menu" role="menu" aria-label="Canvas commands">
-                  <button role="menuitem" type="button" onClick={addNode} disabled={agentType !== "CONVERSATION_FLOW"}>
-                    <Plus aria-hidden="true" /> Add node
-                  </button>
-                  <button role="menuitem" type="button" onClick={() => fitView({ duration: 300 })}>
-                    <Maximize2 aria-hidden="true" /> Fit view
-                  </button>
-                  <button role="menuitem" type="button" onClick={tidyLayout} disabled={agentType !== "CONVERSATION_FLOW" || nodes.length === 0}>
-                    <WandSparkles aria-hidden="true" /> Tidy layout
-                  </button>
-                  <button role="menuitem" type="button" onClick={loadExample} disabled={agentType !== "CONVERSATION_FLOW"}>
-                    <FileInput aria-hidden="true" /> Load example
-                  </button>
-                  <button role="menuitem" type="button" onClick={() => setShowVibeStudio((current) => !current)} disabled={!tenantId.trim() || !agentId}>
-                    <Sparkles aria-hidden="true" /> Vibe Studio
-                  </button>
-                </div>
-              </details>
-            </div>
-
-            <div className="graph-editor-toolbar-trailing" data-lg-toolbar-zone="trailing">
-              <button
-                type="button"
-                className="graph-editor-toolbar-icon"
-                onClick={() => setShowShortcuts(true)}
-                aria-label="Keyboard shortcuts"
-                title="Keyboard shortcuts"
-              >
-                <Keyboard aria-hidden="true" />
-              </button>
-              <button
-                type="button"
-                onClick={() => setShowSimulationPanel(true)}
-                disabled={!agentId || !versionId || agentType !== "CONVERSATION_FLOW"}
-                title={!agentId || !versionId ? "Save a version first" : "Run persisted batch simulations"}
-              >
-                <FlaskConical aria-hidden="true" /> <span>Simulation</span>
-              </button>
-              <button
-                type="button"
-                className="graph-editor-toolbar-primary"
-                data-lg-button-role="primary"
-                data-lg-tint-priority="true"
-                onClick={() => setShowTestPanel(true)}
-                disabled={!agentId || !versionId}
-                title={!agentId || !versionId ? "Save a version first" : "Test this saved version"}
-              >
-                <AudioLines aria-hidden="true" /> <span>Test agent</span>
-              </button>
-            </div>
-          </div>
-
-          <TriggerBar tenantId={tenantId.trim()} agentId={agentId} />
-
-          <AnimatePresence initial={false}>
-            {showVibeStudio && tenantId.trim() && agentId && (
-              <VibeStudioPanel
-                tenantId={tenantId.trim()}
-                agentId={agentId}
-                baseVersionId={versionId}
-                availableTools={availableTools}
-                currentToolBindings={toolBindings}
-                onApplied={handleVibeApplied}
-                onStatus={setStatus}
-                onClose={() => setShowVibeStudio(false)}
-              />
-            )}
-          </AnimatePresence>
-
-          <div className="graph-editor-canvas" ref={canvasRef}>
-            {agentType === "SINGLE_PROMPT" ? (
-              <div className="prompt-editor-surface">
-                <span className="prompt-editor-kicker">SINGLE PROMPT AGENT</span>
-                <h2>Instructions preview</h2>
-                <p className="prompt-editor-description">
-                  This agent uses one governed instruction set. Tools, welcome behavior, and dynamic variables remain versioned alongside it.
-                </p>
-                <pre className="prompt-editor-preview">{promptText.trim() || "Start writing the agent's system instructions in the Prompt section."}</pre>
-                <div className="prompt-editor-footer">
-                  <span>{promptText.length.toLocaleString()} / 12,000 characters</span>
-                  <span>{toolBindings.length} tool{toolBindings.length === 1 ? "" : "s"} attached</span>
-                </div>
-              </div>
-            ) : (
-              <>
-                <ReactFlow
-                  nodes={canvasNodes}
-                  edges={edges}
-                  nodeTypes={NODE_TYPES}
-                  onNodesChange={onNodesChange}
-                  onEdgesChange={onEdgesChange}
-                  onConnect={onConnect}
-                  onNodeClick={onNodeClick}
-                  onEdgeClick={onEdgeClick}
-                  onPaneClick={onPaneClick}
-                  defaultEdgeOptions={{ style: { stroke: "var(--product-signal, #e6ff63)", strokeWidth: 1.6 } }}
-                  connectionLineStyle={{ stroke: "var(--product-signal, #e6ff63)", strokeWidth: 1.6 }}
-                  fitView
-                >
-                  <Background gap={22} size={1} color="rgba(255,255,255,0.08)" />
-                  <Controls showInteractive={false} />
-                  <MiniMap
-                    pannable
-                    zoomable
-                    nodeColor={(node) => PHASE_META[(node.data as unknown as PhaseNodeData).phase]?.color ?? "#888"}
-                    maskColor="rgba(5,6,8,0.75)"
+          <BuilderWorkbench
+            nodes={nodes}
+            edges={edges}
+            tools={tools}
+            baselineGraph={selectedVersion?.graph}
+            selectedAgentName={selectedAgent?.name}
+            selectedVersionStatus={selectedVersion?.status}
+            agentType={agentType}
+            promptText={promptText}
+            toolBindingCount={toolBindings.length}
+            autosaveStatus={autosaveStatus}
+            activeTab={workbenchTab}
+            selectedNodeId={inspectorNodeId}
+            selectedEdgeId={inspectorEdgeId}
+            sidebarCollapsed={sidebarCollapsed}
+            canTest={Boolean(agentId && versionId)}
+            canSimulate={Boolean(agentId && versionId && agentType === "CONVERSATION_FLOW")}
+            canLaunchServerVibe={Boolean(tenantId.trim() && agentId)}
+            triggerBar={<TriggerBar tenantId={tenantId.trim()} agentId={agentId} />}
+            serverVibePanel={(
+              <AnimatePresence initial={false}>
+                {showVibeStudio && tenantId.trim() && agentId && (
+                  <VibeStudioPanel
+                    tenantId={tenantId.trim()}
+                    agentId={agentId}
+                    baseVersionId={versionId}
+                    availableTools={availableTools}
+                    currentToolBindings={toolBindings}
+                    onApplied={handleVibeApplied}
+                    onStatus={setStatus}
+                    onClose={() => setShowVibeStudio(false)}
                   />
-                </ReactFlow>
-
-                {nodes.length === 0 && !showOnboarding && (
-                  <div className="canvas-empty-state">
-                    <p>No nodes yet.</p>
-                    <div className="canvas-empty-state-actions">
-                      <button type="button" onClick={addNode}>Add a node</button>
-                      <button type="button" onClick={loadExample} className="graph-editor-toolbar-ghost">
-                        Load example
-                      </button>
-                    </div>
-                  </div>
                 )}
-              </>
+              </AnimatePresence>
             )}
-          </div>
+            onTabChange={setWorkbenchTab}
+            onSelectNodeId={setInspectorNodeId}
+            onSelectEdgeId={setInspectorEdgeId}
+            onNodesChange={onNodesChange}
+            onEdgesChange={onEdgesChange}
+            onConnect={onConnect}
+            onApplyGraph={(next) => {
+              setNodes(next.nodes);
+              setEdges(next.edges);
+              dismissOnboarding();
+            }}
+            onStatus={setStatus}
+            onSaveDraft={() => void handleSaveAsNewVersion()}
+            onPublish={() => void handlePublish()}
+            onLaunchServerVibe={() => setShowVibeStudio(true)}
+            onAddNode={addNode}
+            onFitView={() => fitView({ ...CANVAS_FIT_OPTIONS, duration: 300 })}
+            onUndo={undoGraphChange}
+            onRedo={redoGraphChange}
+            onTidyLayout={tidyLayout}
+            onLoadExample={loadExample}
+            onOpenShortcuts={() => setShowShortcuts(true)}
+            onOpenTest={() => setShowTestPanel(true)}
+            onOpenSimulation={() => setShowSimulationPanel(true)}
+            onToggleSidebar={toggleSidebar}
+          />
+
         </div>
-
-        <AnimatePresence>
-          {inspectorEdge && (
-            <EdgeInspector
-              edgeId={inspectorEdge.id}
-              source={inspectorEdge.source}
-              target={inspectorEdge.target}
-              condition={((inspectorEdge.data as { when?: EdgeCondition | null } | undefined)?.when) ?? ""}
-              onChange={updateInspectorEdgeCondition}
-              onDelete={deleteInspectorEdge}
-              onClose={() => setInspectorEdgeId(null)}
-            />
-          )}
-        </AnimatePresence>
-
-        <AnimatePresence>
-          {inspectorNode && (
-            <NodeInspector
-              nodeId={inspectorNode.id}
-              data={inspectorNode.data as unknown as PhaseNodeData}
-              onChange={updateInspectorNodeData}
-              onDelete={deleteInspectorNode}
-              onClose={closeInspector}
-            />
-          )}
-        </AnimatePresence>
 
         <AnimatePresence>
           {showTestPanel && agentId && versionId && selectedVersion && (

@@ -1,4 +1,5 @@
 import { motion } from "framer-motion";
+import { PanelLeftClose } from "lucide-react";
 import type {
   AgentDefinitionDto,
   AgentToolDto,
@@ -112,14 +113,30 @@ export function AgentSidebar(props: AgentSidebarProps) {
 
   return (
     <motion.aside
+      id="agent-configuration-panel"
       className="agent-sidebar"
+      aria-labelledby="agent-configuration-heading"
       initial={{ opacity: 0, x: -16 }}
       animate={{ opacity: 1, x: 0 }}
       transition={{ duration: 0.16, ease: "easeOut" }}
     >
       <header className="agent-sidebar-header">
-        <span>Agent configuration</span>
-        <small>Draft, test, and publish</small>
+        <div className="agent-sidebar-heading">
+          <span id="agent-configuration-heading">Agent configuration</span>
+          <small>Draft, test, and publish</small>
+        </div>
+        <button
+          id="agent-configuration-toggle"
+          type="button"
+          className="sidebar-panel-toggle"
+          onClick={props.onToggleCollapsed}
+          title="Close agent configuration"
+          aria-label="Close agent configuration"
+          aria-controls="agent-configuration-panel"
+          aria-expanded="true"
+        >
+          <PanelLeftClose size={16} aria-hidden="true" />
+        </button>
       </header>
 
       <section className="sidebar-section">

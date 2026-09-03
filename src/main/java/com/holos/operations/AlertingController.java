@@ -19,4 +19,5 @@ public class AlertingController {
     @PostMapping("/evaluate") public List<AlertEvent> evaluate(@PathVariable String tenantId, @RequestParam(required = false) Instant from, @RequestParam(required = false) Instant to) { Instant end = to == null ? Instant.now() : to; return service.evaluate(tenantId, from == null ? end.minusSeconds(86_400) : from, end); }
     @PostMapping("/events/{eventId}/acknowledge") public AlertEvent acknowledge(@PathVariable String tenantId, @PathVariable String eventId, @RequestParam(defaultValue = "operator") String actor) { return service.acknowledge(tenantId, eventId, actor); }
     @PostMapping("/events/{eventId}/resolve") public AlertEvent resolve(@PathVariable String tenantId, @PathVariable String eventId, @RequestParam(defaultValue = "operator") String actor) { return service.resolve(tenantId, eventId, actor); }
+    @PostMapping("/events/{eventId}/assign") public AlertEvent assign(@PathVariable String tenantId, @PathVariable String eventId, @RequestParam(defaultValue = "operator") String actor) { return service.assign(tenantId, eventId, actor); }
 }

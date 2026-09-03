@@ -36,6 +36,7 @@ public class AlertingService {
     }
     public AlertEvent acknowledge(String tenantId, String eventId, String actor) { AlertEvent event = event(tenantId, eventId); event.acknowledge(actor); return events.save(event); }
     public AlertEvent resolve(String tenantId, String eventId, String actor) { AlertEvent event = event(tenantId, eventId); event.resolve(actor); return events.save(event); }
+    public AlertEvent assign(String tenantId, String eventId, String actor) { AlertEvent event = event(tenantId, eventId); event.assign(actor); return events.save(event); }
     private AlertRule rule(String tenantId, String id) { return rules.findByTenantIdAndRuleId(tenantId, id).orElseThrow(() -> new EntityNotFoundException("Unknown alert rule: " + id)); }
     private AlertEvent event(String tenantId, String id) { return events.findByTenantIdAndEventId(tenantId, id).orElseThrow(() -> new EntityNotFoundException("Unknown alert event: " + id)); }
     private void notifyChannels(String tenantId, AlertEvent event, String channelsJson) { try { for (String channel : mapper.readValue(channelsJson, new TypeReference<List<String>>() {})) notifications.save(new AlertNotification(event.getEventId(), tenantId, channel)); } catch (Exception ignored) { notifications.save(new AlertNotification(event.getEventId(), tenantId, "internal")); } }

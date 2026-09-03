@@ -1,0 +1,8 @@
+agent:
+  qa:
+    scoring:
+      provider: demo
+
+management:
+  tracing:
+    enabled: false

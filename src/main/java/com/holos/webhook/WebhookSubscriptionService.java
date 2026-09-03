@@ -13,9 +13,11 @@ public class WebhookSubscriptionService {
     private static final SecureRandom RANDOM = new SecureRandom();
 
     private final WebhookSubscriptionRepository repository;
+    private final WebhookDeliveryRepository deliveries;
 
-    public WebhookSubscriptionService(WebhookSubscriptionRepository repository) {
+    public WebhookSubscriptionService(WebhookSubscriptionRepository repository, WebhookDeliveryRepository deliveries) {
         this.repository = repository;
+        this.deliveries = deliveries;
     }
 
     @Transactional
@@ -25,6 +27,10 @@ public class WebhookSubscriptionService {
 
     public List<WebhookSubscription> listForTenant(String tenantId) {
         return repository.findByTenantId(tenantId);
+    }
+
+    public List<WebhookDelivery> deliveriesForTenant(String tenantId) {
+        return deliveries.findByTenantIdOrderByCreatedAtDesc(tenantId);
     }
 
     @Transactional

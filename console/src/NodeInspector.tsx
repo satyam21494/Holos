@@ -23,6 +23,8 @@ export function NodeInspector({
 }) {
   const meta = PHASE_META[data.phase];
   const Icon = meta.icon;
+  const nodeKind = data.kind ?? (data.toolName ? "tool" : "workflow");
+  const isControlNode = nodeKind !== "workflow" && nodeKind !== "tool";
   return (
     <motion.aside
       className="node-inspector"
@@ -67,15 +69,142 @@ export function NodeInspector({
         </div>
       ) : (
         <label className="node-inspector-field">
-          Workflow key
+          {isControlNode ? "Control node" : "Workflow key"}
           <input
             value={data.workflowKey ?? ""}
             onChange={(event) => onChange({ ...data, workflowKey: event.target.value, toolName: undefined })}
-            placeholder="meter_reading_submission"
+            placeholder={isControlNode ? "No runtime workflow yet" : "meter_reading_submission"}
+            readOnly={isControlNode}
           />
-          <span className="node-inspector-hint">Must match a workflow key the server already registers.</span>
+          <span className="node-inspector-hint">{isControlNode ? "Authoring control node. Runtime adapters must be connected before a server version can be saved." : "Must match a workflow key the server already registers."}</span>
         </label>
       )}
+
+      <label className="node-inspector-field">
+        Display name
+        <input
+          value={data.label ?? ""}
+          onChange={(event) => onChange({ ...data, label: event.target.value })}
+          placeholder={meta.label}
+        />
+      </label>
+
+      <label className="node-inspector-field">
+        Instructions
+        <textarea
+          value={data.instructions ?? ""}
+          onChange={(event) => onChange({ ...data, instructions: event.target.value })}
+          placeholder="What should this step do?"
+          rows={4}
+        />
+      </label>
+
+      {(nodeKind === "condition" || nodeKind === "switch" || nodeKind === "loop") && (
+        <label className="node-inspector-field">
+          Route expression
+          <input
+            value={data.expression ?? ""}
+            onChange={(event) => onChange({ ...data, expression: event.target.value })}
+            placeholder="context.intent == 'support'"
+          />
+        </label>
+      )}
+
+      {nodeKind === "handoff" && (
+        <>
+          <label className="node-inspector-field">
+            Target agent or queue
+            <input value={data.handoffTargetAgent ?? ""} onChange={(event) => onChange({ ...data, handoffTargetAgent: event.target.value })} placeholder="specialist-queue" />
+          </label>
+          <label className="node-inspector-field">
+            Handoff contract
+            <input value={data.handoffContract ?? ""} onChange={(event) => onChange({ ...data, handoffContract: event.target.value })} placeholder="verified context, reason, last result" />
+          </label>
+          <label className="node-inspector-field">
+            Return path
+            <input value={data.returnPath ?? ""} onChange={(event) => onChange({ ...data, returnPath: event.target.value })} placeholder="resume_after_specialist" />
+          </label>
+        </>
+      )}
+
+      {nodeKind === "error" && (
+        <p className="node-inspector-hint node-inspector-hint--warning">
+          Catches provider, timeout, validation, and policy failures. Route it to recovery or handoff before publishing.
+        </p>
+      )}
+
+      <div className="node-inspector-field-row">
+        <label className="node-inspector-field">
+          Timeout (ms)
+          <input
+            type="number"
+            min={100}
+            value={data.timeoutMs ?? ""}
+            onChange={(event) => onChange({ ...data, timeoutMs: Number(event.target.value) })}
+            placeholder="5000"
+          />
+        </label>
+        <label className="node-inspector-field">
+          Attempts
+          <input
+            type="number"
+            min={1}
+            max={5}
+            value={data.maxAttempts ?? ""}
+            onChange={(event) => onChange({ ...data, maxAttempts: Number(event.target.value) })}
+            placeholder="1"
+          />
+        </label>
+      </div>
+
+      <label className="node-inspector-checkbox">
+        <input
+          type="checkbox"
+          checked={Boolean(data.confirmationRequired)}
+          onChange={(event) => onChange({ ...data, confirmationRequired: event.target.checked })}
+        />
+        Require confirmation before side effects
+      </label>
+
+      <details className="node-inspector-details">
+        <summary>Response and schema contract</summary>
+        <label className="node-inspector-field">
+          Success message
+          <textarea
+            value={data.successMessage ?? ""}
+            onChange={(event) => onChange({ ...data, successMessage: event.target.value })}
+            placeholder="What should the caller hear?"
+            rows={2}
+          />
+        </label>
+        <label className="node-inspector-field">
+          Failure / fallback message
+          <textarea
+            value={data.failureMessage ?? ""}
+            onChange={(event) => onChange({ ...data, failureMessage: event.target.value })}
+            placeholder="How should this step fail safely?"
+            rows={2}
+          />
+        </label>
+        <label className="node-inspector-field">
+          Input schema JSON
+          <textarea
+            value={data.inputSchema ?? ""}
+            onChange={(event) => onChange({ ...data, inputSchema: event.target.value })}
+            placeholder={'{"type":"object"}'}
+            rows={3}
+            spellCheck={false}
+          />
+        </label>
+        <label className="node-inspector-field">
+          Output mapping
+          <input
+            value={data.outputMapping ?? ""}
+            onChange={(event) => onChange({ ...data, outputMapping: event.target.value })}
+            placeholder="tool.result -> context.result"
+          />
+        </label>
+      </details>
 
       <button type="button" className="node-inspector-delete" onClick={onDelete}>
         Delete node

@@ -5,6 +5,7 @@ import static org.hamcrest.Matchers.is;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.content;
 
 import com.holos.service.BankingVoiceAgentService;
 import org.junit.jupiter.api.Test;
@@ -62,6 +63,25 @@ class CallHistoryApiTest {
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.content", hasSize(1)))
                 .andExpect(jsonPath("$.content[0].sessionId", is("call-hist-filter-2")));
+    }
+
+    @Test
+    void queryIsServerSidePagedAndCsvExportIncludesEveryMatchingCall() throws Exception {
+        String tenant = "call-hist-search-tenant";
+        bankingVoiceAgentService.startSession("call-hist-search-1", "+15550000001", "", "VOICE", tenant);
+        bankingVoiceAgentService.startSession("call-hist-search-2", "+15550000002", "", "VOICE", tenant);
+
+        mockMvc.perform(get("/api/v1/tenants/" + tenant + "/calls?query=00000&size=1"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.content", hasSize(1)))
+                .andExpect(jsonPath("$.totalElements", is(2)))
+                .andExpect(jsonPath("$.totalPages", is(2)));
+
+        mockMvc.perform(get("/api/v1/tenants/" + tenant + "/calls/export?query=00000"))
+                .andExpect(status().isOk())
+                .andExpect(content().contentTypeCompatibleWith("text/csv"))
+                .andExpect(content().string(org.hamcrest.Matchers.containsString("call-hist-search-1")))
+                .andExpect(content().string(org.hamcrest.Matchers.containsString("call-hist-search-2")));
     }
 
     @Test

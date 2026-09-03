@@ -5,10 +5,40 @@ import type { WorkflowPhase } from "./api";
 
 export interface PhaseNodeData extends Record<string, unknown> {
   phase: WorkflowPhase;
+  kind?:
+    | "workflow"
+    | "condition"
+    | "switch"
+    | "loop"
+    | "wait"
+    | "set_variable"
+    | "merge"
+    | "handoff"
+    | "knowledge"
+    | "subflow"
+    | "tool"
+    | "error"
+    | "end";
+  label?: string;
   workflowKey?: string;
   toolName?: string;
   source?: "FUNCTION" | "CUSTOM";
   description?: string;
+  instructions?: string;
+  expression?: string;
+  successMessage?: string;
+  failureMessage?: string;
+  timeoutMs?: number;
+  maxAttempts?: number;
+  confirmationRequired?: boolean;
+  inputSchema?: string;
+  outputMapping?: string;
+  knowledgeSource?: string;
+  confidenceThreshold?: string;
+  memoryScope?: "none" | "session" | "user" | "tenant";
+  handoffTargetAgent?: string;
+  handoffContract?: string;
+  returnPath?: string;
   /** Whether this node's inspector panel is open — injected at render time by
    * `GraphEditorApp`, deliberately not driven by XyFlow's own `NodeProps.selected`. XyFlow
    * treats a click anywhere outside the pane (a toolbar button, for instance) as a deselect, so
@@ -29,7 +59,7 @@ export interface PhaseNodeData extends Record<string, unknown> {
 export function PhaseNode({ data }: NodeProps) {
   const nodeData = data as unknown as PhaseNodeData;
   const meta = PHASE_META[nodeData.phase];
-  const label = nodeData.toolName ?? nodeData.workflowKey ?? "";
+  const label = nodeData.label ?? nodeData.toolName ?? nodeData.workflowKey ?? "";
   const hasLabel = label.trim().length > 0;
   const Icon = meta.icon;
 

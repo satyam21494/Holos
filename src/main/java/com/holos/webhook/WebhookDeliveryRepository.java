@@ -19,4 +19,9 @@ public interface WebhookDeliveryRepository extends JpaRepository<WebhookDelivery
     List<WebhookDelivery> lockPendingBatch(Pageable pageable);
 
     List<WebhookDelivery> findBySubscriptionId(@Param("subscriptionId") Long subscriptionId);
+
+    @Query("select delivery from WebhookDelivery delivery join WebhookSubscription subscription "
+            + "on subscription.id = delivery.subscriptionId where subscription.tenantId = :tenantId "
+            + "order by delivery.createdAt desc")
+    List<WebhookDelivery> findByTenantIdOrderByCreatedAtDesc(@Param("tenantId") String tenantId);
 }

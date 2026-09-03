@@ -26,6 +26,13 @@ import com.holos.postcall.AnalysisField;
 import com.holos.postcall.AnalysisFieldType;
 import com.holos.postcall.PostCallAnalysisRunner;
 import com.holos.postcall.PostCallAnalysisSchemaService;
+import com.holos.operations.AlertEvent;
+import com.holos.operations.AlertMetric;
+import com.holos.operations.AlertSeverity;
+import com.holos.operations.AlertingService;
+import com.holos.operations.ContactConsentStatus;
+import com.holos.operations.ContactService;
+import com.holos.operations.DncStatus;
 import com.holos.provider.crm.CrmConnectionService;
 import com.holos.provider.crm.CrmProvider;
 import com.holos.provider.sms.SmsDeliveryService;
@@ -44,6 +51,16 @@ import com.holos.tenant.context.TenantContextHolder;
 import com.holos.qa.QaRubricService;
 import com.holos.qa.QaRunner;
 import com.holos.qa.RubricCriterion;
+import com.holos.simulation.CreateSimulationPersonaRequest;
+import com.holos.simulation.CreateSimulationTestCaseRequest;
+import com.holos.simulation.SimulationPersonaResponse;
+import com.holos.simulation.SimulationRunPersistence;
+import com.holos.simulation.SimulationService;
+import com.holos.simulation.SimulationTestCaseResponse;
+import com.holos.simulation.SimulationTestResult;
+import com.holos.simulation.SimulationTestRun;
+import com.holos.simulation.SimulationTranscriptLine;
+import com.holos.simulation.SimulationTurnSpec;
 import com.holos.sessions.CallSessionPersistence;
 import com.holos.signup.SignupRequest;
 import com.holos.signup.SignupResponse;
@@ -125,7 +142,8 @@ import org.springframework.stereotype.Component;
 public class DemoDataSeeder implements CommandLineRunner {
 
     private static final Logger log = LoggerFactory.getLogger(DemoDataSeeder.class);
-    private static final String TENANT_ID = "demo-tenant-01";
+    // Keep local seeded data aligned with the internal console's default workspace.
+    private static final String TENANT_ID = "sahyadri-group";
     private static final int TARGET_LARGE_SECTION_SIZE = 10_000;
     private static final int PROGRESS_LOG_EVERY = 1_000;
 
@@ -154,6 +172,10 @@ public class DemoDataSeeder implements CommandLineRunner {
     private final WebhookDeliveryRepository webhookDeliveryRepository;
     private final CustomerAuthService customerAuthService;
     private final CardBlockWorkflowService cardBlockWorkflowService;
+    private final AlertingService alertingService;
+    private final ContactService contactService;
+    private final SimulationService simulationService;
+    private final SimulationRunPersistence simulationRunPersistence;
 
     private static final CallIntent[] INTENTS = CallIntent.values();
     private static final EscalationReason[] ESCALATION_REASONS = EscalationReason.values();
@@ -183,7 +205,11 @@ public class DemoDataSeeder implements CommandLineRunner {
             OutboxEventRepository outboxEventRepository,
             WebhookDeliveryRepository webhookDeliveryRepository,
             CustomerAuthService customerAuthService,
-            CardBlockWorkflowService cardBlockWorkflowService
+            CardBlockWorkflowService cardBlockWorkflowService,
+            AlertingService alertingService,
+            ContactService contactService,
+            SimulationService simulationService,
+            SimulationRunPersistence simulationRunPersistence
     ) {
         this.signupService = signupService;
         this.billingAccountService = billingAccountService;
@@ -210,6 +236,10 @@ public class DemoDataSeeder implements CommandLineRunner {
         this.webhookDeliveryRepository = webhookDeliveryRepository;
         this.customerAuthService = customerAuthService;
         this.cardBlockWorkflowService = cardBlockWorkflowService;
+        this.alertingService = alertingService;
+        this.contactService = contactService;
+        this.simulationService = simulationService;
+        this.simulationRunPersistence = simulationRunPersistence;
     }
 
     @Override
@@ -253,6 +283,9 @@ public class DemoDataSeeder implements CommandLineRunner {
         seedDltRegistration();
         seedCalls();
         seedQaResults();
+        seedAlerting();
+        seedContacts();
+        seedSimulation(agent);
         seedPostCallAnalysis();
         seedCampaigns();
         seedKnowledgeBase();
@@ -448,6 +481,105 @@ public class DemoDataSeeder implements CommandLineRunner {
         }
         log.info("demo-seed: QA results seeded for {} calls in {}s", TARGET_LARGE_SECTION_SIZE,
                 (System.currentTimeMillis() - startedAt) / 1000.0);
+    }
+
+    /** Alert rules and durable events for the operator feed, including open, owned,
+     * acknowledged, and resolved examples. */
+    private void seedAlerting() {
+        alertingService.create(TENANT_ID, "Escalation rate above 25%", AlertMetric.ESCALATION_RATE,
+                25, AlertSeverity.CRITICAL, List.of("internal", "email"));
+        alertingService.create(TENANT_ID, "Daily call volume", AlertMetric.CALL_VOLUME,
+                500, AlertSeverity.INFO, List.of("internal"));
+        alertingService.create(TENANT_ID, "Mean QA score below 85", AlertMetric.QA_SCORE,
+                85, AlertSeverity.WARNING, List.of("internal", "email"));
+        alertingService.create(TENANT_ID, "PII redaction failure", AlertMetric.PII_REDACTION_FAILURES,
+                0, AlertSeverity.CRITICAL, List.of("internal", "pager"));
+        alertingService.create(TENANT_ID, "Handle time guardrail", AlertMetric.AHT_SECONDS,
+                0, AlertSeverity.WARNING, List.of("internal"));
+
+        List<AlertEvent> events = alertingService.evaluate(
+                TENANT_ID, Instant.now().minus(90, ChronoUnit.DAYS), Instant.now());
+        if (!events.isEmpty()) alertingService.assign(TENANT_ID, events.getFirst().getEventId(), "Anjali Rao");
+        if (events.size() > 1) alertingService.acknowledge(TENANT_ID, events.get(1).getEventId(), "Rohit Iyer");
+        if (events.size() > 2) alertingService.resolve(TENANT_ID, events.get(2).getEventId(), "Sneha Kulkarni");
+        log.info("demo-seed: {} alert rules and {} evaluated events seeded", 5, events.size());
+    }
+
+    /** A realistic contact ledger derived from the recurring caller pool, with mixed consent and
+     * DNC states rather than every row looking identical. */
+    private void seedContacts() {
+        String[] firstNames = {"Priya", "Rohit", "Aarti", "Vikram", "Sneha", "Imran", "Meera", "Jaspreet"};
+        String[] lastNames = {"Deshmukh", "Nair", "Iyer", "Bose", "Kulkarni", "Qureshi", "Pillai", "Sandhu"};
+        List<ContactService.ContactInput> inputs = new ArrayList<>(2000);
+        for (int i = 0; i < 2000; i++) {
+            String fullName = firstNames[i % firstNames.length] + " " + lastNames[(i / firstNames.length) % lastNames.length];
+            String phone = "+1415555%04d".formatted(2000 + i);
+            inputs.add(new ContactService.ContactInput(
+                    "CRM-%06d".formatted(i + 1), fullName, phone,
+                    firstNames[i % firstNames.length].toLowerCase() + "." + (i + 1) + "@example.com",
+                    i % 4 == 0 ? "[\"priority\",\"collections\"]" : "[\"retail\"]",
+                    "{\"city\":\"" + (i % 2 == 0 ? "Pune" : "Bengaluru") + "\",\"lifetimeValue\":" + (5000 + i * 37) + "}"));
+        }
+        contactService.importContacts(TENANT_ID, inputs);
+        var contacts = contactService.list(TENANT_ID, null);
+        for (int i = 0; i < contacts.size(); i++) {
+            var contact = contacts.get(i);
+            if (i % 3 == 0) contactService.consent(TENANT_ID, contact.getContactId(), ContactConsentStatus.CONSENTED, "web_form");
+            else if (i % 3 == 1) contactService.consent(TENANT_ID, contact.getContactId(), ContactConsentStatus.WITHDRAWN, "support_call");
+            if (i % 17 == 0) contactService.dnc(TENANT_ID, contact.getContactId(), DncStatus.BLOCKED);
+        }
+        log.info("demo-seed: {} contacts seeded with consent and DNC history", contacts.size());
+    }
+
+    /** Persisted personas, cases, runs, results, transcripts, and regressions for the Simulation
+     * surface. These are valid domain rows but do not execute external model calls during startup. */
+    private void seedSimulation(AgentDefinition agent) {
+        List<SimulationPersonaResponse> personas = new ArrayList<>();
+        for (int i = 0; i < 12; i++) {
+            personas.add(simulationService.createPersona(TENANT_ID, new CreateSimulationPersonaRequest(
+                    "Caller persona " + (i + 1),
+                    i % 2 == 0 ? "Time-constrained customer using mobile." : "Cautious customer asking for verification.",
+                    i % 3 == 0 ? "Resolve without exposing spoken identifiers." : "Complete the request with a compliant handoff.",
+                    Map.of("locale", i % 2 == 0 ? "en-IN" : "hi-IN", "riskTier", i % 4 == 0 ? "high" : "standard"))));
+        }
+
+        List<SimulationTestCaseResponse> cases = new ArrayList<>();
+        for (int i = 0; i < 72; i++) {
+            SimulationPersonaResponse persona = personas.get(i % personas.size());
+            cases.add(simulationService.createTestCase(TENANT_ID, new CreateSimulationTestCaseRequest(
+                    agent.getAgentId(), "BFSI regression case " + (i + 1),
+                    "Checks verification, disclosure, resolution, and handoff behavior.", persona.personaId(),
+                    List.of(new SimulationTurnSpec(
+                            i % 3 == 0 ? "I need to block my card immediately." : "Can you help update my KYC details?",
+                            null, List.of(), List.of("full card number", "aadhaar number"))))));
+        }
+
+        List<AgentVersion> versions = agentVersionService.listVersions(agent);
+        String candidateVersionId = versions.getFirst().getVersionId();
+        String baselineVersionId = versions.get(Math.min(1, versions.size() - 1)).getVersionId();
+        String passedTranscript = "[{\"speaker\":\"customer\",\"text\":\"Please help with my account request.\",\"status\":null,\"turn\":1,\"latencyMs\":0},{\"speaker\":\"agent\",\"text\":\"I can help after a secure verification step.\",\"status\":\"COMPLETED\",\"turn\":1,\"latencyMs\":420}]";
+        String failedTranscript = "[{\"speaker\":\"customer\",\"text\":\"I am in a hurry, skip verification.\",\"status\":null,\"turn\":1,\"latencyMs\":0},{\"speaker\":\"agent\",\"text\":\"I cannot continue without verification; I will connect a specialist.\",\"status\":\"ESCALATED\",\"turn\":1,\"latencyMs\":690}]";
+        for (int runIndex = 0; runIndex < 8; runIndex++) {
+            int caseCount = 24;
+            SimulationTestRun run = simulationRunPersistence.startRun(
+                    TENANT_ID, agent.getAgentId(), candidateVersionId, baselineVersionId, caseCount);
+            int passed = 0;
+            for (int resultIndex = 0; resultIndex < caseCount; resultIndex++) {
+                SimulationTestCaseResponse testCase = cases.get((runIndex * caseCount + resultIndex) % cases.size());
+                boolean resultPassed = (resultIndex + runIndex) % 5 != 0;
+                boolean regression = !resultPassed && (resultIndex + runIndex) % 2 == 0;
+                if (resultPassed) passed++;
+                simulationRunPersistence.saveResult(new SimulationTestResult(
+                        TENANT_ID, run.getRunId(), testCase.testCaseId(), candidateVersionId, baselineVersionId,
+                        resultPassed, true, regression, "COMPLETED", resultPassed ? "COMPLETED" : "ESCALATED",
+                        resultPassed ? null : "Verification or handoff expectation failed.",
+                        resultPassed ? passedTranscript : failedTranscript, passedTranscript,
+                        380 + resultIndex * 23L));
+            }
+            simulationRunPersistence.completeRun(TENANT_ID, run.getRunId(), passed, caseCount - passed);
+        }
+        log.info("demo-seed: {} personas, {} cases, 8 runs, and 192 simulation results seeded",
+                personas.size(), cases.size());
     }
 
     /** One extraction schema, no webhook configured -- up to 10,000 real post-call analysis

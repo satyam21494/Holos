@@ -20,7 +20,9 @@ public record CallListRowResponse(
         Instant endedAt,
         Long durationSeconds,
         String lastToolName,
-        String lastToolReference
+        String lastToolReference,
+        String agentVersionId,
+        double confidence
 ) {
 
     /** Built from {@link CallSessionRecord#toSnapshot()} rather than duplicating its field mapping. */
@@ -43,7 +45,9 @@ public record CallListRowResponse(
                 snapshot.endedAt(),
                 durationSeconds,
                 snapshot.lastToolName(),
-                snapshot.lastToolReference()
+                snapshot.lastToolReference(),
+                record.getAgentVersionId(),
+                record.getConfidence()
         );
     }
 }

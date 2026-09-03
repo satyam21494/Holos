@@ -54,12 +54,15 @@ class OperationsApiTest {
                 .andReturn().getResponse().getContentAsString();
 
         assertThat(script)
-                .contains("/calls?page=")
+                .contains("/calls?'")
+                .contains("/calls/export")
                 .contains("/transcript")
                 .contains("/qa/portfolio")
+                .contains("/qa/rubrics")
                 .contains("/campaigns")
-                .contains("/billing/account")
-                .contains("/billing/invoices");
+                .contains("/billing/invoices")
+                .contains("/crm/connection")
+                .contains("/webhooks/deliveries");
     }
 
     /**

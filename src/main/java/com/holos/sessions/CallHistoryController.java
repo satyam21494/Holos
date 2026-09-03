@@ -1,6 +1,11 @@
 package com.holos.sessions;
 
 import com.holos.metering.UsageLedgerQueryService;
+import com.holos.domain.CallIntent;
+import java.io.ByteArrayOutputStream;
+import java.io.PrintWriter;
+import java.nio.charset.StandardCharsets;
+import java.time.Instant;
 import org.springframework.data.domain.PageRequest;
 import org.springframework.data.domain.Sort;
 import org.springframework.web.bind.annotation.GetMapping;
@@ -8,6 +13,9 @@ import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
+import org.springframework.http.HttpHeaders;
+import org.springframework.http.MediaType;
+import org.springframework.http.ResponseEntity;
 
 /**
  * Stage 5's call list and cost-per-call breakdown — read-only, entirely additive to
@@ -53,12 +61,50 @@ public class CallHistoryController {
     public CallListPageResponse calls(
             @PathVariable String tenantId,
             @RequestParam(required = false) CallSessionStatus status,
+            @RequestParam(required = false) CallIntent intent,
+            @RequestParam(required = false) String agentVersionId,
+            @RequestParam(required = false) Instant from,
+            @RequestParam(required = false) Instant to,
+            @RequestParam(required = false) String query,
             @RequestParam(defaultValue = "0") int page,
             @RequestParam(defaultValue = "" + DEFAULT_PAGE_SIZE) int size
     ) {
         int boundedSize = Math.min(Math.max(size, 1), MAX_PAGE_SIZE);
         var pageable = PageRequest.of(Math.max(page, 0), boundedSize, Sort.by("startedAt").descending());
-        return CallListPageResponse.from(callHistoryService.listForTenant(tenantId, status, pageable));
+        return CallListPageResponse.from(callHistoryService.search(tenantId, status, intent, agentVersionId, from, to, query, pageable));
+    }
+
+    /** Exports the same server-side query used by the paged list, never just the current browser page. */
+    @GetMapping(value = "/export", produces = "text/csv")
+    public ResponseEntity<byte[]> export(
+            @PathVariable String tenantId,
+            @RequestParam(required = false) CallSessionStatus status,
+            @RequestParam(required = false) CallIntent intent,
+            @RequestParam(required = false) String agentVersionId,
+            @RequestParam(required = false) Instant from,
+            @RequestParam(required = false) Instant to,
+            @RequestParam(required = false) String query
+    ) {
+        ByteArrayOutputStream bytes = new ByteArrayOutputStream();
+        try (PrintWriter writer = new PrintWriter(bytes, true, StandardCharsets.UTF_8)) {
+            writer.println("session_id,caller,intent,status,agent_version,started_at,ended_at,duration_seconds,escalated,confidence,last_tool");
+            for (CallSessionRecord record : callHistoryService.searchAll(tenantId, status, intent, agentVersionId, from, to, query)) {
+                CallListRowResponse row = CallListRowResponse.from(record);
+                writer.printf("%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s%n",
+                        csv(row.sessionId()), csv(row.callerPhoneNumber()), csv(row.currentIntent()), csv(row.status()),
+                        csv(row.agentVersionId()), csv(row.startedAt()), csv(row.endedAt()), csv(row.durationSeconds()),
+                        row.escalationRequired(), row.confidence(), csv(row.lastToolName()));
+            }
+        }
+        return ResponseEntity.ok()
+                .header(HttpHeaders.CONTENT_DISPOSITION, "attachment; filename=holos-calls-" + tenantId + ".csv")
+                .contentType(new MediaType("text", "csv", StandardCharsets.UTF_8))
+                .body(bytes.toByteArray());
+    }
+
+    private static String csv(Object value) {
+        String raw = value == null ? "" : String.valueOf(value);
+        return '"' + raw.replace("\"", "\"\"") + '"';
     }
 
     @GetMapping("/{sessionId}")

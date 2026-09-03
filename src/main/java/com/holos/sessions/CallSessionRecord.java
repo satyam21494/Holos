@@ -276,6 +276,10 @@ public class CallSessionRecord {
         return verification;
     }
 
+    public double getConfidence() {
+        return confidence;
+    }
+
     public CallSessionSnapshot toSnapshot() {
         return new CallSessionSnapshot(
                 sessionId,

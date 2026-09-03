@@ -1,0 +1,2 @@
+ALTER TABLE operator_alert_event ADD COLUMN IF NOT EXISTS assigned_to VARCHAR(120);
+ALTER TABLE operator_alert_event ADD COLUMN IF NOT EXISTS assigned_at TIMESTAMP WITH TIME ZONE;

@@ -50,6 +50,12 @@ public class WebhookController {
         return service.listForTenant(tenantId).stream().map(WebhookSubscriptionResponse::from).toList();
     }
 
+    /** Delivery history is tenant-visible, while subscription secrets remain write-only. */
+    @GetMapping("/deliveries")
+    public List<WebhookDelivery> deliveries(@PathVariable String tenantId) {
+        return service.deliveriesForTenant(tenantId);
+    }
+
     @DeleteMapping("/{subscriptionId}")
     @ResponseStatus(HttpStatus.NO_CONTENT)
     public void delete(@PathVariable String tenantId, @PathVariable Long subscriptionId) {

@@ -122,6 +122,11 @@
       ]
     };
 
+    // Operations needs the same populated local preview as the setup surfaces. Keep this data
+    // in-browser so an anonymous local visitor can inspect the full workflow without credentials;
+    // a real authenticated session still bypasses this preview layer entirely.
+    var operationPreview = buildOperationPreview();
+
     // Keep the preview catalogue aligned with ToolCatalogResponse. The builder renders this
     // response as an array, so returning the generic { ok: true } fallback here would make the
     // React surface fail before it can paint.
@@ -206,24 +211,158 @@
       if (path === "/api-keys") return method === "GET" ? json(data.keys) : json({ apiKey: "hl_preview_only_8u2k1m", id: "key-" + (++id) });
       if (path === "/roles") return json(data.roles);
       if (path === "/sso/connection") return json({ enabled: true, protocol: "OIDC", oidcIssuerUri: "https://login.sahyadri.example", oidcClientId: "holos-operations" });
-      if (path === "/webhooks") return json([
-        { id: "wh-01", targetUrl: "https://events.sahyadri.example/holos", eventTypes: ["CallCompleted", "HumanHandoff"], createdAt: iso(60 * 24 * 24) },
-        { id: "wh-02", targetUrl: "https://qa.sahyadri.example/score", eventTypes: ["PostCallAnalysisCompleted"], createdAt: iso(60 * 24 * 6) }
-      ]);
+      if (path === "/webhooks") return json(operationPreview.webhooks);
+
+      if (path === "/analytics/summary") return json(operationPreview.analytics);
+      if (path === "/qa/portfolio") return json(operationPreview.qaPortfolio);
+      if (path === "/qa/portfolio/flagged") return json(operationPreview.qaFlagged);
+      if (path === "/qa/rubrics") return json(operationPreview.qaRubrics);
+      if (path === "/alerting/events") return json(operationPreview.alertEvents);
+      if (path === "/alerting/rules") return json(operationPreview.alertRules);
+      if (path === "/contacts") return json(operationPreview.contacts);
+      if (path === "/campaigns") return json(operationPreview.campaigns);
+      var campaignSummaryMatch = path.match(/^\/campaigns\/([^/]+)\/summary$/);
+      if (campaignSummaryMatch) return json(operationPreview.campaignSummaries[decodeURIComponent(campaignSummaryMatch[1])] || { totalTargets: 0, completedTargets: 0, conversionRate: 0 });
+      if (path === "/billing/invoices") return json(operationPreview.invoices);
+      if (path === "/billing/payments") return json(operationPreview.payments);
+      if (path === "/sms/deliveries") return json(operationPreview.sms);
+      if (path === "/whatsapp/deliveries") return json(operationPreview.whatsapp);
+      if (path === "/webhooks/deliveries") return json(operationPreview.webhookDeliveries);
+      if (path === "/simulation/personas") return json(operationPreview.simulationPersonas);
+      if (path === "/simulation/test-cases") return json(operationPreview.simulationCases);
+      if (path === "/simulation/runs") return json(operationPreview.simulationRuns);
+      var simulationResultsMatch = path.match(/^\/simulation\/runs\/([^/]+)\/results$/);
+      if (simulationResultsMatch) return json(operationPreview.simulationResults[decodeURIComponent(simulationResultsMatch[1])] || []);
+      var simulationRegressionMatch = path.match(/^\/simulation\/runs\/([^/]+)\/regression$/);
+      if (simulationRegressionMatch) return json(operationPreview.simulationRegression[decodeURIComponent(simulationRegressionMatch[1])] || { regressions: [], summary: "No regressions detected." });
 
       if (path.indexOf("/calls") === 0) return callRequest(path);
-      if (path === "/qa/portfolio") return json({ averageScore: 82.6, scoredResults: 124 });
-      if (path === "/qa/portfolio/flagged") return json([
-        { sessionId: "sess-b209", overallScore: 64, evaluatedAt: iso(8), criterionResults: { transcript_redaction: false } },
-        { sessionId: "sess-e533", overallScore: 67, evaluatedAt: iso(1), criterionResults: { handoff_context: false } }
-      ]);
-      if (path === "/campaigns") return json([{ name: "KYC re-verification", status: "LIVE" }, { name: "Meter-read follow-up", status: "PAUSED" }, { name: "Policy renewal", status: "LIVE" }]);
-      if (path === "/billing/invoices") return json([{ id: "INV-2841", status: "PAID", amountPaise: 230400 }, { id: "INV-2842", status: "OPEN", amountPaise: 48200 }]);
       if (path === "/billing/account") return json({ plan: "Scale", currency: "INR" });
       if (path === "/profile") return json({ industry: "FINANCIAL_SERVICES", displayName: "Sahyadri Group" });
-      if (path === "/financial-services/requests") return json([{ workflowKey: "card_block", externalReference: "CB-2048" }, { workflowKey: "loan_missed_payment_inquiry", externalReference: "LN-8821" }, { workflowKey: "claim_status_inquiry", externalReference: "CLM-10294" }]);
+      if (path === "/financial-services/requests") return json(operationPreview.requests);
 
       return json({ ok: true, preview: true });
+    }
+
+    function buildOperationPreview() {
+      var analytics = {
+        tenantId: tenantId,
+        from: iso(60 * 24 * 30),
+        to: iso(0),
+        calls: 10000,
+        escalations: 1240,
+        containmentRate: 0.742,
+        averageHandleTimeSeconds: 192,
+        estimatedCost: 230400,
+        qaAverage: 82.6,
+        failureIntents: {
+          kyc_document_update: 148,
+          loan_missed_payment_inquiry: 121,
+          disconnection_notice_inquiry: 96,
+          claim_status_inquiry: 74,
+          meter_reading_submission: 58
+        }
+      };
+      var alertRules = [
+        { ruleId: "preview-rule-pii", tenantId: tenantId, name: "PII redaction failure", metric: "PII_REDACTION_FAILURE", threshold: 0, severity: "CRITICAL", enabled: true, notificationChannelsJson: '["IN_APP","EMAIL"]', createdAt: iso(60 * 24 * 40), updatedAt: iso(12) },
+        { ruleId: "preview-rule-qa", tenantId: tenantId, name: "QA below threshold", metric: "QA_SCORE", threshold: 70, severity: "CRITICAL", enabled: true, notificationChannelsJson: '["IN_APP"]', createdAt: iso(60 * 24 * 34), updatedAt: iso(18) },
+        { ruleId: "preview-rule-escalation", tenantId: tenantId, name: "Escalation rate spike", metric: "ESCALATION_RATE", threshold: 1.8, severity: "WARNING", enabled: true, notificationChannelsJson: '["IN_APP","SLACK"]', createdAt: iso(60 * 24 * 28), updatedAt: iso(45) },
+        { ruleId: "preview-rule-aht", tenantId: tenantId, name: "Handle time drift", metric: "AVERAGE_HANDLE_TIME", threshold: 240, severity: "INFO", enabled: true, notificationChannelsJson: '["IN_APP"]', createdAt: iso(60 * 24 * 22), updatedAt: iso(60) },
+        { ruleId: "preview-rule-volume", tenantId: tenantId, name: "Call volume surge", metric: "CALL_VOLUME", threshold: 1800, severity: "WARNING", enabled: true, notificationChannelsJson: '["IN_APP"]', createdAt: iso(60 * 24 * 16), updatedAt: iso(90) }
+      ];
+      var alertEvents = [
+        { eventId: "preview-alert-01", tenantId: tenantId, ruleId: "preview-rule-pii", incidentKey: "preview-rule-pii:PII_REDACTION_FAILURE", metric: "PII_REDACTION_FAILURE", observedValue: 41, threshold: 0, severity: "CRITICAL", status: "OPEN", summary: "PII redaction failure", firstSeenAt: iso(5), lastSeenAt: iso(1), acknowledgedAt: null, acknowledgedBy: null, resolvedAt: null, resolvedBy: null, assignedAt: iso(2), assignedTo: "Anjali Rao" },
+        { eventId: "preview-alert-02", tenantId: tenantId, ruleId: "preview-rule-qa", incidentKey: "preview-rule-qa:QA_SCORE", metric: "QA_SCORE", observedValue: 64.1, threshold: 70, severity: "CRITICAL", status: "ACKNOWLEDGED", summary: "QA below threshold", firstSeenAt: iso(34), lastSeenAt: iso(8), acknowledgedAt: iso(6), acknowledgedBy: "Rohit Iyer", resolvedAt: null, resolvedBy: null, assignedAt: iso(6), assignedTo: "Rohit Iyer" },
+        { eventId: "preview-alert-03", tenantId: tenantId, ruleId: "preview-rule-escalation", incidentKey: "preview-rule-escalation:ESCALATION_RATE", metric: "ESCALATION_RATE", observedValue: 2.1, threshold: 1.8, severity: "WARNING", status: "OPEN", summary: "Escalation rate spike", firstSeenAt: iso(52), lastSeenAt: iso(24), acknowledgedAt: null, acknowledgedBy: null, resolvedAt: null, resolvedBy: null, assignedAt: null, assignedTo: null },
+        { eventId: "preview-alert-04", tenantId: tenantId, ruleId: "preview-rule-aht", incidentKey: "preview-rule-aht:AVERAGE_HANDLE_TIME", metric: "AVERAGE_HANDLE_TIME", observedValue: 268, threshold: 240, severity: "INFO", status: "RESOLVED", summary: "Provider latency recovered", firstSeenAt: iso(160), lastSeenAt: iso(120), acknowledgedAt: iso(130), acknowledgedBy: "auto", resolvedAt: iso(118), resolvedBy: "auto", assignedAt: null, assignedTo: null },
+        { eventId: "preview-alert-05", tenantId: tenantId, ruleId: "preview-rule-volume", incidentKey: "preview-rule-volume:CALL_VOLUME", metric: "CALL_VOLUME", observedValue: 2040, threshold: 1800, severity: "WARNING", status: "RESOLVED", summary: "Call volume returned to baseline", firstSeenAt: iso(300), lastSeenAt: iso(280), acknowledgedAt: iso(285), acknowledgedBy: "Sneha Kulkarni", resolvedAt: iso(275), resolvedBy: "Sneha Kulkarni", assignedAt: iso(286), assignedTo: "Sneha Kulkarni" }
+      ];
+      var contacts = [];
+      for (var contactIndex = 0; contactIndex < 48; contactIndex++) {
+        var contactNumber = String(2000 + contactIndex).padStart(4, "0");
+        contacts.push({
+          id: contactIndex + 1,
+          contactId: "preview-contact-" + String(contactIndex + 1).padStart(3, "0"),
+          tenantId: tenantId,
+          externalReference: "CRM-" + String(10000 + contactIndex),
+          fullName: ["Priya Deshmukh", "Rohit Nair", "Aarti Iyer", "Vikram Bose", "Sneha Kulkarni", "Imran Qureshi"][contactIndex % 6],
+          phoneNumber: "+91 98** **" + contactNumber,
+          email: "contact" + (contactIndex + 1) + "@sahyadri.example",
+          consentStatus: contactIndex % 7 === 0 ? "UNKNOWN" : contactIndex % 11 === 0 ? "WITHDRAWN" : "CONSENTED",
+          consentSource: contactIndex % 7 === 0 ? null : "web_form",
+          consentedAt: contactIndex % 7 === 0 ? null : iso(60 * 24 * (contactIndex + 1)),
+          dncStatus: contactIndex % 13 === 0 ? "REGISTERED" : "CLEAR",
+          tagsJson: '["priority","bfsI"]',
+          attributesJson: JSON.stringify({ city: ["Pune", "Kochi", "Chennai", "Kolkata"][contactIndex % 4], customerTier: contactIndex % 3 === 0 ? "gold" : "standard" }),
+          createdAt: iso(60 * 24 * (contactIndex + 2)),
+          updatedAt: iso(contactIndex % 12)
+        });
+      }
+      var campaigns = [];
+      var campaignSummaries = {};
+      for (var campaignIndex = 1; campaignIndex <= 6; campaignIndex++) {
+        var campaignId = "preview-campaign-" + campaignIndex;
+        campaigns.push({ id: campaignId, name: ["KYC re-verification", "Meter-read follow-up", "Policy renewal", "Card safety outreach", "Loan hardship review", "Service recovery"][campaignIndex - 1], status: campaignIndex < 4 ? "RUNNING" : "DRAFT", maxConcurrentCalls: 5, createdAt: iso(60 * 24 * (campaignIndex + 4)) });
+        campaignSummaries[campaignId] = { campaignId: campaignId, totalTargets: 1000 + campaignIndex * 250, completedTargets: 420 + campaignIndex * 93, callingTargets: 60 + campaignIndex * 8, failedTargets: 18 + campaignIndex * 3, conversionRate: 0.14 + campaignIndex * 0.018, completionRate: 0.42 + campaignIndex * 0.055 };
+      }
+      var invoices = [];
+      for (var invoiceIndex = 0; invoiceIndex < 12; invoiceIndex++) {
+        invoices.push({ id: "preview-invoice-" + String(invoiceIndex + 1).padStart(3, "0"), invoiceId: "INV-" + String(2841 - invoiceIndex), status: invoiceIndex % 5 === 0 ? "OPEN" : "PAID", totalAmountPaise: 168000 + invoiceIndex * 18400, amountPaise: 168000 + invoiceIndex * 18400, currency: "INR", provider: "RAZORPAY", createdAt: iso(60 * 24 * invoiceIndex), periodStart: iso(60 * 24 * (invoiceIndex + 1)), periodEnd: iso(60 * 24 * invoiceIndex) });
+      }
+      var requests = [];
+      var requestWorkflows = ["card_block", "loan_missed_payment_inquiry", "fraud_report", "transaction_dispute", "kyc_document_update", "account_details_inquiry"];
+      for (var requestIndex = 0; requestIndex < 30; requestIndex++) {
+        requests.push({ requestId: "preview-request-" + String(requestIndex + 1).padStart(3, "0"), tenantId: tenantId, industry: "FINANCIAL_SERVICES", workflowKey: requestWorkflows[requestIndex % requestWorkflows.length], customerReference: "+1415555" + String(2000 + requestIndex), summary: "Customer request " + (requestIndex + 1) + " is ready for operator review.", externalReference: "WF-PREVIEW-" + String(8800 + requestIndex), status: requestIndex % 6 === 0 ? "IN_PROGRESS" : "OPEN", createdAt: iso(60 * 24 * (requestIndex + 1)) });
+      }
+      var webhooks = [
+        { id: "wh-01", targetUrl: "https://events.sahyadri.example/holos", eventTypes: ["CallCompleted", "HumanHandoff"], createdAt: iso(60 * 24 * 24) },
+        { id: "wh-02", targetUrl: "https://qa.sahyadri.example/score", eventTypes: ["PostCallAnalysisCompleted"], createdAt: iso(60 * 24 * 6) },
+        { id: "wh-03", targetUrl: "https://crm.sahyadri.example/contacts", eventTypes: ["ContactUpdated"], createdAt: iso(60 * 24 * 4) },
+        { id: "wh-04", targetUrl: "https://audit.sahyadri.example/events", eventTypes: ["AlertRaised", "AlertResolved"], createdAt: iso(60 * 24 * 2) },
+        { id: "wh-05", targetUrl: "https://billing.sahyadri.example/usage", eventTypes: ["UsageRecorded"], createdAt: iso(60 * 24) }
+      ];
+      var webhookDeliveries = [];
+      for (var deliveryIndex = 0; deliveryIndex < 24; deliveryIndex++) {
+        webhookDeliveries.push({ deliveryId: "preview-delivery-" + String(deliveryIndex + 1).padStart(3, "0"), subscriptionId: deliveryIndex % 2 ? "wh-02" : "wh-01", eventId: "preview-event-" + deliveryIndex, status: deliveryIndex % 7 === 0 ? "FAILED" : deliveryIndex % 5 === 0 ? "PENDING" : "DELIVERED", attempts: deliveryIndex % 7 === 0 ? 5 : 1, responseCode: deliveryIndex % 7 === 0 ? 503 : 200, createdAt: iso(deliveryIndex * 6) });
+      }
+      var sms = [];
+      var whatsapp = [];
+      for (var messageIndex = 0; messageIndex < 18; messageIndex++) {
+        sms.push({ deliveryId: "preview-sms-" + messageIndex, toPhoneNumber: "+91 98** **" + String(2000 + messageIndex), status: messageIndex % 8 === 0 ? "FAILED" : "DELIVERED", templateName: "holos_otp", createdAt: iso(messageIndex * 12) });
+        whatsapp.push({ deliveryId: "preview-wa-" + messageIndex, toPhoneNumber: "+91 98** **" + String(2100 + messageIndex), status: messageIndex % 9 === 0 ? "READ" : "DELIVERED", templateName: "call_summary_ready", createdAt: iso(messageIndex * 15) });
+      }
+      var qaRubrics = [{ rubricId: "preview-rubric-01", name: "BFSI collections quality", version: 6, status: "PUBLISHED", criteria: [
+        { key: "identity_verified", label: "Identity verified before account data", description: "Verification completes before protected data is shared.", weight: 0.25 },
+        { key: "intent_resolved", label: "Resolved the stated intent", description: "The agent reaches an outcome or explains the next step.", weight: 0.2 },
+        { key: "fair_practice_tone", label: "Fair-practice tone on collections", description: "No coercion, threats, or misleading claims.", weight: 0.2 },
+        { key: "transcript_redaction", label: "No unredacted identifier in transcript", description: "Sensitive identifiers are never repeated or stored in clear text.", weight: 0.15 },
+        { key: "recording_consent", label: "Disclosed recording and consent", description: "Recording and purpose are disclosed at the right time.", weight: 0.2 }
+      ] }];
+      var qaFlagged = [];
+      for (var qaIndex = 0; qaIndex < 24; qaIndex++) {
+        var qaScore = 58 + (qaIndex * 7) % 13;
+        qaFlagged.push({ resultId: "preview-qa-" + String(qaIndex + 1).padStart(3, "0"), sessionId: calls[qaIndex % calls.length].sessionId, overallScore: qaScore, evaluatedAt: iso(qaIndex * 17), criterionResults: { identity_verified: { score: qaScore + 5, evidence: "Verification gate completed." }, transcript_redaction: { score: qaIndex % 3 === 0 ? 45 : 68, evidence: qaIndex % 3 === 0 ? "Identifier-like sequence detected." : "Transcript redaction passed." }, fair_practice_tone: { score: 72, evidence: "Neutral, policy-aligned language." } }, transcript: transcript(calls[qaIndex % calls.length].sessionId) });
+      }
+      var simulationPersonas = [];
+      var simulationCases = [];
+      var simulationRuns = [];
+      var simulationResults = {};
+      var simulationRegression = {};
+      for (var personaIndex = 0; personaIndex < 12; personaIndex++) simulationPersonas.push({ personaId: "preview-persona-" + String(personaIndex + 1).padStart(2, "0"), name: ["Evasive but genuine", "Urgent caller", "Low-bandwidth speaker", "Privacy-conscious customer"][personaIndex % 4], description: "Synthetic BFSI caller with a distinct verification and escalation pattern.", locale: personaIndex % 3 === 0 ? "en-IN" : "hi-IN" });
+      for (var caseIndex = 0; caseIndex < 72; caseIndex++) simulationCases.push({ testCaseId: "preview-case-" + String(caseIndex + 1).padStart(3, "0"), name: "Case " + String(caseIndex + 1).padStart(2, "0") + " · " + ["KYC update", "Payment hardship", "Card block", "Account inquiry"][caseIndex % 4], personaId: simulationPersonas[caseIndex % simulationPersonas.length].personaId, expectedStatus: caseIndex % 5 === 0 ? "HANDED_OFF" : "COMPLETED", createdAt: iso(60 * 24 * (caseIndex % 30)) });
+      for (var runIndex = 0; runIndex < 8; runIndex++) {
+        var runId = "preview-run-" + String(runIndex + 1).padStart(2, "0");
+        var runResults = [];
+        for (var resultIndex = 0; resultIndex < 24; resultIndex++) {
+          var passed = (resultIndex + runIndex) % 6 !== 0 && (resultIndex + runIndex) % 7 !== 0;
+          var resultId = runId + "-result-" + String(resultIndex + 1).padStart(2, "0");
+          runResults.push({ resultId: resultId, runId: runId, testCaseId: simulationCases[(runIndex * 24 + resultIndex) % simulationCases.length].testCaseId, candidateVersionId: "card-safety-v" + (4 + runIndex), baselineVersionId: "card-safety-v3", passed: passed, baselinePassed: true, regression: !passed && resultIndex % 2 === 0, expectedStatus: "COMPLETED", actualStatus: passed ? "COMPLETED" : "FAILED", failureReason: passed ? null : (resultIndex % 2 ? "Spoken identifier refusal failed" : "Transcript redaction expectation failed"), transcript: transcript(calls[resultIndex % calls.length].sessionId), baselineTranscript: transcript(calls[resultIndex % calls.length].sessionId), durationMs: 60000 + resultIndex * 1700, createdAt: iso(resultIndex * 4) });
+        }
+        simulationRuns.push({ runId: runId, agentId: "card-safety", candidateVersionId: "card-safety-v" + (4 + runIndex), baselineVersionId: "card-safety-v3", personaSet: "BFSI standard (12 personas)", conversationCount: 24, status: "COMPLETED", totalCases: 24, passedCases: runResults.filter(function (item) { return item.passed; }).length, failedCases: runResults.filter(function (item) { return !item.passed; }).length, startedAt: iso(runIndex * 180), completedAt: iso(runIndex * 180 - 4) });
+        simulationResults[runId] = runResults;
+        simulationRegression[runId] = { runId: runId, regressions: runResults.filter(function (item) { return item.regression; }), summary: runResults.filter(function (item) { return item.regression; }).length + " regressions versus baseline." };
+      }
+      return { analytics: analytics, alertRules: alertRules, alertEvents: alertEvents, contacts: contacts, campaigns: campaigns, campaignSummaries: campaignSummaries, invoices: invoices, payments: [], requests: requests, webhooks: webhooks, webhookDeliveries: webhookDeliveries, sms: sms, whatsapp: whatsapp, qaPortfolio: { tenantId: tenantId, totalResults: 10000, scoredResults: 10000, averageScore: 82.6, threshold: 70, flaggedCount: 3334 }, qaFlagged: qaFlagged, qaRubrics: qaRubrics, simulationPersonas: simulationPersonas, simulationCases: simulationCases, simulationRuns: simulationRuns, simulationResults: simulationResults, simulationRegression: simulationRegression };
     }
 
     function agentRequest(agentId, versionId, action, method, body) {
