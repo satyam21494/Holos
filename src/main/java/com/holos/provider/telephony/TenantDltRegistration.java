@@ -215,6 +215,18 @@ public class TenantDltRegistration {
         advanceTo(DltRegistrationStatus.ACTIVE);
     }
 
+    void importApproved(String principalEntityId, String senderId, String templateId, String templateText) {
+        if (status != DltRegistrationStatus.ENTITY_SUBMITTED) {
+            throw new DltRegistrationStateException("Only a newly created registration can import approvals");
+        }
+        this.principalEntityId = Objects.requireNonNull(principalEntityId, "principalEntityId");
+        this.desiredSenderId = Objects.requireNonNull(senderId, "senderId");
+        this.approvedSenderId = senderId;
+        this.dltTemplateId = Objects.requireNonNull(templateId, "templateId");
+        this.templateText = Objects.requireNonNull(templateText, "templateText");
+        this.status = DltRegistrationStatus.TEMPLATE_APPROVED;
+    }
+
     public Instant getCreatedAt() {
         return createdAt;
     }

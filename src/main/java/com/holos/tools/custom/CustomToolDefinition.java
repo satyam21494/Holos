@@ -64,6 +64,15 @@ public class CustomToolDefinition {
     @Column(name = "request_schema_json", nullable = false, length = 8000)
     private String requestSchemaJson;
 
+    @Column(name = "response_schema_json", length = 8000)
+    private String responseSchemaJson;
+
+    @Column(name = "credential_id", length = 80)
+    private String credentialId;
+
+    @jakarta.persistence.Version
+    private long revision;
+
     @Enumerated(EnumType.STRING)
     @Column(name = "auth_level", nullable = false, length = 20)
     private ToolAuthLevel authLevel;
@@ -133,6 +142,26 @@ public class CustomToolDefinition {
     public void disable() {
         this.enabled = false;
     }
+
+    void update(CustomToolDefinition validated, String responseSchemaJson, String credentialId) {
+        this.description = validated.description;
+        this.industries = validated.industries;
+        this.endpointUrl = validated.endpointUrl;
+        this.requestSchemaJson = validated.requestSchemaJson;
+        this.authLevel = validated.authLevel;
+        this.piiClass = validated.piiClass;
+        this.idempotency = validated.idempotency;
+        this.confirmationRequired = validated.confirmationRequired;
+        this.timeoutMs = validated.timeoutMs;
+        this.maxAttempts = validated.maxAttempts;
+        this.responseSchemaJson = responseSchemaJson;
+        this.credentialId = credentialId;
+    }
+
+    public String getResponseSchemaJson() { return responseSchemaJson; }
+    public String getCredentialId() { return credentialId; }
+    public long getRevision() { return revision; }
+    void setEnabled(boolean enabled) { this.enabled = enabled; }
 
     /** The same "is this offered to this industry" rule {@code RegisteredTool} applies. */
     public Set<IndustryType> industrySet() {

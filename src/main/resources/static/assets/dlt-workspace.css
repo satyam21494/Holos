@@ -1,0 +1,14 @@
+.dlt-workspace-page .dlt-progress { margin: 0 0 20px; }
+.dlt-workspace-page #dlt-panel { max-width: none; }
+.dlt-workspace-page #dlt-panel .dlt-card { margin-top: 16px; }
+.dlt-two-column { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 28px; }
+.dlt-variable-list { display: flex; flex-wrap: wrap; gap: 8px; margin: 12px 0; }
+.dlt-variable { display: inline-flex; align-items: center; gap: 6px; border: 1px solid var(--product-line); border-radius: 999px; padding: 5px 9px; color: var(--product-muted); font-size: 12px; }
+.dlt-check-list { list-style: none; margin: 16px 0; padding: 0; }
+.dlt-check-list li { display: flex; gap: 10px; align-items: flex-start; padding: 10px 0; border-bottom: 1px solid var(--product-line-soft); font-size: 14px; }
+.dlt-check-list svg { width: 17px; height: 17px; flex: 0 0 auto; }
+.dlt-check-list .is-pass svg { color: var(--product-signal); }
+.dlt-check-list .is-fail svg { color: var(--danger); }
+.dlt-template-preview { white-space: pre-wrap; padding: 16px; background: var(--product-input-bg); border: 1px solid var(--product-line); border-radius: 6px; line-height: 1.65; }
+.dlt-file-input { padding: 8px !important; }
+@media (max-width: 900px) { .dlt-two-column { grid-template-columns: minmax(0, 1fr); } }

@@ -25,6 +25,7 @@ public class PostCallAnalysisSchemaService {
     private final PostCallAnalysisSchemaRepository repository;
     private final ExtractionSchemaValidator validator;
     private final ObjectMapper objectMapper;
+    @org.springframework.beans.factory.annotation.Autowired private com.holos.events.EventPublisher events;
 
     public PostCallAnalysisSchemaService(
             PostCallAnalysisSchemaRepository repository,
@@ -36,6 +37,7 @@ public class PostCallAnalysisSchemaService {
         this.objectMapper = objectMapper;
     }
 
+    @org.springframework.transaction.annotation.Transactional
     public PostCallAnalysisSchema register(
             String tenantId, String name, String description, List<AnalysisField> fields
     ) {
@@ -50,7 +52,36 @@ public class PostCallAnalysisSchemaService {
 
         PostCallAnalysisSchema entity =
                 new PostCallAnalysisSchema(tenantId, name, description, writeJson(schema));
+        var saved = repository.save(entity);
+        audit(tenantId, "POSTCALL_SCHEMA_CREATED", name);
+        return saved;
+    }
+
+    @org.springframework.transaction.annotation.Transactional
+    public PostCallAnalysisSchema create(String tenant, SchemaWriteRequest request) {
+        if (request.webhookUrl() != null && !request.webhookUrl().isBlank()) validateWebhookUrl(request.webhookUrl());
+        var entity = register(tenant, request.name(), request.description(), request.fields());
+        entity.configureWebhook(blank(request.webhookUrl()));
         return repository.save(entity);
+    }
+
+    @org.springframework.transaction.annotation.Transactional
+    public PostCallAnalysisSchema update(String tenant, String name, SchemaWriteRequest request) {
+        var entity = require(tenant, name);
+        var schema = new ExtractionSchema(request.fields());
+        validator.validate(schema);
+        String json = writeJson(schema);
+        if (request.webhookUrl() != null && !request.webhookUrl().isBlank()) validateWebhookUrl(request.webhookUrl());
+        entity.update(request.description(), json, blank(request.webhookUrl()), request.enabled());
+        repository.save(entity);
+        audit(tenant, "POSTCALL_SCHEMA_UPDATED", name);
+        return entity;
+    }
+
+    private String blank(String value) { return value == null || value.isBlank() ? null : value; }
+    private void audit(String tenant, String type, String name) {
+        if (events != null) events.publish(com.holos.events.DomainEvent.forTenant(type, name, tenant,
+                java.util.Map.of("actor", com.holos.tools.custom.CustomToolAudit.actor())));
     }
 
     /**
@@ -79,6 +110,7 @@ public class PostCallAnalysisSchemaService {
                 .orElseThrow(() -> new IllegalArgumentException("Unknown schema: " + name));
         entity.disable();
         repository.save(entity);
+        audit(tenantId, "POSTCALL_SCHEMA_DISABLED", name);
     }
 
     /**
@@ -98,6 +130,7 @@ public class PostCallAnalysisSchemaService {
         }
         entity.configureWebhook(webhookUrl);
         repository.save(entity);
+        audit(tenantId, "POSTCALL_SCHEMA_DELIVERY_CONFIGURED", name);
     }
 
     private void validateWebhookUrl(String webhookUrl) {
@@ -105,18 +138,21 @@ public class PostCallAnalysisSchemaService {
         try {
             uri = new URI(webhookUrl);
         } catch (URISyntaxException exception) {
-            throw new IllegalArgumentException("Malformed webhook URL: " + webhookUrl);
+            throw new IllegalArgumentException("Malformed webhook URL.");
         }
         String scheme = uri.getScheme();
         if (!"http".equalsIgnoreCase(scheme) && !"https".equalsIgnoreCase(scheme)) {
-            throw new IllegalArgumentException("Only http/https webhook URLs are supported: " + webhookUrl);
+            throw new IllegalArgumentException("Only http/https webhook URLs are supported.");
         }
         if (uri.getHost() == null || uri.getHost().isBlank()) {
-            throw new IllegalArgumentException("Webhook URL has no host: " + webhookUrl);
+            throw new IllegalArgumentException("Webhook URL has no host.");
+        }
+        if (uri.getUserInfo() != null || uri.getRawQuery() != null || uri.getRawFragment() != null) {
+            throw new IllegalArgumentException("Webhook URL must not contain credentials, query strings, or fragments.");
         }
         try {
-            InetAddress address = InetAddress.getByName(uri.getHost());
-            if (PrivateAddressGuard.isBlocked(address)) {
+            InetAddress[] addresses = InetAddress.getAllByName(uri.getHost());
+            if (java.util.Arrays.stream(addresses).anyMatch(PrivateAddressGuard::isBlocked)) {
                 throw new IllegalArgumentException(
                         "Refusing to configure a webhook pointed at a private, loopback, or link-local address: "
                                 + uri.getHost());
@@ -132,7 +168,9 @@ public class PostCallAnalysisSchemaService {
 
     private String writeJson(ExtractionSchema schema) {
         try {
-            return objectMapper.writeValueAsString(schema);
+            String json = objectMapper.writeValueAsString(schema);
+            if (json.length() > 8000) throw new IllegalArgumentException("Serialized extraction schema exceeds 8000 characters.");
+            return json;
         } catch (JsonProcessingException exception) {
             throw new IllegalStateException("Unable to serialize extraction schema.", exception);
         }

@@ -36,6 +36,23 @@ public class PostCallAnalysisController {
                 .toList();
     }
 
+    @org.springframework.web.bind.annotation.PostMapping("/schemas")
+    @org.springframework.web.bind.annotation.ResponseStatus(org.springframework.http.HttpStatus.CREATED)
+    @org.springframework.security.access.prepost.PreAuthorize(com.holos.security.rbac.TenantAdminAuthorization.EXPRESSION)
+    public PostCallAnalysisSchemaResponse create(@PathVariable String tenantId,
+            @jakarta.validation.Valid @org.springframework.web.bind.annotation.RequestBody SchemaWriteRequest request) {
+        var schema = schemaService.create(tenantId, request);
+        return PostCallAnalysisSchemaResponse.from(schema, schemaService.readFields(schema));
+    }
+
+    @org.springframework.web.bind.annotation.PutMapping("/schemas/{name}")
+    @org.springframework.security.access.prepost.PreAuthorize(com.holos.security.rbac.TenantAdminAuthorization.EXPRESSION)
+    public PostCallAnalysisSchemaResponse update(@PathVariable String tenantId, @PathVariable String name,
+            @jakarta.validation.Valid @org.springframework.web.bind.annotation.RequestBody SchemaWriteRequest request) {
+        var schema = schemaService.update(tenantId, name, request);
+        return PostCallAnalysisSchemaResponse.from(schema, schemaService.readFields(schema));
+    }
+
     @GetMapping("/schemas/{name}")
     public PostCallAnalysisSchemaResponse schema(@PathVariable String tenantId, @PathVariable String name) {
         PostCallAnalysisSchema schema = schemaService.require(tenantId, name);

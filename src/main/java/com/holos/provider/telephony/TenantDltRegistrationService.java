@@ -208,6 +208,20 @@ public class TenantDltRegistrationService {
         return require(tenantId);
     }
 
+    @Transactional
+    public TenantDltRegistration importApproved(
+            String tenantId, DltPlatform platform, String companyName, String gstNumber, String panNumber,
+            String signatory, String principalEntityId, String senderId, String templateId, String templateText
+    ) {
+        if (repository.findByTenantId(tenantId).isPresent()) {
+            throw new DltRegistrationStateException("This workspace already has a DLT registration");
+        }
+        TenantDltRegistration registration = new TenantDltRegistration(
+                tenantId, platform, companyName, gstNumber, panNumber, signatory);
+        registration.importApproved(principalEntityId, senderId, templateId, templateText);
+        return repository.save(registration);
+    }
+
     private TenantDltRegistration require(String tenantId) {
         return repository.findByTenantId(tenantId)
                 .orElseThrow(() -> new EntityNotFoundException("No DLT registration for tenant: " + tenantId));

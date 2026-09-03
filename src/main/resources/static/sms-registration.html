@@ -17,14 +17,17 @@
   <link rel="stylesheet" href="/assets/liquid-glass.css?v=20260830f">
   <script defer src="/assets/lucide-0.468.0.min.js"></script>
   <script defer src="/assets/liquid-glass.js?v=20260830f"></script>
-  <script defer src="/assets/workspace-demo.js?v=20260901b"></script>
-  <script defer src="/assets/site.js?v=20260820d"></script>
+    <script defer src="/assets/site.js?v=20260820d"></script>
   <script defer src="/assets/session.js?v=20260830a"></script>
   <script defer src="/assets/setup-shell.js?v=20260824d"></script>
   <script defer src="/assets/workspace-shell.js?v=20260830a"></script>
-  <script defer src="/assets/dlt.js?v=20260820d"></script>
+  <link rel="stylesheet" href="/assets/integrations-console.css?v=20260903a">
+  <link rel="stylesheet" href="/assets/dlt-workspace.css?v=20260904a">
+  <script defer src="/assets/integrations-ui.js?v=20260903a"></script>
+  <script defer src="/assets/dlt.js?v=20260904a"></script>
+  <script defer src="/assets/dlt-workspace.js?v=20260904a"></script>
 </head>
-<body class="product-page workspace-page setup-page">
+<body class="product-page workspace-page setup-page integrations-page dlt-workspace-page">
 <a class="skip-link" href="#dlt-main">Skip to SMS registration</a>
 
 <header class="product-header">
@@ -56,59 +59,42 @@
 </header>
 
 <main class="console-main setup-main" id="dlt-main">
-
-  <section class="setup-context">
-  <div class="console-intro">
-    <span class="product-kicker">India · DLT</span>
-    <h1>Register before you can send SMS.</h1>
-    <p>
-      Indian regulation requires every commercial SMS sender to register on a DLT platform — the
-      company, the sender id, and the exact message text, each approved separately. Holos cannot do
-      that for you: the approvals happen on your DLT platform's own dashboard. What it does is track
-      exactly where you are, and hold the ids they issue so your messages actually send.
-    </p>
-  </div>
-
-  <div class="setup-context-tools">
-  <div class="tenant-bar setup-context-bar">
-    <label for="tenant-id">Workspace</label>
-    <input id="tenant-id" placeholder="acme-bank" autocomplete="off" spellcheck="false">
-    <button class="btn" type="button" id="load-workspace">Load</button>
-  </div>
-  <div class="setup-state-wrap">
-    <span class="setup-state-label">Pipeline preview</span>
-    <div class="setup-state-switch" role="tablist" aria-label="Preview DLT pipeline states" data-setup-state-control data-setup-target="dlt-flow">
-      <button type="button" role="tab" aria-selected="true" data-setup-state="live">Live</button>
-      <button type="button" role="tab" aria-selected="false" data-setup-state="empty">Not started</button>
-      <button type="button" role="tab" aria-selected="false" data-setup-state="loading">Waiting</button>
-      <button type="button" role="tab" aria-selected="false" data-setup-state="error">Blocked</button>
-    </div>
-  </div>
-  </div>
+  <section class="int-page-heading">
+    <div><span class="product-kicker">India / DLT</span><h1>SMS registration</h1></div>
+    <div class="int-actions"><div class="tenant-bar setup-context-bar"><label for="tenant-id">Workspace</label><input id="tenant-id" placeholder="acme-bank" autocomplete="off" spellcheck="false"><button class="btn" type="button" id="load-workspace">Load</button></div><button class="btn int-icon-button" id="dlt-refresh" type="button" aria-label="Refresh SMS registration" title="Refresh"><i data-lucide="refresh-cw" aria-hidden="true"></i></button></div>
   </section>
-
-  <div class="setup-flow" id="dlt-flow">
-
-  <!-- Progress across a pipeline that is strictly forward and mostly external. Showing all seven
-       steps at once is the point: a compliance officer needs to see how much is left and which of
-       it is waiting on someone else. -->
-  <section class="dlt-progress" aria-labelledby="dlt-progress-title">
-    <div class="dlt-progress-head">
-      <span class="panel-title" id="dlt-progress-title">Registration progress</span>
-      <span class="dlt-state" id="dlt-state">Load a workspace</span>
-    </div>
-    <ol class="dlt-track" id="dlt-track"></ol>
-    <p class="dlt-guidance" id="dlt-guidance"></p>
-  </section>
-
-  <div id="dlt-panel"></div>
-  <div class="note" id="dlt-note" hidden></div>
-  <details class="setup-delta">
-    <summary>DLT pipeline design delta</summary>
-    <p>Every pipeline step now makes ownership visible: either Holos is ready for a value, the workspace must act, or the DLT platform is reviewing an approval. The server remains the source of truth for the actual registration status.</p>
-  </details>
+  <p id="integration-notice" class="int-notice" role="status" aria-live="polite" hidden></p>
+  <div class="int-tabs" role="tablist" aria-label="SMS registration views">
+    <button type="button" role="tab" id="tab-registration" aria-controls="dlt-registration-view" aria-selected="true" data-dlt-view="registration"><i data-lucide="list-checks" aria-hidden="true"></i>Registration</button>
+    <button type="button" role="tab" id="tab-senders" aria-controls="dlt-senders-view" aria-selected="false" tabindex="-1" data-dlt-view="senders"><i data-lucide="badge-check" aria-hidden="true"></i>Sender IDs</button>
+    <button type="button" role="tab" id="tab-templates" aria-controls="dlt-templates-view" aria-selected="false" tabindex="-1" data-dlt-view="templates"><i data-lucide="message-square-text" aria-hidden="true"></i>Templates</button>
+    <button type="button" role="tab" id="tab-readiness" aria-controls="dlt-readiness-view" aria-selected="false" tabindex="-1" data-dlt-view="readiness"><i data-lucide="shield-check" aria-hidden="true"></i>Readiness</button>
+    <button type="button" role="tab" id="tab-history" aria-controls="dlt-history-view" aria-selected="false" tabindex="-1" data-dlt-view="history"><i data-lucide="history" aria-hidden="true"></i>History</button>
   </div>
+  <section id="dlt-registration-view" class="int-view" role="tabpanel" aria-labelledby="tab-registration">
+    <div class="int-section-heading"><h2>Registration progress</h2><div class="int-actions"><button class="btn" type="button" data-dlt-action="draft"><i data-lucide="save" aria-hidden="true"></i>Draft</button><button class="btn" type="button" data-dlt-action="import"><i data-lucide="download" aria-hidden="true"></i>Import approvals</button></div></div>
+    <section class="dlt-progress" aria-labelledby="dlt-progress-title"><div class="dlt-progress-head"><span class="panel-title" id="dlt-progress-title">Principal Entity registration</span><span class="dlt-state" id="dlt-state">Load a workspace</span></div><ol class="dlt-track" id="dlt-track"></ol><p class="dlt-guidance" id="dlt-guidance"></p></section>
+    <div id="dlt-panel"></div><div class="note" id="dlt-note" hidden></div>
+  </section>
+  <section id="dlt-senders-view" class="int-view" role="tabpanel" aria-labelledby="tab-senders" hidden>
+    <div class="int-section-heading"><h2>Sender ID registry</h2><button class="btn btn-primary" type="button" data-dlt-action="sender-new"><i data-lucide="plus" aria-hidden="true"></i>New sender ID</button></div>
+    <div class="int-toolbar"><label class="int-search"><i data-lucide="search" aria-hidden="true"></i><input type="search" id="dlt-sender-search" placeholder="Search sender IDs" aria-label="Search sender IDs"></label><span id="dlt-sender-count" class="int-muted"></span></div><div id="dlt-senders-body"></div>
+  </section>
+  <section id="dlt-templates-view" class="int-view" role="tabpanel" aria-labelledby="tab-templates" hidden>
+    <div class="int-section-heading"><h2>Approved message templates</h2><button class="btn btn-primary" type="button" data-dlt-action="template-new"><i data-lucide="plus" aria-hidden="true"></i>New template</button></div>
+    <div class="int-toolbar"><label class="int-search"><i data-lucide="search" aria-hidden="true"></i><input type="search" id="dlt-template-search" placeholder="Search templates" aria-label="Search templates"></label><label class="int-inline-field">Status<select id="dlt-template-status"><option value="">All statuses</option><option>DRAFT</option><option>SUBMITTED</option><option>APPROVED</option><option>REJECTED</option></select></label><span id="dlt-template-count" class="int-muted"></span></div><div id="dlt-templates-body"></div>
+  </section>
+  <section id="dlt-readiness-view" class="int-view" role="tabpanel" aria-labelledby="tab-readiness" hidden>
+    <div class="dlt-two-column">
+      <div><div class="int-section-heading"><h2>Evidence</h2><button class="btn" type="button" data-dlt-action="evidence-upload"><i data-lucide="upload" aria-hidden="true"></i>Upload</button></div><div id="dlt-evidence-body"></div></div>
+      <div><div class="int-section-heading"><h2>Approval reminders</h2><button class="btn" type="button" data-dlt-action="reminder-new"><i data-lucide="bell-plus" aria-hidden="true"></i>Schedule</button></div><div id="dlt-reminders-body"></div></div>
+    </div>
+    <div class="int-section-heading int-catalog-heading"><h2>Controlled test SMS</h2></div><p class="int-muted">Holos checks active registration, approved template variables, Contacts consent, DNC status, and fraud controls before sending.</p><div class="int-actions"><button class="btn btn-primary" type="button" data-dlt-action="test"><i data-lucide="send" aria-hidden="true"></i>Prepare test</button></div>
+  </section>
+  <section id="dlt-history-view" class="int-view" role="tabpanel" aria-labelledby="tab-history" hidden>
+    <div class="int-section-heading"><h2>Registration audit history</h2><button class="btn" type="button" data-dlt-action="audit-export"><i data-lucide="download" aria-hidden="true"></i>Export</button></div><div id="dlt-audit-body"></div>
+  </section>
 </main>
-
+<dialog id="integration-dialog" class="int-dialog" aria-labelledby="integration-dialog-title"><div class="int-dialog-heading"><h2 id="integration-dialog-title"></h2><button class="btn int-icon-button" type="button" id="integration-dialog-close" aria-label="Close dialog" title="Close"><i data-lucide="x" aria-hidden="true"></i></button></div><form id="integration-dialog-form"><div id="integration-dialog-content"></div><p id="integration-dialog-error" class="int-notice is-error" role="alert" hidden></p></form></dialog>
 </body>
 </html>

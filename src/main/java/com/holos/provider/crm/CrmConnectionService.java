@@ -12,6 +12,12 @@ import org.springframework.transaction.annotation.Transactional;
 public class CrmConnectionService {
 
     private final CrmConnectionRepository repository;
+    private com.holos.integrationsconsole.IntegrationSafety integrationSafety;
+
+    @org.springframework.beans.factory.annotation.Autowired
+    public void setIntegrationSafety(com.holos.integrationsconsole.IntegrationSafety integrationSafety) {
+        this.integrationSafety = integrationSafety;
+    }
 
     public CrmConnectionService(CrmConnectionRepository repository) {
         this.repository = repository;
@@ -32,6 +38,12 @@ public class CrmConnectionService {
             String tenantId, CrmProvider provider, String accessToken, String secondaryCredential,
             String apiDomain, String activityConfig, Authentication authentication, String rotatedByFallback
     ) {
+        if (integrationSafety != null) {
+            integrationSafety.validateSetup(provider == null ? null : provider.name(), accessToken, secondaryCredential, apiDomain);
+            integrationSafety.beforeChange(tenantId, "crm");
+        }
+        if (activityConfig != null && !activityConfig.isBlank() && !activityConfig.matches("[0-9]{1,9}"))
+            throw new IllegalArgumentException("activityConfig must be a numeric activity event code");
         CrmConnection replacement =
                 new CrmConnection(tenantId, provider, accessToken, secondaryCredential, apiDomain, activityConfig);
         Instant now = Instant.now();
@@ -43,7 +55,10 @@ public class CrmConnectionService {
             repository.delete(existing);
             repository.flush();
         });
-        return repository.save(replacement);
+        CrmConnection saved = repository.saveAndFlush(replacement);
+        if (integrationSafety != null) integrationSafety.connected(tenantId, "crm", saved.getId(), provider.name(),
+                AuthenticatedActor.resolve(authentication, rotatedByFallback));
+        return saved;
     }
 
     public Optional<CrmConnection> find(String tenantId) {
@@ -52,8 +67,11 @@ public class CrmConnectionService {
 
     @Transactional
     public void disconnect(String tenantId) {
+        if (integrationSafety != null) integrationSafety.beforeChange(tenantId, "crm");
         CrmConnection connection = repository.findByTenantId(tenantId)
                 .orElseThrow(() -> new EntityNotFoundException("No CRM connection for tenant: " + tenantId));
         repository.delete(connection);
+        if (integrationSafety != null) integrationSafety.disconnected(tenantId, "crm", AuthenticatedActor.resolve(
+                org.springframework.security.core.context.SecurityContextHolder.getContext().getAuthentication(), null));
     }
 }

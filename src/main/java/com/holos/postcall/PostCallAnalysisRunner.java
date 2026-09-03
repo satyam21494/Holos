@@ -90,9 +90,10 @@ public class PostCallAnalysisRunner {
         ExtractionResult result = extractionGateway.evaluate(schemaService.readFields(schema), transcript);
         PostCallAnalysisResult entity = new PostCallAnalysisResult(
                 tenantId, sessionId, schema.getSchemaId(), writeJson(result.fieldValues()));
+        entity.setValidationPassed(result.validationPassed());
         resultRepository.save(entity);
 
-        if (schema.getWebhookUrl() != null && !schema.getWebhookUrl().isBlank()) {
+        if (result.validationPassed() && schema.getWebhookUrl() != null && !schema.getWebhookUrl().isBlank()) {
             enqueueDelivery(entity, schema, result);
         }
     }

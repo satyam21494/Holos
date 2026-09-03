@@ -43,6 +43,9 @@ public class CustomToolDefinitionService {
     private final CustomToolDefinitionRepository repository;
     private final ToolRegistry toolRegistry;
     private final ObjectMapper objectMapper;
+    @org.springframework.beans.factory.annotation.Autowired private CustomToolCredentialService credentials;
+    @org.springframework.beans.factory.annotation.Autowired private CustomToolDependencyService dependencies;
+    @org.springframework.beans.factory.annotation.Autowired private CustomToolAudit audit;
 
     public CustomToolDefinitionService(
             CustomToolDefinitionRepository repository,
@@ -54,6 +57,7 @@ public class CustomToolDefinitionService {
         this.objectMapper = objectMapper;
     }
 
+    @org.springframework.transaction.annotation.Transactional
     public CustomToolDefinition register(
             String tenantId,
             String toolName,
@@ -95,7 +99,9 @@ public class CustomToolDefinitionService {
         // Forces RegisteredTool's own construction-time invariant (a state-changing tool must
         // require authentication) to fail at registration, not at the first authorize() call.
         definition.toRegisteredTool();
-        return repository.save(definition);
+        CustomToolDefinition saved = repository.save(definition);
+        if (audit != null) audit.record(tenantId, "CUSTOM_TOOL_CREATED", toolName, java.util.Map.of());
+        return saved;
     }
 
     /**
@@ -112,10 +118,50 @@ public class CustomToolDefinitionService {
     }
 
     public void disable(String tenantId, String toolName) {
-        CustomToolDefinition definition = repository.findByTenantIdAndToolName(tenantId, toolName)
-                .orElseThrow(() -> new IllegalArgumentException("Unknown custom tool: " + toolName));
+        disable(tenantId, toolName, false);
+    }
+
+    public CustomToolDefinition require(String tenantId, String toolName) {
+        return repository.findByTenantIdAndToolName(tenantId, toolName)
+                .orElseThrow(() -> new jakarta.persistence.EntityNotFoundException("Unknown custom tool."));
+    }
+
+    @org.springframework.transaction.annotation.Transactional
+    public void disable(String tenantId, String toolName, boolean confirm) {
+        CustomToolDefinition definition = require(tenantId, toolName);
+        var affected = dependencies == null ? List.of() : dependencies.find(tenantId, toolName);
+        if (!confirm && !affected.isEmpty()) throw new CustomToolConflictException("Tool is referenced by agent versions; explicit confirmation required.", affected);
         definition.disable();
         repository.save(definition);
+        if (audit != null) audit.record(tenantId, "CUSTOM_TOOL_DISABLED", toolName,
+                java.util.Map.of("confirmed", Boolean.toString(confirm), "affectedNodes", Integer.toString(affected.size())));
+    }
+
+    @org.springframework.transaction.annotation.Transactional
+    public CustomToolDefinition update(String tenant, String name, UpdateCustomToolRequest r) {
+        var definition = require(tenant, name);
+        if (r.expectedRevision() != null && definition.getRevision() != r.expectedRevision()) {
+            throw new CustomToolConflictException("Tool changed since it was loaded; reload before saving.", List.of());
+        }
+        if (r.timeoutMs() < 100 || r.timeoutMs() > 30000 || r.maxAttempts() < 1 || r.maxAttempts() > 5) {
+            throw new IllegalArgumentException("Invalid timeout or retry count.");
+        }
+        validateEndpoint(r.endpointUrl()); validateJsonSyntax(r.requestSchemaJson());
+        if (r.responseSchemaJson() != null && !r.responseSchemaJson().isBlank()) validateJsonSyntax(r.responseSchemaJson());
+        String credentialId = r.credentialId() == null || r.credentialId().isBlank() ? null : r.credentialId();
+        credentials.validateReference(tenant, credentialId, name, r.endpointUrl());
+        var validated = new CustomToolDefinition(tenant, name, r.description(), r.industries(), r.endpointUrl(),
+                r.requestSchemaJson(), r.authLevel(), r.piiClass(), r.idempotency(), r.confirmationRequired(), r.timeoutMs(), r.maxAttempts());
+        validated.toRegisteredTool();
+        if (Boolean.FALSE.equals(r.enabled()) && definition.isEnabled()) {
+            var affected = dependencies.find(tenant, name);
+            if (!affected.isEmpty()) throw new CustomToolConflictException("Use the confirmed disable endpoint for a referenced tool.", affected);
+        }
+        definition.update(validated, r.responseSchemaJson() == null || r.responseSchemaJson().isBlank() ? null : r.responseSchemaJson(), credentialId);
+        if (r.enabled() != null) definition.setEnabled(r.enabled());
+        repository.saveAndFlush(definition);
+        audit.record(tenant, "CUSTOM_TOOL_UPDATED", name, java.util.Map.of("revision", Long.toString(definition.getRevision())));
+        return definition;
     }
 
     private void validateEndpoint(String endpointUrl) {
@@ -123,14 +169,17 @@ public class CustomToolDefinitionService {
         try {
             uri = new URI(endpointUrl);
         } catch (URISyntaxException exception) {
-            throw new IllegalArgumentException("Malformed endpoint URL: " + endpointUrl);
+            throw new IllegalArgumentException("Malformed endpoint URL.");
         }
         String scheme = uri.getScheme();
         if (!"http".equalsIgnoreCase(scheme) && !"https".equalsIgnoreCase(scheme)) {
-            throw new IllegalArgumentException("Only http/https endpoints are supported: " + endpointUrl);
+            throw new IllegalArgumentException("Only http/https endpoints are supported.");
         }
         if (uri.getHost() == null || uri.getHost().isBlank()) {
-            throw new IllegalArgumentException("Endpoint URL has no host: " + endpointUrl);
+            throw new IllegalArgumentException("Endpoint URL has no host.");
+        }
+        if (uri.getUserInfo() != null || uri.getRawQuery() != null || uri.getRawFragment() != null) {
+            throw new IllegalArgumentException("Tool endpoints cannot contain URL credentials, query strings, or fragments; use the scoped vault for authentication.");
         }
         // Deliberately does not hard-fail if the host cannot be resolved right now: DNS can be
         // provisioned after registration, and this check exists to catch an obviously bad
@@ -139,8 +188,8 @@ public class CustomToolDefinitionService {
         // registration-time resolution is only a snapshot and could not catch a host that starts
         // resolving to a private address later anyway.
         try {
-            InetAddress address = InetAddress.getByName(uri.getHost());
-            if (PrivateAddressGuard.isBlocked(address)) {
+            InetAddress[] addresses = InetAddress.getAllByName(uri.getHost());
+            if (java.util.Arrays.stream(addresses).anyMatch(PrivateAddressGuard::isBlocked)) {
                 throw new IllegalArgumentException(
                         "Refusing to register a webhook pointed at a private, loopback, or link-local address: "
                                 + uri.getHost());
@@ -151,10 +200,6 @@ public class CustomToolDefinitionService {
     }
 
     private void validateJsonSyntax(String requestSchemaJson) {
-        try {
-            objectMapper.readTree(requestSchemaJson);
-        } catch (JsonProcessingException exception) {
-            throw new IllegalArgumentException("Request schema is not valid JSON: " + exception.getMessage());
-        }
+        new ToolSchemaValidator(objectMapper).declaration(requestSchemaJson);
     }
 }

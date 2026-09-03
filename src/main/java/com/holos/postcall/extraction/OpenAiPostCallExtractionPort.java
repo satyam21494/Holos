@@ -133,6 +133,10 @@ public class OpenAiPostCallExtractionPort implements PostCallExtractionPort {
             if (!field.options().isEmpty()) {
                 prompt.append(" [one of: ").append(String.join(", ", field.options())).append("]");
             }
+            if (field.required()) prompt.append(" [required; do not invent missing information]");
+            if (field.constraints() != null) {
+                prompt.append(" [constraints: ").append(field.constraints()).append("]");
+            }
             prompt.append('\n');
         }
         return prompt.toString();

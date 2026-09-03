@@ -137,16 +137,19 @@ public class ExotelSmsClient {
 
     private String formBody(ResolvedExotelCredentials exotel, SmsMessage message) {
         StringJoiner form = new StringJoiner("&");
-        form.add("From=" + encode(exotel.smsSenderId()));
+        form.add("From=" + encode(prefer(message.senderId(), exotel.smsSenderId())));
         form.add("To=" + encode(message.toPhoneNumber()));
         form.add("Body=" + encode(message.body()));
-        if (exotel.smsDltEntityId() != null && !exotel.smsDltEntityId().isBlank()
-                && exotel.smsDltTemplateId() != null && !exotel.smsDltTemplateId().isBlank()) {
-            form.add("DltEntityId=" + encode(exotel.smsDltEntityId()));
-            form.add("DltTemplateId=" + encode(exotel.smsDltTemplateId()));
+        String entityId = prefer(message.dltEntityId(), exotel.smsDltEntityId());
+        String templateId = prefer(message.dltTemplateId(), exotel.smsDltTemplateId());
+        if (entityId != null && !entityId.isBlank() && templateId != null && !templateId.isBlank()) {
+            form.add("DltEntityId=" + encode(entityId));
+            form.add("DltTemplateId=" + encode(templateId));
         }
         return form.toString();
     }
+
+    private String prefer(String override, String fallback) { return override == null || override.isBlank() ? fallback : override; }
 
     private String resolveBaseUrl(ResolvedExotelCredentials exotel) {
         return baseUrl != null ? baseUrl : "https://" + exotel.subdomain();

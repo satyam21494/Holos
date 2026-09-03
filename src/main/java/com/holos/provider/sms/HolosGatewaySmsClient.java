@@ -144,17 +144,21 @@ public class HolosGatewaySmsClient {
 
     private String formBody(ResolvedHolosGatewayCredentials gateway, SmsMessage message) {
         StringJoiner form = new StringJoiner("&");
-        form.add("From=" + encode(gateway.smsSenderId()));
+        form.add("From=" + encode(prefer(message.senderId(), gateway.smsSenderId())));
         form.add("To=" + encode(message.toPhoneNumber()));
         form.add("Body=" + encode(message.body()));
-        if (gateway.smsDltEntityId() != null && !gateway.smsDltEntityId().isBlank()) {
-            form.add("DltEntityId=" + encode(gateway.smsDltEntityId()));
-            if (gateway.smsDltTemplateId() != null && !gateway.smsDltTemplateId().isBlank()) {
-                form.add("DltTemplateId=" + encode(gateway.smsDltTemplateId()));
+        String entityId = prefer(message.dltEntityId(), gateway.smsDltEntityId());
+        String templateId = prefer(message.dltTemplateId(), gateway.smsDltTemplateId());
+        if (entityId != null && !entityId.isBlank()) {
+            form.add("DltEntityId=" + encode(entityId));
+            if (templateId != null && !templateId.isBlank()) {
+                form.add("DltTemplateId=" + encode(templateId));
             }
         }
         return form.toString();
     }
+
+    private String prefer(String override, String fallback) { return override == null || override.isBlank() ? fallback : override; }
 
     private String resolveBaseUrl(ResolvedHolosGatewayCredentials gateway) {
         return baseUrl != null ? baseUrl : "https://" + gateway.baseHost();

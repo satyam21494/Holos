@@ -24,7 +24,10 @@ public record CustomToolResponse(
         int timeoutMs,
         int maxAttempts,
         boolean enabled,
-        Instant createdAt
+        Instant createdAt,
+        String responseSchemaJson,
+        String credentialId,
+        long revision
 ) {
 
     public static CustomToolResponse from(CustomToolDefinition definition) {
@@ -43,7 +46,10 @@ public record CustomToolResponse(
                 definition.getTimeoutMs(),
                 definition.getMaxAttempts(),
                 definition.isEnabled(),
-                definition.getCreatedAt()
+                definition.getCreatedAt(),
+                definition.getResponseSchemaJson(),
+                definition.getCredentialId(),
+                definition.getRevision()
         );
     }
 }

@@ -37,9 +37,10 @@ import com.holos.provider.crm.CrmConnectionService;
 import com.holos.provider.crm.CrmProvider;
 import com.holos.provider.sms.SmsDeliveryService;
 import com.holos.provider.sms.SmsMessage;
+import com.holos.provider.telephony.DltWorkspaceDtos;
+import com.holos.provider.telephony.DltWorkspaceService;
 import com.holos.provider.telephony.DltPlatform;
 import com.holos.provider.telephony.TelephonyCredentialProvider;
-import com.holos.provider.telephony.TenantDltRegistrationService;
 import com.holos.provider.telephony.TenantTelephonyCredentialService;
 import com.holos.provider.whatsapp.WhatsAppDeliveryService;
 import com.holos.provider.whatsapp.WhatsAppMessageType;
@@ -153,7 +154,7 @@ public class DemoDataSeeder implements CommandLineRunner {
     private final AgentVersionService agentVersionService;
     private final TenantPhoneNumberRepository phoneNumberRepository;
     private final TenantTelephonyCredentialService telephonyCredentialService;
-    private final TenantDltRegistrationService dltRegistrationService;
+    private final DltWorkspaceService dltWorkspaceService;
     private final CallSessionPersistence callSessionPersistence;
     private final QaRubricService qaRubricService;
     private final QaRunner qaRunner;
@@ -187,7 +188,7 @@ public class DemoDataSeeder implements CommandLineRunner {
             AgentVersionService agentVersionService,
             TenantPhoneNumberRepository phoneNumberRepository,
             TenantTelephonyCredentialService telephonyCredentialService,
-            TenantDltRegistrationService dltRegistrationService,
+            DltWorkspaceService dltWorkspaceService,
             CallSessionPersistence callSessionPersistence,
             QaRubricService qaRubricService,
             QaRunner qaRunner,
@@ -217,7 +218,7 @@ public class DemoDataSeeder implements CommandLineRunner {
         this.agentVersionService = agentVersionService;
         this.phoneNumberRepository = phoneNumberRepository;
         this.telephonyCredentialService = telephonyCredentialService;
-        this.dltRegistrationService = dltRegistrationService;
+        this.dltWorkspaceService = dltWorkspaceService;
         this.callSessionPersistence = callSessionPersistence;
         this.qaRubricService = qaRubricService;
         this.qaRunner = qaRunner;
@@ -402,12 +403,12 @@ public class DemoDataSeeder implements CommandLineRunner {
         telephonyCredentialService.connect(
                 TENANT_ID, TelephonyCredentialProvider.KALEYRA,
                 "demo-kaleyra-sid-" + TENANT_ID, "demo-kaleyra-api-key-" + TENANT_ID, null, null,
-                "demo-kaleyra.holos.example", "HOLDEMO", "PE-DEMO-001", "TPL-DEMO-001", null, "demo-seed");
+                "demo-kaleyra.holos.example", "HOLOSD", "PE-DEMO-001", "TPL-DEMO-001", null, "demo-seed");
         telephonyCredentialService.connect(
                 TENANT_ID, TelephonyCredentialProvider.HOLOS_GATEWAY,
                 "demo-gateway-account-" + TENANT_ID, "demo-gateway-token-" + TENANT_ID,
                 "demo-gateway-key-" + TENANT_ID, null, "demo-gateway.holos.example",
-                "HOLDEMO", "PE-DEMO-001", "TPL-DEMO-001", null, "demo-seed");
+                "HOLOSD", "PE-DEMO-001", "TPL-DEMO-001", null, "demo-seed");
         log.info("demo-seed: 4 telephony credentials seeded (voice: TWILIO, PLIVO; SMS/DLT: KALEYRA, HOLOS_GATEWAY)");
     }
 
@@ -415,15 +416,22 @@ public class DemoDataSeeder implements CommandLineRunner {
      * tenant), but required for real (unblocked) SMS sends below, since {@code SmsDeliveryService}
      * refuses to send commercial SMS for an India-market tenant with no active registration. */
     private void seedDltRegistration() {
-        dltRegistrationService.start(TENANT_ID, DltPlatform.JIO_TRUECONNECT,
-                "Holos Demo Pvt Ltd", "29AAAAA0000A1Z5", "AAAAA0000A", "Demo Signatory");
-        dltRegistrationService.confirmEntityApproved(TENANT_ID, "PE-DEMO-001");
-        dltRegistrationService.submitSenderId(TENANT_ID, "HOLDEMO");
-        dltRegistrationService.confirmSenderIdApproved(TENANT_ID, "HOLDEMO");
-        dltRegistrationService.submitTemplate(TENANT_ID, "Your OTP is {#var#}. Valid for 5 minutes.");
-        dltRegistrationService.confirmTemplateApproved(TENANT_ID, "TPL-DEMO-001");
-        dltRegistrationService.activate(TENANT_ID, null, null, null, null, null);
-        log.info("demo-seed: DLT registration activated");
+        dltWorkspaceService.importExisting(TENANT_ID, new DltWorkspaceDtos.ImportRequest(
+                DltPlatform.JIO_TRUECONNECT,
+                "Holos Demo Pvt Ltd",
+                "29AAAAA0000A1Z5",
+                "AAAAA0000A",
+                "Demo Signatory",
+                "PE-DEMO-001",
+                "HOLOSD",
+                "TPL-DEMO-001",
+                "Your OTP is {#var#}. Valid for 5 minutes.",
+                "SERVICE",
+                TelephonyCredentialProvider.HOLOS_GATEWAY,
+                List.of(),
+                true,
+                true), "demo-seed");
+        log.info("demo-seed: DLT registration, sender ID, and template imported and activated");
     }
 
     /** 10,000 calls, ~10,000 real transcripts -- the highest-value section: call history,
@@ -636,7 +644,8 @@ public class DemoDataSeeder implements CommandLineRunner {
      * prior CRM vendor decision for India BFSI (recorded separately). */
     private void seedCrmConnection() {
         crmConnectionService.connect(TENANT_ID, CrmProvider.LEADSQUARED,
-                "demo-leadsquared-access-key", "demo-leadsquared-secret-key", null, null, null, "demo-seed");
+                "demo-leadsquared-access-key", "demo-leadsquared-secret-key",
+                "https://api-in21.leadsquared.com", null, null, "demo-seed");
         log.info("demo-seed: CRM connection (LeadSquared) seeded");
     }
 

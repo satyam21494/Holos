@@ -15,6 +15,9 @@ import org.springframework.transaction.annotation.Transactional;
 public class DataSourceConnectionService {
     private final DataSourceConnectionRepository repository;
     private final EventPublisher events;
+    private com.holos.integrationsconsole.IntegrationSafety integrationSafety;
+    @org.springframework.beans.factory.annotation.Autowired
+    public void setIntegrationSafety(com.holos.integrationsconsole.IntegrationSafety safety) { this.integrationSafety = safety; }
     public DataSourceConnectionService(DataSourceConnectionRepository repository, EventPublisher events) {
         this.repository = repository; this.events = events;
     }
@@ -25,6 +28,10 @@ public class DataSourceConnectionService {
         validateName(name);
         if (request.provider() == null || request.accessToken() == null || request.accessToken().isBlank())
             throw new IllegalArgumentException("provider and accessToken are required");
+        if (integrationSafety != null) {
+            integrationSafety.validateSetup(request.provider().name(), request.accessToken(), request.secondaryCredential(), request.apiDomain());
+            integrationSafety.beforeChange(tenantId, "datasource:" + name);
+        }
         DataSourceConnection replacement = new DataSourceConnection(tenantId, name.trim(), request.provider(),
                 request.accessToken(), request.secondaryCredential(), request.apiDomain(), request.configurationJson(),
                 request.readOnly() == null || request.readOnly());
@@ -35,7 +42,9 @@ public class DataSourceConnectionService {
             repository.delete(existing);
             repository.flush();
         });
-        DataSourceConnection saved = repository.save(replacement);
+        DataSourceConnection saved = repository.saveAndFlush(replacement);
+        if (integrationSafety != null) integrationSafety.connected(tenantId, "datasource:" + name, saved.getId(), request.provider().name(),
+                AuthenticatedActor.resolve(authentication, request.rotatedBy()));
         events.publish(DomainEvent.forTenant("datasource.connection.created", name, tenantId,
                 Map.of("name", name.trim(), "provider", request.provider().name())));
         return saved;
@@ -44,9 +53,12 @@ public class DataSourceConnectionService {
     public List<DataSourceConnection> list(String tenantId) { return repository.findAllByTenantIdOrderByNameAsc(tenantId); }
     @Transactional
     public void disconnect(String tenantId, String name) {
+        if (integrationSafety != null) integrationSafety.beforeChange(tenantId, "datasource:" + name);
         DataSourceConnection connection = repository.findByTenantIdAndName(tenantId, name)
                 .orElseThrow(() -> new EntityNotFoundException("No data source named " + name + " for tenant: " + tenantId));
         repository.delete(connection);
+        if (integrationSafety != null) integrationSafety.disconnected(tenantId, "datasource:" + name, AuthenticatedActor.resolve(
+                org.springframework.security.core.context.SecurityContextHolder.getContext().getAuthentication(), null));
         events.publish(DomainEvent.forTenant("datasource.connection.deleted", name, tenantId,
                 Map.of("name", name, "provider", connection.getProvider().name())));
     }

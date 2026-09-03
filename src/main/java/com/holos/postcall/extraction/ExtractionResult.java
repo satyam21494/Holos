@@ -9,7 +9,9 @@ import java.util.Map;
  * simply has no entry here — a partial result, not a failure, the same "discard, don't guess"
  * handling {@code IntentInferenceGateway} already applies to an out-of-vocabulary intent proposal.
  */
-public record ExtractionResult(Map<String, String> fieldValues) {
+public record ExtractionResult(Map<String, String> fieldValues, boolean validationPassed) {
+
+    public ExtractionResult(Map<String, String> fieldValues) { this(fieldValues, true); }
 
     public ExtractionResult {
         fieldValues = fieldValues == null ? Map.of() : Map.copyOf(fieldValues);

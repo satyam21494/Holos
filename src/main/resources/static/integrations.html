@@ -15,16 +15,19 @@
   <link rel="stylesheet" href="/assets/workspace-demo.css?v=20260824a">
   <link rel="stylesheet" href="/assets/authenticated-theme.css?v=20260825b">
   <link rel="stylesheet" href="/assets/liquid-glass.css?v=20260830f">
+  <link rel="stylesheet" href="/assets/integrations-console.css?v=20260903a">
   <script defer src="/assets/lucide-0.468.0.min.js"></script>
   <script defer src="/assets/liquid-glass.js?v=20260830f"></script>
-  <script defer src="/assets/workspace-demo.js?v=20260901b"></script>
   <script defer src="/assets/site.js?v=20260820e"></script>
   <script defer src="/assets/session.js?v=20260830a"></script>
   <script defer src="/assets/setup-shell.js?v=20260824d"></script>
   <script defer src="/assets/workspace-shell.js?v=20260830a"></script>
-  <script defer src="/assets/integrations.js?v=20260820e"></script>
+  <script defer src="/assets/integrations-ui.js?v=20260903a"></script>
+  <script defer src="/assets/integrations-editors.js?v=20260903a"></script>
+  <script defer src="/assets/integrations-mcp.js?v=20260903a"></script>
+  <script defer src="/assets/integrations.js?v=20260903a"></script>
 </head>
-<body class="product-page workspace-page setup-page">
+<body class="product-page workspace-page setup-page integrations-page">
 <a class="skip-link" href="#integrations-main">Skip to integrations</a>
 
 <header class="product-header">
@@ -56,150 +59,54 @@
 </header>
 
 <main class="console-main setup-main" id="integrations-main">
-  <section class="setup-context">
-  <div class="console-intro">
-    <span class="product-kicker">Integrations</span>
-    <h1>Connect Holos to your systems.</h1>
-    <p>
-      Push call outcomes into your CRM, let your agent call your own APIs mid-conversation, and pull
-      structured data out of finished calls.
-    </p>
-  </div>
-
-  <div class="setup-context-tools">
-  <div class="tenant-bar setup-context-bar">
-    <label for="tenant-id">Workspace</label>
-    <input id="tenant-id" placeholder="acme-bank" autocomplete="off" spellcheck="false">
-    <button class="btn" type="button" id="load-workspace">Load</button>
-  </div>
-  <div class="setup-state-wrap">
-    <span class="setup-state-label">Connection preview</span>
-    <div class="setup-state-switch" role="tablist" aria-label="Preview integrations surface states" data-setup-state-control data-setup-target="integrations-flow">
-      <button type="button" role="tab" aria-selected="true" data-setup-state="live">Live</button>
-      <button type="button" role="tab" aria-selected="false" data-setup-state="empty">No tools</button>
-      <button type="button" role="tab" aria-selected="false" data-setup-state="loading">Loading</button>
-      <button type="button" role="tab" aria-selected="false" data-setup-state="error">Error</button>
+  <section class="int-page-heading">
+    <div><span class="product-kicker">Workspace connections</span><h1>Integrations</h1></div>
+    <div class="int-actions">
+      <div class="tenant-bar setup-context-bar">
+        <label for="tenant-id">Workspace</label><input id="tenant-id" placeholder="acme-bank" autocomplete="off" spellcheck="false">
+        <button class="btn" type="button" id="load-workspace">Load</button>
+      </div>
+      <button class="btn int-icon-button" type="button" id="integration-refresh" title="Refresh integrations" aria-label="Refresh integrations"><i data-lucide="refresh-cw" aria-hidden="true"></i></button>
     </div>
+  </section>
+  <p class="int-notice" id="integration-notice" role="status" aria-live="polite" hidden></p>
+  <div class="int-tabs" role="tablist" aria-label="Integration views">
+    <button type="button" role="tab" id="tab-connectors" aria-controls="integration-connectors" aria-selected="true" data-view="connectors"><i data-lucide="plug" aria-hidden="true"></i>Connectors</button>
+    <button type="button" role="tab" id="tab-tools" aria-controls="integration-tools" aria-selected="false" tabindex="-1" data-view="tools"><i data-lucide="wrench" aria-hidden="true"></i>Tools</button>
+    <button type="button" role="tab" id="tab-credentials" aria-controls="integration-credentials" aria-selected="false" tabindex="-1" data-view="credentials"><i data-lucide="key-round" aria-hidden="true"></i>Credentials</button>
+    <button type="button" role="tab" id="tab-activity" aria-controls="integration-activity" aria-selected="false" tabindex="-1" data-view="activity"><i data-lucide="history" aria-hidden="true"></i>Activity</button>
+    <button type="button" role="tab" id="tab-analysis" aria-controls="integration-analysis" aria-selected="false" tabindex="-1" data-view="analysis"><i data-lucide="list-checks" aria-hidden="true"></i>Call analysis</button>
   </div>
-  </div>
+  <section id="integration-connectors" class="int-view" role="tabpanel" aria-labelledby="tab-connectors">
+    <div class="int-section-heading"><h2>Connected systems</h2><span id="connection-count" class="int-muted"></span></div>
+    <div id="connections-body" aria-live="polite"><p class="int-empty">Loading connections...</p></div>
+    <div class="int-section-heading int-catalog-heading"><h2>Connector catalog</h2></div>
+    <div class="int-toolbar">
+      <label class="int-search"><i data-lucide="search" aria-hidden="true"></i><input id="catalog-search" type="search" aria-label="Search connector catalog" placeholder="Search connectors"></label>
+      <label class="int-inline-field">Category<select id="catalog-category"><option value="">All categories</option><option value="CRM">CRM</option><option value="CALENDAR">Calendar</option><option value="DATA_SOURCE">Data sources</option><option value="MCP">MCP</option></select></label>
+      <span id="catalog-count" class="int-muted"></span>
+    </div>
+    <div id="catalog-body" aria-live="polite"></div>
   </section>
-
-  <div class="setup-flow" id="integrations-flow">
-
-  <section class="dlt-card">
-    <h2>CRM</h2>
-    <p class="dlt-lede">Holos writes the outcome of a call into your CRM — who called, what they
-      wanted, what happened. Credentials are stored encrypted and never shown again.</p>
-    <div id="crm-state"></div>
-    <form id="crm-form" novalidate>
-      <div class="field-grid">
-        <div class="field">
-          <label for="crmProvider">Provider</label>
-          <select id="crmProvider">
-            <option value="ZOHO">Zoho — India</option>
-            <option value="LEADSQUARED">LeadSquared — India</option>
-            <option value="HUBSPOT">HubSpot</option>
-            <option value="SALESFORCE">Salesforce</option>
-          </select>
-        </div>
-        <div class="field">
-          <label for="accessToken">Access token</label>
-          <input id="accessToken" type="password" autocomplete="off">
-          <span class="error" role="alert"></span>
-        </div>
-        <div class="field">
-          <label for="secondaryCredential">Refresh token</label>
-          <input id="secondaryCredential" type="password" autocomplete="off">
-          <span class="hint">If your provider issues one.</span>
-        </div>
-        <div class="field">
-          <label for="apiDomain">API domain</label>
-          <input id="apiDomain" placeholder="https://www.zohoapis.in">
-          <span class="hint">Region-specific for Zoho and LeadSquared.</span>
-        </div>
-      </div>
-      <div class="btn-row">
-        <button class="btn btn-primary" type="submit">Connect CRM</button>
-        <button class="btn" type="button" id="crm-disconnect">Disconnect</button>
-      </div>
-      <div class="note" data-note hidden></div>
-    </form>
+  <section id="integration-tools" class="int-view" role="tabpanel" aria-labelledby="tab-tools" hidden></section>
+  <section id="integration-credentials" class="int-view" role="tabpanel" aria-labelledby="tab-credentials" hidden></section>
+  <section id="integration-activity" class="int-view" role="tabpanel" aria-labelledby="tab-activity" hidden>
+    <div class="int-section-heading"><h2>Integration activity</h2><button class="btn" type="button" data-action="activity-export"><i data-lucide="download" aria-hidden="true"></i>Export visible</button></div>
+    <div class="int-toolbar">
+      <label class="int-search"><i data-lucide="search" aria-hidden="true"></i><input id="activity-search" type="search" aria-label="Search integration activity" placeholder="Search action, actor, or connection"></label>
+      <label class="int-inline-field">Status<select id="activity-status"><option value="">All statuses</option><option value="SUCCESS">Success</option><option value="FAILED">Failed</option><option value="BLOCKED">Blocked</option></select></label>
+      <label class="int-inline-field">Recent records<select id="activity-limit"><option value="100">100</option><option value="200">200</option></select></label>
+    </div>
+    <div id="activity-body" aria-live="polite"></div><p id="activity-window" class="int-muted"></p>
+    <div class="int-section-heading int-catalog-heading"><h2>Tool executions</h2></div>
+    <div class="int-toolbar"><label class="int-search"><i data-lucide="search" aria-hidden="true"></i><input id="execution-search" type="search" aria-label="Search tool executions" placeholder="Search tools or sessions"></label><label class="int-inline-field">Status<select id="execution-status"><option value="">All statuses</option><option value="SUCCEEDED">Succeeded</option><option value="FAILED">Failed</option><option value="DENIED">Denied</option><option value="VALIDATION_FAILED">Validation failed</option></select></label></div>
+    <div id="executions-body" aria-live="polite"></div><div id="executions-pagination" class="int-pagination"></div>
   </section>
-
-  <section class="dlt-card">
-    <h2>Your own tools</h2>
-    <p class="dlt-lede">A tool lets the agent call one of your APIs during a conversation — look up
-      an order, check a policy. Holos refuses endpoints that are not publicly reachable, and a tool
-      that changes something must require an authenticated caller.</p>
-    <form id="tool-form" novalidate>
-      <div class="field-grid">
-        <div class="field">
-          <label for="toolName">Name</label>
-          <input id="toolName" placeholder="policy_lookup">
-          <span class="hint">Lowercase and underscores. The agent refers to it by this.</span>
-          <span class="error" role="alert"></span>
-        </div>
-        <div class="field">
-          <label for="toolDescription">What it does</label>
-          <input id="toolDescription" placeholder="Look up a policy by number">
-          <span class="error" role="alert"></span>
-        </div>
-        <div class="field">
-          <label for="endpointUrl">Endpoint</label>
-          <input id="endpointUrl" placeholder="https://api.acme.example/policy">
-          <span class="error" role="alert"></span>
-        </div>
-        <div class="field">
-          <label for="authLevel">Caller must be</label>
-          <select id="authLevel">
-            <option value="NONE">Anyone</option>
-            <option value="IDENTIFIED">Identified</option>
-            <option value="VERIFIED">Verified</option>
-            <option value="STEP_UP">Re-verified for this action</option>
-          </select>
-        </div>
-        <div class="field">
-          <label for="idempotency">Safe to retry</label>
-          <select id="idempotency">
-            <option value="READ_ONLY">Read-only</option>
-            <option value="IDEMPOTENT_KEYED">Yes, with a key</option>
-            <option value="NON_IDEMPOTENT">No — changes something</option>
-          </select>
-        </div>
-        <div class="field">
-          <label for="piiClass">Handles</label>
-          <select id="piiClass">
-            <option value="NONE">No personal data</option>
-            <option value="CONTACT">Contact details</option>
-            <option value="FINANCIAL">Financial data</option>
-            <option value="HEALTH">Health data</option>
-            <option value="BIOMETRIC">Biometric data</option>
-          </select>
-        </div>
-      </div>
-      <button class="btn btn-primary" type="submit">Add tool</button>
-      <div class="note" data-note hidden></div>
-    </form>
-    <div class="setup-evidence-list" id="tools-body" aria-live="polite"></div>
-  </section>
-
-  <section class="dlt-card">
-    <h2>Call analysis</h2>
-    <p class="dlt-lede">After a call ends, Holos can extract the fields you define — a disposition,
-      a sentiment, an order number — and deliver them to your webhook.</p>
-    <div class="panel-head"><span class="panel-title">Schemas</span></div>
-    <div class="setup-evidence-list" id="schemas-body" aria-live="polite"></div>
-    <div class="panel-head"><span class="panel-title">Recent extractions</span></div>
-    <div class="setup-evidence-list" id="analysis-body" aria-live="polite"></div>
-    <p class="hint">Post-call extraction schemas are intentionally read-only here. Use Operations to inspect the resulting sessions and QA evidence.</p>
-    <a class="btn" href="/operations">Open Operations</a>
-    <div class="note" id="analysis-note" hidden></div>
-  </section>
-  <details class="setup-delta">
-    <summary>Integrations surface design delta</summary>
-    <p>Tools, schemas, and extraction results now present the evidence an operator needs first: destination, authentication boundary, personal-data classification, and current state. Post-call schema authoring remains deliberately absent because there is no backend contract for it yet.</p>
-  </details>
-  </div>
+  <section id="integration-analysis" class="int-view" role="tabpanel" aria-labelledby="tab-analysis" hidden></section>
 </main>
+<dialog id="integration-dialog" class="int-dialog" aria-labelledby="integration-dialog-title">
+  <div class="int-dialog-heading"><h2 id="integration-dialog-title"></h2><button class="btn int-icon-button" type="button" id="integration-dialog-close" aria-label="Close dialog" title="Close"><i data-lucide="x" aria-hidden="true"></i></button></div>
+  <form id="integration-dialog-form"><div id="integration-dialog-content"></div><p id="integration-dialog-error" class="int-notice is-error" role="alert" hidden></p></form>
+</dialog>
 </body>
 </html>

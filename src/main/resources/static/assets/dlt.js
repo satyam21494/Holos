@@ -357,6 +357,7 @@
   function load(tenantId) {
     state.tenantId = (tenantId || "").trim();
     if (!state.tenantId) return;
+    window.dispatchEvent(new CustomEvent("holos:dlt-workspace", { detail: { tenantId: state.tenantId } }));
     try { localStorage.setItem("holos-tenant", state.tenantId); } catch (e) { /* storage off */ }
     note(null, null);
     api()

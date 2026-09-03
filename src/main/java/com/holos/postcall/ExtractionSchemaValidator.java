@@ -14,6 +14,7 @@ import org.springframework.stereotype.Component;
 public class ExtractionSchemaValidator {
 
     public void validate(ExtractionSchema schema) {
+        if (schema.fields().size() > 50) throw new ExtractionSchemaValidationException("A schema may contain at most 50 fields.");
         if (schema.fields().isEmpty()) {
             throw new ExtractionSchemaValidationException("A schema must declare at least one field.");
         }

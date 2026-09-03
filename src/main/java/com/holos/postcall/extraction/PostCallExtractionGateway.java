@@ -69,7 +69,7 @@ public class PostCallExtractionGateway {
     /** Returns the validated result, or an empty one. Never throws. */
     public ExtractionResult evaluate(List<AnalysisField> fields, String redactedTranscript) {
         if ("disabled".equalsIgnoreCase(properties.getProvider()) || fields.isEmpty()) {
-            return ExtractionResult.empty();
+            return new ExtractionResult(Map.of(), fields.stream().noneMatch(AnalysisField::required));
         }
 
         ExtractionEvaluationRequest request = new ExtractionEvaluationRequest(
@@ -77,10 +77,12 @@ public class PostCallExtractionGateway {
 
         Optional<ExtractionProposal> proposal = callWithinBudget(request);
         if (proposal.isEmpty()) {
-            return ExtractionResult.empty();
+            return new ExtractionResult(Map.of(), fields.stream().noneMatch(AnalysisField::required));
         }
 
-        return new ExtractionResult(validate(fields, proposal.get().values()));
+        var values = validate(fields, proposal.get().values());
+        boolean valid = fields.stream().filter(AnalysisField::required).allMatch(f -> values.containsKey(f.key()));
+        return new ExtractionResult(values, valid);
     }
 
     private Optional<ExtractionProposal> callWithinBudget(ExtractionEvaluationRequest request) {
@@ -116,6 +118,20 @@ public class PostCallExtractionGateway {
         if (raw.isBlank()) {
             return Optional.empty();
         }
+        if (field.constraints() != null) {
+            var c = field.constraints();
+            if (field.type() == com.holos.postcall.AnalysisFieldType.TEXT) {
+                int length = raw.codePointCount(0, raw.length());
+                if (c.minLength() != null && length < c.minLength() || c.maxLength() != null && length > c.maxLength()) return Optional.empty();
+            }
+            if (field.type() == com.holos.postcall.AnalysisFieldType.NUMBER) {
+                try {
+                    double number = Double.parseDouble(raw);
+                    if (!Double.isFinite(number) || c.minimum() != null && number < c.minimum()
+                            || c.maximum() != null && number > c.maximum()) return Optional.empty();
+                } catch (NumberFormatException e) { return Optional.empty(); }
+            }
+        }
         return switch (field.type()) {
             case BOOLEAN -> {
                 String lower = raw.toLowerCase(Locale.ROOT);
@@ -123,8 +139,8 @@ public class PostCallExtractionGateway {
             }
             case NUMBER -> {
                 try {
-                    Double.parseDouble(raw);
-                    yield Optional.of(raw);
+                    double value = Double.parseDouble(raw);
+                    yield Double.isFinite(value) ? Optional.of(raw) : Optional.empty();
                 } catch (NumberFormatException exception) {
                     yield Optional.empty();
                 }

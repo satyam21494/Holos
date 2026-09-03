@@ -78,6 +78,11 @@ public class PostCallAnalysisSchema {
         this.webhookUrl = webhookUrl;
     }
 
+    void update(String description, String fieldsJson, String webhookUrl, Boolean enabled) {
+        this.description = description; this.fieldsJson = fieldsJson; this.webhookUrl = webhookUrl;
+        if (enabled != null) this.enabled = enabled;
+    }
+
     public Long getId() {
         return id;
     }

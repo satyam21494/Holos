@@ -1,0 +1,81 @@
+/* Scoped data surfaces inherit the console theme without extending glass into tables. */
+.integrations-page .console-main { max-width: 1540px; min-width: 0; }
+.integrations-page [hidden] { display: none !important; }
+.int-page-heading, .int-section-heading, .int-dialog-heading { display: flex; align-items: center; justify-content: space-between; gap: 20px; }
+.int-page-heading { margin: 20px 0 28px; flex-wrap: wrap; }
+.integrations-page h1 { margin: 6px 0 0; font-size: 30px; line-height: 1.2; }
+.integrations-page h2 { margin: 0; font-size: 18px; line-height: 1.4; }
+.integrations-page h3 { font-size: 16px; line-height: 1.4; margin: 20px 0 12px; }
+.int-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+.int-actions .btn { flex: 0 0 auto; }
+.int-tabs { display: flex; gap: 4px; border-bottom: 1px solid var(--product-line); padding: 0 0 12px; overflow-x: auto; }
+.int-tabs button { background: transparent; color: var(--product-muted); border: 1px solid transparent; border-radius: 6px; min-height: 44px; padding: 10px 16px; display: inline-flex; align-items: center; justify-content: center; gap: 8px; flex: 0 0 auto; cursor: pointer; font-weight: 600; font-size: 14px; }
+.int-tabs button[aria-selected="true"] { color: var(--product-text); background: var(--product-panel-raised); border-color: var(--product-line); box-shadow: inset 0 -2px var(--product-signal); }
+.int-tabs svg, .int-toolbar svg, .int-actions svg, .int-dialog svg { width: 18px; height: 18px; flex: 0 0 auto; }
+.int-view { padding: 24px 0; min-width: 0; }
+.int-section-heading { margin-bottom: 16px; flex-wrap: wrap; }
+.int-catalog-heading { margin-top: 36px; }
+.int-toolbar { display: flex; flex-wrap: wrap; gap: 12px; align-items: center; margin-bottom: 16px; }
+.int-search { display: flex; align-items: center; gap: 8px; color: var(--product-muted); min-width: 200px; max-width: 420px; flex: 1; }
+.int-inline-field { display: inline-flex; align-items: center; gap: 10px; font-size: 13px; color: var(--product-muted); }
+.integrations-page :is(.int-view, .int-dialog) :is(input, select, textarea) { border: 1px solid var(--product-line-strong); background: var(--product-input-bg, var(--product-panel)); color: var(--product-text); border-radius: 6px; padding: 10px 12px; min-height: 42px; font-size: 14px; max-width: 100%; min-width: 0; box-shadow: none; }
+.int-search input { width: 100%; }
+.integrations-page :is(.int-view, .int-dialog) input[type="checkbox"] { min-height: 18px; width: 18px; height: 18px; padding: 0; accent-color: var(--product-signal); }
+.int-table-wrap { overflow-x: auto; border-block: 1px solid var(--product-line); }
+.integrations-page .int-table { width: 100%; border-collapse: collapse; font-size: 14px; table-layout: auto; background: var(--product-panel); }
+.int-table th { text-align: left; padding: 12px 16px; color: var(--product-muted); font-size: 12px; font-weight: 500; background: var(--product-panel); border-bottom: 1px solid var(--product-line); white-space: nowrap; }
+.int-table td { padding: 15px 16px; border-bottom: 1px solid var(--product-line-soft); vertical-align: middle; overflow-wrap: anywhere; max-width: 340px; }
+.int-table tr:last-child td { border-bottom: 0; }
+.int-table tbody tr:hover { background: var(--product-panel-raised); }
+.int-table small { display: block; color: var(--product-muted); margin-top: 4px; line-height: 1.5; }
+.int-table strong { font-weight: 600; }
+.int-table .int-actions { flex-wrap: nowrap; }
+.int-table .btn { font-size: 13px; min-height: 36px; padding: 7px 10px; white-space: nowrap; }
+.int-muted { color: var(--product-muted); font-size: 13px; line-height: 1.6; }
+.int-mono { font-family: var(--font-mono, ui-monospace, SFMono-Regular, monospace); font-size: 12px; }
+.int-status { display: inline-flex; align-items: center; gap: 6px; font-size: 12px; line-height: 1.4; color: var(--product-muted); white-space: nowrap; }
+.int-status svg { width: 14px; height: 14px; }
+.int-status.is-success { color: var(--product-signal); }
+.int-status.is-error { color: var(--product-text); font-weight: 600; }
+.int-status.is-error svg { color: var(--danger); }
+.int-empty { padding: 32px 16px; text-align: center; margin: 0; color: var(--product-muted); font-size: 14px; border-bottom: 1px solid var(--product-line); }
+.int-notice { border-left: 3px solid var(--product-signal); background: var(--product-panel); padding: 12px 16px; margin: 12px 0; color: var(--product-text); font-size: 14px; overflow-wrap: anywhere; }
+.int-notice.is-error { border-left-color: var(--danger); }
+.integrations-page .btn.int-icon-button { width: 42px; height: 42px; min-width: 42px; min-height: 42px; padding: 10px; display: inline-flex; align-items: center; justify-content: center; flex: 0 0 auto; }
+.int-dialog { width: min(760px, calc(100vw - 32px)); max-width: none; max-height: calc(100dvh - 48px); overflow: auto; padding: 24px; border: 1px solid var(--product-line-strong); border-radius: 8px; background: var(--product-panel); color: var(--product-text); box-shadow: var(--product-shadow); }
+.int-dialog::backdrop { background: rgb(0 0 0 / .62); }
+.int-dialog-heading { margin-bottom: 20px; position: sticky; top: -24px; z-index: 2; background: var(--product-panel); padding: 12px 0; }
+.int-dialog-heading h2 { overflow-wrap: anywhere; }
+.int-dialog .int-field-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 16px; }
+.int-field { display: flex; flex-direction: column; gap: 8px; margin-bottom: 16px; min-width: 0; }
+.int-field label, .int-field > span { color: var(--product-muted); font-size: 13px; }
+.int-field input, .int-field select, .int-field textarea { width: 100%; }
+.int-field.full, .int-field-grid .int-full { grid-column: 1 / -1; }
+.int-dialog textarea { resize: vertical; width: 100%; }
+.int-dialog .int-actions { justify-content: flex-end; margin-top: 20px; padding-top: 16px; border-top: 1px solid var(--product-line); }
+.int-checkbox { display: flex; align-items: flex-start; gap: 10px; font-size: 14px; line-height: 1.6; margin: 16px 0; }
+.int-checkbox input { flex: 0 0 auto; margin-top: 3px; }
+.int-dialog pre { background: var(--product-input-bg); border: 1px solid var(--product-line); border-radius: 6px; padding: 16px; font-size: 12px; line-height: 1.7; white-space: pre-wrap; overflow-wrap: anywhere; max-height: 360px; overflow: auto; }
+.int-detail-list { margin: 0; }
+.int-detail-list > div { display: grid; grid-template-columns: minmax(120px, 1fr) 2fr; gap: 16px; padding: 12px 0; border-bottom: 1px solid var(--product-line-soft); }
+.int-detail-list dt { color: var(--product-muted); font-size: 13px; }
+.int-detail-list dd { margin: 0; font-size: 14px; overflow-wrap: anywhere; }
+.int-dialog fieldset { min-width: 0; border: 0; border-top: 1px solid var(--product-line); margin: 20px 0 0; padding: 16px 0 0; }
+.int-dialog legend { font-size: 14px; padding: 0 8px 0 0; }
+.int-dialog .int-row { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; margin: 10px 0; }
+.int-pagination { display: flex; gap: 12px; align-items: center; justify-content: flex-end; margin-top: 16px; }
+.integrations-page :is(button, a, input, select, textarea):focus-visible { outline: 2px solid var(--product-signal); outline-offset: 3px; }
+@media (max-width: 700px) {
+  .int-page-heading { align-items: flex-start; }
+  .int-page-heading > .int-actions { width: 100%; }
+  .int-page-heading .tenant-bar { flex: 1; min-width: 0; flex-wrap: wrap; }
+  .int-page-heading .tenant-bar input { width: 130px; min-width: 0; }
+  .int-tabs button { padding: 8px 12px; }
+  .int-toolbar > * { max-width: 100%; }
+  .int-search { flex-basis: 100%; max-width: none; }
+  .int-dialog { padding: 16px; }
+  .int-dialog-heading { top: -16px; }
+  .int-dialog .int-field-grid { grid-template-columns: minmax(0, 1fr); }
+  .int-table { min-width: 650px; }
+  .int-detail-list > div { grid-template-columns: minmax(0, 1fr); gap: 4px; }
+}

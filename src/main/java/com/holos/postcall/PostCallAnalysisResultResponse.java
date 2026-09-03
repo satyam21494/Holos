@@ -8,7 +8,8 @@ public record PostCallAnalysisResultResponse(
         String sessionId,
         String schemaId,
         Map<String, String> fieldValues,
-        Instant evaluatedAt
+        Instant evaluatedAt,
+        boolean validationPassed
 ) {
 
     public static PostCallAnalysisResultResponse from(PostCallAnalysisResult result, Map<String, String> fieldValues) {
@@ -17,7 +18,8 @@ public record PostCallAnalysisResultResponse(
                 result.getSessionId(),
                 result.getSchemaId(),
                 fieldValues,
-                result.getEvaluatedAt()
+                result.getEvaluatedAt(),
+                result.isValidationPassed()
         );
     }
 }

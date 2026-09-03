@@ -126,19 +126,22 @@ public class KaleyraSmsClient {
 
     private String jsonBody(ResolvedKaleyraCredentials kaleyra, SmsMessage message) {
         ObjectNode root = objectMapper.createObjectNode();
-        root.put("from", kaleyra.smsSenderId());
+        root.put("from", prefer(message.senderId(), kaleyra.smsSenderId()));
         root.put("body", message.body());
         ArrayNode sms = root.putArray("sms");
         ObjectNode recipient = sms.addObject();
         recipient.put("to", message.toPhoneNumber());
         recipient.put("body", message.body());
-        if (kaleyra.smsDltEntityId() != null && !kaleyra.smsDltEntityId().isBlank()
-                && kaleyra.smsDltTemplateId() != null && !kaleyra.smsDltTemplateId().isBlank()) {
-            root.put("entity_id", kaleyra.smsDltEntityId());
-            root.put("template_id", kaleyra.smsDltTemplateId());
+        String entityId = prefer(message.dltEntityId(), kaleyra.smsDltEntityId());
+        String templateId = prefer(message.dltTemplateId(), kaleyra.smsDltTemplateId());
+        if (entityId != null && !entityId.isBlank() && templateId != null && !templateId.isBlank()) {
+            root.put("entity_id", entityId);
+            root.put("template_id", templateId);
         }
         return root.toString();
     }
+
+    private String prefer(String override, String fallback) { return override == null || override.isBlank() ? fallback : override; }
 
     private String resolveBaseUrl(ResolvedKaleyraCredentials kaleyra) {
         return baseUrl != null ? baseUrl : "https://" + kaleyra.domain();

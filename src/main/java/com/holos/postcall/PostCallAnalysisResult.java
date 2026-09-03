@@ -39,6 +39,12 @@ public class PostCallAnalysisResult {
     @Column(name = "field_values_json", nullable = false, length = 8000)
     private String fieldValuesJson;
 
+    @Column(name = "validation_passed", nullable = false)
+    private boolean validationPassed = true;
+
+    public boolean isValidationPassed() { return validationPassed; }
+    void setValidationPassed(boolean validationPassed) { this.validationPassed = validationPassed; }
+
     @Column(name = "evaluated_at", nullable = false, updatable = false)
     private Instant evaluatedAt;
 
