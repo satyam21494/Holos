@@ -25,7 +25,7 @@
   <script defer src="/assets/integrations-ui.js?v=20260903a"></script>
   <script defer src="/assets/integrations-editors.js?v=20260903a"></script>
   <script defer src="/assets/integrations-mcp.js?v=20260903a"></script>
-  <script defer src="/assets/integrations.js?v=20260903a"></script>
+  <script defer src="/assets/integrations.js?v=20260906a"></script>
 </head>
 <body class="product-page workspace-page setup-page integrations-page">
 <a class="skip-link" href="#integrations-main">Skip to integrations</a>
@@ -88,8 +88,46 @@
     </div>
     <div id="catalog-body" aria-live="polite"></div>
   </section>
-  <section id="integration-tools" class="int-view" role="tabpanel" aria-labelledby="tab-tools" hidden></section>
-  <section id="integration-credentials" class="int-view" role="tabpanel" aria-labelledby="tab-credentials" hidden></section>
+  <section id="integration-tools" class="int-view" role="tabpanel" aria-labelledby="tab-tools" hidden>
+    <div class="int-section-heading"><h2>Your own tools</h2><button class="btn btn-primary" type="button" id="tool-register-toggle"><i data-lucide="plus" aria-hidden="true"></i>Register a tool</button></div>
+    <p class="int-muted">A custom tool points the platform at an endpoint you own. Holos validates the endpoint is genuinely public, enforces your declared request schema, and records every real call it makes on your behalf.</p>
+    <form id="tool-register-form" class="int-inline-form" hidden>
+      <div class="int-field"><label for="toolName">Tool name</label><input id="toolName" name="toolName" required maxlength="100" pattern="[A-Za-z0-9_]{1,100}" placeholder="check_loyalty_points"></div>
+      <div class="int-field"><label for="toolDescription">Description</label><input id="toolDescription" name="description" required maxlength="500" placeholder="Looks up a customer's loyalty point balance"></div>
+      <div class="int-field"><label for="endpointUrl">Endpoint URL</label><input id="endpointUrl" name="endpointUrl" required maxlength="1000" placeholder="https://api.example.com/loyalty"></div>
+      <div class="int-field"><label for="requestSchemaJson">Request schema (JSON Schema subset)</label><textarea id="requestSchemaJson" name="requestSchemaJson" class="int-mono" rows="6" required>{
+  "type": "object",
+  "properties": {}
+}</textarea></div>
+      <div class="int-field-grid">
+        <div class="int-field"><label for="toolAuthLevel">Auth level</label><select id="toolAuthLevel" name="authLevel">
+          <option value="NONE">NONE</option><option value="IDENTIFIED" selected>IDENTIFIED</option><option value="VERIFIED">VERIFIED</option><option value="STEP_UP">STEP_UP</option>
+        </select></div>
+        <div class="int-field"><label for="toolPiiClass">PII class</label><select id="toolPiiClass" name="piiClass">
+          <option value="NONE" selected>NONE</option><option value="CONTACT">CONTACT</option><option value="FINANCIAL">FINANCIAL</option><option value="HEALTH">HEALTH</option><option value="BIOMETRIC">BIOMETRIC</option>
+        </select></div>
+        <div class="int-field"><label for="toolIdempotency">Idempotency</label><select id="toolIdempotency" name="idempotency">
+          <option value="READ_ONLY" selected>READ_ONLY</option><option value="IDEMPOTENT_KEYED">IDEMPOTENT_KEYED</option><option value="NON_IDEMPOTENT">NON_IDEMPOTENT</option>
+        </select></div>
+        <div class="int-field"><label for="toolTimeoutMs">Timeout (ms)</label><input id="toolTimeoutMs" name="timeoutMs" type="number" required min="100" max="30000" value="5000"></div>
+        <div class="int-field"><label for="toolMaxAttempts">Max attempts</label><input id="toolMaxAttempts" name="maxAttempts" type="number" required min="1" max="5" value="3"></div>
+      </div>
+      <div class="int-field"><label for="toolIndustries">Industries (none selected = every industry)</label><select id="toolIndustries" name="industries" multiple size="6">
+        <option value="CONSUMER_SERVICES">Consumer services</option><option value="FINANCIAL_SERVICES">Financial services</option><option value="HEALTHCARE">Healthcare</option>
+        <option value="HOTELS">Hotels</option><option value="INSURANCE">Insurance</option><option value="RESTAURANTS">Restaurants</option>
+        <option value="RETAIL">Retail</option><option value="TELECOM">Telecom</option><option value="UTILITIES">Utilities</option>
+      </select></div>
+      <label class="int-checkbox"><input type="checkbox" name="confirmationRequired">Require explicit confirmation before this tool acts</label>
+      <div class="int-actions"><button class="btn" type="button" id="tool-register-cancel">Cancel</button><button class="btn btn-primary" type="submit">Register</button></div>
+    </form>
+    <div class="int-toolbar"><label class="int-search"><i data-lucide="search" aria-hidden="true"></i><input id="tool-search" type="search" aria-label="Search your tools" placeholder="Search by name or endpoint"></label><span id="tool-count" class="int-muted"></span></div>
+    <div id="tools-body" aria-live="polite"></div>
+  </section>
+  <section id="integration-credentials" class="int-view" role="tabpanel" aria-labelledby="tab-credentials" hidden>
+    <div class="int-section-heading"><h2>Tool credentials</h2><button class="btn btn-primary" type="button" data-action="credential-new"><i data-lucide="plus" aria-hidden="true"></i>New credential</button></div>
+    <p class="int-muted">A credential is attached to your own tool's outbound request (as a bearer token, basic auth, or a named header) -- never shown again once saved.</p>
+    <div id="credentials-body" aria-live="polite"></div>
+  </section>
   <section id="integration-activity" class="int-view" role="tabpanel" aria-labelledby="tab-activity" hidden>
     <div class="int-section-heading"><h2>Integration activity</h2><button class="btn" type="button" data-action="activity-export"><i data-lucide="download" aria-hidden="true"></i>Export visible</button></div>
     <div class="int-toolbar">
@@ -102,7 +140,14 @@
     <div class="int-toolbar"><label class="int-search"><i data-lucide="search" aria-hidden="true"></i><input id="execution-search" type="search" aria-label="Search tool executions" placeholder="Search tools or sessions"></label><label class="int-inline-field">Status<select id="execution-status"><option value="">All statuses</option><option value="SUCCEEDED">Succeeded</option><option value="FAILED">Failed</option><option value="DENIED">Denied</option><option value="VALIDATION_FAILED">Validation failed</option></select></label></div>
     <div id="executions-body" aria-live="polite"></div><div id="executions-pagination" class="int-pagination"></div>
   </section>
-  <section id="integration-analysis" class="int-view" role="tabpanel" aria-labelledby="tab-analysis" hidden></section>
+  <section id="integration-analysis" class="int-view" role="tabpanel" aria-labelledby="tab-analysis" hidden>
+    <div class="int-section-heading"><h2>Call analysis schemas</h2><button class="btn btn-primary" type="button" data-action="schema-new"><i data-lucide="plus" aria-hidden="true"></i>New schema</button></div>
+    <p class="int-muted">A schema declares what to extract from a finished call -- booleans, short text, numbers, or a closed choice list -- and where to deliver each result.</p>
+    <div id="schemas-body" aria-live="polite"></div>
+    <div class="int-section-heading int-catalog-heading"><h2>Recent results</h2></div>
+    <div class="int-toolbar"><label class="int-inline-field">Schema<select id="result-schema-filter"><option value="">All schemas</option></select></label><span id="result-count" class="int-muted"></span></div>
+    <div id="results-body" aria-live="polite"></div>
+  </section>
 </main>
 <dialog id="integration-dialog" class="int-dialog" aria-labelledby="integration-dialog-title">
   <div class="int-dialog-heading"><h2 id="integration-dialog-title"></h2><button class="btn int-icon-button" type="button" id="integration-dialog-close" aria-label="Close dialog" title="Close"><i data-lucide="x" aria-hidden="true"></i></button></div>

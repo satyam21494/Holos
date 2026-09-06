@@ -7,6 +7,7 @@ import com.holos.industry.IndustryType;
 import com.holos.tools.ToolAuthLevel;
 import com.holos.tools.ToolIdempotency;
 import com.holos.tools.ToolPiiClass;
+import jakarta.persistence.EntityNotFoundException;
 import java.util.List;
 import java.util.Optional;
 import java.util.Set;
@@ -110,7 +111,7 @@ class CustomToolDefinitionServiceTest {
                 "{not json", ToolAuthLevel.IDENTIFIED, ToolPiiClass.NONE,
                 ToolIdempotency.READ_ONLY, false, 5000, 3
         )).isInstanceOf(IllegalArgumentException.class)
-                .hasMessageContaining("not valid JSON");
+                .hasMessageContaining("Invalid JSON document");
     }
 
     @Test
@@ -151,7 +152,7 @@ class CustomToolDefinitionServiceTest {
         );
 
         assertThatThrownBy(() -> service.disable(TENANT_B, "check_loyalty_points"))
-                .isInstanceOf(IllegalArgumentException.class)
+                .isInstanceOf(EntityNotFoundException.class)
                 .hasMessageContaining("Unknown custom tool");
     }
 }
