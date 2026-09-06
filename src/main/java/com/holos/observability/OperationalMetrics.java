@@ -14,6 +14,8 @@ import io.micrometer.core.instrument.Timer;
 import java.time.Duration;
 import java.time.Instant;
 import java.util.Locale;
+import java.util.concurrent.ConcurrentHashMap;
+import java.util.concurrent.atomic.AtomicLong;
 import org.springframework.stereotype.Component;
 
 @Component
@@ -21,6 +23,12 @@ public class OperationalMetrics {
 
     private final MeterRegistry registry;
     private final AgentProperties properties;
+    // Backs bank_voice_agent_synthetic_check_last_success_epoch_seconds -- one gauge per channel,
+    // registered lazily on that channel's first success (see recordSyntheticCheckResult) rather
+    // than eagerly for all three, so a channel that has never once succeeded (still on `mock`, or
+    // genuinely broken since day one) reports no time series at all instead of a misleading "0"
+    // that a naive `time() - 0` alert expression would read as "epoch, i.e. infinitely stale."
+    private final ConcurrentHashMap<String, AtomicLong> syntheticCheckLastSuccessEpochSeconds = new ConcurrentHashMap<>();
 
     public OperationalMetrics(
             MeterRegistry registry,
@@ -213,6 +221,44 @@ public class OperationalMetrics {
                 .tag("tenant", tenantTag(tenantId))
                 .register(registry)
                 .increment();
+    }
+
+    /**
+     * {@link com.holos.synthetic.SyntheticTransactionCheckJob} calls this after every real SMS,
+     * WhatsApp, or CRM synthetic check it attempts (A6 in {@code docs/production-launch-roadmap.md}
+     * -- unit tests against fake servers structurally cannot catch a live vendor-side change, so
+     * this is what actually would). Two independent signals, deliberately: a plain success/failure
+     * counter for "did the last attempt fail," and a per-channel last-success gauge for "has this
+     * channel succeeded recently at all" -- the second is what an alert rule should key on
+     * ({@code time() - this_gauge > threshold}), since a job that silently stopped running
+     * altogether (a bad deploy, a scheduler wedged) produces zero failures on the counter too and
+     * would otherwise go unnoticed.
+     */
+    public void recordSyntheticCheckResult(String channel, boolean success) {
+        String channelTag = safe(channel);
+        Counter.builder("bank_voice_agent_synthetic_check_total")
+                .description("Synthetic (canary) provider transaction checks, by channel and outcome.")
+                .tag("channel", channelTag)
+                .tag("outcome", success ? "success" : "failure")
+                .register(registry)
+                .increment();
+        if (!success) {
+            return;
+        }
+        syntheticCheckLastSuccessEpochSeconds
+                .computeIfAbsent(channelTag, key -> {
+                    AtomicLong value = new AtomicLong();
+                    Gauge.builder(
+                                    "bank_voice_agent_synthetic_check_last_success_epoch_seconds",
+                                    value,
+                                    AtomicLong::get
+                            )
+                            .description("Epoch seconds of the last successful synthetic provider check, by channel.")
+                            .tag("channel", key)
+                            .register(registry);
+                    return value;
+                })
+                .set(Instant.now().getEpochSecond());
     }
 
     private String tag(Enum<?> value) {
