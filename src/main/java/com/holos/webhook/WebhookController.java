@@ -56,6 +56,17 @@ public class WebhookController {
         return service.deliveriesForTenant(tenantId);
     }
 
+    /** A real, immediate retry — see {@link WebhookSubscriptionService#retryDelivery}'s own
+     * javadoc for why this does not simply wait on the (disabled-by-default) relay's next poll. */
+    @PostMapping("/deliveries/{deliveryId}/retry")
+    public WebhookDelivery retryDelivery(@PathVariable String tenantId, @PathVariable Long deliveryId) {
+        try {
+            return service.retryDelivery(tenantId, deliveryId);
+        } catch (EntityNotFoundException exception) {
+            throw new ResponseStatusException(HttpStatus.NOT_FOUND, exception.getMessage());
+        }
+    }
+
     @DeleteMapping("/{subscriptionId}")
     @ResponseStatus(HttpStatus.NO_CONTENT)
     public void delete(@PathVariable String tenantId, @PathVariable Long subscriptionId) {

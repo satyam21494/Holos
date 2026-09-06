@@ -3,10 +3,15 @@
   var ui = window.HolosIntegrationsUI, input = document.getElementById("tenant-id");
   if (!ui || !input) return;
   var esc = ui.esc, api = ui.api, button = ui.button;
-  var state = { catalog: [], connections: [], activity: [], executions: [], executionPage: 0, generation: 0 };
+  var state = { catalog: [], connections: [], activity: [], executions: [], executionPage: 0, generation: 0,
+    tools: [], credentials: [], schemas: [], results: [] };
   var editors = window.HolosIntegrationEditors ? window.HolosIntegrationEditors(ui) : null;
   var mcp = window.HolosMcpIntegrations ? window.HolosMcpIntegrations(ui) : null;
   var prefix = "/integrations", oauthKey = "holos-integration-oauth";
+  var AUTH_LEVELS = ["NONE", "IDENTIFIED", "VERIFIED", "STEP_UP"];
+  var PII_CLASSES = ["NONE", "CONTACT", "FINANCIAL", "HEALTH", "BIOMETRIC"];
+  var IDEMPOTENCY_LEVELS = ["READ_ONLY", "IDEMPOTENT_KEYED", "NON_IDEMPOTENT"];
+  var INDUSTRY_VALUES = ["CONSUMER_SERVICES", "FINANCIAL_SERVICES", "HEALTHCARE", "HOTELS", "INSURANCE", "RESTAURANTS", "RETAIL", "TELECOM", "UTILITIES"];
   function attr(key, value) { return 'data-' + key + '="' + esc(value) + '"'; }
   function actions(html) { return '<div class="int-actions">' + html + '</div>'; }
   function field(id, label, value, type, extra) {
@@ -17,6 +22,21 @@
   function value(form, name) { return form.elements.namedItem(name).value.trim(); }
   function checked(form, name) { return form.elements.namedItem(name).checked; }
   function checkbox(name, label) { return '<label class="int-checkbox"><input type="checkbox" name="' + name + '" required>' + esc(label) + '</label>'; }
+  // Unlike checkbox() above (a consent gate that must always be ticked to submit), toggle() is a
+  // plain on/off field -- confirmationRequired, enabled -- that starts wherever the record already is.
+  function toggle(name, label, isChecked) { return '<label class="int-checkbox"><input type="checkbox" name="' + name + '"' + (isChecked ? " checked" : "") + '>' + esc(label) + '</label>'; }
+  function selectField(id, label, options, selected, extra) {
+    return '<div class="int-field"><label for="' + id + '">' + esc(label) + '</label><select name="' + id + '" id="' + id + '" ' + (extra || "") + '>' +
+      options.map(function (o) {
+        var v = typeof o === "string" ? o : o.value, l = typeof o === "string" ? o : o.label;
+        return '<option value="' + esc(v) + '"' + (v === selected ? " selected" : "") + '>' + esc(l) + '</option>';
+      }).join("") + '</select></div>';
+  }
+  function multiSelectField(id, label, options, selectedSet) {
+    return '<div class="int-field"><label for="' + id + '">' + esc(label) + '</label><select name="' + id + '" id="' + id + '" multiple size="' + Math.min(6, options.length) + '">' +
+      options.map(function (o) { return '<option value="' + esc(o) + '"' + (selectedSet.has(o) ? " selected" : "") + '>' + esc(o.replace(/_/g, " ")) + '</option>'; }).join("") + '</select></div>';
+  }
+  function selectedValues(form, name) { return Array.from(form.elements.namedItem(name).selectedOptions).map(function (o) { return o.value; }); }
   function connectionPath(key) { return prefix + "/connections/" + encodeURIComponent(key); }
   function connection(key) { return state.connections.find(function (c) { return c.key === key; }); }
   function provider(id) { return state.catalog.find(function (c) { return c.id === id; }); }
@@ -238,6 +258,280 @@
         ui.detail("Retry result", job); await loadActivity(); return false;
       });
   }
+  // ---------- Your own tools ----------
+  function toolPath(name) { return "/custom-tools/" + encodeURIComponent(name); }
+  function tool(name) { return state.tools.find(function (t) { return t.toolName === name; }); }
+  function filteredTools() {
+    var q = document.getElementById("tool-search").value.trim().toLowerCase();
+    return state.tools.filter(function (t) { return !q || [t.toolName, t.description, t.endpointUrl].join(" ").toLowerCase().includes(q); });
+  }
+  function renderTools() {
+    var rows = filteredTools();
+    document.getElementById("tool-count").textContent = state.tools.length + " tools";
+    document.getElementById("tools-body").innerHTML = ui.table(
+      ["Tool", "Endpoint", "Auth / PII", "Status", "Actions"],
+      rows.map(function (t) {
+        var controls = button("tool-dependencies", "Dependencies", "git-branch", attr("tool", t.toolName)) +
+          button("tool-edit", "Edit", "pencil", attr("tool", t.toolName)) +
+          (t.enabled ? button("tool-disable", "Disable", "power-off", attr("tool", t.toolName)) : "");
+        return [
+          '<strong>' + esc(t.toolName) + '</strong><small>' + esc(t.description) + '</small>',
+          '<span class="int-mono">' + esc(t.endpointUrl) + '</span>',
+          esc(t.authLevel) + ' / ' + esc(t.piiClass),
+          ui.status(t.enabled ? "Enabled" : "Disabled"),
+          actions(controls)
+        ];
+      }), "No custom tools declared yet."
+    );
+    ui.refreshIcons();
+  }
+  async function loadTools() {
+    var gen = state.generation;
+    try {
+      var rows = await api("/custom-tools");
+      if (gen !== state.generation) return;
+      if (!Array.isArray(rows)) throw new Error("Custom tools could not be loaded.");
+      state.tools = rows; renderTools();
+    } catch (e) { sectionError("tools-body", e); }
+  }
+  // Edit-only (registering a new tool uses the always-present inline form in the page itself,
+  // not a dialog -- see toolRegisterForm below).
+  function toolForm(t) {
+    var credOptions = [{ value: "", label: "No credential" }].concat(state.credentials.map(function (c) { return { value: c.credentialId, label: c.name }; }));
+    return field("description", "Description", t.description, "text", 'required maxlength="500"') +
+      field("endpointUrl", "Endpoint URL", t.endpointUrl, "text", 'required maxlength="1000" placeholder="https://api.example.com/loyalty"') +
+      jsonField("requestSchemaJson", "Request schema (JSON Schema subset)", JSON.parse(t.requestSchemaJson)) +
+      '<div class="int-field-grid">' +
+      selectField("authLevel", "Auth level", AUTH_LEVELS, t.authLevel) +
+      selectField("piiClass", "PII class", PII_CLASSES, t.piiClass) +
+      selectField("idempotency", "Idempotency", IDEMPOTENCY_LEVELS, t.idempotency) +
+      field("timeoutMs", "Timeout (ms)", t.timeoutMs, "number", 'required min="100" max="30000"') +
+      field("maxAttempts", "Max attempts", t.maxAttempts, "number", 'required min="1" max="5"') +
+      selectField("credentialId", "Credential", credOptions, t.credentialId || "") +
+      '</div>' +
+      multiSelectField("industries", "Industries (none selected = every industry)", INDUSTRY_VALUES, new Set(t.industries)) +
+      toggle("confirmationRequired", "Require explicit confirmation before this tool acts", t.confirmationRequired) +
+      toggle("enabled", "Enabled", t.enabled);
+  }
+  var toolRegisterForm = document.getElementById("tool-register-form");
+  var toolRegisterToggle = document.getElementById("tool-register-toggle");
+  function closeToolRegisterForm() { toolRegisterForm.hidden = true; toolRegisterForm.reset(); }
+  toolRegisterToggle.addEventListener("click", function () { toolRegisterForm.hidden = !toolRegisterForm.hidden; if (!toolRegisterForm.hidden) toolRegisterForm.querySelector("#toolName").focus(); });
+  document.getElementById("tool-register-cancel").addEventListener("click", closeToolRegisterForm);
+  toolRegisterForm.addEventListener("submit", function (event) {
+    event.preventDefault();
+    ui.task(toolRegisterForm.querySelector('button[type="submit"]'), async function () {
+      var form = toolRegisterForm;
+      var schemaText = value(form, "requestSchemaJson");
+      JSON.parse(schemaText);
+      await api("/custom-tools", {
+        toolName: value(form, "toolName"), description: value(form, "description"), endpointUrl: value(form, "endpointUrl"),
+        requestSchemaJson: schemaText, authLevel: value(form, "authLevel"), piiClass: value(form, "piiClass"),
+        idempotency: value(form, "idempotency"), confirmationRequired: checked(form, "confirmationRequired"),
+        timeoutMs: Number(value(form, "timeoutMs")), maxAttempts: Number(value(form, "maxAttempts")),
+        industries: selectedValues(form, "industries")
+      });
+      ui.flash("Tool registered. Attach a credential from Edit if the endpoint needs one.");
+      closeToolRegisterForm();
+      await loadTools();
+    });
+  });
+  async function editTool(name) {
+    var t = tool(name); if (!t) return;
+    ui.openDialog("Edit " + name, toolForm(t) + footer("Save changes"), async function (form) {
+      var schemaText = value(form, "requestSchemaJson");
+      JSON.parse(schemaText);
+      await api(toolPath(name), {
+        description: value(form, "description"), endpointUrl: value(form, "endpointUrl"),
+        requestSchemaJson: schemaText, responseSchemaJson: t.responseSchemaJson || null,
+        authLevel: value(form, "authLevel"), piiClass: value(form, "piiClass"), idempotency: value(form, "idempotency"),
+        confirmationRequired: checked(form, "confirmationRequired"),
+        timeoutMs: Number(value(form, "timeoutMs")), maxAttempts: Number(value(form, "maxAttempts")),
+        industries: selectedValues(form, "industries"), credentialId: value(form, "credentialId") || null,
+        expectedRevision: t.revision, enabled: checked(form, "enabled")
+      }, "PUT");
+      ui.flash("Tool updated."); await loadTools();
+    });
+  }
+  async function toolDependencyRows(name) {
+    var deps = await api(toolPath(name) + "/dependencies");
+    return ui.table(["Agent", "Version", "Status", "Node"], deps.map(function (d) {
+      return [esc(d.agentName), "v" + d.versionNumber, ui.status(d.status), esc(d.nodeId)];
+    }), "No agent version currently references this tool.");
+  }
+  async function toolDependencies(name) {
+    ui.openDialog("Dependencies for " + name, await toolDependencyRows(name));
+  }
+  async function disableTool(name) {
+    var rows = await toolDependencyRows(name);
+    ui.openDialog("Disable " + name, rows +
+      '<p class="int-notice">Disabling stops any agent still calling this tool from succeeding at runtime.</p>' +
+      checkbox("confirmed", "Disable this tool.") + footer("Disable"),
+      async function () {
+        await api(toolPath(name) + "?confirm=true", undefined, "DELETE");
+        ui.flash("Tool disabled."); await loadTools();
+      });
+  }
+
+  // ---------- Tool credentials ----------
+  function credential(id) { return state.credentials.find(function (c) { return c.credentialId === id; }); }
+  function renderCredentials() {
+    document.getElementById("credentials-body").innerHTML = ui.table(
+      ["Name", "Type", "Allowed tools", "Expires", "Status", "Actions"],
+      state.credentials.map(function (c) {
+        var controls = button("credential-edit", "Rotate", "key-round", attr("id", c.credentialId)) +
+          (c.enabled ? button("credential-disable", "Disable", "power-off", attr("id", c.credentialId)) : "");
+        return [esc(c.name), esc(c.authType), esc((c.allowedToolNames || []).join(", ")), c.expiresAt ? esc(ui.when(c.expiresAt)) : "Never", ui.status(c.enabled ? "Enabled" : "Disabled"), actions(controls)];
+      }), "No tool credentials saved yet."
+    );
+    ui.refreshIcons();
+  }
+  async function loadCredentials() {
+    var gen = state.generation;
+    try {
+      var rows = await api("/custom-tools/credentials");
+      if (gen !== state.generation) return;
+      if (!Array.isArray(rows)) throw new Error("Tool credentials could not be loaded.");
+      state.credentials = rows; renderCredentials();
+    } catch (e) { sectionError("credentials-body", e); }
+  }
+  function credentialForm(c) {
+    return field("name", "Name", c ? c.name : "", "text", 'required maxlength="200" placeholder="Loyalty API key"') +
+      selectField("authType", "Auth type", ["BEARER", "BASIC", "HEADER"], c ? c.authType : "BEARER") +
+      field("headerName", "Header name (HEADER type only)", c ? c.headerName : "", "text", 'maxlength="100" placeholder="X-Api-Key"') +
+      field("secret", c ? "New secret (leave blank to keep current)" : "Secret", "", "password", (c ? "" : "required") + ' maxlength="4000" autocomplete="new-password"') +
+      field("allowedToolNames", "Allowed tool names (comma-separated)", c ? (c.allowedToolNames || []).join(", ") : "", "text", 'required placeholder="check_loyalty_points"') +
+      field("allowedOrigin", "Allowed origin (HTTPS origin only, no path)", c ? c.allowedOrigin : "", "text", 'required maxlength="1000" placeholder="https://api.example.com"') +
+      field("expiresAt", "Expires", c && c.expiresAt ? c.expiresAt.slice(0, 16) : "", "datetime-local", "required");
+  }
+  function credentialBody(form) {
+    return {
+      name: value(form, "name"), authType: value(form, "authType"), headerName: value(form, "headerName") || null,
+      secret: value(form, "secret") || null,
+      allowedToolNames: value(form, "allowedToolNames").split(",").map(function (s) { return s.trim(); }).filter(Boolean),
+      allowedOrigin: value(form, "allowedOrigin"), expiresAt: new Date(value(form, "expiresAt")).toISOString()
+    };
+  }
+  async function newCredential() {
+    ui.openDialog("New tool credential", credentialForm(null) + footer("Save"), async function (form) {
+      await api("/custom-tools/credentials", credentialBody(form));
+      ui.flash("Credential saved. Attach it to a tool from that tool's Edit dialog.");
+      await loadCredentials();
+    });
+  }
+  async function editCredential(id) {
+    var c = credential(id); if (!c) return;
+    ui.openDialog("Rotate " + c.name, credentialForm(c) + footer("Save changes"), async function (form) {
+      await api("/custom-tools/credentials/" + encodeURIComponent(id), credentialBody(form), "PUT");
+      ui.flash("Credential updated."); await loadCredentials();
+    });
+  }
+  async function disableCredential(id) {
+    var c = credential(id); if (!c) return;
+    ui.openDialog("Disable " + c.name,
+      '<p class="int-notice">Any tool referencing this credential will fail its next real call.</p>' +
+      checkbox("confirmed", "Disable this credential.") + footer("Disable"),
+      async function () {
+        await api("/custom-tools/credentials/" + encodeURIComponent(id) + "?confirm=true", undefined, "DELETE");
+        ui.flash("Credential disabled."); await loadCredentials();
+      });
+  }
+
+  // ---------- Call analysis ----------
+  function schema(id) { return state.schemas.find(function (s) { return s.schemaId === id; }); }
+  function renderSchemas() {
+    document.getElementById("schemas-body").innerHTML = ui.table(
+      ["Schema", "Fields", "Delivery", "Status", "Actions"],
+      state.schemas.map(function (s) {
+        var controls = button("schema-fields", "Fields", "list", attr("id", s.schemaId)) + button("schema-edit", "Edit", "pencil", attr("id", s.schemaId));
+        return [
+          '<strong>' + esc(s.name) + '</strong><small>' + esc(s.description || "") + '</small>',
+          String(s.fields.length) + (s.fields.length === 1 ? " field" : " fields"),
+          s.webhookUrl ? '<span class="int-mono">' + esc(s.webhookUrl) + '</span>' : "Not delivered",
+          ui.status(s.enabled ? "Enabled" : "Disabled"),
+          actions(controls)
+        ];
+      }), "No call-analysis schemas declared yet."
+    );
+    var select = document.getElementById("result-schema-filter"), current = select.value;
+    select.innerHTML = '<option value="">All schemas</option>' + state.schemas.map(function (s) {
+      return '<option value="' + esc(s.schemaId) + '"' + (s.schemaId === current ? " selected" : "") + '>' + esc(s.name) + '</option>';
+    }).join("");
+    ui.refreshIcons();
+  }
+  async function loadSchemas() {
+    var gen = state.generation;
+    try {
+      var rows = await api("/post-call-analysis/schemas");
+      if (gen !== state.generation) return;
+      if (!Array.isArray(rows)) throw new Error("Call analysis schemas could not be loaded.");
+      state.schemas = rows; renderSchemas(); renderResults();
+    } catch (e) { sectionError("schemas-body", e); }
+  }
+  function schemaForm(s) {
+    var sampleFields = s ? s.fields : [{ key: "refund_offered", label: "Did the agent offer a refund?", type: "BOOLEAN", options: [], required: false, constraints: null }];
+    return field("name", "Name", s ? s.name : "", "text", 'required maxlength="200" placeholder="Refund quality check"') +
+      field("description", "Description", s ? s.description : "", "text", 'maxlength="500"') +
+      field("webhookUrl", "Delivery webhook URL (optional)", s ? s.webhookUrl : "", "text", 'maxlength="1000" placeholder="https://api.example.com/analysis-results"') +
+      jsonField("fields", "Fields (key, label, type: BOOLEAN | TEXT | NUMBER | SELECTOR, options, required)", sampleFields) +
+      (s ? toggle("enabled", "Enabled", s.enabled) : "");
+  }
+  async function newSchema() {
+    ui.openDialog("New call analysis schema", schemaForm(null) + footer("Create"), async function (form) {
+      var fields = JSON.parse(value(form, "fields"));
+      if (!Array.isArray(fields)) throw new Error("Fields must be a JSON array.");
+      await api("/post-call-analysis/schemas", { name: value(form, "name"), description: value(form, "description") || null, fields: fields, webhookUrl: value(form, "webhookUrl") || null, enabled: true });
+      ui.flash("Schema created."); await loadSchemas();
+    });
+  }
+  async function editSchema(id) {
+    var s = schema(id); if (!s) return;
+    ui.openDialog("Edit " + s.name, schemaForm(s) + footer("Save changes"), async function (form) {
+      var fields = JSON.parse(value(form, "fields"));
+      if (!Array.isArray(fields)) throw new Error("Fields must be a JSON array.");
+      await api("/post-call-analysis/schemas/" + encodeURIComponent(s.name), { name: value(form, "name"), description: value(form, "description") || null, fields: fields, webhookUrl: value(form, "webhookUrl") || null, enabled: checked(form, "enabled") }, "PUT");
+      ui.flash("Schema updated."); await loadSchemas();
+    });
+  }
+  function schemaFields(id) {
+    var s = schema(id); if (!s) return;
+    ui.detail(s.name + " -- fields", s.fields);
+  }
+  function renderResults() {
+    var filter = document.getElementById("result-schema-filter").value;
+    var rows = state.results.filter(function (r) { return !filter || r.schemaId === filter; });
+    document.getElementById("result-count").textContent = rows.length + " results";
+    document.getElementById("results-body").innerHTML = ui.table(
+      ["Session", "Schema", "Evaluated", "Validation", "Actions"],
+      rows.map(function (r) {
+        var s = schema(r.schemaId);
+        return [esc(r.sessionId), esc(s ? s.name : r.schemaId), esc(ui.when(r.evaluatedAt)), ui.status(r.validationPassed ? "Passed" : "Failed"), actions(button("result-detail", "Details", "file-search", attr("id", r.resultId)))];
+      }), "No call-analysis results yet."
+    );
+    ui.refreshIcons();
+  }
+  async function loadResults() {
+    var gen = state.generation;
+    try {
+      var rows = await api("/post-call-analysis/results");
+      if (gen !== state.generation) return;
+      if (!Array.isArray(rows)) throw new Error("Call analysis results could not be loaded.");
+      state.results = rows; renderResults();
+    } catch (e) { sectionError("results-body", e); }
+  }
+  async function resultDetail(id) {
+    var r = state.results.find(function (x) { return x.resultId === id; });
+    if (!r) return;
+    var deliveries = await api("/post-call-analysis/results/" + encodeURIComponent(id) + "/deliveries");
+    ui.openDialog("Result " + r.sessionId,
+      '<dl class="int-detail-list">' + Object.keys(r.fieldValues || {}).map(function (k) {
+        return '<div><dt>' + esc(k) + '</dt><dd>' + esc(r.fieldValues[k]) + '</dd></div>';
+      }).join("") + '</dl>' +
+      '<h3>Deliveries</h3>' + ui.table(["Delivered to", "Status", "Attempts", "Last error"], deliveries.map(function (d) {
+        return [esc(d.webhookUrl), ui.status(d.status), esc(d.attempts), esc(d.lastError || "None")];
+      }), "This result has no delivery attempts recorded."));
+  }
+
   function filteredActivity() {
     var q = document.getElementById("activity-search").value.trim().toLowerCase(), s = document.getElementById("activity-status").value;
     return state.activity.filter(function (a) {
@@ -315,7 +609,12 @@
       "activity-detail": function () { ui.detail("Activity event", state.activity.find(function (a) { return String(a.id) === id; })); },
       "activity-export": exportActivity, "execution-detail": async function () { ui.detail("Tool execution", await api("/custom-tools/activity/" + encodeURIComponent(id))); },
       "executions-prev": function () { state.executionPage = Math.max(0, state.executionPage - 1); return loadExecutions(); },
-      "executions-next": function () { state.executionPage++; return loadExecutions(); }
+      "executions-next": function () { state.executionPage++; return loadExecutions(); },
+      "tool-edit": function () { return editTool(el.dataset.tool); },
+      "tool-dependencies": function () { return toolDependencies(el.dataset.tool); }, "tool-disable": function () { return disableTool(el.dataset.tool); },
+      "credential-new": newCredential, "credential-edit": function () { return editCredential(id); }, "credential-disable": function () { return disableCredential(id); },
+      "schema-new": newSchema, "schema-edit": function () { return editSchema(id); }, "schema-fields": function () { return schemaFields(id); },
+      "result-detail": function () { return resultDetail(id); }
     };
     if (handlers[action]) ui.task(el, handlers[action]);
   });
@@ -327,15 +626,22 @@
   var searchTimer;
   document.getElementById("execution-search").addEventListener("input", function () { clearTimeout(searchTimer); searchTimer = setTimeout(function () { state.executionPage = 0; loadExecutions(); }, 300); });
   document.getElementById("execution-status").addEventListener("change", function () { state.executionPage = 0; loadExecutions(); });
+  document.getElementById("tool-search").addEventListener("input", renderTools);
+  document.getElementById("result-schema-filter").addEventListener("change", renderResults);
   async function load(tenantId) {
     tenantId = (tenantId || "").trim(); if (!tenantId) return;
     state.generation++; if (editors) editors.reset(); if (mcp) mcp.reset(); ui.setTenant(tenantId);
     state.catalog = []; state.connections = []; state.activity = []; state.executions = []; state.executionPage = 0;
-    ["connections-body", "catalog-body", "activity-body", "executions-body"].forEach(function (id) { document.getElementById(id).innerHTML = ui.empty("Loading..."); });
+    state.tools = []; state.credentials = []; state.schemas = []; state.results = [];
+    ["connections-body", "catalog-body", "activity-body", "executions-body", "tools-body", "credentials-body", "schemas-body", "results-body"]
+      .forEach(function (id) { document.getElementById(id).innerHTML = ui.empty("Loading..."); });
     try { await finishOauth(); } catch (e) { ui.flash(e.message, true); }
     await loadConnectors();
     if (editors) await editors.load();
-    await loadActivity(); await loadExecutions(); ui.refreshIcons();
+    await loadActivity(); await loadExecutions();
+    await loadCredentials(); await loadTools();
+    await loadSchemas(); await loadResults();
+    ui.refreshIcons();
   }
   document.getElementById("load-workspace").addEventListener("click", function () { ui.task(this, function () { return load(input.value); }); });
   input.addEventListener("keydown", function (event) { if (event.key === "Enter") { event.preventDefault(); ui.task(null, function () { return load(input.value); }); } });

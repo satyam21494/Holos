@@ -176,6 +176,82 @@
   box-shadow: 0 0 12px currentColor;
 }
 
+.voice-route li {
+  cursor: pointer;
+}
+
+.voice-route li:hover {
+  border-color: var(--product-line-strong);
+  background: rgba(var(--product-on-surface), 0.035);
+}
+
+.voice-route li:focus-visible {
+  outline: 2px solid var(--product-cyan);
+  outline-offset: 1px;
+}
+
+.voice-route li.is-selected {
+  border-color: currentColor;
+}
+
+/* Kept compact on purpose -- .voice-session-rail has overflow:hidden and a capped height, so a
+   long explanation here would silently clip instead of scrolling. */
+.stage-detail {
+  margin: 0 10px 10px;
+  border: 1px solid var(--product-line-strong);
+  border-radius: 8px;
+  padding: 11px 12px;
+  background: rgba(var(--product-on-surface), 0.035);
+  animation: convertCtaIn 200ms var(--product-ease);
+}
+
+.stage-detail-head {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  margin-bottom: 6px;
+}
+
+.stage-detail-head svg:first-child {
+  width: 13px;
+  height: 13px;
+  color: var(--product-cyan);
+}
+
+.stage-detail-head strong {
+  flex: 1 1 auto;
+  font-size: 10px;
+}
+
+.stage-detail-close {
+  width: 20px;
+  height: 20px;
+  display: inline-grid;
+  place-items: center;
+  border: 0;
+  border-radius: 50%;
+  background: transparent;
+  color: var(--product-dim);
+  cursor: pointer;
+}
+
+.stage-detail-close:hover {
+  background: rgba(var(--product-on-surface), 0.08);
+  color: var(--product-text);
+}
+
+.stage-detail-close svg {
+  width: 12px;
+  height: 12px;
+}
+
+.stage-detail p {
+  margin: 0;
+  color: var(--product-muted);
+  font-size: 9px;
+  line-height: 1.6;
+}
+
 .session-rail-foot {
   display: flex;
   align-items: center;
@@ -247,10 +323,36 @@
 
 .voice-title p {
   margin: 0;
+  display: flex;
+  align-items: center;
+  gap: 8px;
   color: var(--product-dim);
   font-family: "SFMono-Regular", Consolas, monospace;
   font-size: 7px;
   text-transform: uppercase;
+}
+
+.industry-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  border: 1px solid color-mix(in srgb, var(--industry-accent, var(--product-cyan)) 45%, transparent);
+  border-radius: 11px;
+  padding: 3px 8px;
+  color: var(--industry-accent, var(--product-cyan));
+  transition: color 200ms ease, border-color 200ms ease;
+}
+
+.industry-pill svg {
+  width: 10px;
+  height: 10px;
+}
+
+.industry-hint {
+  margin: 10px 0 0;
+  color: var(--product-dim);
+  font-size: 0.74rem;
+  line-height: 1.5;
 }
 
 .voice-controls {
@@ -757,11 +859,33 @@
   text-transform: uppercase;
 }
 
-.field input {
+.field input,
+.field select {
   width: 100%;
   min-height: 42px;
   padding: 0 10px;
   font-size: 10px;
+}
+
+/* .product-page's global rule covers bare input/textarea but not select, so this field's own
+   select needs the same border/background/focus treatment spelled out directly. */
+.field select {
+  border: 1px solid var(--product-line);
+  border-radius: 7px;
+  background: var(--product-input-bg);
+  color: var(--product-text);
+  transition: border-color 180ms ease, background-color 180ms ease, box-shadow 180ms ease;
+}
+
+.field select:hover {
+  border-color: var(--product-line-strong);
+}
+
+.field select:focus {
+  border-color: rgba(85, 221, 255, 0.52);
+  background: var(--product-input-bg-focus);
+  box-shadow: 0 0 0 3px rgba(85, 221, 255, 0.08);
+  outline: 0;
 }
 
 .otp-row {
@@ -1052,5 +1176,589 @@
 
   .empty-capabilities span:last-child {
     display: none;
+  }
+}
+
+/* The flex/fixed display values below would otherwise beat the [hidden] attribute's UA
+   `display: none` on specificity (a class+type selector outranks a bare attribute selector),
+   so the tour overlay and toast stayed laid-out even while `.hidden = true`. Same fix as
+   console.css's own top-of-file rule. */
+[hidden] {
+  display: none !important;
+}
+
+/* ---------- demo data badge ---------- */
+.demo-data-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  border: 1px solid rgba(255, 191, 105, 0.38);
+  border-radius: 13px;
+  padding: 5px 10px;
+  background: rgba(255, 191, 105, 0.1);
+  color: var(--product-amber);
+  font-family: "SFMono-Regular", Consolas, monospace;
+  font-size: 8px;
+  font-weight: 600;
+  text-transform: uppercase;
+  letter-spacing: 0.02em;
+  white-space: nowrap;
+}
+
+.demo-data-badge svg {
+  width: 12px;
+  height: 12px;
+}
+
+@media (max-width: 860px) {
+  .demo-data-badge span,
+  .demo-data-badge {
+    font-size: 7px;
+  }
+}
+
+@media (max-width: 700px) {
+  .demo-data-badge {
+    display: none;
+  }
+}
+
+/* ---------- watch-example button ---------- */
+.empty-capabilities + #watchExample,
+#watchExample {
+  margin-top: 22px;
+}
+
+/* ---------- convert CTA ---------- */
+/* Fires once a demo intent resolves (the moment of highest interest) or is closed by the
+   visitor; either way it stays closed for the rest of the session (see voice-demo.js). */
+.voice-convert-cta {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 10px 16px;
+  border-top: 1px solid var(--product-line);
+  border-bottom: 1px solid var(--product-line);
+  background: linear-gradient(90deg, rgba(230, 255, 99, 0.09), rgba(230, 255, 99, 0.02));
+  animation: convertCtaIn 320ms var(--product-ease);
+}
+
+.voice-convert-cta > svg {
+  flex: 0 0 16px;
+  width: 16px;
+  height: 16px;
+  color: var(--product-signal);
+}
+
+.voice-convert-cta span {
+  flex: 1 1 auto;
+  min-width: 0;
+  color: var(--product-text);
+  font-size: 0.82rem;
+}
+
+.voice-convert-cta .product-button {
+  flex: 0 0 auto;
+  min-height: 34px;
+  padding: 0 13px;
+  font-size: 10px;
+}
+
+.voice-convert-cta-dismiss {
+  flex: 0 0 auto;
+  width: 26px;
+  height: 26px;
+  display: inline-grid;
+  place-items: center;
+  border: 0;
+  border-radius: 50%;
+  background: transparent;
+  color: var(--product-dim);
+  cursor: pointer;
+}
+
+.voice-convert-cta-dismiss:hover {
+  background: rgba(var(--product-on-surface), 0.08);
+  color: var(--product-text);
+}
+
+.voice-convert-cta-dismiss svg {
+  width: 14px;
+  height: 14px;
+}
+
+@keyframes convertCtaIn {
+  from { opacity: 0; transform: translateY(-6px); }
+  to { opacity: 1; transform: translateY(0); }
+}
+
+@media (max-width: 700px) {
+  .voice-convert-cta {
+    flex-wrap: wrap;
+  }
+  .voice-convert-cta span {
+    order: 1;
+    flex-basis: 100%;
+  }
+  .voice-convert-cta .product-button {
+    order: 2;
+  }
+  .voice-convert-cta-dismiss {
+    order: 3;
+    margin-left: auto;
+  }
+}
+
+/* ---------- toast ---------- */
+.voice-toast {
+  position: fixed;
+  left: 50%;
+  bottom: 28px;
+  z-index: 260;
+  transform: translate(-50%, 12px);
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  padding: 10px 16px;
+  border: 1px solid var(--product-line-strong);
+  border-radius: 10px;
+  background: var(--product-panel-raised);
+  color: var(--product-text);
+  font-size: 0.8rem;
+  box-shadow: 0 16px 36px rgba(0, 0, 0, 0.4);
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity 200ms ease, transform 200ms ease;
+}
+
+.voice-toast.is-visible {
+  opacity: 1;
+  transform: translate(-50%, 0);
+}
+
+/* ---------- guided tour ---------- */
+/* Same "position: fixed loses to liquid-glass.css's .product-page > * (position: relative)"
+   collision the console/dashboard overlays already fixed -- same remedy here (specificity via
+   the real parent), and deliberately not .product-panel so liquid-glass.js's auto pointer/tilt
+   enhancer never gets to size this panel while it's still hidden. */
+body.product-page > .voice-tour-overlay {
+  position: fixed;
+  inset: 0;
+  z-index: 240;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 24px;
+  background: rgba(3, 4, 6, 0.72);
+  backdrop-filter: blur(3px);
+}
+
+.voice-tour-panel {
+  position: relative;
+  width: min(420px, 100%);
+  border: 1px solid var(--product-line-strong);
+  border-radius: var(--product-radius, 12px);
+  background: var(--product-panel-raised);
+  box-shadow: 0 24px 60px rgba(0, 0, 0, 0.45);
+  padding: 26px 24px 20px;
+}
+
+.voice-tour-close {
+  position: absolute;
+  top: 12px;
+  right: 12px;
+  width: 28px;
+  height: 28px;
+  display: inline-grid;
+  place-items: center;
+  border: 0;
+  border-radius: 50%;
+  background: transparent;
+  color: var(--product-dim);
+  cursor: pointer;
+}
+
+.voice-tour-close:hover {
+  background: rgba(var(--product-on-surface), 0.08);
+  color: var(--product-text);
+}
+
+.voice-tour-close svg {
+  width: 15px;
+  height: 15px;
+}
+
+.voice-tour-step {
+  display: none;
+}
+
+.voice-tour-step.is-active {
+  display: block;
+  animation: convertCtaIn 220ms var(--product-ease);
+}
+
+.voice-tour-icon {
+  display: inline-grid;
+  place-items: center;
+  width: 42px;
+  height: 42px;
+  margin-bottom: 14px;
+  border-radius: 10px;
+  border: 1px solid var(--product-line);
+  background: rgba(var(--product-on-surface), 0.05);
+  color: var(--product-cyan);
+}
+
+.voice-tour-icon svg {
+  width: 20px;
+  height: 20px;
+}
+
+.voice-tour-step .product-kicker {
+  display: block;
+  margin-bottom: 8px;
+}
+
+.voice-tour-step h3 {
+  margin: 0 0 8px;
+  font-size: 1.05rem;
+  letter-spacing: -0.01em;
+}
+
+.voice-tour-step p {
+  margin: 0;
+  color: var(--product-muted);
+  font-size: 0.86rem;
+  line-height: 1.55;
+}
+
+.voice-tour-step p strong {
+  color: var(--product-text);
+}
+
+.voice-tour-foot {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 14px;
+  margin-top: 22px;
+}
+
+.voice-tour-dots {
+  display: inline-flex;
+  gap: 6px;
+}
+
+.voice-tour-dots i {
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: var(--product-line-strong);
+}
+
+.voice-tour-dots i.is-active {
+  background: var(--product-cyan);
+}
+
+.voice-tour-actions {
+  display: inline-flex;
+  gap: 8px;
+}
+
+.voice-tour-actions .product-button {
+  min-height: 36px;
+  padding: 0 14px;
+  font-size: 10px;
+}
+
+#replayTour {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+
+#replayTour svg {
+  width: 13px;
+  height: 13px;
+}
+
+/* ---------- mic pre-flight explainer ---------- */
+/* Shown once, before the very first native permission prompt (see voice-demo.js), so the ask
+   for microphone access isn't the first thing a first-time visitor sees. */
+.mic-preflight {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 10px 16px;
+  border-bottom: 1px solid var(--product-line);
+  background: rgba(85, 221, 255, 0.06);
+  animation: convertCtaIn 220ms var(--product-ease);
+}
+
+.mic-preflight > svg:first-child {
+  flex: 0 0 16px;
+  width: 16px;
+  height: 16px;
+  color: var(--product-cyan);
+}
+
+.mic-preflight span {
+  flex: 1 1 auto;
+  min-width: 0;
+  color: var(--product-text);
+  font-size: 0.8rem;
+  line-height: 1.4;
+}
+
+.mic-preflight .product-button {
+  flex: 0 0 auto;
+  min-height: 34px;
+  padding: 0 13px;
+  font-size: 10px;
+  white-space: nowrap;
+}
+
+@media (max-width: 700px) {
+  .mic-preflight {
+    flex-wrap: wrap;
+  }
+  .mic-preflight span {
+    order: 1;
+    flex-basis: 100%;
+  }
+}
+
+/* ---------- browser-support / mobile voice notes ---------- */
+.mic-unsupported-note {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin: 0;
+  padding: 8px 16px;
+  border-bottom: 1px solid var(--product-line);
+  background: rgba(255, 179, 64, 0.06);
+  color: var(--product-muted);
+  font-size: 0.76rem;
+}
+
+.mic-unsupported-note svg {
+  flex: 0 0 14px;
+  width: 14px;
+  height: 14px;
+  color: var(--product-amber);
+}
+
+.mobile-voice-note {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 7px;
+  max-width: 360px;
+  margin: 14px auto 0;
+  padding: 8px 12px;
+  border: 1px solid var(--product-line);
+  border-radius: 8px;
+  color: var(--product-dim);
+  font-size: 0.72rem;
+  line-height: 1.5;
+}
+
+.mobile-voice-note svg {
+  flex: 0 0 14px;
+  width: 14px;
+  height: 14px;
+  color: var(--product-amber);
+}
+
+/* ---------- sample call library (Plivo-style "hear it in action" widgets) ---------- */
+.call-library {
+  width: min(1660px, calc(100% - 24px));
+  margin: 28px auto 0;
+}
+
+.call-library-head {
+  max-width: 640px;
+  margin-bottom: 16px;
+}
+
+.call-library-head h2 {
+  margin: 6px 0 8px;
+  font-size: 1.3rem;
+  font-weight: 680;
+  letter-spacing: -0.01em;
+}
+
+.call-library-head p {
+  margin: 0;
+  color: var(--product-muted);
+  font-size: 0.86rem;
+  line-height: 1.55;
+}
+
+.call-library-rows {
+  display: flex;
+  gap: 14px;
+  padding-bottom: 6px;
+  overflow-x: auto;
+  scroll-snap-type: x proximity;
+}
+
+.call-card {
+  flex: 0 0 300px;
+  scroll-snap-align: start;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  border: 1px solid var(--product-line);
+  border-radius: var(--product-radius, 12px);
+  padding: 16px;
+  background: var(--product-panel);
+  transition: border-color 200ms ease;
+}
+
+.call-card:hover {
+  border-color: color-mix(in srgb, var(--call-accent, var(--product-cyan)) 45%, var(--product-line));
+}
+
+.call-card-head {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.call-card-icon {
+  flex: 0 0 34px;
+  width: 34px;
+  height: 34px;
+  display: inline-grid;
+  place-items: center;
+  border-radius: 9px;
+  border: 1px solid var(--product-line);
+  background: rgba(var(--product-on-surface), 0.05);
+  color: var(--call-accent, var(--product-cyan));
+}
+
+.call-card-icon svg {
+  width: 16px;
+  height: 16px;
+}
+
+.call-card-head strong {
+  display: block;
+  font-size: 0.86rem;
+}
+
+.call-card-head small {
+  display: block;
+  margin-top: 2px;
+  color: var(--product-dim);
+  font-size: 0.72rem;
+}
+
+.call-card-wave {
+  height: 26px;
+}
+
+.call-card-wave span {
+  width: 2px;
+}
+
+.call-card-controls {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+}
+
+.call-card-play {
+  flex: 0 0 34px;
+  width: 34px;
+  height: 34px;
+  display: inline-grid;
+  place-items: center;
+  border: 1px solid var(--product-line-strong);
+  border-radius: 50%;
+  background: rgba(var(--product-on-surface), 0.045);
+  color: var(--product-text);
+  cursor: pointer;
+  transition: background-color 180ms ease, border-color 180ms ease, color 180ms ease;
+}
+
+.call-card-play:hover {
+  border-color: var(--call-accent, var(--product-cyan));
+  color: var(--call-accent, var(--product-cyan));
+}
+
+.call-card-play.is-playing {
+  border-color: var(--call-accent, var(--product-cyan));
+  background: color-mix(in srgb, var(--call-accent, var(--product-cyan)) 16%, transparent);
+  color: var(--call-accent, var(--product-cyan));
+}
+
+.call-card-play svg {
+  width: 14px;
+  height: 14px;
+}
+
+.call-card-progress {
+  flex: 1 1 auto;
+  height: 4px;
+  border-radius: 2px;
+  background: rgba(var(--product-on-surface), 0.08);
+  overflow: hidden;
+}
+
+.call-card-progress-fill {
+  height: 100%;
+  width: 0%;
+  border-radius: 2px;
+  background: var(--call-accent, var(--product-cyan));
+  transition: width 160ms linear;
+}
+
+.call-card-time {
+  flex: 0 0 auto;
+  color: var(--product-dim);
+  font-family: "SFMono-Regular", Consolas, monospace;
+  font-size: 0.68rem;
+  white-space: nowrap;
+}
+
+.call-card-transcript {
+  max-height: 132px;
+  overflow-y: auto;
+  border-top: 1px solid var(--product-line);
+  padding-top: 10px;
+  display: grid;
+  gap: 6px;
+}
+
+.call-card-transcript p {
+  margin: 0;
+  color: var(--product-dim);
+  font-size: 0.74rem;
+  line-height: 1.5;
+  transition: color 160ms ease;
+}
+
+.call-card-transcript p strong {
+  margin-right: 5px;
+  color: var(--product-muted);
+}
+
+.call-card-transcript p.is-current {
+  color: var(--product-text);
+}
+
+.call-card-transcript p.is-current strong {
+  color: var(--call-accent, var(--product-cyan));
+}
+
+.call-card-transcript p.is-done {
+  opacity: 0.6;
+}
+
+@media (max-width: 700px) {
+  .call-card {
+    flex-basis: 260px;
   }
 }

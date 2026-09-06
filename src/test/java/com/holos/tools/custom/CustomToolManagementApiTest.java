@@ -135,6 +135,10 @@ class CustomToolManagementApiTest {
         ReflectionTestUtils.setField(version, "status", AgentVersionStatus.DRAFT);
         ReflectionTestUtils.setField(version, "agentType", com.holos.agent.AgentType.CONVERSATION_FLOW);
         ReflectionTestUtils.setField(version, "graphJson", "{\"nodes\":[{\"id\":\"node1\",\"toolName\":\"lookup\"}]}");
+        // Both NOT NULL at the DB level (AgentVersion's real constructors always supply them);
+        // the no-arg reflection path used here has to set them by hand too.
+        ReflectionTestUtils.setField(version, "toolBindingsJson", "[]");
+        ReflectionTestUtils.setField(version, "knowledgeBaseRefsJson", "[]");
         versions.saveAndFlush(version);
         mvc.perform(get(base + "/lookup/dependencies")).andExpect(status().isOk()).andExpect(jsonPath("$[0].nodeId").value("node1"));
         mvc.perform(delete(base + "/lookup")).andExpect(status().isConflict()).andExpect(jsonPath("$.dependencies[0].agentId").value(agent.getAgentId()));

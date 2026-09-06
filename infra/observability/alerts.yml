@@ -81,3 +81,24 @@ groups:
         annotations:
           summary: CERT-In 6-hour report overdue
           description: A CERT-In-reportable incident (Directions No. 20(3)/2022-CERT-In) has passed its 6-hour reporting deadline with no report filed yet.
+
+      # A6: SyntheticTransactionCheckJob. Two independent alerts on purpose -- see
+      # OperationalMetrics#recordSyntheticCheckResult's javadoc for why a plain failure counter
+      # alone would miss a job that stopped running entirely.
+      - alert: HolosSyntheticCheckFailure
+        expr: sum(increase(bank_voice_agent_synthetic_check_total{outcome="failure"}[1h])) by (channel) > 0
+        for: 0m
+        labels:
+          severity: warning
+        annotations:
+          summary: Synthetic provider check failed
+          description: A synthetic provider transaction check (SMS/WhatsApp/CRM) failed in the last hour -- a vendor-side change may have broken a live integration a real customer hasn't hit yet.
+
+      - alert: HolosSyntheticCheckStale
+        expr: time() - bank_voice_agent_synthetic_check_last_success_epoch_seconds > 172800
+        for: 0m
+        labels:
+          severity: critical
+        annotations:
+          summary: Synthetic provider check has not succeeded in 48 hours
+          description: No successful synthetic provider transaction check has been recorded for this channel in over 48 hours -- either the vendor integration is broken, or the check job itself has stopped running.

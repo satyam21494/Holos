@@ -387,6 +387,44 @@
       ],
       "title": "AI Provider Failures",
       "type": "timeseries"
+    },
+    {
+      "datasource": {
+        "type": "prometheus",
+        "uid": "Prometheus"
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "s"
+        },
+        "overrides": []
+      },
+      "gridPos": {
+        "h": 8,
+        "w": 12,
+        "x": 0,
+        "y": 40
+      },
+      "id": 11,
+      "options": {
+        "legend": {
+          "displayMode": "list",
+          "placement": "bottom"
+        },
+        "tooltip": {
+          "mode": "single",
+          "sort": "none"
+        }
+      },
+      "targets": [
+        {
+          "expr": "time() - bank_voice_agent_synthetic_check_last_success_epoch_seconds",
+          "legendFormat": "{{channel}} time since last success",
+          "refId": "A"
+        }
+      ],
+      "title": "Synthetic Check Freshness",
+      "type": "timeseries"
     }
   ],
   "refresh": "10s",

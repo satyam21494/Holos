@@ -338,6 +338,29 @@ agent:
       # How often the sweep runs, in milliseconds. Default hourly -- billing cycles are 30 real
       # days long, so hourly slop on exactly when a renewal fires is immaterial.
       sweep-interval-ms: ${BILLING_RENEWAL_SWEEP_INTERVAL_MS:3600000}
+  synthetic-check:
+    # false (default): SyntheticTransactionCheckJob never runs -- see that class's own javadoc.
+    # true: a periodic sweep sends one real SMS, one real WhatsApp message, and one real CRM write
+    # through whichever provider is actually configured (agent.provider.sms/whatsapp/crm) against
+    # the canary tenant/recipients below (A6 in docs/production-launch-roadmap.md). Harmless but not
+    # meaningful while every provider is still `mock` -- there is nothing to actually verify until
+    # at least one provider from A2 has been flipped to real.
+    enabled: ${SYNTHETIC_CHECK_ENABLED:false}
+    # A real tenant id with real provider credentials already connected (an internal canary
+    # account, never a customer's) -- drives which India/Global vendor and which CRM connection
+    # the check exercises, exactly like a real call/message would for this tenant.
+    tenant-id: ${SYNTHETIC_CHECK_TENANT_ID:}
+    # Each recipient below is independently optional -- leave one blank to skip that channel's
+    # check entirely (e.g. only SMS has been flipped to real so far).
+    sms-recipient: ${SYNTHETIC_CHECK_SMS_RECIPIENT:}
+    whatsapp-recipient: ${SYNTHETIC_CHECK_WHATSAPP_RECIPIENT:}
+    crm-contact-phone-number: ${SYNTHETIC_CHECK_CRM_CONTACT_PHONE:}
+    crm-contact-name: ${SYNTHETIC_CHECK_CRM_CONTACT_NAME:Holos Synthetic Check}
+    # ISO-8601 duration. Default daily -- frequent enough to catch a vendor-side break within a
+    # day, infrequent enough not to spam a real canary phone/WhatsApp inbox for months. Weekly
+    # (P7D) or per-deploy (trigger sweep() from a CI step instead of this scheduler) are both
+    # reasonable alternatives per A6's own framing.
+    sweep-interval: ${SYNTHETIC_CHECK_SWEEP_INTERVAL:P1D}
   security:
     enabled: ${APP_SECURITY_ENABLED:true}
     require-verified-customer-for-account-data: true
