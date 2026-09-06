@@ -9,7 +9,7 @@
   <title>Holos Voice Demo</title>
   <link rel="stylesheet" href="/assets/foundation.css?v=20260809j">
   <link rel="stylesheet" href="/assets/product-shell.css?v=20260901b">
-  <link rel="stylesheet" href="/assets/voice.css?v=20260809j">
+  <link rel="stylesheet" href="/assets/voice.css?v=20260906d">
   <link rel="stylesheet" href="/assets/setup-shell.css?v=20260824c">
   <link rel="stylesheet" href="/assets/workspace-shell.css?v=20260824a">
   <link rel="stylesheet" href="/assets/workspace-demo.css?v=20260824a">
@@ -22,7 +22,7 @@
   <script defer src="/assets/setup-shell.js?v=20260824d"></script>
   <script defer src="/assets/product-motion.js?v=20260809j"></script>
   <script defer src="/assets/workspace-shell.js?v=20260830a"></script>
-  <script defer src="/assets/voice-demo.js?v=20260809j"></script>
+  <script defer src="/assets/voice-demo.js?v=20260906e"></script>
 </head>
 <body class="product-page workspace-page voice-page setup-page setup-page--voice" data-media-endpoint="/media-stream" data-voice-state="disconnected">
 <a class="skip-link" href="#voice-workspace">Skip to voice lab</a>
@@ -51,6 +51,7 @@
         <i data-lucide="sun" class="theme-toggle-icon--sun" aria-hidden="true"></i>
         <i data-lucide="moon" class="theme-toggle-icon--moon" aria-hidden="true"></i>
       </button>
+      <span class="demo-data-badge"><i data-lucide="flask-conical" aria-hidden="true"></i> Demo data -- no real accounts</span>
       <span class="product-live"><i class="product-status-dot"></i> Browser channel</span>
       <span class="product-user"><i><i data-lucide="headphones"></i></i><span>Demo operator<small>UAT workspace</small></span></span>
     </div>
@@ -72,11 +73,20 @@
     </div>
 
     <ol class="voice-route" aria-label="Voice orchestration stages">
-      <li class="is-active" data-voice-stage="listen"><i data-lucide="audio-lines"></i><span><strong>Listen</strong><small>Stream and detect turns</small></span><b>01</b></li>
-      <li data-voice-stage="understand"><i data-lucide="scan-text"></i><span><strong>Understand</strong><small>Intent and context</small></span><b>02</b></li>
-      <li data-voice-stage="verify"><i data-lucide="shield-check"></i><span><strong>Verify</strong><small>Identity and policy</small></span><b>03</b></li>
-      <li data-voice-stage="act"><i data-lucide="waypoints"></i><span><strong>Act</strong><small>Scoped business tool</small></span><b>04</b></li>
+      <li class="is-active" data-voice-stage="listen" tabindex="0" role="button" aria-expanded="false"><i data-lucide="audio-lines"></i><span><strong>Listen</strong><small>Stream and detect turns</small></span><b>01</b></li>
+      <li data-voice-stage="understand" tabindex="0" role="button" aria-expanded="false"><i data-lucide="scan-text"></i><span><strong>Understand</strong><small>Intent and context</small></span><b>02</b></li>
+      <li data-voice-stage="verify" tabindex="0" role="button" aria-expanded="false"><i data-lucide="shield-check"></i><span><strong>Verify</strong><small>Identity and policy</small></span><b>03</b></li>
+      <li data-voice-stage="act" tabindex="0" role="button" aria-expanded="false"><i data-lucide="waypoints"></i><span><strong>Act</strong><small>Scoped business tool</small></span><b>04</b></li>
     </ol>
+
+    <div class="stage-detail" id="stageDetail" hidden>
+      <div class="stage-detail-head">
+        <i data-lucide="info" id="stageDetailIcon"></i>
+        <strong id="stageDetailTitle">Listen</strong>
+        <button class="stage-detail-close" id="stageDetailClose" type="button" aria-label="Close stage details"><i data-lucide="x"></i></button>
+      </div>
+      <p id="stageDetailBody">What happens at this stage.</p>
+    </div>
 
     <div class="session-rail-foot">
       <span><i data-lucide="lock-keyhole"></i> Transcript redaction</span>
@@ -89,7 +99,7 @@
       <div class="voice-title" data-lg-toolbar-zone="leading">
         <span class="product-kicker">Realtime conversation surface</span>
         <h1 id="voice-demo-heading">Holos Voice Demo</h1>
-        <p>Browser speech / WebSocket runtime</p>
+        <p>Browser speech / WebSocket runtime <span class="industry-pill" id="industryPill"><i data-lucide="landmark" id="industryPillIcon"></i><span id="industryPillLabel">Financial services</span></span></p>
       </div>
       <div class="voice-toolbar-status" data-lg-toolbar-zone="center">
         <div class="connection-state" aria-live="polite"><i class="status-dot" id="voiceStatusDot"></i><span id="status">Disconnected</span></div>
@@ -104,6 +114,17 @@
         </button>
       </div>
     </div>
+
+    <div class="mic-preflight" id="micPreflight" hidden>
+      <i data-lucide="mic" aria-hidden="true"></i>
+      <span>Holos will ask your browser for microphone access. Audio is transcribed for this session only and is never stored as raw audio.</span>
+      <button class="product-button product-button--signal" id="micPreflightContinue" type="button">Allow microphone access</button>
+      <button class="voice-convert-cta-dismiss" id="micPreflightDismiss" type="button" aria-label="Not now">
+        <i data-lucide="x"></i>
+      </button>
+    </div>
+
+    <p class="mic-unsupported-note" id="micUnsupportedNote" hidden></p>
 
     <div class="voice-mobile-route" aria-label="Current voice workflow stage">
       <span class="is-active" data-mobile-voice-stage="listen">Listen</span>
@@ -132,16 +153,37 @@
             <strong>Speak naturally. Watch the governed route respond.</strong>
             <p>Connect the runtime, use your microphone or type a request, then inspect verification, tool execution, and human handoff as they happen.</p>
             <div class="empty-capabilities"><span>Interruption aware</span><span>Policy bounded</span><span>Human ready</span></div>
+            <button class="product-button product-button--signal" id="watchExample" type="button">
+              <i data-lucide="play-circle"></i> Watch a 20-second example
+            </button>
+            <p class="mobile-voice-note" id="mobileVoiceNote" hidden>
+              <i data-lucide="smartphone"></i> Voice input can be unreliable on mobile browsers, especially iOS Safari -- typing works just as well here.
+            </p>
           </div>
         </div>
       </div>
     </div>
 
+    <div class="voice-convert-cta" id="voiceConvertCta" hidden>
+      <i data-lucide="sparkles" aria-hidden="true"></i>
+      <span>Like what you just saw? Get this running on your own numbers.</span>
+      <a class="product-button product-button--signal" href="/#contact">Talk to us <i data-lucide="arrow-up-right"></i></a>
+      <button class="voice-convert-cta-dismiss" id="dismissConvertCta" type="button" aria-label="Dismiss this suggestion">
+        <i data-lucide="x"></i>
+      </button>
+    </div>
+
     <div class="composer">
       <label class="sr-only" for="text">Message to voice agent</label>
       <div class="composer-box">
-        <textarea id="text" rows="2" placeholder="Ask about a balance, lost card, loan EMI, or human banker..."></textarea>
+        <textarea id="text" rows="2" placeholder="Ask about a balance, lost card, loan EMI, or human banker..." data-default-placeholder="Ask about a balance, lost card, loan EMI, or human banker..."></textarea>
         <div class="composer-actions">
+          <button class="product-icon-button" id="copyTranscript" type="button" aria-label="Copy transcript" title="Copy transcript">
+            <i data-lucide="clipboard-copy"></i>
+          </button>
+          <button class="product-icon-button" id="downloadTranscript" type="button" aria-label="Download transcript" title="Download transcript">
+            <i data-lucide="download"></i>
+          </button>
           <button class="product-icon-button" id="clear" type="button" aria-label="Clear transcript" title="Clear transcript">
             <i data-lucide="trash-2"></i>
           </button>
@@ -162,7 +204,16 @@
     </div>
 
     <section class="settings-section">
-      <h3><span>01</span> Session configuration</h3>
+      <h3><span>01</span> Industry</h3>
+      <div class="field">
+        <label for="industrySelect">Simulated business <small>Changes prompts &amp; outcomes</small></label>
+        <select id="industrySelect"></select>
+      </div>
+      <p class="industry-hint" id="industryHint">Every industry runs through the same governed route -- only the vocabulary and outcomes change.</p>
+    </section>
+
+    <section class="settings-section">
+      <h3><span>02</span> Session configuration</h3>
       <div class="field">
         <label for="sessionId">Session ID <small>Mutable</small></label>
         <input id="sessionId" value="browser-demo-call" autocomplete="off">
@@ -171,10 +222,19 @@
         <label for="caller">Caller <small>Demo identity</small></label>
         <input id="caller" value="+15551234567" autocomplete="tel">
       </div>
+      <div class="field">
+        <label for="languageSelect">Recognition language <small>Speech + reply voice</small></label>
+        <select id="languageSelect">
+          <option value="en-IN">English (India)</option>
+          <option value="hi-IN">Hindi</option>
+          <option value="en-US">English (US)</option>
+          <option value="en-GB">English (UK)</option>
+        </select>
+      </div>
     </section>
 
     <section class="settings-section">
-      <h3><span>02</span> Secure verification</h3>
+      <h3><span>03</span> Secure verification</h3>
       <div class="field">
         <label for="otp">One-time password <small>Mock: 654321</small></label>
         <div class="otp-row">
@@ -191,34 +251,66 @@
     </section>
 
     <section class="settings-section settings-section--prompts">
-      <h3><span>03</span> Test banking intents</h3>
-      <div class="quick-prompts">
-        <button class="prompt-button" type="button" data-prompt="What is my savings account balance?">
-          <i data-lucide="landmark"></i><span><strong>Check savings balance</strong><small>BALANCE_INQUIRY</small></span><i data-lucide="arrow-up-right"></i>
-        </button>
-        <button class="prompt-button" type="button" data-prompt="Please block my lost card.">
-          <i data-lucide="credit-card"></i><span><strong>Block a lost card</strong><small>CARD_BLOCK</small></span><i data-lucide="arrow-up-right"></i>
-        </button>
-        <button class="prompt-button" type="button" data-prompt="What is my home loan EMI amount and due date?">
-          <i data-lucide="calendar-clock"></i><span><strong>Ask about loan EMI</strong><small>LOAN_EMI_INQUIRY</small></span><i data-lucide="arrow-up-right"></i>
-        </button>
-        <button class="prompt-button" type="button" data-prompt="There is fraud on my account. I need a human banker.">
-          <i data-lucide="headphones"></i><span><strong>Trigger human handoff</strong><small>HUMAN_ESCALATION</small></span><i data-lucide="arrow-up-right"></i>
-        </button>
-      </div>
+      <h3><span>04</span> <span id="promptsHeading">Test banking intents</span></h3>
+      <div class="quick-prompts" id="quickPrompts"></div>
     </section>
 
     <div class="settings-foot">
       <span><i data-lucide="shield-check"></i> Policy trace enabled</span>
+      <a href="#" id="replayTour"><i data-lucide="sparkles"></i> Take the tour</a>
       <a href="/admin/dashboard">Open operations <i data-lucide="arrow-right"></i></a>
     </div>
   </aside>
 </main>
 
+<section class="call-library" aria-labelledby="call-library-heading">
+  <div class="call-library-head">
+    <span class="product-kicker">Sample call recordings</span>
+    <h2 id="call-library-heading">Hear how Holos sounds, industry by industry</h2>
+    <p>Each recording is a short illustrative call played back with your browser's own speech engine -- same governed route, different vocabulary. Voice and pacing vary by browser and OS.</p>
+  </div>
+  <div class="call-library-rows" id="callLibraryRows"></div>
+</section>
+
 <details class="setup-delta voice-delta">
   <summary>Voice lab reconciliation note</summary>
   <p>The numbered session route and progressive reveal remain the correct voice-specific patterns. A future Operate pass can add evidence rows for completed voice sessions and the shared state control without replacing the live conversation surface.</p>
 </details>
+
+<div class="voice-toast" id="voiceToast" role="status" aria-live="polite" hidden></div>
+
+<div class="voice-tour-overlay" id="voiceTourOverlay" hidden>
+  <div class="voice-tour-panel" role="dialog" aria-modal="true" aria-labelledby="voiceTourTitle">
+    <button class="voice-tour-close" id="voiceTourClose" type="button" aria-label="Close tour"><i data-lucide="x"></i></button>
+    <div class="voice-tour-steps">
+      <div class="voice-tour-step is-active" data-tour-step="0">
+        <span class="voice-tour-icon"><i data-lucide="waypoints"></i></span>
+        <span class="product-kicker">Step 1 of 3</span>
+        <h3 id="voiceTourTitle">A governed route, not a black box</h3>
+        <p>Every turn moves through four explicit stages on the left -- <strong>Listen, Understand, Verify, Act</strong>. Nothing reaches a banking tool until it has been verified and scoped.</p>
+      </div>
+      <div class="voice-tour-step" data-tour-step="1">
+        <span class="voice-tour-icon"><i data-lucide="message-square-text"></i></span>
+        <span class="product-kicker">Step 2 of 3</span>
+        <h3>Speak or type, either works</h3>
+        <p>Connect the runtime, then use your microphone or the composer below. Voice and text share one orchestration path, so the transcript updates the same way either way.</p>
+      </div>
+      <div class="voice-tour-step" data-tour-step="2">
+        <span class="voice-tour-icon"><i data-lucide="shield-check"></i></span>
+        <span class="product-kicker">Step 3 of 3</span>
+        <h3>Secure verification, on the right</h3>
+        <p>Sensitive intents pause for a one-time code (mock: <strong>654321</strong>) before Holos acts. The code itself never enters the ordinary transcript memory.</p>
+      </div>
+    </div>
+    <div class="voice-tour-foot">
+      <div class="voice-tour-dots" aria-hidden="true"><i class="is-active"></i><i></i><i></i></div>
+      <div class="voice-tour-actions">
+        <button class="product-button" id="voiceTourSkip" type="button">Skip</button>
+        <button class="product-button product-button--signal" id="voiceTourNext" type="button">Next <i data-lucide="arrow-right"></i></button>
+      </div>
+    </div>
+  </div>
+</div>
 
 <footer class="product-footer">
   <a class="product-footer-brand" href="/" aria-label="Holos home">
@@ -228,6 +320,7 @@
     <a href="/#solutions">Industries</a>
     <a href="/#trust">Trust</a>
     <a href="/api-docs.html">API documentation</a>
+    <a href="/status">System status</a>
     <a href="/#contact">Start a pilot</a>
   </nav>
   <span class="product-footer-meta mono">HOLOS.CO.IN / <span data-year></span></span>
