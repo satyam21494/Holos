@@ -47,11 +47,23 @@ Provider behavior:
 - Twilio receives text/media through Messages API fields. Templates, buttons, and lists require
   a Twilio Content Template ID; the adapter rejects interactive payloads without one rather than
   silently converting them to plain text.
+- `meta-direct` sends straight to Meta's own Graph API (`POST
+  /{apiVersion}/{phoneNumberId}/messages`), no BSP in between. Unlike Twilio, it can send
+  `BUTTONS`/`LIST` as ordinary session messages with no pre-approved template, the same as
+  Gupshup — Twilio's Content-API-only requirement for structured content is a Twilio product
+  choice, not a WhatsApp Business Platform rule. Going direct means owning Meta business
+  verification, template submission, and Meta's own developer support directly; see
+  `docs/direct-messaging-connectivity.md` (Part A) for the full tradeoff, what's still missing
+  before this is a complete channel (a Meta-native inbound webhook, template-lifecycle sync, real
+  message-ID delivery reconciliation, and Meta-specific webhook signature validation), and the
+  two-milestone rollout plan.
 
-Before UAT, register and approve each template with Meta through the chosen BSP and store the
-returned provider template ID through the approve endpoint. Configure `WHATSAPP_PROVIDER`,
-`GUPSHUP_API_KEY`, `GUPSHUP_SOURCE_NUMBER`, `GUPSHUP_APP_NAME`, `TWILIO_ACCOUNT_SID`,
-`TWILIO_AUTH_TOKEN`, and `TWILIO_WHATSAPP_FROM_NUMBER` through a secret manager.
+Before UAT, register and approve each template with Meta through the chosen BSP (or, for
+`meta-direct`, with Meta directly) and store the returned provider template ID through the
+approve endpoint. Configure `WHATSAPP_PROVIDER`, `GUPSHUP_API_KEY`, `GUPSHUP_SOURCE_NUMBER`,
+`GUPSHUP_APP_NAME`, `TWILIO_ACCOUNT_SID`, `TWILIO_AUTH_TOKEN`, `TWILIO_WHATSAPP_FROM_NUMBER`, or
+`META_WHATSAPP_ACCESS_TOKEN`, `META_WHATSAPP_PHONE_NUMBER_ID`, `META_WHATSAPP_BUSINESS_ACCOUNT_ID`
+(as applicable to the chosen provider) through a secret manager.
 
 ## Multi-channel OTP
 

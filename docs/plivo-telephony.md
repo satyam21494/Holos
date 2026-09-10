@@ -2,6 +2,11 @@
 
 Holos now has a provider-specific Plivo control plane while the existing Exotel provisioning flow remains unchanged.
 
+For the multi-tenant, white-label operating model (Holos as Plivo parent/reseller, one subaccount
+per tenant) — what already exists (`PlivoSubaccountClient`, tenant-scoped number/SIP management),
+what's still a gap (live calls are not yet confirmed to route through a tenant's own subaccount),
+and the full onboarding path — see `docs/plivo-multi-tenant-onboarding.md`.
+
 ## Capabilities
 
 - Search Plivo local, mobile, toll-free, national, and fixed numbers with country, region, city, pattern, NPANXX, service, and pagination filters.
