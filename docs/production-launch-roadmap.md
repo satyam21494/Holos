@@ -32,6 +32,9 @@ Organized into 9 tracks. Each item is scoped to be independently doable.
 - [x] **A7 (P2). Superseded 2026-08-29.** ~~Begin the ICICI Bank onboarding process~~ — the ICICI-specific adapter code (balance/block-card/loan-EMI, hybrid RSA/AES payload codec, its own config/properties class and docs) has been removed for now, per an explicit decision to focus on the vendor-agnostic path instead (recoverable from git history if ICICI is revisited later). Onboarding any bank/NBFC partner, ICICI included, now goes through A8's generic adapter.
 - [ ] **A8 (P2).** For any bank/NBFC partner, use the generic `BANK_API_PROVIDER=http` adapter (`docs/bank-api-integration.md`) — a single vendor-agnostic, JSONPath-configurable adapter (bearer/API-key/OAuth2 auth, mTLS, bounded retries) that any partner's real API maps onto without a bank-specific adapter. Build a bank-specific adapter only once a specific partner's real contract genuinely can't be expressed that way (bespoke envelope, non-standard crypto) — confirm that against their real API first, not before trying the generic path.
 - [ ] **A9 (P2).** If pursuing the utilities/discom vertical as a channel (per `docs/data-access-compliance.md`), start the Data Processing Agreement conversation with a target discom's legal/DPO in parallel with — not after — the CERT-In-empanelled VAPT (§ Track D covers the VAPT itself). The DPA is the actual unlock; the VAPT is what gets you in the room to sign it.
+- [ ] **A10 (P2).** Direct WhatsApp via Meta's Cloud API instead of a BSP — see `docs/direct-messaging-connectivity.md` (Part A) for the full plan. `MetaWhatsAppCloudApiClient` (`agent.provider.whatsapp=meta-direct`) already sends text, media, approved templates, buttons, and lists straight to Meta's Graph API with no BSP in between; what's missing before this can be a complete channel is a Meta-native inbound webhook (verification handshake, signed-callback validation, inbound message/button/list parsing), routing inbound messages into a real conversation, template-lifecycle sync with Meta, real message-ID delivery reconciliation, and Meta-specific webhook signature validation in place of the current generic shared secret. The current adapter is platform-level (one Holos-owned WABA for every tenant) — Embedded Signup for per-tenant customer-owned WABAs is a separate, larger SaaS-channel milestone, not this item.
+- [ ] **A11 (P2/P3).** Direct carrier/TSP SMS connectivity (Holos itself as a registered aggregator, not a client of one) — see `docs/direct-messaging-connectivity.md` (Part B) for the 10-step path (legal entity and telecom counsel, carrier onboarding packs to Airtel/Jio/Vi/BSNL, route/commercial negotiation, Holos's own aggregator-level DLT registration, the SMPP/HTTPS interconnect, and a new operations layer — route health, fallback, reconciliation, credit wallet — that doesn't exist today because Holos has only ever been an aggregator's client). This is a materially larger regulatory and operational commitment than flipping a BSP/gateway provider live (A2/A5) and should not be started before Phase 2-3's operational maturity is proven.
+- [ ] **A12 (P1/P2).** Multi-tenant, white-label Plivo onboarding (Holos as Plivo parent/reseller, one subaccount per tenant) — see `docs/plivo-multi-tenant-onboarding.md` for the full 10-step path. More of this already exists than a from-scratch read suggests: `PlivoSubaccountClient`/`provisionPlivoSubaccount` (`POST .../telephony-credentials/PLIVO/subaccount`) already creates a real per-tenant Plivo Subaccount under the platform's master account, tagged the same `PLATFORM_MANAGED_SUBACCOUNT` metering-obligation source Twilio subaccounts and platform-managed SMS credentials already use, and number search/purchase/port-in/SIP-trunk management (`docs/plivo-telephony.md`) are all real and already tenant-credential-aware. **The one gap that actually matters most**: `TelephonyCredentialProvider`'s own javadoc states plainly that Plivo "supports credential storage and subaccount auto-provisioning only, not live call handling" — confirm whether a live call for a tenant with an auto-provisioned subaccount actually dials through that subaccount or still only through the platform's shared credentials, before promising per-tenant call isolation. Also not built: the disabled-until-compliance-approved subaccount gate, a first-class tenant telephony activation state machine (modeled the same way `TenantDltRegistrationService` already models DLT status), per-tenant Plivo compliance-application tracking (Plivo's reseller guidance requires one per customer, not just Holos's own company KYC), and the actual Plivo parent-organization reseller application itself (business/ops, not engineering).
 
 ### Track B — Database & data infrastructure
 
@@ -148,6 +151,16 @@ Once Phase 1 is stable in production for real traffic:
 - Add the synthetic-transaction monitoring (**A6**) so the team finds out about
   a vendor API change before the partner does.
 - Load-test at the partner's real traffic ceiling (**B4, F3**).
+- If BSP markup on WhatsApp volume justifies it, evaluate going direct to Meta's
+  Cloud API for the outbound-pilot milestone (**A10**) — the adapter already
+  exists; going direct still needs a Meta-native inbound webhook and
+  message-ID reconciliation before it's a complete channel, not just a
+  cost decision.
+- Once a second tenant is real, confirm live Plivo calls actually route
+  through each tenant's own auto-provisioned subaccount rather than the
+  platform's shared credentials (**A12**) — this is what makes per-tenant
+  number/call isolation real rather than assumed, and it's the natural
+  point to build it since Phase 1 can run on a single tenant without it.
 - Fill remaining P1 items across Tracks C-F.
 
 ### Phase 3 — Enterprise / big-bank readiness
@@ -157,6 +170,11 @@ handled once). No bank-specific adapter exists today (see A7/A8) — this phase
 is almost entirely:
 - **A8**: map the real big-bank partner's API onto the generic adapter first;
   build a bank-specific adapter only if their contract genuinely needs one.
+- **A11**: only consider direct carrier/TSP SMS connectivity here, if at all —
+  it needs its own legal entity groundwork and telecom-regulatory counsel
+  engagement (`docs/direct-messaging-connectivity.md`, Part B) well before any
+  engineering task, and is justified only at a volume where carrier-direct
+  economics genuinely beat an aggregator.
 - **C5-C6, D8-D9, I3-I4**: the harder security/compliance/legal bar a bank-scale partner's own vendor review will demand.
 - Everything remaining in Tracks A-I at P2.
 

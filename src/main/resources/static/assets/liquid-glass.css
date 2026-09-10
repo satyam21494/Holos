@@ -1132,15 +1132,38 @@
   justify-self: center;
 }
 
+/* The operations context bar carries three controls in its leading zone (workspace
+   id, recent-workspace picker, load button), so it needs more room than an equal
+   1fr share. Sizing the leading column to its content keeps the load button from
+   being squeezed into the centre zone's status text. */
+.product-page .operate-context-bar[data-lg-toolbar="three-zone"] {
+  grid-template-columns: minmax(0, auto) minmax(0, 1fr) auto;
+}
+
 .product-page .operate-context-leading[data-lg-toolbar-zone="leading"] {
   width: 100%;
   display: flex;
   align-items: end;
+  flex-wrap: wrap;
   gap: 10px;
 }
 
 .product-page .operate-context-leading .operate-context-field {
   flex: 1;
+}
+
+/* The recent-workspace picker holds short ids from a fixed list, so it does not
+   need the 220px min-width the free-text workspace-id input carries. Claiming an
+   equal flex share is what pushed the load button out of its own column. */
+.product-page .operate-context-leading .operate-context-field[for="recent-workspaces"] {
+  flex: 0 1 auto;
+  min-width: 152px;
+}
+
+/* An action button must never shrink below its own label. */
+.product-page .operate-context-leading > .product-button {
+  flex: 0 0 auto;
+  white-space: nowrap;
 }
 
 .product-page .operate-context-trailing[data-lg-toolbar-zone="trailing"] {
