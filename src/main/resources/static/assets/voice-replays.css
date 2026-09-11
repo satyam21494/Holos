@@ -1,0 +1,14 @@
+.voice-page .voice-replays { grid-column: 1 / -1; min-width: 0; padding: 18px; border-bottom: 1px solid var(--product-line); }
+.voice-replays-header { display: flex; flex-direction: column; align-items: stretch; gap: 12px; margin-bottom: 12px; }
+.voice-replays-header h2 { margin: 0 0 6px; font-size: 18px; letter-spacing: 0; color: var(--lg-text); }
+.voice-replays-header p, .voice-replays-footer { margin: 0; color: var(--lg-text-secondary, var(--product-muted)); font-size: 14px; }
+.voice-replays-header label { display: grid; gap: 6px; font-size: 13px; min-width: 0; }
+.voice-replays-header select { width: 100%; min-height: 44px; padding: 8px 12px; border: 1px solid var(--product-line); border-radius: 6px; background: var(--lg-content); color: var(--lg-text); font: inherit; }
+.voice-replays video { display: block; width: 100%; aspect-ratio: 16 / 9; object-fit: contain; background: #090909; border: 1px solid var(--product-line); border-radius: 8px; }
+.voice-replays video:fullscreen { width: 100%; height: 100%; border: 0; border-radius: 0; }
+[data-theme="light"] .voice-replays video { background: #f2f1eb; }
+.voice-replays-footer { display: flex; justify-content: space-between; flex-wrap: wrap; gap: 8px; margin-top: 10px; }
+.voice-replays [hidden] { display: none; }
+@media (max-width: 600px) { .voice-replays-header { align-items: stretch; flex-direction: column; gap: 12px; } .voice-replays-header label { min-width: 0; } }
+.voice-page .voice-app > .voice-delta { grid-column: 1 / -1; width: 100%; min-width: 0; box-sizing: border-box; margin: 8px 0 0; align-self: start; }
+.voice-page .voice-app > :is(.voice-session-rail, .voice-settings) { position: relative; top: auto; align-self: start; }
