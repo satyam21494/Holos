@@ -15,6 +15,8 @@
   <link rel="stylesheet" href="/assets/workspace-demo.css?v=20260824a">
   <link rel="stylesheet" href="/assets/authenticated-theme.css?v=20260825b">
   <link rel="stylesheet" href="/assets/liquid-glass.css?v=20260830f">
+  <link rel="stylesheet" href="/assets/voice-replays.css?v=20260911a">
+  <script defer src="/assets/voice-replays.js?v=20260911a"></script>
   <script defer src="/assets/lucide-0.468.0.min.js"></script>
   <script defer src="/assets/liquid-glass.js?v=20260830f"></script>
   <script defer src="/assets/workspace-demo.js?v=20260901b"></script>
@@ -198,6 +200,28 @@
   </section>
 
   <aside class="voice-settings product-panel" aria-label="Voice session settings" data-product-reveal>
+  <section class="voice-replays" aria-labelledby="replay-heading">
+    <header class="voice-replays-header">
+      <div><h2 id="replay-heading">Industry demos</h2><p id="replay-description">Card block + verification</p></div>
+      <label for="replay-industry">Industry
+        <select id="replay-industry">
+          <option value="banking">Financial services</option>
+          <option value="insurance">Insurance claim</option>
+          <option value="healthcare">Healthcare</option>
+          <option value="dental">Dental care</option>
+          <option value="ecommerce">Ecommerce</option>
+          <option value="travel">Travel</option>
+          <option value="real-estate">Real estate</option>
+          <option value="education">Education</option>
+          <option value="logistics">Logistics</option>
+          <option value="utilities">Utilities</option>
+        </select>
+      </label>
+    </header>
+    <video id="industry-replay" controls playsinline preload="metadata" aria-label="Financial services demo recording"></video>
+    <div class="voice-replays-footer"><span>Recorded demo · Fictional customer data · 60 seconds</span><span id="replay-state" role="status"></span></div>
+    <p id="replay-error" hidden>Recording could not load. <button type="button" id="replay-retry">Retry</button> or <a id="replay-download" download>download video</a>.</p>
+  </section>
     <div class="settings-head">
       <div><span class="product-kicker">Control surface</span><h2>Session setup</h2></div>
       <span class="settings-mode"><i class="product-status-dot"></i> UAT</span>
@@ -261,6 +285,10 @@
       <a href="/admin/dashboard">Open operations <i data-lucide="arrow-right"></i></a>
     </div>
   </aside>
+<details class="setup-delta voice-delta">
+  <summary>Voice lab reconciliation note</summary>
+  <p>The numbered session route and progressive reveal remain the correct voice-specific patterns. A future Operate pass can add evidence rows for completed voice sessions and the shared state control without replacing the live conversation surface.</p>
+</details>
 </main>
 
 <section class="call-library" aria-labelledby="call-library-heading">
@@ -272,10 +300,6 @@
   <div class="call-library-rows" id="callLibraryRows"></div>
 </section>
 
-<details class="setup-delta voice-delta">
-  <summary>Voice lab reconciliation note</summary>
-  <p>The numbered session route and progressive reveal remain the correct voice-specific patterns. A future Operate pass can add evidence rows for completed voice sessions and the shared state control without replacing the live conversation surface.</p>
-</details>
 
 <div class="voice-toast" id="voiceToast" role="status" aria-live="polite" hidden></div>
 
