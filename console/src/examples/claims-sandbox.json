@@ -1,0 +1,149 @@
+{
+  "nodes": [
+    {
+      "id": "intake",
+      "phase": "INTAKE",
+      "workflowKey": "example_claim_intake",
+      "x": 320,
+      "y": 0
+    },
+    {
+      "id": "identity",
+      "phase": "IDENTITY",
+      "workflowKey": "example_claim_identity",
+      "x": 320,
+      "y": 170
+    },
+    {
+      "id": "policy",
+      "phase": "LOOKUP",
+      "workflowKey": "example_claim_policy",
+      "x": 320,
+      "y": 340
+    },
+    {
+      "id": "triage",
+      "phase": "LOOKUP",
+      "workflowKey": "example_claim_triage",
+      "x": 320,
+      "y": 510
+    },
+    {
+      "id": "evidence",
+      "phase": "LOOKUP",
+      "workflowKey": "example_claim_evidence",
+      "x": 320,
+      "y": 680
+    },
+    {
+      "id": "schedule",
+      "phase": "CONFIRMATION",
+      "workflowKey": "example_claim_schedule",
+      "x": 320,
+      "y": 850
+    },
+    {
+      "id": "reserve",
+      "phase": "ACTION",
+      "workflowKey": "example_claim_reserve",
+      "x": 320,
+      "y": 1020
+    },
+    {
+      "id": "consent",
+      "phase": "RESULT",
+      "workflowKey": "example_claim_consent",
+      "x": 320,
+      "y": 1190
+    },
+    {
+      "id": "message",
+      "phase": "RESULT",
+      "workflowKey": "example_claim_message",
+      "x": 320,
+      "y": 1360
+    },
+    {
+      "id": "close",
+      "phase": "AUDIT",
+      "workflowKey": "example_claim_close",
+      "x": 320,
+      "y": 1530
+    },
+    {
+      "id": "specialist",
+      "phase": "HANDOFF",
+      "workflowKey": "example_claim_specialist",
+      "x": 800,
+      "y": 1020
+    }
+  ],
+  "edges": [
+    {
+      "from": "intake",
+      "to": "identity"
+    },
+    {
+      "from": "identity",
+      "to": "policy"
+    },
+    {
+      "from": "policy",
+      "to": "triage",
+      "when": "COMPLETED"
+    },
+    {
+      "from": "policy",
+      "to": "specialist",
+      "when": "REJECTED"
+    },
+    {
+      "from": "triage",
+      "to": "evidence",
+      "when": "COMPLETED"
+    },
+    {
+      "from": "triage",
+      "to": "specialist",
+      "when": "REJECTED"
+    },
+    {
+      "from": "evidence",
+      "to": "schedule",
+      "when": "COMPLETED"
+    },
+    {
+      "from": "evidence",
+      "to": "specialist",
+      "when": "REJECTED"
+    },
+    {
+      "from": "schedule",
+      "to": "reserve"
+    },
+    {
+      "from": "reserve",
+      "to": "consent",
+      "when": "COMPLETED"
+    },
+    {
+      "from": "reserve",
+      "to": "specialist",
+      "when": "REJECTED"
+    },
+    {
+      "from": "consent",
+      "to": "message",
+      "when": "COMPLETED"
+    },
+    {
+      "from": "consent",
+      "to": "close",
+      "when": "REJECTED"
+    },
+    {
+      "from": "message",
+      "to": "close"
+    }
+  ]
+}

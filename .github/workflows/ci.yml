@@ -30,6 +30,18 @@ jobs:
       - name: Test
         run: mvn test
 
+      - name: Set up Node
+        uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+          cache: npm
+          cache-dependency-path: |
+            package-lock.json
+            console/package-lock.json
+
+      - name: Install frontend dependencies
+        run: npm ci --no-audit --no-fund
+
       - name: Package
         run: mvn -DskipTests package
 

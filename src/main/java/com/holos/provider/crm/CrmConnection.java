@@ -12,6 +12,7 @@ import jakarta.persistence.PrePersist;
 import jakarta.persistence.Table;
 import com.holos.provider.telephony.EncryptedCredentialConverter;
 import java.time.Instant;
+import java.time.temporal.ChronoUnit;
 import java.util.Objects;
 
 /**
@@ -122,7 +123,7 @@ public class CrmConnection {
         // Only defaults when unset -- preserveOriginalCreatedAt (below) may already have set this
         // before save() triggers the insert, and must survive it.
         if (this.createdAt == null) {
-            this.createdAt = Instant.now();
+            this.createdAt = Instant.now().truncatedTo(ChronoUnit.MICROS);
         }
     }
 
@@ -133,7 +134,7 @@ public class CrmConnection {
     /** C4: a real rotation audit trail. Called by {@code CrmConnectionService} on this new row
      * after a prior connection for the same tenant existed and was replaced. */
     void markRotated(Instant when, String actor) {
-        this.rotatedAt = Objects.requireNonNull(when, "when");
+        this.rotatedAt = Objects.requireNonNull(when, "when").truncatedTo(ChronoUnit.MICROS);
         this.rotatedBy = actor;
     }
 

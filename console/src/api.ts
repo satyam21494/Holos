@@ -235,6 +235,21 @@ export class ApiError extends Error {
   }
 }
 
+export interface TemplateSetupConfig {
+  name: string; goal: string; instructions: string; welcome: string; voiceId: string;
+  language: string; model: string; step: number; tools: string[]; generationId: string | null;
+}
+export interface TemplateSetupDto { id: string; agentId: string; templateId: string; industry: string; revision: number; config: TemplateSetupConfig }
+export function listTemplateSetups(tenant: string): Promise<TemplateSetupDto[]> {
+  return request(`/api/v1/tenants/${encodeURIComponent(tenant)}/template-setups`);
+}
+export function saveTemplateSetup(tenant: string, setup: TemplateSetupDto): Promise<TemplateSetupDto> {
+  return request(`/api/v1/tenants/${encodeURIComponent(tenant)}/template-setups/${encodeURIComponent(setup.id)}`, {method:'PUT', body:JSON.stringify({revision:setup.revision, config:setup.config})});
+}
+export function createTemplateSetup(tenant: string, id: string, templateId: string, config: TemplateSetupConfig): Promise<TemplateSetupDto> {
+  return request(`/api/v1/tenants/${encodeURIComponent(tenant)}/template-setups`, {method:'POST', body:JSON.stringify({id, templateId, config})});
+}
+
 async function request<T>(url: string, init?: RequestInit): Promise<T> {
   const response = await fetch(url, {
     ...init,

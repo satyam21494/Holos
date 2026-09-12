@@ -26,13 +26,18 @@ export function TestPanel({
   versionId,
   agentType,
   onClose,
+  stale = false,
 }: {
   tenantId: string;
   agentId: string;
   versionId: string;
   agentType: "SINGLE_PROMPT" | "CONVERSATION_FLOW";
   onClose: () => void;
+  stale?: boolean;
 }) {
+  const [authorized, setAuthorized] = useState(false);
+  const [invalidated, setInvalidated] = useState(stale);
+  useEffect(() => { if (stale) setInvalidated(true); }, [stale]);
   const [testSessionId, setTestSessionId] = useState<string | null>(null);
   const [transcript, setTranscript] = useState<TranscriptLine[]>([]);
   const [input, setInput] = useState("");
@@ -48,7 +53,7 @@ export function TestPanel({
   }, [testSessionId]);
 
   useEffect(() => {
-    if (agentType !== "CONVERSATION_FLOW") {
+    if (agentType !== "CONVERSATION_FLOW" || !authorized) {
       return;
     }
     let cancelled = false;
@@ -58,6 +63,7 @@ export function TestPanel({
     startFlowTestSession(tenantId, agentId, versionId)
       .then((result) => {
         if (!cancelled) setTestSessionId(result.testSessionId);
+        else void endFlowTestSession(tenantId, result.testSessionId).catch(() => {});
       })
       .catch((err) => {
         if (!cancelled) setError(err instanceof ApiError ? err.message : String(err));
@@ -67,19 +73,19 @@ export function TestPanel({
       // Ending is a 204 no-op even if the session never finished starting, or already ended —
       // nothing here needs to await or handle a failure.
       if (testSessionIdRef.current) {
-        endFlowTestSession(tenantId, testSessionIdRef.current);
+        void endFlowTestSession(tenantId, testSessionIdRef.current).catch(() => {});
       }
     };
     // Deliberately re-runs only when the thing under test changes, not on every render.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [tenantId, agentId, versionId, agentType]);
+  }, [tenantId, agentId, versionId, agentType, authorized]);
 
   useEffect(() => {
     transcriptEndRef.current?.scrollIntoView({ behavior: "smooth", block: "end" });
   }, [transcript]);
 
   async function sendTurn(text: string) {
-    if (!testSessionId || !text.trim() || busy || flowComplete) {
+    if (!testSessionId || !text.trim() || busy || flowComplete || stale || invalidated) {
       return;
     }
     setBusy(true);
@@ -158,17 +164,21 @@ export function TestPanel({
       transition={{ duration: 0.16, ease: "easeOut" }}
     >
       <div className="test-panel-header">
-        <span className="test-panel-title">Test agent</span>
+        <span className="test-panel-title">Preview saved version</span>
         <button type="button" className="test-panel-close" onClick={onClose} aria-label="Close test panel">
           &times;
         </button>
       </div>
 
+      <p className="test-panel-hint">Version: {versionId}</p>
+      {(stale || invalidated) && <p className="test-panel-hint test-panel-error" role="alert">Configuration changed. Close this preview, save your changes, and start a fresh test.</p>}
       {agentType !== "CONVERSATION_FLOW" ? (
         <p className="test-panel-hint">
           Testing isn't available yet for a Single Prompt agent — only Conversation Flow. Save this
           agent as a flow to test it here.
         </p>
+      ) : !authorized ? (
+        <div className="test-panel-hint"><p>This runtime test uses configured workflows and tools, not mocked results. Tools may change connected systems. Use a test workspace and fictional data. Test identity is pre-verified; this does not validate the production verification flow.</p><button type="button" disabled={stale || invalidated} onClick={() => setAuthorized(true)}>Authorize and start runtime test</button></div>
       ) : error ? (
         <p className="test-panel-hint test-panel-error">{error}</p>
       ) : !testSessionId ? (
@@ -211,9 +221,9 @@ export function TestPanel({
                   if (e.key === "Enter") handleSend();
                 }}
                 placeholder="Type what the caller would say…"
-                disabled={busy}
+                disabled={busy || stale || invalidated}
               />
-              <button type="button" onClick={handleSend} disabled={busy || !input.trim()}>
+              <button type="button" onClick={handleSend} disabled={busy || stale || invalidated || !input.trim()}>
                 Send
               </button>
               {SpeechRecognitionCtor && (
@@ -221,7 +231,7 @@ export function TestPanel({
                   type="button"
                   className={listening ? "test-panel-mic is-listening" : "test-panel-mic"}
                   onClick={handleMic}
-                  disabled={busy || listening}
+                  disabled={busy || stale || invalidated || listening}
                   aria-label="Speak instead of typing"
                   title="Speak instead of typing"
                 >
