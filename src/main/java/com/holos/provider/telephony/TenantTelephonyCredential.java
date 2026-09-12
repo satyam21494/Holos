@@ -12,6 +12,7 @@ import jakarta.persistence.PrePersist;
 import jakarta.persistence.Table;
 import jakarta.persistence.UniqueConstraint;
 import java.time.Instant;
+import java.time.temporal.ChronoUnit;
 import java.util.Objects;
 
 /**
@@ -150,7 +151,7 @@ public class TenantTelephonyCredential {
         // Only defaults when unset -- preserveOriginalCreatedAt (below) may already have set this
         // before save() triggers the insert, and must survive it.
         if (this.createdAt == null) {
-            this.createdAt = Instant.now();
+            this.createdAt = Instant.now().truncatedTo(ChronoUnit.MICROS);
         }
     }
 
@@ -165,7 +166,7 @@ public class TenantTelephonyCredential {
      * aren't a human rotating a typed-in secret but are still real, worth recording rotation
      * events. */
     void markRotated(Instant when, String actor) {
-        this.rotatedAt = Objects.requireNonNull(when, "when");
+        this.rotatedAt = Objects.requireNonNull(when, "when").truncatedTo(ChronoUnit.MICROS);
         this.rotatedBy = actor;
     }
 
