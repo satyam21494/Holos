@@ -374,6 +374,13 @@ public class AgentVersionService {
     }
 
     private void validateProductionContent(AgentVersion version) {
+        FlowGraph graph = version.getAgentType() == AgentType.CONVERSATION_FLOW
+                && version.getGraphJson() != null && !version.getGraphJson().isBlank()
+                ? readGraph(version) : null;
+        if (graph != null && graph.nodes().stream().anyMatch(node ->
+                node.workflowKey() != null && node.workflowKey().startsWith("example_claim_"))) {
+            throw new IllegalArgumentException("Sandbox example workflows cannot be published to production. Replace them with configured live workflows first.");
+        }
         if (version.getAgentType() == AgentType.SINGLE_PROMPT
                 && (version.getPromptText() == null || version.getPromptText().isBlank())) {
             throw new IllegalArgumentException("Cannot publish a single-prompt agent without prompt text.");

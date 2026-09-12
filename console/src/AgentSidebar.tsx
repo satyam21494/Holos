@@ -166,7 +166,7 @@ export function AgentSidebar(props: AgentSidebarProps) {
           {props.selectedAgentIndustry && <span className="sidebar-hint">{props.selectedAgentIndustry}</span>}
         </label>
 
-        <details className="sidebar-details">
+        <details className="sidebar-details" open={Boolean(props.newAgentName)}>
           <summary>New agent</summary>
           <label className="sidebar-field">
             Name

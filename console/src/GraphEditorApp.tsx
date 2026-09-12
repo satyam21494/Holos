@@ -42,7 +42,7 @@ import {
 import type { PhaseNodeData } from "./PhaseNode";
 import { layoutGraph, toFlowNode, toGraphDto } from "./graphMapping";
 import { TriggerBar } from "./TriggerBar";
-import { EXAMPLE_GRAPH } from "./exampleGraph";
+import { EXAMPLE_AGENT_NAME, EXAMPLE_GRAPH, EXAMPLE_WELCOME } from "./exampleGraph";
 import { AgentSidebar, type DynamicVariableRow } from "./AgentSidebar";
 import { TestPanel } from "./TestPanel";
 import { SimulationPanel } from "./SimulationPanel";
@@ -52,6 +52,7 @@ import { ShortcutsModal } from "./ShortcutsModal";
 import { VibeStudioPanel } from "./VibeStudioPanel";
 import type { AutosaveStatus } from "./costEstimate";
 import { BuilderWorkbench, type WorkbenchTab } from "./BuilderWorkbench";
+import { TemplateStudio } from "./TemplateStudio";
 import { graphSnapshot, parseSnapshot, validateGraph } from "./builderModel";
 import { CANVAS_FIT_OPTIONS } from "./canvasViewport";
 
@@ -81,6 +82,7 @@ function GraphEditorAppInner() {
   const [agents, setAgents] = useState<AgentDefinitionDto[]>([]);
   const [agentId, setAgentId] = useState("");
   const [versions, setVersions] = useState<AgentVersionDto[]>([]);
+  const [showTemplateStudio, setShowTemplateStudio] = useState(false);
   const [versionId, setVersionId] = useState("");
   const [agentType, setAgentType] = useState<"SINGLE_PROMPT" | "CONVERSATION_FLOW">("CONVERSATION_FLOW");
   const [promptText, setPromptText] = useState("");
@@ -242,16 +244,29 @@ function GraphEditorAppInner() {
   }, []);
 
   const loadExample = useCallback(() => {
+    if (nodes.length && !window.confirm('Load the insurance sandbox into a new unsaved canvas? Your saved agent is unchanged; current unsaved canvas edits will be replaced.')) return;
+    autosaveArmed.current = false;
+    setAgentId(''); setVersionId(''); setVersions([]); setAvailableTools([]); setToolBindings([]);
+    setAgentType('CONVERSATION_FLOW'); setPromptText('');
+    setNewAgentName(EXAMPLE_AGENT_NAME); setNewAgentIndustry('insurance');
+    setWelcomeMessage(EXAMPLE_WELCOME); setWhoSpeaksFirst('AGENT');
+    setVoiceId(''); setLanguageCode('en-IN'); setLlmModel('');
+    setPauseBeforeSpeakingMs(''); setInterruptionSensitivity('');
+    setReminderIntervalSeconds(''); setReminderCount('');
+    setVoicemailDetectionEnabled(false); setIvrHangupEnabled(false);
+    setDataRetentionPolicy(''); setPiiHandling('');
+    setDynamicVariables([{key:'example_mode',value:'sandbox'},{key:'example_reference',value:'HLS-DEMO-48271'}]);
+    setAutosaveStatus('idle'); setInspectorEdgeId(null); setSidebarCollapsed(false);
     const laid = layoutGraph(EXAMPLE_GRAPH);
     setNodes(laid.nodes);
     setEdges(laid.edges);
     setInspectorNodeId(null);
     setStatus({
       kind: "success",
-      message: "Loaded the example graph — this is only on the canvas, nothing has been saved yet.",
+      message: "Loaded Claims Concierge: 11 sandbox steps with verification, consent and specialist branches. Create the prefilled new agent, then save this canvas as a draft. No real claim, booking or SMS is created.",
     });
     dismissOnboarding();
-  }, [dismissOnboarding]);
+  }, [dismissOnboarding, nodes.length]);
 
   const resetGraphHistory = useCallback(() => {
     graphHistory.current = { initialized: false, current: "", past: [], future: [], restoring: false };
@@ -860,6 +875,17 @@ function GraphEditorAppInner() {
         />
 
         <div className="graph-editor-main">
+          <div className="template-studio-entry">
+            <button type="button" disabled={!tenantId.trim()} onClick={() => setShowTemplateStudio(true)}>Browse agent templates</button>
+            <button type="button" disabled={!agentId || !versionId || autosaveStatus === 'pending' || autosaveStatus === 'saving' || autosaveStatus === 'error'} onClick={() => setShowTestPanel(true)}>Preview saved version</button>
+          </div>
+          {showTemplateStudio && <TemplateStudio tenantId={tenantId.trim()} onClose={() => setShowTemplateStudio(false)} onCreated={(setup, version) => {
+            if ((autosaveStatus === 'pending' || autosaveStatus === 'saving' || autosaveStatus === 'error') && !window.confirm('The new draft is saved. Switch agents and leave the current unsaved edits?')) return;
+            setAgents(current => current.some(a => a.agentId === setup.agentId) ? current : [...current, {agentId:setup.agentId, tenantId:tenantId.trim(), name:setup.config.name, industry:setup.industry, createdAt:new Date().toISOString()}]);
+            setAgentId(setup.agentId); setVersions([version]); setVersionId(version.versionId); hydrateVersion(version);
+            setWorkbenchTab('draw'); setShowTemplateStudio(false); dismissOnboarding();
+            setStatus({kind:'success', message:'Unpublished template draft created. Review and test before publishing.'});
+          }}/>}
           <BuilderWorkbench
             nodes={nodes}
             edges={edges}
@@ -927,10 +953,12 @@ function GraphEditorAppInner() {
         <AnimatePresence>
           {showTestPanel && agentId && versionId && selectedVersion && (
             <TestPanel
+              key={`${agentId}:${versionId}`}
               tenantId={tenantId.trim()}
               agentId={agentId}
               versionId={versionId}
               agentType={selectedVersion.agentType}
+              stale={autosaveStatus === 'pending' || autosaveStatus === 'saving' || autosaveStatus === 'error'}
               onClose={() => setShowTestPanel(false)}
             />
           )}

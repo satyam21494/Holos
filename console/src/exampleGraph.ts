@@ -1,12 +1,6 @@
-import type { FlowGraphDto } from "./api";
+import type { FlowGraphDto } from './api';
+import graph from './examples/claims-sandbox.json';
 
-// The exact node/edge shape AgentApiTest already proves the server accepts (two nodes sharing one
-// real, registered workflowKey, phase order strictly forward) — reused here so "Load example" is
-// guaranteed to validate on save rather than risking a made-up graph FlowGraphValidator rejects.
-export const EXAMPLE_GRAPH: FlowGraphDto = {
-  nodes: [
-    { id: "intake", phase: "INTAKE", workflowKey: "meter_reading_submission" },
-    { id: "act", phase: "ACTION", workflowKey: "meter_reading_submission" },
-  ],
-  edges: [{ from: "intake", to: "act" }],
-};
+export const EXAMPLE_AGENT_NAME = 'Claims Concierge - Sandbox';
+export const EXAMPLE_WELCOME = 'Welcome to the Holos insurance sandbox. We use fictional claim data and do not contact an insurer or send messages. How can I help with your claim?';
+export const EXAMPLE_GRAPH = graph as FlowGraphDto;
