@@ -80,7 +80,8 @@ public class BillingReconciliationService {
 
             if (payment.amountRefundedPaise() > 0) {
                 long localRefundTotalPaise = refundRepository.findByRazorpayPaymentId(payment.paymentId())
-                        .stream().mapToLong(BillingRefund::getAmountPaise).sum();
+                        .stream().filter(refund -> refund.getStatus() == BillingRefundStatus.SUCCEEDED)
+                        .mapToLong(BillingRefund::getAmountPaise).sum();
                 if (localRefundTotalPaise < payment.amountRefundedPaise()) {
                     discrepancies.add(new BillingReconciliationDiscrepancy(
                             payment.paymentId(), tenantId, BillingReconciliationDiscrepancyType.UNRECORDED_REFUND,

@@ -90,6 +90,14 @@ class RazorpayClientListPaymentsTest {
     }
 
     @Test
+    void refusesToReportTruncatedHistoryAsComplete() {
+        server.createContext("/v1/payments", exchange -> respond(exchange, 200, fullPagePayload()));
+        org.assertj.core.api.Assertions.assertThatThrownBy(() -> newClient().listPayments(Instant.EPOCH, Instant.now()))
+                .isInstanceOf(IllegalStateException.class)
+                .hasMessageContaining("shorter date window");
+    }
+
+    @Test
     void nullOrderAndInvoiceIdsAreHandledWithoutError() throws Exception {
         server.createContext("/v1/payments", exchange -> respond(exchange, 200,
                 "{\"entity\":\"collection\",\"count\":1,\"items\":[{\"id\":\"pay_bare\",\"entity\":\"payment\","

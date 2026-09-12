@@ -63,6 +63,12 @@ class InvoicePdfServiceTest {
         assertThat(text).contains("Rs. 320.00");
     }
 
+    @Test
+    void unsupportedCharactersCannotBreakPdfRendering() throws Exception {
+        byte[] pdf = service.renderInvoicePdf(invoice(10000, 1800), "Acme\n\u0081\u0905", "owner@example.com", List.of(), List.of());
+        assertThat(extractText(pdf)).contains("Acme???");
+    }
+
     private static String extractText(byte[] pdf) throws Exception {
         try (PDDocument document = Loader.loadPDF(pdf)) {
             return new PDFTextStripper().getText(document);

@@ -116,6 +116,21 @@ class BillingReconciliationServiceTest {
     }
 
     @Test
+    void failedRefundDoesNotHideAnUnrecordedProviderRefund() {
+        BillingPaymentEvent event = new BillingPaymentEvent("tenant", null, "RAZORPAY", "pay_failed_refund", 50000L,
+                BillingPaymentStatus.SUCCEEDED, null, null);
+        when(gateway.listPayments(FROM, TO)).thenReturn(List.of(
+                new RazorpayPaymentRecord("pay_failed_refund", null, null, 50000L, "INR", "refunded", "card", 20000L, Instant.now())));
+        when(paymentEventRepository.findByProviderPaymentId("pay_failed_refund")).thenReturn(Optional.of(event));
+        when(refundRepository.findByRazorpayPaymentId("pay_failed_refund")).thenReturn(List.of(
+                new BillingRefund("tenant", null, "pay_failed_refund", null, 20000L, "failed", BillingRefundStatus.FAILED, "admin")));
+        assertThat(service.reconcile(FROM, TO).discrepancies()).anySatisfy(discrepancy -> {
+            assertThat(discrepancy.type()).isEqualTo(BillingReconciliationDiscrepancyType.UNRECORDED_REFUND);
+            assertThat(discrepancy.localAmountPaise()).isZero();
+        });
+    }
+
+    @Test
     void aPaymentFoundOnlyViaTheInvoiceLinkStillReconciles() {
         BillingInvoice invoice = new BillingInvoice("recon-tenant-5", Instant.parse("2026-08-01T00:00:00Z"),
                 Instant.parse("2026-08-31T23:59:59Z"), 499900L, 89982L, "INR", "inv_1", "https://rzp.io/i/1",

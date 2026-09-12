@@ -173,6 +173,9 @@ public class RazorpayClient {
             if (items.size() < PAGE_SIZE) {
                 break;
             }
+            if (page == MAX_PAGES - 1) {
+                throw new IllegalStateException("Payment history exceeds the reconciliation limit; use a shorter date window.");
+            }
         }
         return results;
     }

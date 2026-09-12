@@ -102,7 +102,7 @@ public class InvoicePdfService {
     }
 
     private static String formatRupees(long paise) {
-        return String.format("Rs. %,.2f", paise / 100.0);
+        return String.format(java.util.Locale.US, "Rs. %,.2f", paise / 100.0);
     }
 
     private float writeLine(PDPageContentStream stream, PDFont font, float fontSize, float x, float y, String text) throws IOException {
@@ -134,7 +134,7 @@ public class InvoicePdfService {
     private static String sanitize(String text) {
         StringBuilder builder = new StringBuilder(text.length());
         for (char c : text.toCharArray()) {
-            builder.append(c < 256 ? c : '?');
+            builder.append(c >= 32 && c <= 126 ? c : '?');
         }
         return builder.toString();
     }
