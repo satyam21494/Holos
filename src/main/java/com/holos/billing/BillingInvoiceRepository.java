@@ -13,4 +13,10 @@ public interface BillingInvoiceRepository extends JpaRepository<BillingInvoice, 
     /** The lookup {@code RazorpayWebhookService} uses -- a webhook event carries only Razorpay's own
      * invoice id, never Holos's internal one. */
     Optional<BillingInvoice> findByRazorpayInvoiceId(String razorpayInvoiceId);
+
+    /** {@link BillingReconciliationService}'s other local-lookup path -- a subscription invoice's
+     * payment is recorded here (via {@link BillingInvoice#markPaid}) rather than as a {@link
+     * BillingPaymentEvent}, unlike a plan-upgrade payment. Not tenant-scoped, for the same reason
+     * {@link BillingPaymentEventRepository#findByProviderPaymentId} isn't. */
+    Optional<BillingInvoice> findByRazorpayPaymentId(String razorpayPaymentId);
 }
