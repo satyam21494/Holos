@@ -807,6 +807,10 @@ function GraphEditorAppInner() {
 
   return (
     <div className="graph-editor">
+      <div className="template-studio-entry">
+        <button type="button" disabled={!tenantId.trim()} onClick={() => setShowTemplateStudio(true)}>Browse agent templates</button>
+        <button type="button" disabled={!agentId || !versionId || autosaveStatus === 'pending' || autosaveStatus === 'saving' || autosaveStatus === 'error'} onClick={() => setShowTestPanel(true)}>Preview saved version</button>
+      </div>
       <div className="graph-editor-shell">
         <AgentSidebar
           collapsed={sidebarCollapsed}
@@ -875,10 +879,6 @@ function GraphEditorAppInner() {
         />
 
         <div className="graph-editor-main">
-          <div className="template-studio-entry">
-            <button type="button" disabled={!tenantId.trim()} onClick={() => setShowTemplateStudio(true)}>Browse agent templates</button>
-            <button type="button" disabled={!agentId || !versionId || autosaveStatus === 'pending' || autosaveStatus === 'saving' || autosaveStatus === 'error'} onClick={() => setShowTestPanel(true)}>Preview saved version</button>
-          </div>
           {showTemplateStudio && <TemplateStudio tenantId={tenantId.trim()} onClose={() => setShowTemplateStudio(false)} onCreated={(setup, version) => {
             if ((autosaveStatus === 'pending' || autosaveStatus === 'saving' || autosaveStatus === 'error') && !window.confirm('The new draft is saved. Switch agents and leave the current unsaved edits?')) return;
             setAgents(current => current.some(a => a.agentId === setup.agentId) ? current : [...current, {agentId:setup.agentId, tenantId:tenantId.trim(), name:setup.config.name, industry:setup.industry, createdAt:new Date().toISOString()}]);

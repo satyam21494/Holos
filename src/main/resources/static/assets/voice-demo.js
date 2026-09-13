@@ -946,6 +946,7 @@
   }
 
   function renderCallLibrary() {
+    if (!callLibraryRowsEl) return;
     if (!speechSupported) {
       callLibraryRowsEl.innerHTML = "";
       const note = document.createElement("p");
@@ -1384,7 +1385,7 @@
   });
   stageDetailCloseButton.addEventListener("click", hideStageDetail);
 
-  callLibraryRowsEl.addEventListener("click", (event) => {
+  callLibraryRowsEl?.addEventListener("click", (event) => {
     const button = event.target.closest(".call-card-play");
     if (!button) {
       return;
