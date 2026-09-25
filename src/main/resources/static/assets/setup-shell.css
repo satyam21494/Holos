@@ -205,7 +205,7 @@
   cursor: pointer;
   list-style: none;
 }
-.setup-page details.sidebar-details summary { grid-template-columns: minmax(0, 1fr) auto; }
+.setup-page details.sidebar-details:not(.step) summary { grid-template-columns: minmax(0, 1fr) auto; }
 .setup-page details.step summary::-webkit-details-marker,
 .setup-page details.sidebar-details summary::-webkit-details-marker { display: none; }
 .setup-page details.step summary::after,
