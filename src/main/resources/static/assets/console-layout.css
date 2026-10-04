@@ -44,7 +44,7 @@
 }
 .product-page .ops-layout { align-items: start; }
 .product-page .ops-sidebar { position: sticky !important; margin-top: 0; top: 96px; height: calc(100dvh - 120px); overflow-y: auto; }
-.product-page .metric-grid { gap: 16px; grid-template-columns: repeat(3, minmax(0, 1fr)); }
+.product-page .metric-grid { gap: 16px; grid-template-columns: repeat(3, minmax(0, 1fr)); content-visibility: visible; contain-intrinsic-size: none; }
 .product-page .metric-cell { min-width: 0; min-height: 160px; padding: 20px; }
 .product-page .ops-sidebar-foot > a { min-height: 40px; padding: 8px; border-radius: 6px; }
 .product-page .graph-editor { gap: 16px; }
@@ -94,8 +94,46 @@
 .product-page .voice-replays { padding: 20px; }
 .product-page .voice-replays video { background: var(--lg-canvas); }
 .product-page :is(button, input, select, textarea):focus-visible { outline: 2px solid var(--lg-focus); outline-offset: 3px; }
+/* Content-led sizing keeps long workspace data and translated labels in flow. */
+.product-page :is(h1, h2, h3, button, label, input, select, textarea) { letter-spacing: 0; }
+.product-page main h1 { font-size: 32px; line-height: 1.25; overflow-wrap: anywhere; }
+.product-page :is(button, input, select, textarea) { font-family: inherit; }
+.product-page :is(.btn-row, .int-actions, .dialog-actions) { flex-wrap: wrap; gap: 8px; }
+.product-page :is(.field, .int-field, .sidebar-field, .inbox-search, .composer textarea) { min-width: 0; }
+.product-page :is(.field, .int-field, .sidebar-field) > :is(label, small, .hint) { line-height: 1.5; overflow-wrap: anywhere; }
+.product-page :is(.operate-table, .int-table, .ops-table) { font-variant-numeric: tabular-nums; }
+.product-page :is(.operate-table-wrap, .int-table-wrap) { max-width: 100%; overflow: auto; overscroll-behavior: contain; }
+.product-page .operate-folders-shell { grid-template-columns: 200px minmax(0, 1fr); align-items: start; }
+.product-page .operate-folder-grid { grid-template-columns: minmax(0, 1fr); align-items: start; }
+.product-page .operate-folder-grid .operate-table-wrap { max-height: 440px; margin-bottom: 16px; }
+.product-page .operate-folder-grid thead { position: sticky; top: 0; z-index: 1; background: var(--product-panel-raised); }
+.product-page .channel-tabs { flex-wrap: wrap; max-width: 100%; }
+.product-page .channel-tabs button { flex: 0 0 auto; white-space: nowrap; }
+.product-page .builder-workbench-tabs button { flex: 0 0 auto; }
+.product-page .api-section { min-height: 0; height: auto; }
+.product-page .endpoint-list { content-visibility: visible; contain-intrinsic-size: none; }
+.product-page .endpoint-list article { padding-block: 16px; }
+.product-page .endpoint-list :is(p, code) { min-width: 0; overflow-wrap: anywhere; }
+.product-page .step > summary .step-title { min-width: 0; line-height: 1.5; }
+.product-page .step > summary .step-status { max-width: 220px; overflow-wrap: anywhere; line-height: 1.5; }
+.product-page.signin-page .signup-main { width: min(100%, 600px); padding: 48px 24px; }
+.product-page.signin-page .signup-main h1 { font-size: 32px; line-height: 1.2; }
+.product-page.signin-page .signup-card { border-radius: 8px; padding: 24px; }
+.product-page.signin-page .signin-modes button { min-height: 64px; text-align: left; }
+.product-page.signin-page .field input { width: 100%; min-height: 44px; }
+.product-page.signin-page #signin-submit { width: 100%; min-height: 44px; }
+.product-page.signin-page .hint { color: var(--product-muted); font-size: 13px; }
+.product-page.signin-page .theme-toggle { width: 44px; height: 44px; display: inline-grid; place-items: center; border: 1px solid var(--product-line-strong); border-radius: 6px; }
+.product-page.signin-page :is(button, input):focus-visible { outline-color: var(--product-signal); }
+.product-page :is(.operate-detail-dialog, .int-dialog, .session-dialog) { max-height: calc(100dvh - 32px); overflow-y: auto; overscroll-behavior: contain; }
+@media (prefers-reduced-motion: reduce) {
+  .product-page *, .product-page *::before, .product-page *::after { scroll-behavior: auto !important; animation-duration: .01ms !important; animation-iteration-count: 1 !important; transition-duration: .01ms !important; }
+}
 @media (max-width: 1040px) {
   .product-page { --console-gutter: 16px; }
+}
+@media (max-width: 1080px) {
+  .product-page .operate-folders-shell { grid-template-columns: minmax(0, 1fr); }
 }
 @media (max-width: 900px) {
   .product-page .graph-editor-shell { flex-direction: column; }
@@ -103,6 +141,12 @@
   .product-page .graph-editor-main { width: 100%; }
 }
 @media (max-width: 600px) {
+  .product-page main h1 { font-size: 24px; }
+  .product-page .step > summary { grid-template-columns: 24px minmax(0, 1fr) 18px; padding-block: 12px; }
+  .product-page .step > summary .step-status { display: none; }
+  .product-page .inbox-main { padding-inline: 0; }
+  .product-page.signin-page .signup-main { padding: 32px 16px; }
+  .product-page.signin-page .signup-card { padding: 20px; }
   .product-page { --console-gutter: 12px; --console-gap: 12px; }
   .product-page .metric-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; }
   .product-page .metric-cell { padding: 16px; }
