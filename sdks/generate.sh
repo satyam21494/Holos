@@ -45,4 +45,9 @@ $GENERATOR generate \
 sed -i.bak 's/^license = "Private demo project"$/license = { text = "Private demo project" }/' python/pyproject.toml
 rm -f python/pyproject.toml.bak
 
+# The generator always emits a git_push.sh helper into each SDK. Nothing here uses it (the SDKs are
+# published from this repo, not pushed to a per-SDK git remote), and the two copies are byte-identical,
+# so drop them after generation instead of tracking generated clutter.
+rm -f node/git_push.sh python/git_push.sh
+
 echo "Done. Re-run the smoke tests in node/ and python/ to confirm both still work."

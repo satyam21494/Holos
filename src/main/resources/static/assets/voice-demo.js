@@ -43,7 +43,6 @@
   const stageDetailBody = document.querySelector("#stageDetailBody");
   const stageDetailCloseButton = document.querySelector("#stageDetailClose");
   const voiceRouteEl = document.querySelector(".voice-route");
-  const callLibraryRowsEl = document.querySelector("#callLibraryRows");
   const mediaEndpoint = document.body.dataset.mediaEndpoint || "/media-stream";
   const routeStages = ["listen", "understand", "verify", "act"];
   const TOUR_SEEN_KEY = "holos-voice-tour-seen";
@@ -167,105 +166,6 @@
   };
   const INDUSTRY_ORDER = ["financial-services", "healthcare", "hotels", "insurance", "restaurants", "retail", "telecom", "utilities"];
 
-  // Short, full-shaped sample calls (greeting through close) for the "hear it in action" call
-  // library -- deliberately separate from the quick-prompt intents above, which are single-turn
-  // and built for the interactive demo rather than a played-back recording.
-  const CALL_SCRIPTS = {
-    "financial-services": {
-      caption: "Card block + verification",
-      lines: [
-        {speaker: "Agent", text: "Thanks for calling Holos Bank, this is your virtual banking assistant. How can I help you today?"},
-        {speaker: "Customer", text: "Hi, I think I lost my debit card. I need to block it right away."},
-        {speaker: "Agent", text: "I'm sorry to hear that. For your safety, I'll send a one-time verification code to your registered number before I block the card."},
-        {speaker: "System", text: "One-time code sent and verified through the secure channel."},
-        {speaker: "Agent", text: "Thank you, you're verified. I've blocked your card ending in 4242, and opened illustrative case CB-2048 for a replacement."},
-        {speaker: "Customer", text: "Thank you, that's all I needed."},
-        {speaker: "Agent", text: "You're welcome. Have a great day."}
-      ]
-    },
-    healthcare: {
-      caption: "Appointment lookup + verification",
-      lines: [
-        {speaker: "Agent", text: "Thanks for calling Holos Health, how can I help you today?"},
-        {speaker: "Customer", text: "Hi, can you tell me when my next appointment with Dr. Rao is?"},
-        {speaker: "Agent", text: "Of course, let me verify your identity first with a quick one-time code."},
-        {speaker: "System", text: "Identity verified through the secure channel."},
-        {speaker: "Agent", text: "You're all set. Your appointment is confirmed for Thursday at 10:30 AM with Dr. Rao in Cardiology, Room 4B."},
-        {speaker: "Customer", text: "Great, thank you."},
-        {speaker: "Agent", text: "You're welcome. Take care."}
-      ]
-    },
-    hotels: {
-      caption: "Reservation confirmation",
-      lines: [
-        {speaker: "Agent", text: "Thank you for calling the Holos Grand front desk assistant. How may I help?"},
-        {speaker: "Customer", text: "Hi, can you confirm my reservation for this weekend?"},
-        {speaker: "Agent", text: "Happy to help, let me verify your booking details."},
-        {speaker: "System", text: "Reservation identity confirmed."},
-        {speaker: "Agent", text: "You're confirmed for a Deluxe Room, two nights, checking in Friday at 2 PM. Confirmation number HGR-4821."},
-        {speaker: "Customer", text: "Perfect, thanks."},
-        {speaker: "Agent", text: "You're welcome, we look forward to hosting you."}
-      ]
-    },
-    insurance: {
-      caption: "Claim status + verification",
-      lines: [
-        {speaker: "Agent", text: "Thank you for calling Holos Insurance claims assistant. How can I help you today?"},
-        {speaker: "Customer", text: "I need to check the status of a claim I filed."},
-        {speaker: "Agent", text: "Sure, let me verify your policy identity first."},
-        {speaker: "System", text: "Policy identity verified."},
-        {speaker: "Agent", text: "Your claim CLM-3390 is currently under review, and you should expect a decision within three business days."},
-        {speaker: "Customer", text: "Okay, thank you."},
-        {speaker: "Agent", text: "You're welcome. Take care."}
-      ]
-    },
-    restaurants: {
-      caption: "Table reservation",
-      lines: [
-        {speaker: "Agent", text: "Thanks for calling Holos Bistro. How can I help you today?"},
-        {speaker: "Customer", text: "I'd like to reserve a table for four tonight."},
-        {speaker: "Agent", text: "Let me check availability for you."},
-        {speaker: "Agent", text: "You're all set. A table for four is reserved for eight PM tonight, confirmation RST-2207."},
-        {speaker: "Customer", text: "Great, see you then."},
-        {speaker: "Agent", text: "Looking forward to it, have a great day."}
-      ]
-    },
-    retail: {
-      caption: "Order status + verification",
-      lines: [
-        {speaker: "Agent", text: "Thanks for calling Holos Retail support. How can I help you today?"},
-        {speaker: "Customer", text: "Hi, I want to know where my order is."},
-        {speaker: "Agent", text: "Let me verify your account first."},
-        {speaker: "System", text: "Account identity verified."},
-        {speaker: "Agent", text: "Your order is out for delivery and expected by six PM today."},
-        {speaker: "Customer", text: "Perfect, thank you."},
-        {speaker: "Agent", text: "You're welcome, have a great day."}
-      ]
-    },
-    telecom: {
-      caption: "Outage check",
-      lines: [
-        {speaker: "Agent", text: "Thanks for calling Holos Telecom support. How can I help you today?"},
-        {speaker: "Customer", text: "Is there an outage in my area? My internet has been down."},
-        {speaker: "Agent", text: "Let me check that for you right now."},
-        {speaker: "Agent", text: "Good news, no outage is reported in your area. Signal strength looks normal on our end."},
-        {speaker: "Customer", text: "Okay, I'll restart my router then."},
-        {speaker: "Agent", text: "Sounds good. Call back if it's still down after that."}
-      ]
-    },
-    utilities: {
-      caption: "Safety escalation",
-      lines: [
-        {speaker: "Agent", text: "Thanks for calling Holos Utilities. How can I help you today?"},
-        {speaker: "Customer", text: "I smell gas near my meter, this feels urgent."},
-        {speaker: "Agent", text: "Understood, treating this as a safety emergency right now."},
-        {speaker: "Agent", text: "I'm dispatching an emergency crew to your address immediately. Please move to a safe distance in the meantime."},
-        {speaker: "Customer", text: "Okay, thank you."},
-        {speaker: "Agent", text: "Stay safe, help is on the way."}
-      ]
-    }
-  };
-
   let socket;
   let recognition;
   let messageCount = 0;
@@ -282,7 +182,6 @@
   let lastMatchedPrompt = null;
   let lastEscalated = false;
   let selectedStageForDetail = null;
-  let callPlayback = null;
 
   const SpeechRecognition = window.SpeechRecognition || window.webkitSpeechRecognition;
 
@@ -588,7 +487,6 @@
     if (!("speechSynthesis" in window)) {
       return;
     }
-    stopCallPlayback();
     window.speechSynthesis.cancel();
     const utterance = new SpeechSynthesisUtterance(text);
     utterance.lang = languageSelect.value || "en-IN";
@@ -901,224 +799,6 @@
     micPreflight.hidden = false;
   }
 
-  // ---------- sample call library (Plivo-style "hear it in action" widgets) ----------
-  // Real speech, not a recording: each card queues the industry's CALL_SCRIPTS lines through
-  // the browser's own speechSynthesis, alternating a couple of voices/pitches for Agent vs.
-  // Customer/System where the browser offers more than one. No audio files, no server cost.
-
-  const speechSupported = "speechSynthesis" in window;
-  let cachedVoices = [];
-
-  function refreshVoiceCache() {
-    if (speechSupported) {
-      cachedVoices = window.speechSynthesis.getVoices();
-    }
-  }
-
-  if (speechSupported) {
-    refreshVoiceCache();
-    window.speechSynthesis.addEventListener("voiceschanged", refreshVoiceCache);
-  }
-
-  function voiceForSpeaker(speaker) {
-    if (!cachedVoices.length) {
-      return null;
-    }
-    const english = cachedVoices.filter((voice) => /^en/i.test(voice.lang));
-    const pool = english.length ? english : cachedVoices;
-    if (pool.length === 1) {
-      return pool[0];
-    }
-    // Deliberately not gendered by name -- just two distinct voices from whatever the browser
-    // offers, so Agent and Customer/System are at least audibly different.
-    return speaker === "Agent" ? pool[0] : pool[Math.min(1, pool.length - 1)];
-  }
-
-  function estimateSeconds(lines) {
-    const words = lines.reduce((sum, line) => sum + line.text.split(/\s+/).length, 0);
-    return Math.max(6, Math.round(words / 2.5));
-  }
-
-  function formatTime(seconds) {
-    const m = Math.floor(seconds / 60);
-    const s = Math.round(seconds % 60);
-    return `${m}:${String(s).padStart(2, "0")}`;
-  }
-
-  function renderCallLibrary() {
-    if (!callLibraryRowsEl) return;
-    if (!speechSupported) {
-      callLibraryRowsEl.innerHTML = "";
-      const note = document.createElement("p");
-      note.className = "mic-unsupported-note";
-      note.style.borderBottom = "0";
-      note.textContent = "Speech playback isn't supported in this browser -- try Chrome, Edge, or Safari to hear the sample calls.";
-      callLibraryRowsEl.appendChild(note);
-      return;
-    }
-    callLibraryRowsEl.innerHTML = "";
-    INDUSTRY_ORDER.forEach((key) => {
-      const industry = INDUSTRIES[key];
-      const script = CALL_SCRIPTS[key];
-      const totalSeconds = estimateSeconds(script.lines);
-
-      const card = document.createElement("article");
-      card.className = "call-card";
-      card.dataset.callIndustry = key;
-      card.style.setProperty("--call-accent", industry.accent);
-
-      const wave = document.createElement("div");
-      wave.className = "voice-wave call-card-wave";
-      for (let index = 0; index < 24; index += 1) {
-        wave.appendChild(document.createElement("span"));
-      }
-
-      card.innerHTML = `
-        <div class="call-card-head">
-          <span class="call-card-icon"><i data-lucide="${industry.icon}"></i></span>
-          <div>
-            <strong>${industry.label}</strong>
-            <small>${script.caption}</small>
-          </div>
-        </div>
-      `;
-      card.querySelector(".call-card-head").insertAdjacentElement("afterend", wave);
-
-      const controls = document.createElement("div");
-      controls.className = "call-card-controls";
-      controls.innerHTML = `
-        <button class="call-card-play" type="button" aria-label="Play ${industry.label} sample call">
-          <i data-lucide="play"></i>
-        </button>
-        <div class="call-card-progress"><div class="call-card-progress-fill"></div></div>
-        <span class="call-card-time">0:00 / ${formatTime(totalSeconds)}</span>
-      `;
-      wave.insertAdjacentElement("afterend", controls);
-
-      const transcript = document.createElement("div");
-      transcript.className = "call-card-transcript";
-      script.lines.forEach((line, index) => {
-        const p = document.createElement("p");
-        p.dataset.line = String(index);
-        p.innerHTML = `<strong>${line.speaker}</strong><span>${line.text}</span>`;
-        transcript.appendChild(p);
-      });
-      controls.insertAdjacentElement("afterend", transcript);
-
-      callLibraryRowsEl.appendChild(card);
-    });
-
-    if (window.lucide) {
-      window.lucide.createIcons();
-    }
-  }
-
-  function resetCallCard(playback) {
-    if (!playback) {
-      return;
-    }
-    playback.card.querySelector(".call-card-play").classList.remove("is-playing");
-    playback.card.querySelector(".call-card-play svg")?.setAttribute("data-lucide", "play");
-    playback.card.querySelector(".call-card-wave").classList.remove("is-active");
-    playback.card.querySelectorAll(".call-card-transcript p").forEach((p) => {
-      p.classList.remove("is-current", "is-done");
-    });
-    playback.card.querySelector(".call-card-progress-fill").style.width = "0%";
-    if (window.lucide) {
-      window.lucide.createIcons();
-    }
-  }
-
-  function stopCallPlayback() {
-    if (!callPlayback) {
-      return;
-    }
-    window.speechSynthesis.cancel();
-    resetCallCard(callPlayback);
-    callPlayback = null;
-  }
-
-  function speakCallLine(playback) {
-    if (playback !== callPlayback) {
-      return;
-    }
-    const {card, lines} = playback;
-    if (playback.index >= lines.length) {
-      stopCallPlayback();
-      return;
-    }
-    const line = lines[playback.index];
-    const total = lines.length;
-    const timeEl = card.querySelector(".call-card-time");
-    const totalSeconds = estimateSeconds(lines);
-
-    card.querySelectorAll(".call-card-transcript p").forEach((p, index) => {
-      p.classList.toggle("is-current", index === playback.index);
-      p.classList.toggle("is-done", index < playback.index);
-    });
-    const currentP = card.querySelector(`.call-card-transcript p[data-line="${playback.index}"]`);
-    currentP?.scrollIntoView({block: "nearest"});
-    card.querySelector(".call-card-progress-fill").style.width = `${Math.round((playback.index / total) * 100)}%`;
-    if (timeEl) {
-      timeEl.textContent = `${formatTime(Math.round((playback.index / total) * totalSeconds))} / ${formatTime(totalSeconds)}`;
-    }
-
-    const utterance = new SpeechSynthesisUtterance(line.text);
-    const voice = voiceForSpeaker(line.speaker);
-    if (voice) {
-      utterance.voice = voice;
-    }
-    utterance.pitch = line.speaker === "Agent" ? 1 : line.speaker === "System" ? 1.15 : 0.92;
-    utterance.rate = line.speaker === "System" ? 0.95 : 1;
-    utterance.onend = () => {
-      if (playback !== callPlayback) {
-        return;
-      }
-      playback.index += 1;
-      speakCallLine(playback);
-    };
-    utterance.onerror = () => {
-      if (playback === callPlayback) {
-        stopCallPlayback();
-      }
-    };
-    window.speechSynthesis.speak(utterance);
-  }
-
-  function playCallCard(card, key) {
-    const script = CALL_SCRIPTS[key];
-    if (!script) {
-      return;
-    }
-
-    if (callPlayback && callPlayback.card === card) {
-      // Same card clicked again -- pause/resume rather than restart.
-      if (window.speechSynthesis.speaking && !window.speechSynthesis.paused) {
-        window.speechSynthesis.pause();
-        card.querySelector(".call-card-play svg")?.setAttribute("data-lucide", "play");
-        card.querySelector(".call-card-wave").classList.remove("is-active");
-      } else {
-        window.speechSynthesis.resume();
-        card.querySelector(".call-card-play svg")?.setAttribute("data-lucide", "pause");
-        card.querySelector(".call-card-wave").classList.add("is-active");
-      }
-      if (window.lucide) {
-        window.lucide.createIcons();
-      }
-      return;
-    }
-
-    stopCallPlayback();
-    callPlayback = {card, lines: script.lines, index: 0};
-    card.querySelector(".call-card-play").classList.add("is-playing");
-    card.querySelector(".call-card-play svg")?.setAttribute("data-lucide", "pause");
-    card.querySelector(".call-card-wave").classList.add("is-active");
-    if (window.lucide) {
-      window.lucide.createIcons();
-    }
-    speakCallLine(callPlayback);
-  }
-
   // ---------- watch a scripted example (no connection, no mic needed) ----------
 
   function watchExample() {
@@ -1385,22 +1065,11 @@
   });
   stageDetailCloseButton.addEventListener("click", hideStageDetail);
 
-  callLibraryRowsEl?.addEventListener("click", (event) => {
-    const button = event.target.closest(".call-card-play");
-    if (!button) {
-      return;
-    }
-    const card = button.closest(".call-card");
-    if (card) {
-      playCallCard(card, card.dataset.callIndustry);
-    }
-  });
   window.addEventListener("beforeunload", () => {
-    if (speechSupported) {
+    if ("speechSynthesis" in window) {
       window.speechSynthesis.cancel();
     }
   });
-  renderCallLibrary();
 
   populateIndustrySelect();
 

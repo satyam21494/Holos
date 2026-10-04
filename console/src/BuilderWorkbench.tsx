@@ -59,7 +59,7 @@ import type { AgentVersionStatus, EdgeCondition, FlowGraphDto, ToolCatalogDto, W
 import { PHASE_META, PHASE_ORDER } from "./phaseMeta";
 import { edgeLabel, toFlowNode, layoutGraph, toGraphDto } from "./graphMapping";
 import { PhaseNode, type PhaseNodeData } from "./PhaseNode";
-import { EDGE_CONDITIONS } from "./EdgeInspector";
+import { EDGE_CONDITIONS } from "./routeModel";
 import {
   buildTrace,
   diffGraphs,
