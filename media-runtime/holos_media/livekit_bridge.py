@@ -32,6 +32,7 @@ import httpx
 from livekit import api, rtc
 
 from holos_media.providers.factory import create_stt_provider, create_tts_provider, create_turn_detector
+from holos_media.providers.turn_detection.barge_in import BargeInGate
 
 logger = logging.getLogger(__name__)
 
@@ -90,6 +91,9 @@ class RoomBridgeSession:
         self.turn_detector = create_turn_detector(stt_provider, sample_rate=SAMPLE_RATE)
         self.tts = create_tts_provider(tts_provider, sample_rate=SAMPLE_RATE)
         self.room = rtc.Room()
+        self.barge_in = BargeInGate.from_env()
+        self._reply_task: asyncio.Task | None = None
+        self._audible = False
 
     def _on_frame(self, pcm16: bytes, sequence: int) -> str | None:
         """Feeds one inbound frame. Returns the caller's final transcript once their turn ends and
@@ -103,6 +107,9 @@ class RoomBridgeSession:
         """
         self.stt.feed(pcm16, sequence)
         self.turn_detector.on_frame(pcm16, sequence)
+        partial = self.stt.poll_partial()
+        if partial and hasattr(self.turn_detector, "set_transcript_hint"):
+            self.turn_detector.set_transcript_hint(partial)
         if not self.turn_detector.caller_finished():
             return None
         final = self.stt.poll_final()
@@ -158,18 +165,45 @@ class RoomBridgeSession:
                     # on a network request, and this loop shares one event loop across every room
                     # LiveKitBridgeManager is bridging — blocking it here would stall all of them.
                     final_text = await asyncio.to_thread(self._on_frame, bytes(event.frame.data), sequence)
+                    # Inbound audio keeps being read while the agent speaks (the reply runs in its own
+                    # task), which is what makes it possible to notice the caller talking over it.
+                    if self.barge_in.should_interrupt(self.turn_detector, self._audible):
+                        logger.info("caller barged in on room %s; stopping playback", self.room_name)
+                        await self._interrupt(source)
                     if final_text is None:
                         continue
                     logger.info("caller turn finished in room %s, asking Java for a reply", self.room_name)
-                    reply_text = await self._decide(http_client, final_text)
-                    if not reply_text:
-                        continue
-                    # Same reasoning: a real TTS provider's synthesize() blocks on a network request.
-                    chunks = await asyncio.to_thread(lambda: list(self.tts.synthesize(reply_text)))
-                    for chunk in chunks:
-                        await source.capture_frame(_pcm16_to_frame(chunk))
+                    await self._interrupt(source)
+                    self._reply_task = asyncio.create_task(self._reply(http_client, source, final_text))
         finally:
             await stream.aclose()
+
+    async def _reply(self, http_client, source, caller_text: str) -> None:
+        reply_text = await self._decide(http_client, caller_text)
+        if not reply_text:
+            return
+        # Same reasoning as the inbound loop: a real TTS provider's synthesize() blocks on a network request.
+        chunks = await asyncio.to_thread(lambda: list(self.tts.synthesize(reply_text)))
+        self._audible = True
+        try:
+            for chunk in chunks:
+                await source.capture_frame(_pcm16_to_frame(chunk))
+        finally:
+            self._audible = False
+
+    async def _interrupt(self, source) -> None:
+        """Cancels any reply in flight and drops audio already queued to the caller."""
+        task, self._reply_task = self._reply_task, None
+        if task is not None and not task.done():
+            task.cancel()
+            try:
+                await task
+            except asyncio.CancelledError:
+                pass
+        self._audible = False
+        clear = getattr(source, "clear_queue", None)
+        if clear is not None:
+            clear()
 
     async def close(self) -> None:
         self.stt.close()
