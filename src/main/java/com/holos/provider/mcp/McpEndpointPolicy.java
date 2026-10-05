@@ -43,16 +43,6 @@ public class McpEndpointPolicy {
     }
 
     static boolean blocked(InetAddress address) {
-        if (PrivateAddressGuard.isBlocked(address)) return true;
-        byte[] bytes = address.getAddress();
-        // Include ranges InetAddress's site-local predicate does not cover.
-        if (bytes.length == 16) return (bytes[0] & 0xfe) == 0xfc || (bytes[0] & 0xff) != 0x20 && (bytes[0] & 0xff) != 0x30;
-        int first = bytes[0] & 255;
-        int second = bytes[1] & 255;
-        return first == 0 || first >= 224 || first == 127
-                || first == 100 && second >= 64 && second <= 127
-                || first == 192 && (second == 0 || second == 168)
-                || first == 198 && (second == 18 || second == 19 || second == 51)
-                || first == 203 && second == 0 && (bytes[2] & 255) == 113;
+        return PrivateAddressGuard.isBlocked(address);
     }
 }

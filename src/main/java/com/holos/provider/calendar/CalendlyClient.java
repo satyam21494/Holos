@@ -35,7 +35,7 @@ public class CalendlyClient extends HttpCalendarClientSupport {
         invitee.put("name", request.customerReference());
         invitee.put("notes", request.notes() == null ? "" : request.notes());
         var response = send("POST", baseUrl(connection, BASE_URL) + "/scheduled_events", connection,
-                Map.of("event_type", connection.getSecondaryCredential(), "start_time", Instant.now().plusSeconds(3600).toString(),
+                Map.of("event_type", connection.getSecondaryCredential(), "start_time", startFromSlotId(request.slotId()).toString(),
                         "invitee", invitee), bearer(connection));
         return bookingFrom(response);
     }

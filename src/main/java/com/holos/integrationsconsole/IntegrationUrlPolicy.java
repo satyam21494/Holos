@@ -65,9 +65,7 @@ public class IntegrationUrlPolicy {
     public void validatePublic(String url) {
         try {
             for (InetAddress address : InetAddress.getAllByName(URI.create(url).getHost())) {
-                byte[] bytes = address.getAddress();
-                boolean uniqueLocal = bytes.length == 16 && (bytes[0] & 0xfe) == 0xfc;
-                if (PrivateAddressGuard.isBlocked(address) || uniqueLocal)
+                if (PrivateAddressGuard.isBlocked(address))
                     throw new IllegalArgumentException("Provider host resolves to a private or reserved address");
             }
         } catch (java.net.UnknownHostException exception) {
