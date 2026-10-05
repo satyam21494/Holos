@@ -1,5 +1,7 @@
 (function () {
   'use strict';
+  // Where the replay files live. Same-origin by default; set <meta name="holos-replay-base" content="https://cdn.example.com/voice-replays/"> to serve them from object storage/CDN.
+  const replayBase = () => (document.querySelector('meta[name="holos-replay-base"]')?.content || '/assets/voice-replays/').replace(/\/?$/, '/');
   const video = document.getElementById('industry-replay');
   const select = document.getElementById('replay-industry');
   if (!video || !select) return;
@@ -22,7 +24,7 @@
     video.pause();
     error.hidden = true;
     status.textContent = 'Loading recording...';
-    const src = '/assets/voice-replays/' + select.value + '-' + theme + '.mp4';
+    const src = replayBase() + select.value + '-' + theme + '.mp4';
     document.getElementById('replay-description').textContent = descriptions[select.value];
     video.setAttribute('aria-label', select.selectedOptions[0].textContent + ' demo recording');
     document.getElementById('replay-download').href = src;

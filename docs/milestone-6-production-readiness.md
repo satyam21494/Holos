@@ -61,7 +61,7 @@ kubectl apply -k infra/k8s/overlays/oci-prod
 Before applying the OCI overlay:
 
 1. Use OCI Vault or an approved secrets platform for production runtime secrets.
-2. Replace the image `ghcr.io/holos/bank-voice-agent:latest` with the image published to your registry.
+2. Replace the image `ghcr.io/satyam21494/holos:latest` with the image published to your registry.
 3. Configure DNS and TLS for `holos.co.in`.
 4. Point PostgreSQL, Redis, and Kafka values to managed/private endpoints.
 5. Create the `bank-voice-agent-tls` secret before applying the OCI LoadBalancer service.

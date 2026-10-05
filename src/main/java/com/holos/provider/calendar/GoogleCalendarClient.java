@@ -37,7 +37,7 @@ public class GoogleCalendarClient extends HttpCalendarClientSupport {
     public AppointmentResult book(CalendarConnection connection, AppointmentRequest request) {
         String calendarId = connection.getSecondaryCredential() == null || connection.getSecondaryCredential().isBlank()
                 ? "primary" : connection.getSecondaryCredential();
-        Instant start = Instant.now().plusSeconds(3600);
+        Instant start = startFromSlotId(request.slotId());
         var response = send("POST", baseUrl(connection, BASE_URL) + "/calendar/v3/calendars/" + encode(calendarId) + "/events",
                 connection, eventBody(request.serviceType(), request.notes(), start, start.plusSeconds(1800)), bearer(connection));
         return bookingFrom(response);

@@ -198,7 +198,7 @@
   border: 2px solid var(--product-dim, #5f6a72);
   display: grid;
   place-items: center;
-  color: var(--product-black, #050608);
+  color: var(--product-on-signal, #050608);
 }
 .step-state svg { width: 12px; height: 12px; display: none; }
 .step.is-done .step-state {
@@ -328,7 +328,7 @@
 .btn-primary {
   background: var(--product-signal, #e6ff63);
   border-color: var(--product-signal, #e6ff63);
-  color: var(--product-black, #050608);
+  color: var(--product-on-signal, #050608);
 }
 .btn-primary:hover:not(:disabled) { filter: brightness(1.08); background: var(--product-signal, #e6ff63); }
 
@@ -1406,7 +1406,7 @@ body.product-page > .agent-detail-overlay {
   color: var(--product-muted, #8c99a2);
   line-height: 1.55;
 }
-.signin-alt a { color: var(--product-signal, #e6ff63); }
+.signin-alt a { color: var(--product-link, var(--product-signal, #e6ff63)); }
 .signin-alt code {
   font-family: "SFMono-Regular", Consolas, "Liberation Mono", monospace;
   font-size: 0.78rem;

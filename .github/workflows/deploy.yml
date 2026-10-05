@@ -12,9 +12,9 @@ on:
           - staging
           - prod
       image:
-        description: Full container image reference
+        description: Full image reference published by CI (ghcr.io/<owner>/holos). Prefer the immutable :<short-sha> tag or @sha256 digest; ":latest" is refused for prod.
         required: true
-        default: ghcr.io/holos/bank-voice-agent:latest
+        default: ghcr.io/satyam21494/holos:latest
 
 permissions:
   contents: read
@@ -101,6 +101,22 @@ jobs:
           : "${OCI_CLUSTER_ID:?Configure an existing OCI_CLUSTER_ID; use infra/oci/dev for small VM deployments}"
           oci --config-file "$OCI_CONFIG_FILE" ce cluster get --cluster-id "$OCI_CLUSTER_ID" --region "$OCI_REGION" \
             --query 'data."lifecycle-state"' --raw-output
+
+      - name: Check image reference
+        env:
+          IMAGE: ${{ inputs.image }}
+          TARGET: ${{ inputs.environment }}
+          REPO: ${{ github.repository }}
+        run: |
+          expected="ghcr.io/${REPO,,}"
+          case "$IMAGE" in
+            "$expected":*|"$expected"@sha256:*) ;;
+            *) echo "::error::Image must be $expected:<tag> or $expected@sha256:<digest>, got $IMAGE"; exit 1 ;;
+          esac
+          if [ "$TARGET" = "prod" ] && [[ "$IMAGE" == *":latest" ]]; then
+            echo "::error::Refusing to deploy a mutable :latest tag to prod; use the commit tag or a digest."
+            exit 1
+          fi
 
       - name: Deploy Holos to OKE
         env:

@@ -19,6 +19,6 @@ patches:
   - path: delete-aws-external-secret.yaml
   - path: delete-nginx-ingress.yaml
 images:
-  - name: ghcr.io/holos/bank-voice-agent
-    newName: ghcr.io/holos/bank-voice-agent
+  - name: ghcr.io/satyam21494/holos
+    newName: ghcr.io/satyam21494/holos
     newTag: latest

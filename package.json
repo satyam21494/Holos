@@ -6,7 +6,9 @@
     "build:web:watch": "npm run build:web -- --watch",
     "build:console": "npm --prefix console ci --no-audit --no-fund && npm --prefix console run build",
     "build:site": "npm run build:web && npm run build:console",
-    "check:web": "node --check web/home-motion.mjs && node --check web/product-motion.mjs && node --check web/finance-vault.mjs && node --check web/healthcare-helix.mjs && node --check web/telecom-network.mjs && node --check web/hotels-scene.mjs && node --check web/insurance-scene.mjs && node --check web/retail-scene.mjs && node --check web/utilities-scene.mjs && node --check web/consumer-services-scene.mjs && node --check web/restaurants-motion.mjs && node --check web/checkout-demo.mjs && npm run build:web"
+    "check:web": "node --check web/home-motion.mjs && node --check web/product-motion.mjs && node --check web/finance-vault.mjs && node --check web/healthcare-helix.mjs && node --check web/telecom-network.mjs && node --check web/hotels-scene.mjs && node --check web/insurance-scene.mjs && node --check web/retail-scene.mjs && node --check web/utilities-scene.mjs && node --check web/consumer-services-scene.mjs && node --check web/restaurants-motion.mjs && node --check web/checkout-demo.mjs && npm run build:web",
+    "check:ui": "node scripts/check-ui-contract.cjs",
+    "check:matrix": "node scripts/check-capability-matrix.cjs"
   },
   "dependencies": {
     "framer-motion": "^13.0.0",

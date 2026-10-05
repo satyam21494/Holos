@@ -316,7 +316,7 @@ export OCI_CONFIG_FILE="$HOME/.oci/config"
 export OCI_KEY_FILE="$HOME/.oci/holos_api_key.pem"
 export TLS_CERTIFICATE="$(cat /secure/path/holos.co.in/fullchain.pem)"
 export TLS_PRIVATE_KEY="$(cat /secure/path/holos.co.in/privkey.pem)"
-export IMAGE="ghcr.io/holos/bank-voice-agent:latest"
+export IMAGE="ghcr.io/satyam21494/holos:latest"
 bash infra/oci/deploy.sh
 ```
 

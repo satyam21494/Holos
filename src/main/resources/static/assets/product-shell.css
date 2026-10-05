@@ -17,6 +17,13 @@
   --product-line: rgba(var(--product-on-surface), 0.12);
   --product-line-strong: rgba(var(--product-on-surface), 0.22);
   --product-signal: #e6ff63;
+  /* Text on a signal-coloured surface. Deliberately NOT var(--product-black): that token inverts to near-white in
+     the light theme (it is the page ground there), which made text on the lime button unreadable. Never redefined per theme. */
+  --product-on-signal: #050608;
+  /* Accent colours used as TEXT on the page/panel ground (links, kickers). Light-theme values are the darker
+     variants that keep 4.5:1 on white; the bright signal/cyan stay for fills and dark ground. */
+  --product-link: var(--product-signal);
+  --product-accent-text: var(--product-cyan);
   --product-cyan: #55ddff;
   --product-coral: #ff7594;
   --product-amber: #ffb340;
@@ -36,6 +43,8 @@
 }
 
 [data-theme="light"] {
+  --product-link: #3f5200;
+  --product-accent-text: #00627a;
   --product-black: #f5f7f8;
   --product-black-soft: #eef1f3;
   --product-panel: #ffffff;
@@ -370,7 +379,7 @@
   display: inline-flex;
   align-items: center;
   gap: 8px;
-  color: var(--product-cyan);
+  color: var(--product-accent-text);
   font-size: 9px;
   font-weight: 700;
   text-transform: uppercase;

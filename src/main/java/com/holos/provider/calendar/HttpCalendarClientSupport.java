@@ -19,6 +19,8 @@ import java.util.Map;
 
 abstract class HttpCalendarClientSupport implements CalendarClient {
 
+    static final int MAX_RESPONSE_BYTES = 1024 * 1024;
+
     protected final ObjectMapper mapper;
     protected final HttpClient httpClient;
     private final String baseUrlOverride;
@@ -46,11 +48,19 @@ abstract class HttpCalendarClientSupport implements CalendarClient {
                 builder.method(method, HttpRequest.BodyPublishers.ofString(mapper.writeValueAsString(body)))
                         .header("Content-Type", "application/json");
             }
-            HttpResponse<String> response = httpClient.send(builder.build(), HttpResponse.BodyHandlers.ofString());
-            if (response.statusCode() < 200 || response.statusCode() >= 300) {
-                throw new IllegalStateException("Calendar provider request failed with HTTP " + response.statusCode());
+            HttpResponse<java.io.InputStream> response = httpClient.send(builder.build(), HttpResponse.BodyHandlers.ofInputStream());
+            try (java.io.InputStream stream = response.body()) {
+                if (response.statusCode() < 200 || response.statusCode() >= 300) {
+                    throw new IllegalStateException("Calendar provider request failed with HTTP " + response.statusCode());
+                }
+                // Bounded read: a misbehaving or compromised provider endpoint cannot make this buffer unbounded data.
+                byte[] bytes = stream.readNBytes(MAX_RESPONSE_BYTES + 1);
+                if (bytes.length > MAX_RESPONSE_BYTES) {
+                    throw new IllegalStateException("Calendar provider response exceeded the allowed size");
+                }
+                String text = new String(bytes, java.nio.charset.StandardCharsets.UTF_8);
+                return text.isBlank() ? mapper.createObjectNode() : mapper.readTree(text);
             }
-            return response.body().isBlank() ? mapper.createObjectNode() : mapper.readTree(response.body());
         } catch (IOException exception) {
             throw new IllegalStateException("Unable to call calendar provider", exception);
         } catch (InterruptedException exception) {
@@ -76,7 +86,8 @@ abstract class HttpCalendarClientSupport implements CalendarClient {
                 Instant endsAt = parseInstant(end);
                 if (startsAt != null && endsAt == null) endsAt = startsAt.plus(Duration.ofMinutes(30));
                 if (startsAt != null && endsAt != null && !startsAt.isBefore(from) && startsAt.isBefore(to)) {
-                    slots.add(new AppointmentSlot(firstText(value, "id", "slot_id", "slotId", "uri"),
+                    String slotId = firstText(value, "id", "slot_id", "slotId", "uri");
+                    slots.add(new AppointmentSlot(slotId != null ? slotId : startsAt.toString(),
                             startsAt, endsAt, firstText(value, "resourceName", "resource", "name", "event_type")));
                 }
             }
@@ -134,6 +145,26 @@ abstract class HttpCalendarClientSupport implements CalendarClient {
     protected Instant parseInstant(String value) {
         if (value == null || value.isBlank()) return null;
         try { return Instant.parse(value); } catch (Exception ignored) { return null; }
+    }
+
+    /**
+     * The start time a slot id stands for. Slot ids this package issues are either a Google free/busy
+     * id ({@code google_<epoch seconds>}) or the slot's own ISO-8601 start. Anything else cannot be
+     * turned into a time, and booking a guessed time is worse than refusing, so it is an error.
+     */
+    protected Instant startFromSlotId(String slotId) {
+        if (slotId != null && slotId.startsWith("google_")) {
+            try {
+                return Instant.ofEpochSecond(Long.parseLong(slotId.substring("google_".length())));
+            } catch (NumberFormatException ignored) {
+                // falls through to the error below
+            }
+        }
+        Instant parsed = parseInstant(slotId);
+        if (parsed == null) {
+            throw new IllegalArgumentException("Slot id does not identify a bookable start time: " + slotId);
+        }
+        return parsed;
     }
 
     protected Map<String, Object> eventBody(String serviceType, String notes, Instant startsAt, Instant endsAt) {

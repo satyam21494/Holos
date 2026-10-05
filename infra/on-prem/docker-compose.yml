@@ -1,6 +1,6 @@
 services:
   app:
-    image: ${CONTAINER_IMAGE:?CONTAINER_IMAGE is required, e.g. ghcr.io/holos/bank-voice-agent:1.0.0}
+    image: ${CONTAINER_IMAGE:?CONTAINER_IMAGE is required, e.g. ghcr.io/satyam21494/holos:1.0.0}
     restart: unless-stopped
     environment:
       APP_SECURITY_ENABLED: "true"

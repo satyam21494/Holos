@@ -31,7 +31,7 @@ public class CalComClient extends HttpCalendarClientSupport {
     @Override
     public AppointmentResult book(CalendarConnection connection, AppointmentRequest request) {
         var response = send("POST", baseUrl(connection, BASE_URL) + "/bookings", connection,
-                Map.of("eventTypeSlug", connection.getSecondaryCredential(), "start", Instant.now().plusSeconds(3600).toString(),
+                Map.of("eventTypeSlug", connection.getSecondaryCredential(), "start", startFromSlotId(request.slotId()).toString(),
                         "attendee", Map.of("name", request.customerReference(), "timeZone", "UTC"),
                         "metadata", Map.of("holosTenantId", request.tenantId())), bearer(connection));
         return bookingFrom(response);

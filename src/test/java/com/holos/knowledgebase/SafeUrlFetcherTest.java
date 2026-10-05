@@ -10,7 +10,10 @@ import java.net.InetAddress;
 import java.net.InetSocketAddress;
 import java.net.URI;
 import java.net.UnknownHostException;
-import java.net.http.HttpClient;
+import java.util.List;
+import java.util.concurrent.atomic.AtomicInteger;
+import okhttp3.Dns;
+import okhttp3.OkHttpClient;
 import java.nio.charset.StandardCharsets;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
@@ -32,7 +35,7 @@ class SafeUrlFetcherTest {
     @BeforeEach
     void startServer() throws IOException {
         server = HttpServer.create(new InetSocketAddress(0), 0);
-        fetcher = new SafeUrlFetcher(HttpClient.newHttpClient());
+        fetcher = new SafeUrlFetcher();
     }
 
     @AfterEach
@@ -79,14 +82,14 @@ class SafeUrlFetcherTest {
 
         assertThatThrownBy(() -> fetcher.fetch("http://127.0.0.1:" + server.getAddress().getPort() + "/"))
                 .isInstanceOf(UrlFetchException.class)
-                .hasMessageContaining("Refusing to fetch");
+                .hasMessageContaining("Refusing a private");
     }
 
     @Test
     void fetchRawReturnsTheResponseBodyOnSuccess() {
         stub("/page", 200, "<html><body>hello world</body></html>");
 
-        String body = fetcher.fetchRaw(uriFor("/page"), HttpClient.newHttpClient());
+        String body = fetcher.fetchRaw(uriFor("/page"), stubClient());
 
         assertThat(body).contains("hello world");
     }
@@ -100,7 +103,7 @@ class SafeUrlFetcherTest {
         });
         server.start();
 
-        assertThatThrownBy(() -> fetcher.fetchRaw(uriFor("/redirected"), HttpClient.newHttpClient()))
+        assertThatThrownBy(() -> fetcher.fetchRaw(uriFor("/redirected"), stubClient()))
                 .isInstanceOf(UrlFetchException.class)
                 .hasMessageContaining("Redirects are not followed");
     }
@@ -109,9 +112,87 @@ class SafeUrlFetcherTest {
     void fetchRawSurfacesANonSuccessStatusRatherThanReturningItsBody() {
         stub("/missing", 404, "not found");
 
-        assertThatThrownBy(() -> fetcher.fetchRaw(uriFor("/missing"), HttpClient.newHttpClient()))
+        assertThatThrownBy(() -> fetcher.fetchRaw(uriFor("/missing"), stubClient()))
                 .isInstanceOf(UrlFetchException.class)
                 .hasMessageContaining("404");
+    }
+
+    /** A client with no address guard, pointed at the loopback stub; the guard itself is tested separately. */
+    private OkHttpClient stubClient() {
+        return SafeUrlFetcher.clientFor(Dns.SYSTEM);
+    }
+
+    @Test
+    void aNameThatResolvesToAnyPrivateAddressIsRefusedEvenIfAnotherAnswerIsPublic() throws Exception {
+        Dns mixed = host -> List.of(InetAddress.getByName("8.8.8.8"), InetAddress.getByName("10.0.0.5"));
+        assertThatThrownBy(() -> SafeUrlFetcher.guardedDns(mixed).lookup("example.test"))
+                .isInstanceOf(UnknownHostException.class);
+    }
+
+    @Test
+    void rebindingHostIsRefusedOnTheLookupThatActuallyOpensTheConnection() throws Exception {
+        // First answer public, second private: the guard sits in the resolver the socket uses, so
+        // whichever lookup feeds the connection is the one that is checked.
+        AtomicInteger calls = new AtomicInteger();
+        Dns rebinding = host -> calls.getAndIncrement() == 0
+                ? List.of(InetAddress.getByName("93.184.216.34"))
+                : List.of(InetAddress.getByName("169.254.169.254"));
+        Dns guarded = SafeUrlFetcher.guardedDns(rebinding);
+        assertThat(guarded.lookup("rebind.test")).hasSize(1);
+        assertThatThrownBy(() -> guarded.lookup("rebind.test")).isInstanceOf(UnknownHostException.class);
+    }
+
+    @Test
+    void anEmptyResolutionIsRefused() {
+        assertThatThrownBy(() -> SafeUrlFetcher.guardedDns(host -> List.of()).lookup("nothing.test"))
+                .isInstanceOf(UnknownHostException.class);
+    }
+
+    @Test
+    void credentialsInTheUrlAreRejected() {
+        assertThatThrownBy(() -> fetcher.fetch("http://user:pw@example.com/"))
+                .isInstanceOf(UrlFetchException.class).hasMessageContaining("credentials");
+    }
+
+    @Test
+    void numericAndOctalSpellingsOfLoopbackAreStillBlocked() {
+        for (String url : List.of("http://2130706433/", "http://0x7f000001/", "http://0177.0.0.1/", "http://127.1/",
+                "http://[::1]/", "http://[::ffff:127.0.0.1]/", "http://[::ffff:169.254.169.254]/", "http://0/")) {
+            assertThatThrownBy(() -> fetcher.fetch(url)).as(url).isInstanceOf(UrlFetchException.class);
+        }
+    }
+
+    @Test
+    void aResponseOverTheSizeLimitIsRefusedRatherThanBuffered() {
+        byte[] big = new byte[SafeUrlFetcher.MAX_BODY_BYTES + 10];
+        java.util.Arrays.fill(big, (byte) 'a');
+        server.createContext("/big", exchange -> {
+            exchange.sendResponseHeaders(200, big.length);
+            try (OutputStream out = exchange.getResponseBody()) {
+                out.write(big);
+            }
+        });
+        server.start();
+        assertThatThrownBy(() -> fetcher.fetchRaw(uriFor("/big"), stubClient()))
+                .isInstanceOf(UrlFetchException.class).hasMessageContaining("limit");
+    }
+
+    @Test
+    void aChunkedResponseCannotEvadeTheSizeLimit() {
+        server.createContext("/chunked", exchange -> {
+            exchange.sendResponseHeaders(200, 0); // 0 = chunked, no declared length
+            try (OutputStream out = exchange.getResponseBody()) {
+                byte[] block = new byte[64 * 1024];
+                for (int i = 0; i < 40; i++) {
+                    out.write(block);
+                }
+            } catch (IOException ignored) {
+                // the client hanging up once it has refused is expected
+            }
+        });
+        server.start();
+        assertThatThrownBy(() -> fetcher.fetchRaw(uriFor("/chunked"), stubClient()))
+                .isInstanceOf(UrlFetchException.class).hasMessageContaining("limit");
     }
 
     private URI uriFor(String path) {
