@@ -93,7 +93,6 @@
 .product-page .voice-settings { overflow-y: auto; }
 .product-page .voice-replays { padding: 20px; }
 .product-page .voice-replays video { background: var(--lg-canvas); }
-.product-page :is(button, input, select, textarea):focus-visible { outline: 2px solid var(--lg-focus); outline-offset: 3px; }
 /* Content-led sizing keeps long workspace data and translated labels in flow. */
 .product-page :is(h1, h2, h3, button, label, input, select, textarea) { letter-spacing: 0; }
 .product-page main h1 { font-size: 32px; line-height: 1.25; overflow-wrap: anywhere; }
@@ -124,7 +123,6 @@
 .product-page.signin-page #signin-submit { width: 100%; min-height: 44px; }
 .product-page.signin-page .hint { color: var(--product-muted); font-size: 13px; }
 .product-page.signin-page .theme-toggle { width: 44px; height: 44px; display: inline-grid; place-items: center; border: 1px solid var(--product-line-strong); border-radius: 6px; }
-.product-page.signin-page :is(button, input):focus-visible { outline-color: var(--product-signal); }
 .product-page :is(.operate-detail-dialog, .int-dialog, .session-dialog) { max-height: calc(100dvh - 32px); overflow-y: auto; overscroll-behavior: contain; }
 @media (prefers-reduced-motion: reduce) {
   .product-page *, .product-page *::before, .product-page *::after { scroll-behavior: auto !important; animation-duration: .01ms !important; animation-iteration-count: 1 !important; transition-duration: .01ms !important; }

@@ -1,0 +1,86 @@
+/*
+ * Holos UI contract: the cross-cutting rules every signed-in surface and the sign-in page must share,
+ * owned in ONE place and loaded last. Page stylesheets keep owning their own layout; they do not
+ * redefine focus, dialogs, motion or contrast-mode behaviour. scripts/check-ui-contract.cjs enforces
+ * that every such page links this file after its other stylesheets and carries the theme bootstrap.
+ *
+ * Tokens are theme-scoped here, not inherited from page files, so they resolve identically on pages
+ * that load liquid-glass.css and on sign-in, which does not.
+ */
+
+:root {
+  --ui-focus: #d9ff52;
+  --ui-focus-halo: #090909;
+  --ui-dialog-bg: #151515;
+  --ui-dialog-text: #f7f6f0;
+  --ui-dialog-line: #474740;
+  --ui-backdrop: rgb(0 0 0 / 0.62);
+}
+
+:root[data-theme="light"] {
+  --ui-focus: #3f5200;
+  --ui-focus-halo: #ffffff;
+  --ui-dialog-bg: #ffffff;
+  --ui-dialog-text: #111111;
+  --ui-dialog-line: #b9b7ab;
+  --ui-backdrop: rgb(17 17 17 / 0.45);
+}
+
+/* Keyboard focus: a two-tone ring (outline plus contrasting halo) so it is visible on any surface in either theme. */
+/* `html:root` is the one deliberate specificity escalation: older page rules set their own focus colours
+   (lime or cyan, unreadable on the light theme), and this contract must win over all of them. */
+html:root :is(a, button, input, select, textarea, summary, [tabindex]:not([tabindex="-1"]), [role="button"], [role="tab"], [role="menuitem"], [role="switch"]):focus-visible {
+  outline: 2px solid var(--ui-focus);
+  outline-offset: 2px;
+  box-shadow: 0 0 0 4px var(--ui-focus-halo);
+}
+
+dialog:focus-visible,
+dialog :focus-visible {
+  outline-color: var(--ui-focus);
+}
+
+/* Dialogs: one surface, text and backdrop treatment, bounded to the viewport, scrolling inside. */
+dialog {
+  box-sizing: border-box;
+  max-width: min(calc(100vw - 32px), 760px);
+  max-height: calc(100dvh - 32px);
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  overflow-wrap: anywhere;
+  border: 1px solid var(--ui-dialog-line);
+  background: var(--ui-dialog-bg);
+  color: var(--ui-dialog-text);
+}
+
+dialog::backdrop {
+  background: var(--ui-backdrop);
+}
+
+@media (max-width: 560px) {
+  dialog {
+    max-width: calc(100vw - 16px);
+    max-height: calc(100dvh - 16px);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    scroll-behavior: auto !important;
+    transition-duration: 0.01ms !important;
+  }
+}
+
+@media (forced-colors: active) {
+  :is(a, button, input, select, textarea, summary, [tabindex], [role="button"], [role="tab"]):focus-visible {
+    outline: 2px solid Highlight;
+    box-shadow: none;
+  }
+  dialog {
+    border-color: CanvasText;
+  }
+}

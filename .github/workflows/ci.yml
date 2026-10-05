@@ -42,6 +42,9 @@ jobs:
       - name: Install frontend dependencies
         run: npm ci --no-audit --no-fund
 
+      - name: UI contract
+        run: npm run check:ui
+
       - name: Package
         run: mvn -DskipTests package
 

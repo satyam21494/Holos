@@ -6,7 +6,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>Inbox — Holos</title>
   <link rel="stylesheet" href="/assets/foundation.css?v=20260825a">
-  <link rel="stylesheet" href="/assets/product-shell.css?v=20260901b">
+  <link rel="stylesheet" href="/assets/product-shell.css?v=20261005b">
   <link rel="stylesheet" href="/assets/inbox.css?v=20260825a">
   <link rel="stylesheet" href="/assets/authenticated-theme.css?v=20260825b">
   <link rel="stylesheet" href="/assets/liquid-glass.css?v=20260830f">
@@ -14,7 +14,8 @@
   <script defer src="/assets/liquid-glass.js?v=20260830f"></script>
   <script defer src="/assets/session.js?v=20260830a"></script>
   <script defer src="/assets/inbox.js?v=20260825a"></script>
-<link rel="stylesheet" href="/assets/console-layout.css?v=20260925a">
+<link rel="stylesheet" href="/assets/console-layout.css?v=20261005a">
+<link rel="stylesheet" href="/assets/ui-contract.css?v=20261005a">
 </head>
 <body class="product-page inbox-page">
   <a class="skip-link" href="#inbox-main">Skip to inbox</a>
@@ -41,6 +42,6 @@
       <aside class="session-inspector" id="session-inspector"><div class="inbox-empty"><i data-lucide="panel-right"></i><h2>Session context</h2><p>Intent, channel, status, and campaign context appear here.</p></div></aside>
     </section>
   </main>
-  <dialog id="new-session-dialog" class="session-dialog"><form method="dialog" id="new-session-form"><header><div><p class="product-kicker">START A CHANNEL</p><h2>New conversation</h2></div><button class="icon-button" value="cancel" aria-label="Close"><i data-lucide="x"></i></button></header><label>Channel<select id="new-channel"><option value="CHAT">Chat</option><option value="WHATSAPP">WhatsApp</option><option value="SMS">SMS</option></select></label><label>Customer ID<input id="new-customer" placeholder="customer-1042"></label><label>Phone number<input id="new-phone" placeholder="+91 98•• ••4412"></label><label>Opening intent<input id="new-intent" placeholder="balance inquiry"></label><div class="dialog-actions"><button class="product-button" value="cancel">Cancel</button><button class="product-button product-button--signal" id="create-session" value="default">Create session</button></div><p id="dialog-note" class="form-note" role="status"></p></form></dialog>
+  <dialog id="new-session-dialog" class="session-dialog" aria-labelledby="new-session-title"><form method="dialog" id="new-session-form"><header><div><p class="product-kicker">START A CHANNEL</p><h2 id="new-session-title">New conversation</h2></div><button class="icon-button" value="cancel" aria-label="Close"><i data-lucide="x"></i></button></header><label>Channel<select id="new-channel"><option value="CHAT">Chat</option><option value="WHATSAPP">WhatsApp</option><option value="SMS">SMS</option></select></label><label>Customer ID<input id="new-customer" placeholder="customer-1042"></label><label>Phone number<input id="new-phone" placeholder="+91 98•• ••4412"></label><label>Opening intent<input id="new-intent" placeholder="balance inquiry"></label><div class="dialog-actions"><button class="product-button" value="cancel">Cancel</button><button class="product-button product-button--signal" id="create-session" value="default">Create session</button></div><p id="dialog-note" class="form-note" role="status"></p></form></dialog>
 </body>
 </html>
