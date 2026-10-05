@@ -60,7 +60,7 @@ public class OpenAiVibeFlowGenerator implements VibeFlowGenerator {
                     .header("Authorization", "Bearer " + apiKey)
                     .POST(HttpRequest.BodyPublishers.ofString(requestBody(input)))
                     .build();
-            HttpResponse<String> response = httpClient.send(request, HttpResponse.BodyHandlers.ofString());
+            HttpResponse<String> response = httpClient.send(request, com.holos.net.BoundedBody.ofString(com.holos.net.BoundedBody.API_LIMIT_BYTES));
             if (response.statusCode() != 200) {
                 throw new VibeFlowGenerationUnavailableException("Vibe Studio's generation provider is unavailable.");
             }

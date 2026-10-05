@@ -50,7 +50,9 @@ class TestCallListPageResponse(unittest.TestCase):
                         ended_at = datetime.datetime.strptime('2013-10-20 19:20:30.00', '%Y-%m-%d %H:%M:%S.%f'), 
                         duration_seconds = 56, 
                         last_tool_name = '', 
-                        last_tool_reference = '', )
+                        last_tool_reference = '', 
+                        agent_version_id = '', 
+                        confidence = 1.337, )
                     ],
                 page = 56,
                 size = 56,

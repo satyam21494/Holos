@@ -19,6 +19,8 @@ Name | Type | Description | Notes
 **durationSeconds** | **number** |  | [optional] [default to undefined]
 **lastToolName** | **string** |  | [optional] [default to undefined]
 **lastToolReference** | **string** |  | [optional] [default to undefined]
+**agentVersionId** | **string** |  | [optional] [default to undefined]
+**confidence** | **number** |  | [optional] [default to undefined]
 
 ## Example
 
@@ -40,6 +42,8 @@ const instance: CallListRowResponse = {
     durationSeconds,
     lastToolName,
     lastToolReference,
+    agentVersionId,
+    confidence,
 };
 ```
 

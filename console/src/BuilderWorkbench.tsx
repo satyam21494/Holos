@@ -313,7 +313,15 @@ export function BuilderWorkbench({
     [nodes, selectedNodeId],
   );
   const currentGraph = useMemo(() => toGraphDto(nodes, edges), [nodes, edges]);
-  const issues = useMemo(() => validateGraph(nodes, edges, tools), [nodes, edges, tools]);
+  // A single-prompt version has no graph; judging it as an empty graph blocked every one from publishing.
+  const issues = useMemo(
+    () => agentType === "SINGLE_PROMPT"
+      ? (promptText.trim()
+        ? []
+        : [{ id: "prompt-empty", severity: "error" as const, title: "Prompt is empty", detail: "Write the system instructions before saving or publishing." }])
+      : validateGraph(nodes, edges, tools),
+    [agentType, promptText, nodes, edges, tools],
+  );
   const errors = issues.filter((issue) => issue.severity === "error");
   const publishBlockedTitle = selectedVersionStatus !== "DRAFT"
     ? "Only a saved draft can be published."

@@ -110,11 +110,32 @@ class CalendarClientContractTest {
     void calComAndCalendlyBookTheRequestedStart() {
         reply(200, "{\"data\":{\"uid\":\"b-1\",\"start\":\"2026-10-07T04:30:00Z\"}}");
         new CalComClient(new ObjectMapper(), base).book(connection(CalendarProvider.CAL_COM, "intro-call"), request("2026-10-07T04:30:00Z"));
-        new CalendlyClient(new ObjectMapper(), base).book(connection(CalendarProvider.CALENDLY, "https://api.calendly.com/event_types/E1"),
-                request("2026-10-07T04:30:00Z"));
-        assertThat(seen).hasSize(2);
+        assertThat(seen).hasSize(1);
         assertThat(seen.get(0).body()).contains("\"start\":\"2026-10-07T04:30:00Z\"");
-        assertThat(seen.get(1).body()).contains("\"start_time\":\"2026-10-07T04:30:00Z\"");
+    }
+
+    @Test
+    void calendlyBooksThroughInviteesWithEmailAndCancelsThroughTheCancellationEndpoint() {
+        reply(201, "{\"resource\":{\"event\":\"https://api.calendly.com/scheduled_events/EV123\",\"status\":\"active\"}}");
+        var client = new CalendlyClient(new ObjectMapper(), base);
+        var conn = connection(CalendarProvider.CALENDLY, "https://api.calendly.com/event_types/E1");
+        var booked = client.book(conn, new AppointmentRequest("tenant-a", "Asha Rao", "2026-10-07T04:30:00Z", "Consultation", null, "asha@example.com"));
+        assertThat(booked.appointmentId()).isEqualTo("EV123");
+        assertThat(seen.get(0).method()).isEqualTo("POST");
+        assertThat(seen.get(0).path()).isEqualTo("/invitees");
+        assertThat(seen.get(0).body()).contains("\"event_type\":\"https://api.calendly.com/event_types/E1\"")
+                .contains("\"start_time\":\"2026-10-07T04:30:00Z\"").contains("\"email\":\"asha@example.com\"")
+                .contains("\"timezone\":\"UTC\"");
+        client.cancel(conn, "https://api.calendly.com/scheduled_events/EV123");
+        assertThat(seen.get(1).method()).isEqualTo("POST");
+        assertThat(seen.get(1).path()).isEqualTo("/scheduled_events/EV123/cancellation");
+    }
+
+    @Test
+    void calendlyRefusesToBookWithoutAnInviteeEmail() {
+        var client = new CalendlyClient(new ObjectMapper(), "http://127.0.0.1:1");
+        assertThatThrownBy(() -> client.book(connection(CalendarProvider.CALENDLY, "x"), request("2026-10-07T04:30:00Z")))
+                .isInstanceOf(IllegalArgumentException.class).hasMessageContaining("email");
     }
 
     @Test

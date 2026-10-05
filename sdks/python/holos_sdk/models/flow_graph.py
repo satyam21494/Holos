@@ -17,7 +17,7 @@ import pprint
 import re  # noqa: F401
 import json
 
-from pydantic import BaseModel, ConfigDict
+from pydantic import BaseModel, ConfigDict, Field, StrictInt
 from typing import Any, ClassVar, Dict, List, Optional
 from holos_sdk.models.flow_edge import FlowEdge
 from holos_sdk.models.flow_node import FlowNode
@@ -30,7 +30,8 @@ class FlowGraph(BaseModel):
     """ # noqa: E501
     nodes: Optional[List[FlowNode]] = None
     edges: Optional[List[FlowEdge]] = None
-    __properties: ClassVar[List[str]] = ["nodes", "edges"]
+    contract_version: Optional[StrictInt] = Field(default=None, alias="contractVersion")
+    __properties: ClassVar[List[str]] = ["nodes", "edges", "contractVersion"]
 
     model_config = ConfigDict(
         populate_by_name=True,
@@ -98,7 +99,8 @@ class FlowGraph(BaseModel):
 
         _obj = cls.model_validate({
             "nodes": [FlowNode.from_dict(_item) for _item in obj["nodes"]] if obj.get("nodes") is not None else None,
-            "edges": [FlowEdge.from_dict(_item) for _item in obj["edges"]] if obj.get("edges") is not None else None
+            "edges": [FlowEdge.from_dict(_item) for _item in obj["edges"]] if obj.get("edges") is not None else None,
+            "contractVersion": obj.get("contractVersion")
         })
         return _obj
 

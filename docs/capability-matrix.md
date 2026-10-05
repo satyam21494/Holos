@@ -26,7 +26,7 @@ Last reviewed: 2026-10-05. Counts of tests change; run `mvn test` and `python -m
 | --- | --- | --- | --- | --- | --- |
 | Agent builder: graph editor, drafts, autosave, versions, traffic split | yes | auto | on | yes (versioning DRAFT→STAGING→PRODUCTION verified end to end, `holos-rebuild-plan.md`) | `docs/agent-template-studio-status.md` |
 | Executable flow contract v1 and editor test sessions with per-turn traces | partial (node fields beyond the v1 contract are rejected, not silently dropped) | auto | on | no | `docs/code-cleanup-and-next-tasks.md` |
-| Reviews, release history, rollback, revision conflicts | yes | auto | off (publication gate: `agent.versioning.review.required`, default false) | no (editor UI not exercised against a running server) | `docs/code-cleanup-and-next-tasks.md` (task 7) |
+| Reviews, release history, rollback, revision conflicts | yes | auto | off (publication gate: `agent.versioning.review.required`, default false) | partial (approval, rollback and the edit-conflict banner exercised in a browser against a local app with mock providers, 2026-10-05; no real tenant) | `docs/code-cleanup-and-next-tasks.md` (task 7) |
 | Vibe Studio (server proposal lifecycle) | yes | auto | on (deterministic generator by default; `VIBE_STUDIO_PROVIDER=openai` is optional and needs a key) | no | `docs/vibe-agent-studio.md` |
 | Industry templates | partial (validated drafts and a safety scenario; no prebuilt per-template graphs or knowledge binding) | auto | on | no | `docs/agent-template-studio-status.md` |
 | Simulation, evaluation, QA scoring | yes | auto | creds (simulation and evaluation run on defaults; model-based QA scoring is disabled until `agent.qa.scoring.provider=openai`) | no | `docs/retell-replication-spec.md` |
@@ -38,7 +38,7 @@ Last reviewed: 2026-10-05. Counts of tests change; run `mvn test` and `python -m
 | Capability | Implemented | Tested | Configured | Live-verified | Source of truth |
 | --- | --- | --- | --- | --- | --- |
 | Media runtime gRPC path (audio in, text out, text in, audio out) | yes | auto (Python suite and a Java cross-language test) | creds (Sarvam, Deepgram, ElevenLabs keys; mock otherwise) | no (adapters not run against real accounts here) | `media-runtime/README.md` |
-| End-of-turn detection | partial (silence-based energy VAD; no semantic model, no barge-in) | auto | on (`HOLOS_TURN_DETECTOR=auto`) | no | `media-runtime/README.md` |
+| End-of-turn detection | partial (silence-based energy VAD tuned by partial transcripts, plus barge-in on the LiveKit bridge; no neural or semantic model, no echo cancellation) | auto | on (`HOLOS_TURN_DETECTOR=auto`, `HOLOS_BARGE_IN_MS`) | no | `media-runtime/README.md` |
 | LiveKit room bridge to the Java control plane | yes | auto | creds | partial (connectivity to a self-hosted LiveKit server with the mock loop; no SIP carrier, no real providers) | `media-runtime/README.md`, `docs/holos-rebuild-plan.md` Stage 6 |
 | Outbound and inbound calls (Twilio, Exotel, Plivo) | yes | auto | creds | no | `docs/plivo-telephony.md`, `docs/milestone-4-voice-interface.md` |
 | OpenAI realtime sessions | yes | auto | creds (`REALTIME_PROVIDER`, default mock) | no | `docs/milestone-3-ai-orchestrator.md` |
@@ -53,7 +53,7 @@ Last reviewed: 2026-10-05. Counts of tests change; run `mvn test` and `python -m
 | WhatsApp (Gupshup, Twilio, Meta direct) | partial (Meta direct lacks inbound webhook, template sync and signature validation) | auto | creds (default mock) | no | `docs/whatsapp-and-multichannel-otp.md`, `docs/direct-messaging-connectivity.md` |
 | Multi-channel OTP with fraud limits | yes | auto | creds | no | `docs/whatsapp-and-multichannel-otp.md` |
 | CRM: LeadSquared (first priority), Zoho, HubSpot, Salesforce, Zendesk, Freshdesk | yes | auto (stub-server contract tests) | creds (default mock; per-tenant connection) | no | `docs/ready-made-integrations.md` |
-| Calendar: Google, Cal.com, Calendly | partial (Calendly's booking endpoint is unconfirmed against its live API) | auto (contract tests; booking uses the requested slot) | creds | no | `docs/ready-made-integrations.md` |
+| Calendar: Google, Cal.com, Calendly | partial (Calendly books through POST /invitees per its public docs and needs the invitee email; never run against a live account) | auto (contract tests; booking uses the requested slot) | creds | no | `docs/ready-made-integrations.md` |
 | Bank API and banking workflows (balance, card block, loan) | yes | auto | creds (default mock) | no | `docs/bank-api-integration.md`, `docs/milestone-2-banking-workflows.md` |
 | Outbound request safety (SSRF guard, pinned DNS, bounded bodies) | yes | auto (adversarial cases) | on | no (not probed against a real network edge) | `docs/security-and-compliance.md` |
 
@@ -75,7 +75,7 @@ Last reviewed: 2026-10-05. Counts of tests change; run `mvn test` and `python -m
 | --- | --- | --- | --- | --- | --- |
 | CI: tests, vulnerability and secret scan, SBOM, image publish to GHCR | yes | n/a | on | yes (it runs on every PR) | `.github/workflows/ci.yml` |
 | Frontend bundles committed and checked fresh | yes | auto (CI rebuilds and diffs) | on | n/a | `package.json`, `.github/workflows/ci.yml` |
-| Node and Python SDKs | yes | auto (smoke tests, drift check) | on | no | `sdks/README.md`, `sdks/versions.env` |
+| Node and Python SDKs | yes | auto (smoke tests, drift check) | on | partial (regenerated from the running app's spec and smoke-tested against a local instance, 2026-10-05) | `sdks/README.md`, `sdks/versions.env` |
 | Deployment: small OCI VM (primary), OKE, AWS, on-prem (optional) | yes | none | creds | no | `infra/oci/dev/README.md` (primary), `infra/oci/README.md` |
 
 ## Superseded documents

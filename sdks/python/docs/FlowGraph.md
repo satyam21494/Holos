@@ -7,6 +7,7 @@ Name | Type | Description | Notes
 ------------ | ------------- | ------------- | -------------
 **nodes** | [**List[FlowNode]**](FlowNode.md) |  | [optional] 
 **edges** | [**List[FlowEdge]**](FlowEdge.md) |  | [optional] 
+**contract_version** | **int** |  | [optional] 
 
 ## Example
 

@@ -19,6 +19,8 @@ Name | Type | Description | Notes
 **duration_seconds** | **int** |  | [optional] 
 **last_tool_name** | **str** |  | [optional] 
 **last_tool_reference** | **str** |  | [optional] 
+**agent_version_id** | **str** |  | [optional] 
+**confidence** | **float** |  | [optional] 
 
 ## Example
 

@@ -17,8 +17,8 @@ import pprint
 import re  # noqa: F401
 import json
 
-from pydantic import BaseModel, ConfigDict, Field, StrictStr, field_validator
-from typing import Any, ClassVar, Dict, List, Optional
+from pydantic import BaseModel, ConfigDict, Field, StrictBool, StrictFloat, StrictInt, StrictStr, field_validator
+from typing import Any, ClassVar, Dict, List, Optional, Union
 from typing import Optional, Set
 from typing_extensions import Self
 
@@ -29,7 +29,14 @@ class FlowNode(BaseModel):
     id: Optional[StrictStr] = None
     phase: Optional[StrictStr] = None
     workflow_key: Optional[StrictStr] = Field(default=None, alias="workflowKey")
-    __properties: ClassVar[List[str]] = ["id", "phase", "workflowKey"]
+    tool_name: Optional[StrictStr] = Field(default=None, alias="toolName")
+    x: Optional[Union[StrictFloat, StrictInt]] = None
+    y: Optional[Union[StrictFloat, StrictInt]] = None
+    label: Optional[StrictStr] = None
+    success_message: Optional[StrictStr] = Field(default=None, alias="successMessage")
+    failure_message: Optional[StrictStr] = Field(default=None, alias="failureMessage")
+    tool_node: Optional[StrictBool] = Field(default=None, alias="toolNode")
+    __properties: ClassVar[List[str]] = ["id", "phase", "workflowKey", "toolName", "x", "y", "label", "successMessage", "failureMessage", "toolNode"]
 
     @field_validator('phase')
     def phase_validate_enum(cls, value):
@@ -71,8 +78,10 @@ class FlowNode(BaseModel):
         * `None` is only added to the output dict for nullable fields that
           were set at model initialization. Other fields with value `None`
           are ignored.
+        * OpenAPI `readOnly` fields are excluded.
         """
         excluded_fields: Set[str] = set([
+            "tool_node",
         ])
 
         _dict = self.model_dump(
@@ -94,7 +103,14 @@ class FlowNode(BaseModel):
         _obj = cls.model_validate({
             "id": obj.get("id"),
             "phase": obj.get("phase"),
-            "workflowKey": obj.get("workflowKey")
+            "workflowKey": obj.get("workflowKey"),
+            "toolName": obj.get("toolName"),
+            "x": obj.get("x"),
+            "y": obj.get("y"),
+            "label": obj.get("label"),
+            "successMessage": obj.get("successMessage"),
+            "failureMessage": obj.get("failureMessage"),
+            "toolNode": obj.get("toolNode")
         })
         return _obj
 

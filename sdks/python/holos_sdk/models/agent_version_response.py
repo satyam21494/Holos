@@ -18,7 +18,7 @@ import re  # noqa: F401
 import json
 
 from datetime import datetime
-from pydantic import BaseModel, ConfigDict, Field, StrictInt, StrictStr, field_validator
+from pydantic import BaseModel, ConfigDict, Field, StrictBool, StrictInt, StrictStr, field_validator
 from typing import Any, ClassVar, Dict, List, Optional
 from holos_sdk.models.flow_graph import FlowGraph
 from typing import Optional, Set
@@ -35,10 +35,26 @@ class AgentVersionResponse(BaseModel):
     agent_type: Optional[StrictStr] = Field(default=None, alias="agentType")
     prompt_text: Optional[StrictStr] = Field(default=None, alias="promptText")
     graph: Optional[FlowGraph] = None
+    voice_id: Optional[StrictStr] = Field(default=None, alias="voiceId")
+    language_code: Optional[StrictStr] = Field(default=None, alias="languageCode")
+    llm_model: Optional[StrictStr] = Field(default=None, alias="llmModel")
+    welcome_message: Optional[StrictStr] = Field(default=None, alias="welcomeMessage")
+    who_speaks_first: Optional[StrictStr] = Field(default=None, alias="whoSpeaksFirst")
+    pause_before_speaking_ms: Optional[StrictInt] = Field(default=None, alias="pauseBeforeSpeakingMs")
+    interruption_sensitivity: Optional[StrictInt] = Field(default=None, alias="interruptionSensitivity")
+    reminder_interval_seconds: Optional[StrictInt] = Field(default=None, alias="reminderIntervalSeconds")
+    reminder_count: Optional[StrictInt] = Field(default=None, alias="reminderCount")
+    voicemail_detection_enabled: Optional[StrictBool] = Field(default=None, alias="voicemailDetectionEnabled")
+    ivr_hangup_enabled: Optional[StrictBool] = Field(default=None, alias="ivrHangupEnabled")
+    data_retention_policy: Optional[StrictStr] = Field(default=None, alias="dataRetentionPolicy")
+    pii_handling: Optional[StrictStr] = Field(default=None, alias="piiHandling")
+    dynamic_variables: Optional[Dict[str, StrictStr]] = Field(default=None, alias="dynamicVariables")
+    tool_bindings: Optional[List[StrictStr]] = Field(default=None, alias="toolBindings")
     created_at: Optional[datetime] = Field(default=None, alias="createdAt")
     promoted_at: Optional[datetime] = Field(default=None, alias="promotedAt")
     promoted_by: Optional[StrictStr] = Field(default=None, alias="promotedBy")
-    __properties: ClassVar[List[str]] = ["versionId", "agentId", "versionNumber", "status", "agentType", "promptText", "graph", "createdAt", "promotedAt", "promotedBy"]
+    revision: Optional[StrictInt] = None
+    __properties: ClassVar[List[str]] = ["versionId", "agentId", "versionNumber", "status", "agentType", "promptText", "graph", "voiceId", "languageCode", "llmModel", "welcomeMessage", "whoSpeaksFirst", "pauseBeforeSpeakingMs", "interruptionSensitivity", "reminderIntervalSeconds", "reminderCount", "voicemailDetectionEnabled", "ivrHangupEnabled", "dataRetentionPolicy", "piiHandling", "dynamicVariables", "toolBindings", "createdAt", "promotedAt", "promotedBy", "revision"]
 
     @field_validator('status')
     def status_validate_enum(cls, value):
@@ -58,6 +74,36 @@ class AgentVersionResponse(BaseModel):
 
         if value not in set(['SINGLE_PROMPT', 'CONVERSATION_FLOW']):
             raise ValueError("must be one of enum values ('SINGLE_PROMPT', 'CONVERSATION_FLOW')")
+        return value
+
+    @field_validator('who_speaks_first')
+    def who_speaks_first_validate_enum(cls, value):
+        """Validates the enum"""
+        if value is None:
+            return value
+
+        if value not in set(['AGENT', 'CALLER']):
+            raise ValueError("must be one of enum values ('AGENT', 'CALLER')")
+        return value
+
+    @field_validator('data_retention_policy')
+    def data_retention_policy_validate_enum(cls, value):
+        """Validates the enum"""
+        if value is None:
+            return value
+
+        if value not in set(['KEEP_FOREVER', 'DAYS_30', 'DAYS_90', 'DAYS_365']):
+            raise ValueError("must be one of enum values ('KEEP_FOREVER', 'DAYS_30', 'DAYS_90', 'DAYS_365')")
+        return value
+
+    @field_validator('pii_handling')
+    def pii_handling_validate_enum(cls, value):
+        """Validates the enum"""
+        if value is None:
+            return value
+
+        if value not in set(['EVERYTHING', 'EVERYTHING_EXCEPT_PII', 'BASIC_ATTRIBUTES_ONLY']):
+            raise ValueError("must be one of enum values ('EVERYTHING', 'EVERYTHING_EXCEPT_PII', 'BASIC_ATTRIBUTES_ONLY')")
         return value
 
     model_config = ConfigDict(
@@ -121,9 +167,25 @@ class AgentVersionResponse(BaseModel):
             "agentType": obj.get("agentType"),
             "promptText": obj.get("promptText"),
             "graph": FlowGraph.from_dict(obj["graph"]) if obj.get("graph") is not None else None,
+            "voiceId": obj.get("voiceId"),
+            "languageCode": obj.get("languageCode"),
+            "llmModel": obj.get("llmModel"),
+            "welcomeMessage": obj.get("welcomeMessage"),
+            "whoSpeaksFirst": obj.get("whoSpeaksFirst"),
+            "pauseBeforeSpeakingMs": obj.get("pauseBeforeSpeakingMs"),
+            "interruptionSensitivity": obj.get("interruptionSensitivity"),
+            "reminderIntervalSeconds": obj.get("reminderIntervalSeconds"),
+            "reminderCount": obj.get("reminderCount"),
+            "voicemailDetectionEnabled": obj.get("voicemailDetectionEnabled"),
+            "ivrHangupEnabled": obj.get("ivrHangupEnabled"),
+            "dataRetentionPolicy": obj.get("dataRetentionPolicy"),
+            "piiHandling": obj.get("piiHandling"),
+            "dynamicVariables": obj.get("dynamicVariables"),
+            "toolBindings": obj.get("toolBindings"),
             "createdAt": obj.get("createdAt"),
             "promotedAt": obj.get("promotedAt"),
-            "promotedBy": obj.get("promotedBy")
+            "promotedBy": obj.get("promotedBy"),
+            "revision": obj.get("revision")
         })
         return _obj
 

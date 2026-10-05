@@ -16,6 +16,11 @@ Name | Type | Description | Notes
 **verification** | **string** |  | [optional] [default to undefined]
 **transcript** | **Array&lt;string&gt;** |  | [optional] [default to undefined]
 **startedAt** | **string** |  | [optional] [default to undefined]
+**confidence** | **number** |  | [optional] [default to undefined]
+**operatorState** | **string** |  | [optional] [default to undefined]
+**takeoverRequested** | **boolean** |  | [optional] [default to undefined]
+**operatorUser** | **string** |  | [optional] [default to undefined]
+**toolCalls** | [**Array&lt;LiveToolCall&gt;**](LiveToolCall.md) |  | [optional] [default to undefined]
 
 ## Example
 
@@ -34,6 +39,11 @@ const instance: LiveCallView = {
     verification,
     transcript,
     startedAt,
+    confidence,
+    operatorState,
+    takeoverRequested,
+    operatorUser,
+    toolCalls,
 };
 ```
 

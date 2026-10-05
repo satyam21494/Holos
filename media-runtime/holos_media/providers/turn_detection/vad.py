@@ -77,10 +77,31 @@ class EnergyVadTurnDetector:
 
     def reset(self) -> None:
         """Starts a new turn. The learned noise floor is kept: the line did not change."""
+        self._hint_scale = 1.0
+        self._speech_run_ms = 0.0
         self._speech_ms = 0.0
         self._silence_ms = 0.0
         self._turn_ms = 0.0
         self._speaking = False
+
+    @property
+    def speech_run_ms(self) -> float:
+        """Length of the current unbroken run of speech frames; 0 while the line is quiet."""
+        return self._speech_run_ms
+
+    def set_transcript_hint(self, text: str | None) -> None:
+        """Lets the latest partial transcript stretch or shrink the silence window.
+
+        A heuristic stand-in for a semantic end-of-turn model, not one: a transcript that ends a
+        sentence (. ? !) ends the turn sooner; one that trails off mid-thought (a comma, "and",
+        "but", "um", an unfinished number) waits longer. The factor only scales the configured
+        window, bounded, so a wrong guess costs at most a faster or slower hand-off.
+        """
+        self._hint_scale = _hint_scale(text)
+
+    @property
+    def effective_end_silence_ms(self) -> float:
+        return self.config.end_silence_ms * self._hint_scale
 
     @property
     def speaking(self) -> bool:
@@ -97,6 +118,7 @@ class EnergyVadTurnDetector:
             self._noise_floor = rms if self._noise_floor == 0.0 else 0.95 * self._noise_floor + 0.05 * rms
         self._turn_ms += duration_ms
         self._speaking = is_speech
+        self._speech_run_ms = self._speech_run_ms + duration_ms if is_speech else 0.0
         if is_speech:
             self._speech_ms += duration_ms
             self._silence_ms = 0.0
@@ -105,6 +127,28 @@ class EnergyVadTurnDetector:
 
     def caller_finished(self) -> bool:
         spoke = self._speech_ms >= self.config.min_speech_ms
-        if spoke and self._silence_ms >= self.config.end_silence_ms:
+        if spoke and self._silence_ms >= self.effective_end_silence_ms:
             return True
         return spoke and self._turn_ms >= self.config.max_turn_ms
+
+
+_CONTINUATION_WORDS = frozenset({
+    "and", "but", "or", "so", "because", "um", "uh", "umm", "like", "then", "if", "when", "with", "to", "the", "a", "my",
+})
+
+
+def _hint_scale(text: str | None) -> float:
+    if not text:
+        return 1.0
+    stripped = text.strip()
+    if not stripped:
+        return 1.0
+    last = stripped[-1]
+    if last in ".?!":
+        return 0.6
+    last_word = stripped.rstrip(" ,;:-…").split(" ")[-1].lower().strip(".,;:!?")
+    if last in ",;:-…" or last_word in _CONTINUATION_WORDS:
+        return 1.6
+    if last.isdigit():
+        return 1.5  # probably reading out a number; more digits are likely coming
+    return 1.0

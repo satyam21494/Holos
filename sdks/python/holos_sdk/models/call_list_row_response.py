@@ -18,8 +18,8 @@ import re  # noqa: F401
 import json
 
 from datetime import datetime
-from pydantic import BaseModel, ConfigDict, Field, StrictBool, StrictInt, StrictStr, field_validator
-from typing import Any, ClassVar, Dict, List, Optional
+from pydantic import BaseModel, ConfigDict, Field, StrictBool, StrictFloat, StrictInt, StrictStr, field_validator
+from typing import Any, ClassVar, Dict, List, Optional, Union
 from typing import Optional, Set
 from typing_extensions import Self
 
@@ -41,7 +41,9 @@ class CallListRowResponse(BaseModel):
     duration_seconds: Optional[StrictInt] = Field(default=None, alias="durationSeconds")
     last_tool_name: Optional[StrictStr] = Field(default=None, alias="lastToolName")
     last_tool_reference: Optional[StrictStr] = Field(default=None, alias="lastToolReference")
-    __properties: ClassVar[List[str]] = ["sessionId", "tenantId", "callerPhoneNumber", "customerId", "status", "currentIntent", "verification", "escalationRequired", "escalationReason", "startedAt", "endedAt", "durationSeconds", "lastToolName", "lastToolReference"]
+    agent_version_id: Optional[StrictStr] = Field(default=None, alias="agentVersionId")
+    confidence: Optional[Union[StrictFloat, StrictInt]] = None
+    __properties: ClassVar[List[str]] = ["sessionId", "tenantId", "callerPhoneNumber", "customerId", "status", "currentIntent", "verification", "escalationRequired", "escalationReason", "startedAt", "endedAt", "durationSeconds", "lastToolName", "lastToolReference", "agentVersionId", "confidence"]
 
     @field_validator('status')
     def status_validate_enum(cls, value):
@@ -147,7 +149,9 @@ class CallListRowResponse(BaseModel):
             "endedAt": obj.get("endedAt"),
             "durationSeconds": obj.get("durationSeconds"),
             "lastToolName": obj.get("lastToolName"),
-            "lastToolReference": obj.get("lastToolReference")
+            "lastToolReference": obj.get("lastToolReference"),
+            "agentVersionId": obj.get("agentVersionId"),
+            "confidence": obj.get("confidence")
         })
         return _obj
 

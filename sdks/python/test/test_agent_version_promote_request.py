@@ -36,12 +36,12 @@ class TestAgentVersionPromoteRequest(unittest.TestCase):
         if include_optional:
             return AgentVersionPromoteRequest(
                 target = 'DRAFT',
-                promoted_by = ''
+                promoted_by = '0'
             )
         else:
             return AgentVersionPromoteRequest(
                 target = 'DRAFT',
-                promoted_by = '',
+                promoted_by = '0',
         )
         """
 

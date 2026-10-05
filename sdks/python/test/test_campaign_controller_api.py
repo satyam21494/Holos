@@ -26,14 +26,26 @@ class TestCampaignControllerApi(unittest.TestCase):
     def tearDown(self) -> None:
         pass
 
+    def test_add_contacts(self) -> None:
+        """Test case for add_contacts
+
+        """
+        pass
+
     def test_create(self) -> None:
         """Test case for create
 
         """
         pass
 
-    def test_get(self) -> None:
-        """Test case for get
+    def test_get1(self) -> None:
+        """Test case for get1
+
+        """
+        pass
+
+    def test_list(self) -> None:
+        """Test case for list
 
         """
         pass
@@ -44,14 +56,20 @@ class TestCampaignControllerApi(unittest.TestCase):
         """
         pass
 
+    def test_progress(self) -> None:
+        """Test case for progress
+
+        """
+        pass
+
     def test_start(self) -> None:
         """Test case for start
 
         """
         pass
 
-    def test_summary(self) -> None:
-        """Test case for summary
+    def test_summary1(self) -> None:
+        """Test case for summary1
 
         """
         pass

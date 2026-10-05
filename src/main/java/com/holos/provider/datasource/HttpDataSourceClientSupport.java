@@ -34,7 +34,7 @@ abstract class HttpDataSourceClientSupport implements DataSourceClient {
             if (body == null) builder.method(method, HttpRequest.BodyPublishers.noBody());
             else builder.method(method, HttpRequest.BodyPublishers.ofString(mapper.writeValueAsString(body)))
                     .header("Content-Type", "application/json");
-            HttpResponse<String> response = httpClient.send(builder.build(), HttpResponse.BodyHandlers.ofString());
+            HttpResponse<String> response = httpClient.send(builder.build(), com.holos.net.BoundedBody.ofString(com.holos.net.BoundedBody.API_LIMIT_BYTES));
             if (response.statusCode() < 200 || response.statusCode() >= 300)
                 throw new IllegalStateException("Data-source provider request failed with HTTP " + response.statusCode());
             return response.body().isBlank() ? mapper.createObjectNode() : mapper.readTree(response.body());

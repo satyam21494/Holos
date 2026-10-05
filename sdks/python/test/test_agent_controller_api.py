@@ -56,6 +56,42 @@ class TestAgentControllerApi(unittest.TestCase):
         """
         pass
 
+    def test_publish(self) -> None:
+        """Test case for publish
+
+        """
+        pass
+
+    def test_release_history(self) -> None:
+        """Test case for release_history
+
+        """
+        pass
+
+    def test_review(self) -> None:
+        """Test case for review
+
+        """
+        pass
+
+    def test_reviews(self) -> None:
+        """Test case for reviews
+
+        """
+        pass
+
+    def test_rollback(self) -> None:
+        """Test case for rollback
+
+        """
+        pass
+
+    def test_update_draft(self) -> None:
+        """Test case for update_draft
+
+        """
+        pass
+
     def test_version(self) -> None:
         """Test case for version
 

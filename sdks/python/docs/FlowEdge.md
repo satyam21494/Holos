@@ -7,6 +7,7 @@ Name | Type | Description | Notes
 ------------ | ------------- | ------------- | -------------
 **var_from** | **str** |  | [optional] 
 **to** | **str** |  | [optional] 
+**when** | **str** |  | [optional] 
 
 ## Example
 

@@ -20,6 +20,9 @@ _FRAME = b"\x00\x00"
 
 
 def _session() -> RoomBridgeSession:
+    # rtc.Room() binds to the current thread's event loop at construction; a preceding async test can
+    # leave this thread with none, so give the synchronous tests their own.
+    asyncio.set_event_loop(asyncio.new_event_loop())
     return RoomBridgeSession("sip-room-1", "http://holos-java:8080")
 
 

@@ -60,7 +60,7 @@ public class CalendarController {
     @PostMapping("/bookings")
     public AppointmentResult book(@PathVariable String tenantId, @RequestBody CalendarBookingRequest request) {
         return router.book(new AppointmentRequest(tenantId, request.customerReference(), request.slotId(),
-                request.serviceType(), request.notes()));
+                request.serviceType(), request.notes(), request.customerEmail()));
     }
     @DeleteMapping("/bookings/{appointmentId}")
     public AppointmentResult cancel(@PathVariable String tenantId, @PathVariable String appointmentId) {

@@ -18,8 +18,9 @@ import re  # noqa: F401
 import json
 
 from datetime import datetime
-from pydantic import BaseModel, ConfigDict, Field, StrictBool, StrictStr, field_validator
-from typing import Any, ClassVar, Dict, List, Optional
+from pydantic import BaseModel, ConfigDict, Field, StrictBool, StrictFloat, StrictInt, StrictStr, field_validator
+from typing import Any, ClassVar, Dict, List, Optional, Union
+from holos_sdk.models.live_tool_call import LiveToolCall
 from typing import Optional, Set
 from typing_extensions import Self
 
@@ -38,7 +39,12 @@ class LiveCallView(BaseModel):
     verification: Optional[StrictStr] = None
     transcript: Optional[List[StrictStr]] = None
     started_at: Optional[datetime] = Field(default=None, alias="startedAt")
-    __properties: ClassVar[List[str]] = ["sessionId", "tenantId", "currentIntent", "sentiment", "escalationRequired", "escalationReason", "flaggedForReview", "flagReason", "verification", "transcript", "startedAt"]
+    confidence: Optional[Union[StrictFloat, StrictInt]] = None
+    operator_state: Optional[StrictStr] = Field(default=None, alias="operatorState")
+    takeover_requested: Optional[StrictBool] = Field(default=None, alias="takeoverRequested")
+    operator_user: Optional[StrictStr] = Field(default=None, alias="operatorUser")
+    tool_calls: Optional[List[LiveToolCall]] = Field(default=None, alias="toolCalls")
+    __properties: ClassVar[List[str]] = ["sessionId", "tenantId", "currentIntent", "sentiment", "escalationRequired", "escalationReason", "flaggedForReview", "flagReason", "verification", "transcript", "startedAt", "confidence", "operatorState", "takeoverRequested", "operatorUser", "toolCalls"]
 
     @field_validator('current_intent')
     def current_intent_validate_enum(cls, value):
@@ -90,6 +96,16 @@ class LiveCallView(BaseModel):
             raise ValueError("must be one of enum values ('ANONYMOUS', 'PHONE_MATCHED', 'VERIFIED', 'FAILED')")
         return value
 
+    @field_validator('operator_state')
+    def operator_state_validate_enum(cls, value):
+        """Validates the enum"""
+        if value is None:
+            return value
+
+        if value not in set(['AI', 'TAKEOVER_REQUESTED', 'HUMAN', 'TRANSFER_REQUESTED']):
+            raise ValueError("must be one of enum values ('AI', 'TAKEOVER_REQUESTED', 'HUMAN', 'TRANSFER_REQUESTED')")
+        return value
+
     model_config = ConfigDict(
         populate_by_name=True,
         validate_assignment=True,
@@ -129,6 +145,13 @@ class LiveCallView(BaseModel):
             exclude=excluded_fields,
             exclude_none=True,
         )
+        # override the default output from pydantic by calling `to_dict()` of each item in tool_calls (list)
+        _items = []
+        if self.tool_calls:
+            for _item_tool_calls in self.tool_calls:
+                if _item_tool_calls:
+                    _items.append(_item_tool_calls.to_dict())
+            _dict['toolCalls'] = _items
         return _dict
 
     @classmethod
@@ -151,7 +174,12 @@ class LiveCallView(BaseModel):
             "flagReason": obj.get("flagReason"),
             "verification": obj.get("verification"),
             "transcript": obj.get("transcript"),
-            "startedAt": obj.get("startedAt")
+            "startedAt": obj.get("startedAt"),
+            "confidence": obj.get("confidence"),
+            "operatorState": obj.get("operatorState"),
+            "takeoverRequested": obj.get("takeoverRequested"),
+            "operatorUser": obj.get("operatorUser"),
+            "toolCalls": [LiveToolCall.from_dict(_item) for _item in obj["toolCalls"]] if obj.get("toolCalls") is not None else None
         })
         return _obj
 

@@ -8,6 +8,21 @@ Name | Type | Description | Notes
 **agent_type** | **str** |  | 
 **prompt_text** | **str** |  | [optional] 
 **graph** | [**FlowGraph**](FlowGraph.md) |  | [optional] 
+**voice_id** | **str** |  | [optional] 
+**language_code** | **str** |  | [optional] 
+**llm_model** | **str** |  | [optional] 
+**welcome_message** | **str** |  | [optional] 
+**who_speaks_first** | **str** |  | [optional] 
+**pause_before_speaking_ms** | **int** |  | [optional] 
+**interruption_sensitivity** | **int** |  | [optional] 
+**reminder_interval_seconds** | **int** |  | [optional] 
+**reminder_count** | **int** |  | [optional] 
+**voicemail_detection_enabled** | **bool** |  | [optional] 
+**ivr_hangup_enabled** | **bool** |  | [optional] 
+**data_retention_policy** | **str** |  | [optional] 
+**pii_handling** | **str** |  | [optional] 
+**dynamic_variables** | **Dict[str, str]** |  | [optional] 
+**tool_bindings** | **List[str]** |  | [optional] 
 
 ## Example
 

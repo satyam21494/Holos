@@ -26,8 +26,44 @@ class TestLiveCallControllerApi(unittest.TestCase):
     def tearDown(self) -> None:
         pass
 
+    def test_accept(self) -> None:
+        """Test case for accept
+
+        """
+        pass
+
     def test_live_call(self) -> None:
         """Test case for live_call
+
+        """
+        pass
+
+    def test_live_calls(self) -> None:
+        """Test case for live_calls
+
+        """
+        pass
+
+    def test_resume(self) -> None:
+        """Test case for resume
+
+        """
+        pass
+
+    def test_stream(self) -> None:
+        """Test case for stream
+
+        """
+        pass
+
+    def test_takeover(self) -> None:
+        """Test case for takeover
+
+        """
+        pass
+
+    def test_transfer(self) -> None:
+        """Test case for transfer
 
         """
         pass

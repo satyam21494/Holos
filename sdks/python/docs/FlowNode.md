@@ -8,6 +8,13 @@ Name | Type | Description | Notes
 **id** | **str** |  | [optional] 
 **phase** | **str** |  | [optional] 
 **workflow_key** | **str** |  | [optional] 
+**tool_name** | **str** |  | [optional] 
+**x** | **float** |  | [optional] 
+**y** | **float** |  | [optional] 
+**label** | **str** |  | [optional] 
+**success_message** | **str** |  | [optional] 
+**failure_message** | **str** |  | [optional] 
+**tool_node** | **bool** |  | [optional] [readonly] 
 
 ## Example
 
