@@ -89,7 +89,7 @@ public class OpenAiEmbeddingProvider implements EmbeddingPort {
                 .POST(HttpRequest.BodyPublishers.ofString(root.toString()))
                 .build();
 
-        HttpResponse<String> response = httpClient.send(request, HttpResponse.BodyHandlers.ofString());
+        HttpResponse<String> response = httpClient.send(request, com.holos.net.BoundedBody.ofString(com.holos.net.BoundedBody.API_LIMIT_BYTES));
         if (response.statusCode() != 200) {
             throw new IllegalStateException(
                     "OpenAI embeddings API returned status " + response.statusCode());

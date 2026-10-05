@@ -94,7 +94,7 @@ public class OpenAiKnowledgeBaseAnswerPort implements KnowledgeBaseAnswerPort {
                 .POST(HttpRequest.BodyPublishers.ofString(requestBody(request)))
                 .build();
 
-        HttpResponse<String> response = httpClient.send(httpRequest, HttpResponse.BodyHandlers.ofString());
+        HttpResponse<String> response = httpClient.send(httpRequest, com.holos.net.BoundedBody.ofString(com.holos.net.BoundedBody.API_LIMIT_BYTES));
         if (response.statusCode() != 200) {
             log.debug("OpenAI knowledge base answer call returned status {}.", response.statusCode());
             return Optional.empty();

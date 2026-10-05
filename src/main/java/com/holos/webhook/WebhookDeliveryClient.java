@@ -66,7 +66,8 @@ public class WebhookDeliveryClient {
                 .build();
 
         try {
-            HttpResponse<String> response = httpClient.send(request, HttpResponse.BodyHandlers.ofString());
+            // The target's reply body is never read, only its status, so it is discarded rather than buffered.
+            HttpResponse<Void> response = httpClient.send(request, HttpResponse.BodyHandlers.discarding());
             if (response.statusCode() < 200 || response.statusCode() >= 300) {
                 throw new WebhookDeliveryException("Webhook target returned HTTP " + response.statusCode());
             }

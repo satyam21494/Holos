@@ -4,6 +4,7 @@ public record CalendarBookingRequest(
         String customerReference,
         String slotId,
         String serviceType,
-        String notes
+        String notes,
+        String customerEmail
 ) {
 }
