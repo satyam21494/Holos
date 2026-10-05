@@ -13,8 +13,24 @@ import java.util.Objects;
  *                        {@code flowComplete} is true
  * @param flowComplete    true once there is nothing further for this graph to do — either the last
  *                        node completed with no successor, or the run was handed to a person
+ * @param ranNode         the node that produced {@code workflowResult}; {@code null} only for a
+ *                        result built outside {@link ConversationFlowRunner}
+ * @param messageOverridden true when the spoken message is the author's own success/failure wording
+ *                        for that node rather than what the step itself produced
  */
-public record FlowExecutionResult(WorkflowResult workflowResult, String nextNodeId, boolean flowComplete) {
+public record FlowExecutionResult(
+        WorkflowResult workflowResult,
+        String nextNodeId,
+        boolean flowComplete,
+        FlowNode ranNode,
+        boolean messageOverridden
+) {
+
+    /** A result whose producing node is not recorded — what the interpreters return before
+     * {@link ConversationFlowRunner} annotates it. */
+    public FlowExecutionResult(WorkflowResult workflowResult, String nextNodeId, boolean flowComplete) {
+        this(workflowResult, nextNodeId, flowComplete, null, false);
+    }
 
     public FlowExecutionResult {
         Objects.requireNonNull(workflowResult, "workflowResult");
@@ -24,5 +40,14 @@ public record FlowExecutionResult(WorkflowResult workflowResult, String nextNode
         if (!flowComplete && nextNodeId == null) {
             throw new IllegalArgumentException("An incomplete flow must carry the node to resume at.");
         }
+    }
+
+    /** The id of the node that ran, or {@code null} when it is not recorded. */
+    public String ranNodeId() {
+        return ranNode == null ? null : ranNode.id();
+    }
+
+    FlowExecutionResult annotated(FlowNode ranNode, WorkflowResult spoken, boolean messageOverridden) {
+        return new FlowExecutionResult(spoken, nextNodeId, flowComplete, ranNode, messageOverridden);
     }
 }

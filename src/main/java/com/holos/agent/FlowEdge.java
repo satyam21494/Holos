@@ -1,5 +1,6 @@
 package com.holos.agent;
 
+import com.fasterxml.jackson.annotation.JsonIgnoreProperties;
 import com.holos.workflow.WorkflowStatus;
 import java.util.Objects;
 
@@ -22,6 +23,7 @@ import java.util.Objects;
  * @param to   the target node id
  * @param when the source node's result status this edge is taken on, or {@code null} for "any"
  */
+@JsonIgnoreProperties(ignoreUnknown = false)
 public record FlowEdge(String from, String to, WorkflowStatus when) {
 
     public FlowEdge {

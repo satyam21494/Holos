@@ -57,9 +57,40 @@ public class ApiExceptionHandler {
 
     @ExceptionHandler(HttpMessageNotReadableException.class)
     ProblemDetail handleUnreadableMessage(HttpMessageNotReadableException exception) {
-        ProblemDetail problem = ProblemDetail.forStatusAndDetail(HttpStatus.BAD_REQUEST, "Malformed request body.");
+        ProblemDetail problem = ProblemDetail.forStatusAndDetail(HttpStatus.BAD_REQUEST, unreadableDetail(exception));
         decorate(problem);
         return problem;
+    }
+
+    /**
+     * Most unreadable bodies are just malformed JSON and get the generic message. Two cases are
+     * worth being specific about, because the author can act on them: a field the server does not
+     * support (flow graph records reject unknown properties on purpose, so a setting that would
+     * never run is refused instead of silently dropped), and a value one of our own records refused.
+     * Only names and messages we authored are echoed, never the request body.
+     */
+    private static String unreadableDetail(HttpMessageNotReadableException exception) {
+        Throwable cause = exception.getCause();
+        if (cause instanceof com.fasterxml.jackson.databind.exc.UnrecognizedPropertyException unknown) {
+            StringBuilder path = new StringBuilder();
+            for (var reference : unknown.getPath()) {
+                if (reference.getFieldName() != null) {
+                    path.append(path.length() == 0 ? "" : ".").append(reference.getFieldName());
+                } else {
+                    path.append('[').append(reference.getIndex()).append(']');
+                }
+            }
+            return "Unsupported field '" + unknown.getPropertyName() + "' at " + path
+                    + ". It is not part of the supported contract, so it was not saved.";
+        }
+        if (cause instanceof com.fasterxml.jackson.databind.exc.ValueInstantiationException invalid
+                && invalid.getCause() instanceof IllegalArgumentException rejected
+                && invalid.getType() != null
+                && invalid.getType().getRawClass().getName().startsWith("com.holos.agent.")
+                && rejected.getMessage() != null) {
+            return rejected.getMessage();
+        }
+        return "Malformed request body.";
     }
 
     @ExceptionHandler(MissingServletRequestParameterException.class)

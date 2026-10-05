@@ -87,8 +87,28 @@ public class ConversationFlowRunner {
                 )
                 : interpreter.run(graph, session.getPendingFlowNodeId(), context);
 
+        result = withAuthoredMessage(currentNode, result);
         applyOutcomeToSession(session, result);
         return result;
+    }
+
+    /**
+     * Applies the node's authored wording and records which node ran. Only two outcomes are ever
+     * reworded: {@code COMPLETED} takes {@code successMessage} and {@code REJECTED} takes
+     * {@code failureMessage}. Mid-turn prompts (missing input, verification, confirmation) and a
+     * handoff keep the step's own words, because replacing them could hide the very thing the caller
+     * must respond to. Routing already happened on the unchanged status, so wording never moves a call.
+     */
+    private FlowExecutionResult withAuthoredMessage(FlowNode node, FlowExecutionResult result) {
+        String authored = switch (result.workflowResult().status()) {
+            case COMPLETED -> node.successMessage();
+            case REJECTED -> node.failureMessage();
+            default -> null;
+        };
+        if (authored == null) {
+            return result.annotated(node, result.workflowResult(), false);
+        }
+        return result.annotated(node, result.workflowResult().withSpokenMessage(authored), true);
     }
 
     private void applyIncomingReply(CallSession session, FlowGraph graph, String redactedText, String rawUtterance) {

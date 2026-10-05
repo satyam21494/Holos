@@ -56,4 +56,10 @@ public record WorkflowResult(
         return new WorkflowResult(
                 WorkflowStatus.HANDED_OFF, phaseReached, message, List.of(), null, Map.of());
     }
+
+    /** The same outcome with a different thing said to the caller. Status, phase, slots, reference and
+     * safe payload are untouched, so routing and audit never depend on the wording. */
+    public WorkflowResult withSpokenMessage(String message) {
+        return new WorkflowResult(status, phaseReached, message, missingSlots, reference, safePayload);
+    }
 }
