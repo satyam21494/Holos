@@ -45,6 +45,9 @@ jobs:
       - name: UI contract
         run: npm run check:ui
 
+      - name: Capability matrix
+        run: npm run check:matrix
+
       - name: SDK drift check
         run: sdks/check-drift.sh
 
