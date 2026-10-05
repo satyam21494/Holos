@@ -1,6 +1,8 @@
 package com.holos.controller;
 
 import com.holos.agent.AgentVersionPromotionException;
+import com.holos.agent.AgentVersionReviewRequiredException;
+import com.holos.agent.AgentVersionRevisionConflictException;
 import com.holos.agent.FlowGraphValidationException;
 import com.holos.bankapi.BankApiException;
 import com.holos.auth.CustomerAuthenticationException;
@@ -176,6 +178,23 @@ public class ApiExceptionHandler {
      * actually is a client-facing conflict (an archived version, or promotion moving backward), so
      * {@code AgentVersion.promoteTo} throws that specific subclass rather than the raw type.
      */
+    @ExceptionHandler(AgentVersionRevisionConflictException.class)
+    ProblemDetail handleRevisionConflict(AgentVersionRevisionConflictException exception) {
+        ProblemDetail problem = ProblemDetail.forStatusAndDetail(HttpStatus.CONFLICT, exception.getMessage());
+        problem.setTitle("Version changed elsewhere");
+        problem.setProperty("currentRevision", exception.getCurrentRevision());
+        decorate(problem);
+        return problem;
+    }
+
+    @ExceptionHandler(AgentVersionReviewRequiredException.class)
+    ProblemDetail handleReviewRequired(AgentVersionReviewRequiredException exception) {
+        ProblemDetail problem = ProblemDetail.forStatusAndDetail(HttpStatus.CONFLICT, exception.getMessage());
+        problem.setTitle("Review required before production");
+        decorate(problem);
+        return problem;
+    }
+
     @ExceptionHandler(AgentVersionPromotionException.class)
     ProblemDetail handleAgentVersionPromotion(AgentVersionPromotionException exception) {
         ProblemDetail problem = ProblemDetail.forStatusAndDetail(HttpStatus.CONFLICT, exception.getMessage());

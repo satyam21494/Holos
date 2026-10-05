@@ -29,7 +29,9 @@ public record AgentVersionResponse(
         List<String> toolBindings,
         Instant createdAt,
         Instant promotedAt,
-        String promotedBy
+        String promotedBy,
+        /** Changes on every write to this version; send it back as {@code If-Match} when saving a draft. */
+        long revision
 ) {
 
     /** {@code graph} is {@code null} for a {@link AgentType#SINGLE_PROMPT} version, never an empty
@@ -70,7 +72,8 @@ public record AgentVersionResponse(
                 toolBindings,
                 version.getCreatedAt(),
                 version.getPromotedAt(),
-                version.getPromotedBy()
+                version.getPromotedBy(),
+                version.getRevision()
         );
     }
 }

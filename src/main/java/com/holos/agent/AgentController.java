@@ -12,6 +12,7 @@ import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.PutMapping;
 import org.springframework.web.bind.annotation.RequestBody;
+import org.springframework.web.bind.annotation.RequestHeader;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.ResponseStatus;
 import org.springframework.web.bind.annotation.RestController;
@@ -38,9 +39,11 @@ import org.springframework.web.bind.annotation.RestController;
 public class AgentController {
 
     private final AgentVersionService agentVersionService;
+    private final AgentVersionReviewService reviewService;
 
-    public AgentController(AgentVersionService agentVersionService) {
+    public AgentController(AgentVersionService agentVersionService, AgentVersionReviewService reviewService) {
         this.agentVersionService = agentVersionService;
+        this.reviewService = reviewService;
     }
 
     @PostMapping
@@ -128,14 +131,91 @@ public class AgentController {
             @PathVariable String tenantId,
             @PathVariable String agentId,
             @PathVariable String versionId,
+            @RequestHeader(value = "If-Match", required = false) String ifMatch,
             @Valid @RequestBody AgentVersionUpdateRequest request
     ) {
         AgentDefinition agent = agentVersionService.requireAgent(tenantId, agentId);
         AgentVersion version = agentVersionService.requireVersion(agent, versionId);
         AgentVersion updated = agentVersionService.updateDraft(
                 version, request.promptText(), request.graph(), request.voiceConfig(),
-                request.behaviorConfig(), request.dynamicVariables(), request.toolBindings());
+                request.behaviorConfig(), request.dynamicVariables(), request.toolBindings(),
+                parseRevision(ifMatch));
         return response(updated);
+    }
+
+    /** {@code If-Match} carries the revision the client loaded, bare or quoted ({@code 3} or {@code "3"}).
+     * Absent means the client does not track revisions and the save is unchecked, as before. */
+    private static Long parseRevision(String ifMatch) {
+        if (ifMatch == null || ifMatch.isBlank()) {
+            return null;
+        }
+        try {
+            return Long.parseLong(ifMatch.strip().replace("\"", ""));
+        } catch (NumberFormatException exception) {
+            throw new IllegalArgumentException("If-Match must be the numeric revision of the version you loaded.");
+        }
+    }
+
+    /** Server-recorded reviews of a version and whether the production gate is currently satisfied. */
+    @GetMapping("/{agentId}/versions/{versionId}/reviews")
+    public AgentVersionReviewDtos.ReviewStatusResponse reviews(
+            @PathVariable String tenantId, @PathVariable String agentId, @PathVariable String versionId,
+            Authentication authentication
+    ) {
+        AgentVersion version = agentVersionService.requireVersion(agentVersionService.requireAgent(tenantId, agentId), versionId);
+        return AgentVersionReviewDtos.ReviewStatusResponse.from(
+                reviewService.status(version, AuthenticatedActor.resolve(authentication, null)));
+    }
+
+    /** Writes a review attributed to the authenticated caller. */
+    @PostMapping("/{agentId}/versions/{versionId}/reviews")
+    @ResponseStatus(HttpStatus.CREATED)
+    public AgentVersionReviewDtos.ReviewStatusResponse review(
+            @PathVariable String tenantId, @PathVariable String agentId, @PathVariable String versionId,
+            @RequestBody AgentVersionReviewDtos.ReviewRequest request, Authentication authentication
+    ) {
+        AgentDefinition agent = agentVersionService.requireAgent(tenantId, agentId);
+        AgentVersion version = agentVersionService.requireVersion(agent, versionId);
+        String reviewer = AuthenticatedActor.resolve(authentication, null);
+        reviewService.submit(agent, version, reviewer, request.decision(), request.note());
+        return AgentVersionReviewDtos.ReviewStatusResponse.from(reviewService.status(version, reviewer));
+    }
+
+    /**
+     * Restores a version that previously served as PRODUCTION and retires what is live now. Same
+     * tenant-admin policy as publishing: it changes which content real callers reach.
+     */
+    @PreAuthorize(TenantAdminAuthorization.EXPRESSION)
+    @PostMapping("/{agentId}/versions/{versionId}/rollback")
+    public AgentVersionReviewDtos.RollbackResponse rollback(
+            @PathVariable String tenantId, @PathVariable String agentId, @PathVariable String versionId,
+            @RequestBody AgentVersionReviewDtos.RollbackRequest request, Authentication authentication
+    ) {
+        AgentDefinition agent = agentVersionService.requireAgent(tenantId, agentId);
+        AgentVersionService.RollbackResult result = agentVersionService.rollback(
+                agent, versionId, AuthenticatedActor.resolve(authentication, null), request.reason());
+        return new AgentVersionReviewDtos.RollbackResponse(
+                response(result.restored()), result.retired().stream().map(AgentVersion::getVersionId).toList());
+    }
+
+    /** Release events (promotions, rollbacks) newest first, plus the versions a rollback may restore. */
+    @GetMapping("/{agentId}/release-history")
+    public AgentVersionReviewDtos.ReleaseHistoryResponse releaseHistory(
+            @PathVariable String tenantId, @PathVariable String agentId
+    ) {
+        AgentDefinition agent = agentVersionService.requireAgent(tenantId, agentId);
+        java.util.Map<String, Integer> numbers = new java.util.HashMap<>();
+        agentVersionService.listVersions(agent).forEach(version -> numbers.put(version.getVersionId(), version.getVersionNumber()));
+        List<AgentVersionReviewDtos.EventResponse> events = agentVersionService.releaseHistory(agent, 100).stream()
+                .map(event -> new AgentVersionReviewDtos.EventResponse(
+                        event.getVersionId(), numbers.get(event.getVersionId()), event.getEventType(),
+                        event.getFromStatus(), event.getToStatus(), event.getActor(), event.getNote(), event.getCreatedAt()))
+                .toList();
+        List<AgentVersionReviewDtos.RollbackTarget> targets = agentVersionService.rollbackTargets(agent).stream()
+                .map(version -> new AgentVersionReviewDtos.RollbackTarget(
+                        version.getVersionId(), version.getVersionNumber(), version.getPromotedAt()))
+                .toList();
+        return new AgentVersionReviewDtos.ReleaseHistoryResponse(events, targets);
     }
 
     /**
