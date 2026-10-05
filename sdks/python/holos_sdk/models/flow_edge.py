@@ -17,7 +17,7 @@ import pprint
 import re  # noqa: F401
 import json
 
-from pydantic import BaseModel, ConfigDict, Field, StrictStr
+from pydantic import BaseModel, ConfigDict, Field, StrictStr, field_validator
 from typing import Any, ClassVar, Dict, List, Optional
 from typing import Optional, Set
 from typing_extensions import Self
@@ -28,7 +28,18 @@ class FlowEdge(BaseModel):
     """ # noqa: E501
     var_from: Optional[StrictStr] = Field(default=None, alias="from")
     to: Optional[StrictStr] = None
-    __properties: ClassVar[List[str]] = ["from", "to"]
+    when: Optional[StrictStr] = None
+    __properties: ClassVar[List[str]] = ["from", "to", "when"]
+
+    @field_validator('when')
+    def when_validate_enum(cls, value):
+        """Validates the enum"""
+        if value is None:
+            return value
+
+        if value not in set(['NEEDS_INPUT', 'NEEDS_VERIFICATION', 'NEEDS_CONFIRMATION', 'COMPLETED', 'HANDED_OFF', 'REJECTED']):
+            raise ValueError("must be one of enum values ('NEEDS_INPUT', 'NEEDS_VERIFICATION', 'NEEDS_CONFIRMATION', 'COMPLETED', 'HANDED_OFF', 'REJECTED')")
+        return value
 
     model_config = ConfigDict(
         populate_by_name=True,
@@ -82,7 +93,8 @@ class FlowEdge(BaseModel):
 
         _obj = cls.model_validate({
             "from": obj.get("from"),
-            "to": obj.get("to")
+            "to": obj.get("to"),
+            "when": obj.get("when")
         })
         return _obj
 

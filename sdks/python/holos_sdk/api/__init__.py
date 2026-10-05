@@ -2,7 +2,15 @@
 
 # import apis into api package
 from holos_sdk.api.agent_controller_api import AgentControllerApi
+from holos_sdk.api.agent_tool_controller_api import AgentToolControllerApi
 from holos_sdk.api.call_history_controller_api import CallHistoryControllerApi
+from holos_sdk.api.call_recording_controller_api import CallRecordingControllerApi
+from holos_sdk.api.call_summary_note_controller_api import CallSummaryNoteControllerApi
 from holos_sdk.api.campaign_controller_api import CampaignControllerApi
+from holos_sdk.api.flow_test_session_controller_api import FlowTestSessionControllerApi
+from holos_sdk.api.knowledge_base_controller_api import KnowledgeBaseControllerApi
 from holos_sdk.api.live_call_controller_api import LiveCallControllerApi
+from holos_sdk.api.session_metadata_controller_api import SessionMetadataControllerApi
+from holos_sdk.api.transfer_operations_controller_api import TransferOperationsControllerApi
+from holos_sdk.api.vibe_flow_studio_controller_api import VibeFlowStudioControllerApi
 

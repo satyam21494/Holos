@@ -37,7 +37,14 @@ class TestFlowNode(unittest.TestCase):
             return FlowNode(
                 id = '',
                 phase = 'INTAKE',
-                workflow_key = ''
+                workflow_key = '',
+                tool_name = '',
+                x = 1.337,
+                y = 1.337,
+                label = '',
+                success_message = '',
+                failure_message = '',
+                tool_node = True
             )
         else:
             return FlowNode(

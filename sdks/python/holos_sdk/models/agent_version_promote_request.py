@@ -19,6 +19,7 @@ import json
 
 from pydantic import BaseModel, ConfigDict, Field, StrictStr, field_validator
 from typing import Any, ClassVar, Dict, List
+from typing_extensions import Annotated
 from typing import Optional, Set
 from typing_extensions import Self
 
@@ -27,7 +28,7 @@ class AgentVersionPromoteRequest(BaseModel):
     AgentVersionPromoteRequest
     """ # noqa: E501
     target: StrictStr
-    promoted_by: StrictStr = Field(alias="promotedBy")
+    promoted_by: Annotated[str, Field(min_length=1, strict=True)] = Field(alias="promotedBy")
     __properties: ClassVar[List[str]] = ["target", "promotedBy"]
 
     @field_validator('target')

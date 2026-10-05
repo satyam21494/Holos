@@ -39,13 +39,22 @@ class TestFlowGraph(unittest.TestCase):
                     holos_sdk.models.flow_node.FlowNode(
                         id = '', 
                         phase = 'INTAKE', 
-                        workflow_key = '', )
+                        workflow_key = '', 
+                        tool_name = '', 
+                        x = 1.337, 
+                        y = 1.337, 
+                        label = '', 
+                        success_message = '', 
+                        failure_message = '', 
+                        tool_node = True, )
                     ],
                 edges = [
                     holos_sdk.models.flow_edge.FlowEdge(
                         from = '', 
-                        to = '', )
-                    ]
+                        to = '', 
+                        when = 'NEEDS_INPUT', )
+                    ],
+                contract_version = 56
             )
         else:
             return FlowGraph(

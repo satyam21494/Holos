@@ -23,7 +23,538 @@
         }
     ],
     "paths": {
+        "/api/v1/tenants/{tenantId}/calls/{sessionId}/summary": {
+            "get": {
+                "tags": [
+                    "call-summary-note-controller"
+                ],
+                "operationId": "summary",
+                "parameters": [
+                    {
+                        "name": "tenantId",
+                        "in": "path",
+                        "required": true,
+                        "schema": {
+                            "type": "string"
+                        }
+                    },
+                    {
+                        "name": "sessionId",
+                        "in": "path",
+                        "required": true,
+                        "schema": {
+                            "type": "string"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "content": {
+                            "*/*": {
+                                "schema": {
+                                    "type": "array",
+                                    "items": {
+                                        "$ref": "#/components/schemas/CallSummaryNote"
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+            },
+            "put": {
+                "tags": [
+                    "call-summary-note-controller"
+                ],
+                "operationId": "updateSummary",
+                "parameters": [
+                    {
+                        "name": "tenantId",
+                        "in": "path",
+                        "required": true,
+                        "schema": {
+                            "type": "string"
+                        }
+                    },
+                    {
+                        "name": "sessionId",
+                        "in": "path",
+                        "required": true,
+                        "schema": {
+                            "type": "string"
+                        }
+                    }
+                ],
+                "requestBody": {
+                    "content": {
+                        "application/json": {
+                            "schema": {
+                                "$ref": "#/components/schemas/SummaryRequest"
+                            }
+                        }
+                    },
+                    "required": true
+                },
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "content": {
+                            "*/*": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/CallSummaryNote"
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        },
+        "/api/v1/tenants/{tenantId}/calls/{sessionId}/metadata": {
+            "get": {
+                "tags": [
+                    "session-metadata-controller"
+                ],
+                "operationId": "get",
+                "parameters": [
+                    {
+                        "name": "tenantId",
+                        "in": "path",
+                        "required": true,
+                        "schema": {
+                            "type": "string"
+                        }
+                    },
+                    {
+                        "name": "sessionId",
+                        "in": "path",
+                        "required": true,
+                        "schema": {
+                            "type": "string"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "content": {
+                            "*/*": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/MetadataResponse"
+                                }
+                            }
+                        }
+                    }
+                }
+            },
+            "put": {
+                "tags": [
+                    "session-metadata-controller"
+                ],
+                "operationId": "upsert",
+                "parameters": [
+                    {
+                        "name": "tenantId",
+                        "in": "path",
+                        "required": true,
+                        "schema": {
+                            "type": "string"
+                        }
+                    },
+                    {
+                        "name": "sessionId",
+                        "in": "path",
+                        "required": true,
+                        "schema": {
+                            "type": "string"
+                        }
+                    }
+                ],
+                "requestBody": {
+                    "content": {
+                        "application/json": {
+                            "schema": {
+                                "$ref": "#/components/schemas/MetadataRequest"
+                            }
+                        }
+                    },
+                    "required": true
+                },
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "content": {
+                            "*/*": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/MetadataResponse"
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        },
+        "/api/v1/tenants/{tenantId}/agents/{agentId}/versions/{versionId}": {
+            "get": {
+                "tags": [
+                    "agent-controller"
+                ],
+                "operationId": "version",
+                "parameters": [
+                    {
+                        "name": "tenantId",
+                        "in": "path",
+                        "required": true,
+                        "schema": {
+                            "type": "string"
+                        }
+                    },
+                    {
+                        "name": "agentId",
+                        "in": "path",
+                        "required": true,
+                        "schema": {
+                            "type": "string"
+                        }
+                    },
+                    {
+                        "name": "versionId",
+                        "in": "path",
+                        "required": true,
+                        "schema": {
+                            "type": "string"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "content": {
+                            "*/*": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/AgentVersionResponse"
+                                }
+                            }
+                        }
+                    }
+                }
+            },
+            "put": {
+                "tags": [
+                    "agent-controller"
+                ],
+                "operationId": "updateDraft",
+                "parameters": [
+                    {
+                        "name": "tenantId",
+                        "in": "path",
+                        "required": true,
+                        "schema": {
+                            "type": "string"
+                        }
+                    },
+                    {
+                        "name": "agentId",
+                        "in": "path",
+                        "required": true,
+                        "schema": {
+                            "type": "string"
+                        }
+                    },
+                    {
+                        "name": "versionId",
+                        "in": "path",
+                        "required": true,
+                        "schema": {
+                            "type": "string"
+                        }
+                    },
+                    {
+                        "name": "If-Match",
+                        "in": "header",
+                        "required": false,
+                        "schema": {
+                            "type": "string"
+                        }
+                    }
+                ],
+                "requestBody": {
+                    "content": {
+                        "application/json": {
+                            "schema": {
+                                "$ref": "#/components/schemas/AgentVersionUpdateRequest"
+                            }
+                        }
+                    },
+                    "required": true
+                },
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "content": {
+                            "*/*": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/AgentVersionResponse"
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        },
+        "/api/v1/tenants/{tenantId}/knowledge-bases": {
+            "get": {
+                "tags": [
+                    "knowledge-base-controller"
+                ],
+                "operationId": "knowledgeBases",
+                "parameters": [
+                    {
+                        "name": "tenantId",
+                        "in": "path",
+                        "required": true,
+                        "schema": {
+                            "type": "string"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "content": {
+                            "*/*": {
+                                "schema": {
+                                    "type": "array",
+                                    "items": {
+                                        "$ref": "#/components/schemas/KnowledgeBaseResponse"
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+            },
+            "post": {
+                "tags": [
+                    "knowledge-base-controller"
+                ],
+                "operationId": "createKnowledgeBase",
+                "parameters": [
+                    {
+                        "name": "tenantId",
+                        "in": "path",
+                        "required": true,
+                        "schema": {
+                            "type": "string"
+                        }
+                    }
+                ],
+                "requestBody": {
+                    "content": {
+                        "application/json": {
+                            "schema": {
+                                "$ref": "#/components/schemas/KnowledgeBaseCreateRequest"
+                            }
+                        }
+                    },
+                    "required": true
+                },
+                "responses": {
+                    "201": {
+                        "description": "Created",
+                        "content": {
+                            "*/*": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/KnowledgeBaseResponse"
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        },
+        "/api/v1/tenants/{tenantId}/knowledge-bases/{knowledgeBaseId}/sync-schedule": {
+            "post": {
+                "tags": [
+                    "knowledge-base-controller"
+                ],
+                "operationId": "enableScheduledSync",
+                "parameters": [
+                    {
+                        "name": "tenantId",
+                        "in": "path",
+                        "required": true,
+                        "schema": {
+                            "type": "string"
+                        }
+                    },
+                    {
+                        "name": "knowledgeBaseId",
+                        "in": "path",
+                        "required": true,
+                        "schema": {
+                            "type": "string"
+                        }
+                    }
+                ],
+                "requestBody": {
+                    "content": {
+                        "application/json": {
+                            "schema": {
+                                "$ref": "#/components/schemas/EnableScheduledSyncRequest"
+                            }
+                        }
+                    },
+                    "required": true
+                },
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "content": {
+                            "*/*": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/KnowledgeBaseResponse"
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        },
+        "/api/v1/tenants/{tenantId}/knowledge-bases/{knowledgeBaseId}/ingest/url": {
+            "post": {
+                "tags": [
+                    "knowledge-base-controller"
+                ],
+                "operationId": "ingestUrl",
+                "parameters": [
+                    {
+                        "name": "tenantId",
+                        "in": "path",
+                        "required": true,
+                        "schema": {
+                            "type": "string"
+                        }
+                    },
+                    {
+                        "name": "knowledgeBaseId",
+                        "in": "path",
+                        "required": true,
+                        "schema": {
+                            "type": "string"
+                        }
+                    }
+                ],
+                "requestBody": {
+                    "content": {
+                        "application/json": {
+                            "schema": {
+                                "$ref": "#/components/schemas/IngestUrlRequest"
+                            }
+                        }
+                    },
+                    "required": true
+                },
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "content": {
+                            "*/*": {
+                                "schema": {
+                                    "type": "array",
+                                    "items": {
+                                        "$ref": "#/components/schemas/KnowledgeBaseChunkResponse"
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        },
+        "/api/v1/tenants/{tenantId}/knowledge-bases/{knowledgeBaseId}/ingest/text": {
+            "post": {
+                "tags": [
+                    "knowledge-base-controller"
+                ],
+                "operationId": "ingestText",
+                "parameters": [
+                    {
+                        "name": "tenantId",
+                        "in": "path",
+                        "required": true,
+                        "schema": {
+                            "type": "string"
+                        }
+                    },
+                    {
+                        "name": "knowledgeBaseId",
+                        "in": "path",
+                        "required": true,
+                        "schema": {
+                            "type": "string"
+                        }
+                    }
+                ],
+                "requestBody": {
+                    "content": {
+                        "application/json": {
+                            "schema": {
+                                "$ref": "#/components/schemas/IngestTextRequest"
+                            }
+                        }
+                    },
+                    "required": true
+                },
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "content": {
+                            "*/*": {
+                                "schema": {
+                                    "type": "array",
+                                    "items": {
+                                        "$ref": "#/components/schemas/KnowledgeBaseChunkResponse"
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        },
         "/api/v1/tenants/{tenantId}/campaigns": {
+            "get": {
+                "tags": [
+                    "campaign-controller"
+                ],
+                "operationId": "list",
+                "parameters": [
+                    {
+                        "name": "tenantId",
+                        "in": "path",
+                        "required": true,
+                        "schema": {
+                            "type": "string"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "content": {
+                            "*/*": {
+                                "schema": {
+                                    "type": "array",
+                                    "items": {
+                                        "$ref": "#/components/schemas/CampaignResponse"
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+            },
             "post": {
                 "tags": [
                     "campaign-controller"
@@ -141,6 +672,573 @@
                 }
             }
         },
+        "/api/v1/tenants/{tenantId}/campaigns/{campaignId}/contacts": {
+            "post": {
+                "tags": [
+                    "campaign-controller"
+                ],
+                "operationId": "addContacts",
+                "parameters": [
+                    {
+                        "name": "tenantId",
+                        "in": "path",
+                        "required": true,
+                        "schema": {
+                            "type": "string"
+                        }
+                    },
+                    {
+                        "name": "campaignId",
+                        "in": "path",
+                        "required": true,
+                        "schema": {
+                            "type": "integer",
+                            "format": "int64"
+                        }
+                    }
+                ],
+                "requestBody": {
+                    "content": {
+                        "application/json": {
+                            "schema": {
+                                "$ref": "#/components/schemas/ContactTargetRequest"
+                            }
+                        }
+                    },
+                    "required": true
+                },
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "content": {
+                            "*/*": {
+                                "schema": {
+                                    "type": "object",
+                                    "additionalProperties": {
+                                        "type": "integer",
+                                        "format": "int32"
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        },
+        "/api/v1/tenants/{tenantId}/calls/{sessionId}/transfer": {
+            "post": {
+                "tags": [
+                    "live-call-controller"
+                ],
+                "operationId": "transfer",
+                "parameters": [
+                    {
+                        "name": "tenantId",
+                        "in": "path",
+                        "required": true,
+                        "schema": {
+                            "type": "string"
+                        }
+                    },
+                    {
+                        "name": "sessionId",
+                        "in": "path",
+                        "required": true,
+                        "schema": {
+                            "type": "string"
+                        }
+                    },
+                    {
+                        "name": "operator",
+                        "in": "query",
+                        "required": false,
+                        "schema": {
+                            "type": "string",
+                            "default": "operator"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "content": {
+                            "*/*": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/LiveCallView"
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        },
+        "/api/v1/tenants/{tenantId}/calls/{sessionId}/takeover": {
+            "post": {
+                "tags": [
+                    "live-call-controller"
+                ],
+                "operationId": "takeover",
+                "parameters": [
+                    {
+                        "name": "tenantId",
+                        "in": "path",
+                        "required": true,
+                        "schema": {
+                            "type": "string"
+                        }
+                    },
+                    {
+                        "name": "sessionId",
+                        "in": "path",
+                        "required": true,
+                        "schema": {
+                            "type": "string"
+                        }
+                    },
+                    {
+                        "name": "operator",
+                        "in": "query",
+                        "required": false,
+                        "schema": {
+                            "type": "string",
+                            "default": "operator"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "content": {
+                            "*/*": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/LiveCallView"
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        },
+        "/api/v1/tenants/{tenantId}/calls/{sessionId}/supervision/whisper": {
+            "post": {
+                "tags": [
+                    "transfer-operations-controller"
+                ],
+                "operationId": "whisper",
+                "parameters": [
+                    {
+                        "name": "tenantId",
+                        "in": "path",
+                        "required": true,
+                        "schema": {
+                            "type": "string"
+                        }
+                    },
+                    {
+                        "name": "sessionId",
+                        "in": "path",
+                        "required": true,
+                        "schema": {
+                            "type": "string"
+                        }
+                    }
+                ],
+                "requestBody": {
+                    "content": {
+                        "application/json": {
+                            "schema": {
+                                "$ref": "#/components/schemas/SupervisorRequest"
+                            }
+                        }
+                    },
+                    "required": true
+                },
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "content": {
+                            "*/*": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/SupervisorAction"
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        },
+        "/api/v1/tenants/{tenantId}/calls/{sessionId}/supervision/transfer": {
+            "post": {
+                "tags": [
+                    "transfer-operations-controller"
+                ],
+                "operationId": "transfer_1",
+                "parameters": [
+                    {
+                        "name": "tenantId",
+                        "in": "path",
+                        "required": true,
+                        "schema": {
+                            "type": "string"
+                        }
+                    },
+                    {
+                        "name": "sessionId",
+                        "in": "path",
+                        "required": true,
+                        "schema": {
+                            "type": "string"
+                        }
+                    }
+                ],
+                "requestBody": {
+                    "content": {
+                        "application/json": {
+                            "schema": {
+                                "$ref": "#/components/schemas/TransferRequest"
+                            }
+                        }
+                    },
+                    "required": true
+                },
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "content": {
+                            "*/*": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/TransferResponse"
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        },
+        "/api/v1/tenants/{tenantId}/calls/{sessionId}/supervision/coaching": {
+            "post": {
+                "tags": [
+                    "transfer-operations-controller"
+                ],
+                "operationId": "coaching",
+                "parameters": [
+                    {
+                        "name": "tenantId",
+                        "in": "path",
+                        "required": true,
+                        "schema": {
+                            "type": "string"
+                        }
+                    },
+                    {
+                        "name": "sessionId",
+                        "in": "path",
+                        "required": true,
+                        "schema": {
+                            "type": "string"
+                        }
+                    }
+                ],
+                "requestBody": {
+                    "content": {
+                        "application/json": {
+                            "schema": {
+                                "$ref": "#/components/schemas/SupervisorRequest"
+                            }
+                        }
+                    },
+                    "required": true
+                },
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "content": {
+                            "*/*": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/SupervisorAction"
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        },
+        "/api/v1/tenants/{tenantId}/calls/{sessionId}/summary/generate": {
+            "post": {
+                "tags": [
+                    "call-summary-note-controller"
+                ],
+                "operationId": "generate",
+                "parameters": [
+                    {
+                        "name": "tenantId",
+                        "in": "path",
+                        "required": true,
+                        "schema": {
+                            "type": "string"
+                        }
+                    },
+                    {
+                        "name": "sessionId",
+                        "in": "path",
+                        "required": true,
+                        "schema": {
+                            "type": "string"
+                        }
+                    },
+                    {
+                        "name": "author",
+                        "in": "query",
+                        "required": false,
+                        "schema": {
+                            "type": "string",
+                            "default": "holos"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "content": {
+                            "*/*": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/CallSummaryNote"
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        },
+        "/api/v1/tenants/{tenantId}/calls/{sessionId}/resume": {
+            "post": {
+                "tags": [
+                    "live-call-controller"
+                ],
+                "operationId": "resume",
+                "parameters": [
+                    {
+                        "name": "tenantId",
+                        "in": "path",
+                        "required": true,
+                        "schema": {
+                            "type": "string"
+                        }
+                    },
+                    {
+                        "name": "sessionId",
+                        "in": "path",
+                        "required": true,
+                        "schema": {
+                            "type": "string"
+                        }
+                    },
+                    {
+                        "name": "operator",
+                        "in": "query",
+                        "required": false,
+                        "schema": {
+                            "type": "string",
+                            "default": "operator"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "content": {
+                            "*/*": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/LiveCallView"
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        },
+        "/api/v1/tenants/{tenantId}/calls/{sessionId}/recordings": {
+            "get": {
+                "tags": [
+                    "call-recording-controller"
+                ],
+                "operationId": "list_1",
+                "parameters": [
+                    {
+                        "name": "tenantId",
+                        "in": "path",
+                        "required": true,
+                        "schema": {
+                            "type": "string"
+                        }
+                    },
+                    {
+                        "name": "sessionId",
+                        "in": "path",
+                        "required": true,
+                        "schema": {
+                            "type": "string"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "content": {
+                            "*/*": {
+                                "schema": {
+                                    "type": "array",
+                                    "items": {
+                                        "$ref": "#/components/schemas/CallRecordingMetadata"
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+            },
+            "post": {
+                "tags": [
+                    "call-recording-controller"
+                ],
+                "operationId": "ingest",
+                "parameters": [
+                    {
+                        "name": "tenantId",
+                        "in": "path",
+                        "required": true,
+                        "schema": {
+                            "type": "string"
+                        }
+                    },
+                    {
+                        "name": "sessionId",
+                        "in": "path",
+                        "required": true,
+                        "schema": {
+                            "type": "string"
+                        }
+                    }
+                ],
+                "requestBody": {
+                    "content": {
+                        "application/json": {
+                            "schema": {
+                                "$ref": "#/components/schemas/RecordingCallback"
+                            }
+                        }
+                    },
+                    "required": true
+                },
+                "responses": {
+                    "201": {
+                        "description": "Created",
+                        "content": {
+                            "*/*": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/CallRecordingMetadata"
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        },
+        "/api/v1/tenants/{tenantId}/calls/{sessionId}/notes": {
+            "post": {
+                "tags": [
+                    "call-summary-note-controller"
+                ],
+                "operationId": "addNote",
+                "parameters": [
+                    {
+                        "name": "tenantId",
+                        "in": "path",
+                        "required": true,
+                        "schema": {
+                            "type": "string"
+                        }
+                    },
+                    {
+                        "name": "sessionId",
+                        "in": "path",
+                        "required": true,
+                        "schema": {
+                            "type": "string"
+                        }
+                    }
+                ],
+                "requestBody": {
+                    "content": {
+                        "application/json": {
+                            "schema": {
+                                "$ref": "#/components/schemas/SummaryRequest"
+                            }
+                        }
+                    },
+                    "required": true
+                },
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "content": {
+                            "*/*": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/CallSummaryNote"
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        },
+        "/api/v1/tenants/{tenantId}/calls/{sessionId}/accept": {
+            "post": {
+                "tags": [
+                    "live-call-controller"
+                ],
+                "operationId": "accept",
+                "parameters": [
+                    {
+                        "name": "tenantId",
+                        "in": "path",
+                        "required": true,
+                        "schema": {
+                            "type": "string"
+                        }
+                    },
+                    {
+                        "name": "sessionId",
+                        "in": "path",
+                        "required": true,
+                        "schema": {
+                            "type": "string"
+                        }
+                    },
+                    {
+                        "name": "operator",
+                        "in": "query",
+                        "required": false,
+                        "schema": {
+                            "type": "string",
+                            "default": "operator"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "content": {
+                            "*/*": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/LiveCallView"
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        },
         "/api/v1/tenants/{tenantId}/agents": {
             "get": {
                 "tags": [
@@ -205,6 +1303,205 @@
                             "*/*": {
                                 "schema": {
                                     "$ref": "#/components/schemas/AgentDefinitionResponse"
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        },
+        "/api/v1/tenants/{tenantId}/agents/{agentId}/vibe/generations": {
+            "get": {
+                "tags": [
+                    "vibe-flow-studio-controller"
+                ],
+                "operationId": "list_2",
+                "parameters": [
+                    {
+                        "name": "tenantId",
+                        "in": "path",
+                        "required": true,
+                        "schema": {
+                            "type": "string"
+                        }
+                    },
+                    {
+                        "name": "agentId",
+                        "in": "path",
+                        "required": true,
+                        "schema": {
+                            "type": "string"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "content": {
+                            "*/*": {
+                                "schema": {
+                                    "type": "array",
+                                    "items": {
+                                        "$ref": "#/components/schemas/VibeFlowGenerationResponse"
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+            },
+            "post": {
+                "tags": [
+                    "vibe-flow-studio-controller"
+                ],
+                "operationId": "generate_1",
+                "parameters": [
+                    {
+                        "name": "tenantId",
+                        "in": "path",
+                        "required": true,
+                        "schema": {
+                            "type": "string"
+                        }
+                    },
+                    {
+                        "name": "agentId",
+                        "in": "path",
+                        "required": true,
+                        "schema": {
+                            "type": "string"
+                        }
+                    }
+                ],
+                "requestBody": {
+                    "content": {
+                        "application/json": {
+                            "schema": {
+                                "$ref": "#/components/schemas/VibeFlowGenerateRequest"
+                            }
+                        }
+                    },
+                    "required": true
+                },
+                "responses": {
+                    "201": {
+                        "description": "Created",
+                        "content": {
+                            "*/*": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/VibeFlowGenerationResponse"
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        },
+        "/api/v1/tenants/{tenantId}/agents/{agentId}/vibe/generations/{generationId}/reject": {
+            "post": {
+                "tags": [
+                    "vibe-flow-studio-controller"
+                ],
+                "operationId": "reject",
+                "parameters": [
+                    {
+                        "name": "tenantId",
+                        "in": "path",
+                        "required": true,
+                        "schema": {
+                            "type": "string"
+                        }
+                    },
+                    {
+                        "name": "agentId",
+                        "in": "path",
+                        "required": true,
+                        "schema": {
+                            "type": "string"
+                        }
+                    },
+                    {
+                        "name": "generationId",
+                        "in": "path",
+                        "required": true,
+                        "schema": {
+                            "type": "string"
+                        }
+                    }
+                ],
+                "requestBody": {
+                    "content": {
+                        "application/json": {
+                            "schema": {
+                                "$ref": "#/components/schemas/VibeFlowRejectRequest"
+                            }
+                        }
+                    },
+                    "required": true
+                },
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "content": {
+                            "*/*": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/VibeFlowGenerationResponse"
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        },
+        "/api/v1/tenants/{tenantId}/agents/{agentId}/vibe/generations/{generationId}/apply": {
+            "post": {
+                "tags": [
+                    "vibe-flow-studio-controller"
+                ],
+                "operationId": "apply",
+                "parameters": [
+                    {
+                        "name": "tenantId",
+                        "in": "path",
+                        "required": true,
+                        "schema": {
+                            "type": "string"
+                        }
+                    },
+                    {
+                        "name": "agentId",
+                        "in": "path",
+                        "required": true,
+                        "schema": {
+                            "type": "string"
+                        }
+                    },
+                    {
+                        "name": "generationId",
+                        "in": "path",
+                        "required": true,
+                        "schema": {
+                            "type": "string"
+                        }
+                    }
+                ],
+                "requestBody": {
+                    "content": {
+                        "application/json": {
+                            "schema": {
+                                "$ref": "#/components/schemas/VibeFlowApplyRequest"
+                            }
+                        }
+                    },
+                    "required": true
+                },
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "content": {
+                            "*/*": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/VibeFlowApplyResponse"
                                 }
                             }
                         }
@@ -299,6 +1596,264 @@
                 }
             }
         },
+        "/api/v1/tenants/{tenantId}/agents/{agentId}/versions/{versionId}/test-sessions": {
+            "post": {
+                "tags": [
+                    "flow-test-session-controller"
+                ],
+                "operationId": "start_1",
+                "parameters": [
+                    {
+                        "name": "tenantId",
+                        "in": "path",
+                        "required": true,
+                        "schema": {
+                            "type": "string"
+                        }
+                    },
+                    {
+                        "name": "agentId",
+                        "in": "path",
+                        "required": true,
+                        "schema": {
+                            "type": "string"
+                        }
+                    },
+                    {
+                        "name": "versionId",
+                        "in": "path",
+                        "required": true,
+                        "schema": {
+                            "type": "string"
+                        }
+                    }
+                ],
+                "responses": {
+                    "201": {
+                        "description": "Created",
+                        "content": {
+                            "*/*": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/FlowTestSessionResponse"
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        },
+        "/api/v1/tenants/{tenantId}/agents/{agentId}/versions/{versionId}/rollback": {
+            "post": {
+                "tags": [
+                    "agent-controller"
+                ],
+                "operationId": "rollback",
+                "parameters": [
+                    {
+                        "name": "tenantId",
+                        "in": "path",
+                        "required": true,
+                        "schema": {
+                            "type": "string"
+                        }
+                    },
+                    {
+                        "name": "agentId",
+                        "in": "path",
+                        "required": true,
+                        "schema": {
+                            "type": "string"
+                        }
+                    },
+                    {
+                        "name": "versionId",
+                        "in": "path",
+                        "required": true,
+                        "schema": {
+                            "type": "string"
+                        }
+                    }
+                ],
+                "requestBody": {
+                    "content": {
+                        "application/json": {
+                            "schema": {
+                                "$ref": "#/components/schemas/RollbackRequest"
+                            }
+                        }
+                    },
+                    "required": true
+                },
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "content": {
+                            "*/*": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/RollbackResponse"
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        },
+        "/api/v1/tenants/{tenantId}/agents/{agentId}/versions/{versionId}/reviews": {
+            "get": {
+                "tags": [
+                    "agent-controller"
+                ],
+                "operationId": "reviews",
+                "parameters": [
+                    {
+                        "name": "tenantId",
+                        "in": "path",
+                        "required": true,
+                        "schema": {
+                            "type": "string"
+                        }
+                    },
+                    {
+                        "name": "agentId",
+                        "in": "path",
+                        "required": true,
+                        "schema": {
+                            "type": "string"
+                        }
+                    },
+                    {
+                        "name": "versionId",
+                        "in": "path",
+                        "required": true,
+                        "schema": {
+                            "type": "string"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "content": {
+                            "*/*": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/ReviewStatusResponse"
+                                }
+                            }
+                        }
+                    }
+                }
+            },
+            "post": {
+                "tags": [
+                    "agent-controller"
+                ],
+                "operationId": "review",
+                "parameters": [
+                    {
+                        "name": "tenantId",
+                        "in": "path",
+                        "required": true,
+                        "schema": {
+                            "type": "string"
+                        }
+                    },
+                    {
+                        "name": "agentId",
+                        "in": "path",
+                        "required": true,
+                        "schema": {
+                            "type": "string"
+                        }
+                    },
+                    {
+                        "name": "versionId",
+                        "in": "path",
+                        "required": true,
+                        "schema": {
+                            "type": "string"
+                        }
+                    }
+                ],
+                "requestBody": {
+                    "content": {
+                        "application/json": {
+                            "schema": {
+                                "$ref": "#/components/schemas/ReviewRequest"
+                            }
+                        }
+                    },
+                    "required": true
+                },
+                "responses": {
+                    "201": {
+                        "description": "Created",
+                        "content": {
+                            "*/*": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/ReviewStatusResponse"
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        },
+        "/api/v1/tenants/{tenantId}/agents/{agentId}/versions/{versionId}/publish": {
+            "post": {
+                "tags": [
+                    "agent-controller"
+                ],
+                "operationId": "publish",
+                "parameters": [
+                    {
+                        "name": "tenantId",
+                        "in": "path",
+                        "required": true,
+                        "schema": {
+                            "type": "string"
+                        }
+                    },
+                    {
+                        "name": "agentId",
+                        "in": "path",
+                        "required": true,
+                        "schema": {
+                            "type": "string"
+                        }
+                    },
+                    {
+                        "name": "versionId",
+                        "in": "path",
+                        "required": true,
+                        "schema": {
+                            "type": "string"
+                        }
+                    }
+                ],
+                "requestBody": {
+                    "content": {
+                        "application/json": {
+                            "schema": {
+                                "$ref": "#/components/schemas/AgentVersionPublishRequest"
+                            }
+                        }
+                    },
+                    "required": true
+                },
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "content": {
+                            "*/*": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/AgentVersionResponse"
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        },
         "/api/v1/tenants/{tenantId}/agents/{agentId}/versions/{versionId}/promote": {
             "post": {
                 "tags": [
@@ -355,12 +1910,109 @@
                 }
             }
         },
+        "/api/v1/tenants/{tenantId}/knowledge-bases/{knowledgeBaseId}": {
+            "get": {
+                "tags": [
+                    "knowledge-base-controller"
+                ],
+                "operationId": "knowledgeBase",
+                "parameters": [
+                    {
+                        "name": "tenantId",
+                        "in": "path",
+                        "required": true,
+                        "schema": {
+                            "type": "string"
+                        }
+                    },
+                    {
+                        "name": "knowledgeBaseId",
+                        "in": "path",
+                        "required": true,
+                        "schema": {
+                            "type": "string"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "content": {
+                            "*/*": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/KnowledgeBaseResponse"
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        },
+        "/api/v1/tenants/{tenantId}/knowledge-bases/{knowledgeBaseId}/search": {
+            "get": {
+                "tags": [
+                    "knowledge-base-controller"
+                ],
+                "operationId": "search",
+                "parameters": [
+                    {
+                        "name": "tenantId",
+                        "in": "path",
+                        "required": true,
+                        "schema": {
+                            "type": "string"
+                        }
+                    },
+                    {
+                        "name": "knowledgeBaseId",
+                        "in": "path",
+                        "required": true,
+                        "schema": {
+                            "type": "string"
+                        }
+                    },
+                    {
+                        "name": "query",
+                        "in": "query",
+                        "required": true,
+                        "schema": {
+                            "type": "string"
+                        }
+                    },
+                    {
+                        "name": "topK",
+                        "in": "query",
+                        "required": false,
+                        "schema": {
+                            "type": "integer",
+                            "format": "int32",
+                            "default": 5
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "content": {
+                            "*/*": {
+                                "schema": {
+                                    "type": "array",
+                                    "items": {
+                                        "$ref": "#/components/schemas/KnowledgeBaseSearchResultResponse"
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        },
         "/api/v1/tenants/{tenantId}/campaigns/{campaignId}": {
             "get": {
                 "tags": [
                     "campaign-controller"
                 ],
-                "operationId": "get",
+                "operationId": "get_1",
                 "parameters": [
                     {
                         "name": "tenantId",
@@ -441,7 +2093,7 @@
                 "tags": [
                     "campaign-controller"
                 ],
-                "operationId": "summary",
+                "operationId": "summary_1",
                 "parameters": [
                     {
                         "name": "tenantId",
@@ -475,6 +2127,45 @@
                 }
             }
         },
+        "/api/v1/tenants/{tenantId}/campaigns/{campaignId}/progress": {
+            "get": {
+                "tags": [
+                    "campaign-controller"
+                ],
+                "operationId": "progress",
+                "parameters": [
+                    {
+                        "name": "tenantId",
+                        "in": "path",
+                        "required": true,
+                        "schema": {
+                            "type": "string"
+                        }
+                    },
+                    {
+                        "name": "campaignId",
+                        "in": "path",
+                        "required": true,
+                        "schema": {
+                            "type": "integer",
+                            "format": "int64"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "content": {
+                            "*/*": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/CampaignProgress"
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        },
         "/api/v1/tenants/{tenantId}/calls": {
             "get": {
                 "tags": [
@@ -500,6 +2191,62 @@
                                 "ACTIVE",
                                 "COMPLETED"
                             ]
+                        }
+                    },
+                    {
+                        "name": "intent",
+                        "in": "query",
+                        "required": false,
+                        "schema": {
+                            "type": "string",
+                            "enum": [
+                                "BALANCE_INQUIRY",
+                                "CARD_BLOCK",
+                                "LOAN_STATUS",
+                                "FRAUD_REPORT",
+                                "BRANCH_OR_ATM",
+                                "BILL_PAYMENT",
+                                "BILL_ENQUIRY",
+                                "OUTAGE_REPORT",
+                                "OUTAGE_STATUS",
+                                "METER_READING",
+                                "GENERAL_SUPPORT",
+                                "HUMAN_ESCALATION"
+                            ]
+                        }
+                    },
+                    {
+                        "name": "agentVersionId",
+                        "in": "query",
+                        "required": false,
+                        "schema": {
+                            "type": "string"
+                        }
+                    },
+                    {
+                        "name": "from",
+                        "in": "query",
+                        "required": false,
+                        "schema": {
+                            "type": "string",
+                            "format": "date-time"
+                        }
+                    },
+                    {
+                        "name": "to",
+                        "in": "query",
+                        "required": false,
+                        "schema": {
+                            "type": "string",
+                            "format": "date-time"
+                        }
+                    },
+                    {
+                        "name": "query",
+                        "in": "query",
+                        "required": false,
+                        "schema": {
+                            "type": "string"
                         }
                     },
                     {
@@ -651,6 +2398,47 @@
                 }
             }
         },
+        "/api/v1/tenants/{tenantId}/calls/{sessionId}/supervision/actions": {
+            "get": {
+                "tags": [
+                    "transfer-operations-controller"
+                ],
+                "operationId": "actions",
+                "parameters": [
+                    {
+                        "name": "tenantId",
+                        "in": "path",
+                        "required": true,
+                        "schema": {
+                            "type": "string"
+                        }
+                    },
+                    {
+                        "name": "sessionId",
+                        "in": "path",
+                        "required": true,
+                        "schema": {
+                            "type": "string"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "content": {
+                            "*/*": {
+                                "schema": {
+                                    "type": "array",
+                                    "items": {
+                                        "$ref": "#/components/schemas/SupervisorAction"
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        },
         "/api/v1/tenants/{tenantId}/calls/{sessionId}/live": {
             "get": {
                 "tags": [
@@ -682,6 +2470,168 @@
                             "*/*": {
                                 "schema": {
                                     "$ref": "#/components/schemas/LiveCallView"
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        },
+        "/api/v1/tenants/{tenantId}/calls/stream": {
+            "get": {
+                "tags": [
+                    "live-call-controller"
+                ],
+                "operationId": "stream",
+                "parameters": [
+                    {
+                        "name": "tenantId",
+                        "in": "path",
+                        "required": true,
+                        "schema": {
+                            "type": "string"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "content": {
+                            "text/event-stream": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/SseEmitter"
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        },
+        "/api/v1/tenants/{tenantId}/calls/live": {
+            "get": {
+                "tags": [
+                    "live-call-controller"
+                ],
+                "operationId": "liveCalls",
+                "parameters": [
+                    {
+                        "name": "tenantId",
+                        "in": "path",
+                        "required": true,
+                        "schema": {
+                            "type": "string"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "content": {
+                            "*/*": {
+                                "schema": {
+                                    "type": "array",
+                                    "items": {
+                                        "$ref": "#/components/schemas/LiveCallView"
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        },
+        "/api/v1/tenants/{tenantId}/calls/export": {
+            "get": {
+                "tags": [
+                    "call-history-controller"
+                ],
+                "operationId": "export",
+                "parameters": [
+                    {
+                        "name": "tenantId",
+                        "in": "path",
+                        "required": true,
+                        "schema": {
+                            "type": "string"
+                        }
+                    },
+                    {
+                        "name": "status",
+                        "in": "query",
+                        "required": false,
+                        "schema": {
+                            "type": "string",
+                            "enum": [
+                                "ACTIVE",
+                                "COMPLETED"
+                            ]
+                        }
+                    },
+                    {
+                        "name": "intent",
+                        "in": "query",
+                        "required": false,
+                        "schema": {
+                            "type": "string",
+                            "enum": [
+                                "BALANCE_INQUIRY",
+                                "CARD_BLOCK",
+                                "LOAN_STATUS",
+                                "FRAUD_REPORT",
+                                "BRANCH_OR_ATM",
+                                "BILL_PAYMENT",
+                                "BILL_ENQUIRY",
+                                "OUTAGE_REPORT",
+                                "OUTAGE_STATUS",
+                                "METER_READING",
+                                "GENERAL_SUPPORT",
+                                "HUMAN_ESCALATION"
+                            ]
+                        }
+                    },
+                    {
+                        "name": "agentVersionId",
+                        "in": "query",
+                        "required": false,
+                        "schema": {
+                            "type": "string"
+                        }
+                    },
+                    {
+                        "name": "from",
+                        "in": "query",
+                        "required": false,
+                        "schema": {
+                            "type": "string",
+                            "format": "date-time"
+                        }
+                    },
+                    {
+                        "name": "to",
+                        "in": "query",
+                        "required": false,
+                        "schema": {
+                            "type": "string",
+                            "format": "date-time"
+                        }
+                    },
+                    {
+                        "name": "query",
+                        "in": "query",
+                        "required": false,
+                        "schema": {
+                            "type": "string"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "content": {
+                            "text/csv": {
+                                "schema": {
+                                    "type": "string",
+                                    "format": "byte"
                                 }
                             }
                         }
@@ -727,12 +2677,12 @@
                 }
             }
         },
-        "/api/v1/tenants/{tenantId}/agents/{agentId}/versions/{versionId}": {
+        "/api/v1/tenants/{tenantId}/agents/{agentId}/vibe/generations/{generationId}": {
             "get": {
                 "tags": [
-                    "agent-controller"
+                    "vibe-flow-studio-controller"
                 ],
-                "operationId": "version",
+                "operationId": "get_2",
                 "parameters": [
                     {
                         "name": "tenantId",
@@ -751,7 +2701,7 @@
                         }
                     },
                     {
-                        "name": "versionId",
+                        "name": "generationId",
                         "in": "path",
                         "required": true,
                         "schema": {
@@ -765,7 +2715,86 @@
                         "content": {
                             "*/*": {
                                 "schema": {
-                                    "$ref": "#/components/schemas/AgentVersionResponse"
+                                    "$ref": "#/components/schemas/VibeFlowGenerationResponse"
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        },
+        "/api/v1/tenants/{tenantId}/agents/{agentId}/tools": {
+            "get": {
+                "tags": [
+                    "agent-tool-controller"
+                ],
+                "operationId": "list_3",
+                "parameters": [
+                    {
+                        "name": "tenantId",
+                        "in": "path",
+                        "required": true,
+                        "schema": {
+                            "type": "string"
+                        }
+                    },
+                    {
+                        "name": "agentId",
+                        "in": "path",
+                        "required": true,
+                        "schema": {
+                            "type": "string"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "content": {
+                            "*/*": {
+                                "schema": {
+                                    "type": "array",
+                                    "items": {
+                                        "$ref": "#/components/schemas/AgentToolResponse"
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        },
+        "/api/v1/tenants/{tenantId}/agents/{agentId}/release-history": {
+            "get": {
+                "tags": [
+                    "agent-controller"
+                ],
+                "operationId": "releaseHistory",
+                "parameters": [
+                    {
+                        "name": "tenantId",
+                        "in": "path",
+                        "required": true,
+                        "schema": {
+                            "type": "string"
+                        }
+                    },
+                    {
+                        "name": "agentId",
+                        "in": "path",
+                        "required": true,
+                        "schema": {
+                            "type": "string"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "content": {
+                            "*/*": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/ReleaseHistoryResponse"
                                 }
                             }
                         }
@@ -776,6 +2805,550 @@
     },
     "components": {
         "schemas": {
+            "SummaryRequest": {
+                "type": "object",
+                "properties": {
+                    "summary": {
+                        "type": "string"
+                    },
+                    "outcome": {
+                        "type": "string"
+                    },
+                    "intent": {
+                        "type": "string"
+                    },
+                    "noteText": {
+                        "type": "string"
+                    },
+                    "author": {
+                        "type": "string"
+                    }
+                }
+            },
+            "CallSummaryNote": {
+                "type": "object",
+                "properties": {
+                    "noteId": {
+                        "type": "string"
+                    },
+                    "tenantId": {
+                        "type": "string"
+                    },
+                    "sessionId": {
+                        "type": "string"
+                    },
+                    "source": {
+                        "type": "string",
+                        "enum": [
+                            "AI",
+                            "OPERATOR"
+                        ]
+                    },
+                    "summary": {
+                        "type": "string"
+                    },
+                    "outcome": {
+                        "type": "string"
+                    },
+                    "intent": {
+                        "type": "string"
+                    },
+                    "noteText": {
+                        "type": "string"
+                    },
+                    "author": {
+                        "type": "string"
+                    },
+                    "createdAt": {
+                        "type": "string",
+                        "format": "date-time"
+                    },
+                    "updatedAt": {
+                        "type": "string",
+                        "format": "date-time"
+                    }
+                }
+            },
+            "MetadataRequest": {
+                "type": "object",
+                "properties": {
+                    "userId": {
+                        "type": "string"
+                    },
+                    "customerId": {
+                        "type": "string"
+                    },
+                    "channel": {
+                        "type": "string"
+                    },
+                    "provider": {
+                        "type": "string"
+                    },
+                    "metadata": {
+                        "type": "object",
+                        "additionalProperties": {
+                            "type": "string"
+                        }
+                    }
+                }
+            },
+            "MetadataResponse": {
+                "type": "object",
+                "properties": {
+                    "tenantId": {
+                        "type": "string"
+                    },
+                    "sessionId": {
+                        "type": "string"
+                    },
+                    "userId": {
+                        "type": "string"
+                    },
+                    "customerId": {
+                        "type": "string"
+                    },
+                    "channel": {
+                        "type": "string"
+                    },
+                    "provider": {
+                        "type": "string"
+                    },
+                    "metadata": {
+                        "type": "object",
+                        "additionalProperties": {
+                            "type": "string"
+                        }
+                    },
+                    "createdAt": {
+                        "type": "string",
+                        "format": "date-time"
+                    },
+                    "updatedAt": {
+                        "type": "string",
+                        "format": "date-time"
+                    }
+                }
+            },
+            "AgentVersionUpdateRequest": {
+                "type": "object",
+                "properties": {
+                    "promptText": {
+                        "type": "string"
+                    },
+                    "graph": {
+                        "$ref": "#/components/schemas/FlowGraph"
+                    },
+                    "voiceId": {
+                        "type": "string"
+                    },
+                    "languageCode": {
+                        "type": "string"
+                    },
+                    "llmModel": {
+                        "type": "string"
+                    },
+                    "welcomeMessage": {
+                        "type": "string"
+                    },
+                    "whoSpeaksFirst": {
+                        "type": "string",
+                        "enum": [
+                            "AGENT",
+                            "CALLER"
+                        ]
+                    },
+                    "pauseBeforeSpeakingMs": {
+                        "type": "integer",
+                        "format": "int32"
+                    },
+                    "interruptionSensitivity": {
+                        "type": "integer",
+                        "format": "int32"
+                    },
+                    "reminderIntervalSeconds": {
+                        "type": "integer",
+                        "format": "int32"
+                    },
+                    "reminderCount": {
+                        "type": "integer",
+                        "format": "int32"
+                    },
+                    "voicemailDetectionEnabled": {
+                        "type": "boolean"
+                    },
+                    "ivrHangupEnabled": {
+                        "type": "boolean"
+                    },
+                    "dataRetentionPolicy": {
+                        "type": "string",
+                        "enum": [
+                            "KEEP_FOREVER",
+                            "DAYS_30",
+                            "DAYS_90",
+                            "DAYS_365"
+                        ]
+                    },
+                    "piiHandling": {
+                        "type": "string",
+                        "enum": [
+                            "EVERYTHING",
+                            "EVERYTHING_EXCEPT_PII",
+                            "BASIC_ATTRIBUTES_ONLY"
+                        ]
+                    },
+                    "dynamicVariables": {
+                        "type": "object",
+                        "additionalProperties": {
+                            "type": "string"
+                        }
+                    },
+                    "toolBindings": {
+                        "type": "array",
+                        "items": {
+                            "type": "string"
+                        }
+                    }
+                }
+            },
+            "FlowEdge": {
+                "type": "object",
+                "properties": {
+                    "from": {
+                        "type": "string"
+                    },
+                    "to": {
+                        "type": "string"
+                    },
+                    "when": {
+                        "type": "string",
+                        "enum": [
+                            "NEEDS_INPUT",
+                            "NEEDS_VERIFICATION",
+                            "NEEDS_CONFIRMATION",
+                            "COMPLETED",
+                            "HANDED_OFF",
+                            "REJECTED"
+                        ]
+                    }
+                }
+            },
+            "FlowGraph": {
+                "type": "object",
+                "properties": {
+                    "nodes": {
+                        "type": "array",
+                        "items": {
+                            "$ref": "#/components/schemas/FlowNode"
+                        }
+                    },
+                    "edges": {
+                        "type": "array",
+                        "items": {
+                            "$ref": "#/components/schemas/FlowEdge"
+                        }
+                    },
+                    "contractVersion": {
+                        "type": "integer",
+                        "format": "int32"
+                    }
+                }
+            },
+            "FlowNode": {
+                "type": "object",
+                "properties": {
+                    "id": {
+                        "type": "string"
+                    },
+                    "phase": {
+                        "type": "string",
+                        "enum": [
+                            "INTAKE",
+                            "IDENTITY",
+                            "VALIDATION",
+                            "LOOKUP",
+                            "CONFIRMATION",
+                            "ACTION",
+                            "RESULT",
+                            "AUDIT",
+                            "HANDOFF"
+                        ]
+                    },
+                    "workflowKey": {
+                        "type": "string"
+                    },
+                    "toolName": {
+                        "type": "string"
+                    },
+                    "x": {
+                        "type": "number",
+                        "format": "double"
+                    },
+                    "y": {
+                        "type": "number",
+                        "format": "double"
+                    },
+                    "label": {
+                        "type": "string"
+                    },
+                    "successMessage": {
+                        "type": "string"
+                    },
+                    "failureMessage": {
+                        "type": "string"
+                    },
+                    "toolNode": {
+                        "type": "boolean",
+                        "readOnly": true
+                    }
+                }
+            },
+            "AgentVersionResponse": {
+                "type": "object",
+                "properties": {
+                    "versionId": {
+                        "type": "string"
+                    },
+                    "agentId": {
+                        "type": "string"
+                    },
+                    "versionNumber": {
+                        "type": "integer",
+                        "format": "int32"
+                    },
+                    "status": {
+                        "type": "string",
+                        "enum": [
+                            "DRAFT",
+                            "STAGING",
+                            "PRODUCTION",
+                            "ARCHIVED"
+                        ]
+                    },
+                    "agentType": {
+                        "type": "string",
+                        "enum": [
+                            "SINGLE_PROMPT",
+                            "CONVERSATION_FLOW"
+                        ]
+                    },
+                    "promptText": {
+                        "type": "string"
+                    },
+                    "graph": {
+                        "$ref": "#/components/schemas/FlowGraph"
+                    },
+                    "voiceId": {
+                        "type": "string"
+                    },
+                    "languageCode": {
+                        "type": "string"
+                    },
+                    "llmModel": {
+                        "type": "string"
+                    },
+                    "welcomeMessage": {
+                        "type": "string"
+                    },
+                    "whoSpeaksFirst": {
+                        "type": "string",
+                        "enum": [
+                            "AGENT",
+                            "CALLER"
+                        ]
+                    },
+                    "pauseBeforeSpeakingMs": {
+                        "type": "integer",
+                        "format": "int32"
+                    },
+                    "interruptionSensitivity": {
+                        "type": "integer",
+                        "format": "int32"
+                    },
+                    "reminderIntervalSeconds": {
+                        "type": "integer",
+                        "format": "int32"
+                    },
+                    "reminderCount": {
+                        "type": "integer",
+                        "format": "int32"
+                    },
+                    "voicemailDetectionEnabled": {
+                        "type": "boolean"
+                    },
+                    "ivrHangupEnabled": {
+                        "type": "boolean"
+                    },
+                    "dataRetentionPolicy": {
+                        "type": "string",
+                        "enum": [
+                            "KEEP_FOREVER",
+                            "DAYS_30",
+                            "DAYS_90",
+                            "DAYS_365"
+                        ]
+                    },
+                    "piiHandling": {
+                        "type": "string",
+                        "enum": [
+                            "EVERYTHING",
+                            "EVERYTHING_EXCEPT_PII",
+                            "BASIC_ATTRIBUTES_ONLY"
+                        ]
+                    },
+                    "dynamicVariables": {
+                        "type": "object",
+                        "additionalProperties": {
+                            "type": "string"
+                        }
+                    },
+                    "toolBindings": {
+                        "type": "array",
+                        "items": {
+                            "type": "string"
+                        }
+                    },
+                    "createdAt": {
+                        "type": "string",
+                        "format": "date-time"
+                    },
+                    "promotedAt": {
+                        "type": "string",
+                        "format": "date-time"
+                    },
+                    "promotedBy": {
+                        "type": "string"
+                    },
+                    "revision": {
+                        "type": "integer",
+                        "format": "int64"
+                    }
+                }
+            },
+            "KnowledgeBaseCreateRequest": {
+                "required": [
+                    "name",
+                    "sourceType"
+                ],
+                "type": "object",
+                "properties": {
+                    "name": {
+                        "maxLength": 200,
+                        "minLength": 0,
+                        "type": "string"
+                    },
+                    "sourceType": {
+                        "type": "string",
+                        "enum": [
+                            "URL",
+                            "SITE_CRAWL",
+                            "PDF",
+                            "DOCX",
+                            "TEXT"
+                        ]
+                    }
+                }
+            },
+            "KnowledgeBaseResponse": {
+                "type": "object",
+                "properties": {
+                    "knowledgeBaseId": {
+                        "type": "string"
+                    },
+                    "tenantId": {
+                        "type": "string"
+                    },
+                    "name": {
+                        "type": "string"
+                    },
+                    "sourceType": {
+                        "type": "string",
+                        "enum": [
+                            "URL",
+                            "SITE_CRAWL",
+                            "PDF",
+                            "DOCX",
+                            "TEXT"
+                        ]
+                    },
+                    "syncSchedule": {
+                        "type": "string"
+                    },
+                    "sourceRef": {
+                        "type": "string"
+                    },
+                    "lastSyncedAt": {
+                        "type": "string",
+                        "format": "date-time"
+                    },
+                    "createdAt": {
+                        "type": "string",
+                        "format": "date-time"
+                    }
+                }
+            },
+            "EnableScheduledSyncRequest": {
+                "required": [
+                    "cronSchedule"
+                ],
+                "type": "object",
+                "properties": {
+                    "cronSchedule": {
+                        "minLength": 1,
+                        "type": "string"
+                    }
+                }
+            },
+            "IngestUrlRequest": {
+                "required": [
+                    "url"
+                ],
+                "type": "object",
+                "properties": {
+                    "url": {
+                        "maxLength": 500,
+                        "minLength": 0,
+                        "type": "string"
+                    }
+                }
+            },
+            "KnowledgeBaseChunkResponse": {
+                "type": "object",
+                "properties": {
+                    "chunkId": {
+                        "type": "string"
+                    },
+                    "knowledgeBaseId": {
+                        "type": "string"
+                    },
+                    "content": {
+                        "type": "string"
+                    },
+                    "sourceRef": {
+                        "type": "string"
+                    },
+                    "createdAt": {
+                        "type": "string",
+                        "format": "date-time"
+                    }
+                }
+            },
+            "IngestTextRequest": {
+                "required": [
+                    "text"
+                ],
+                "type": "object",
+                "properties": {
+                    "text": {
+                        "minLength": 1,
+                        "type": "string"
+                    },
+                    "sourceRef": {
+                        "maxLength": 500,
+                        "minLength": 0,
+                        "type": "string"
+                    }
+                }
+            },
             "CreateCampaignRequest": {
                 "type": "object",
                 "properties": {
@@ -823,6 +3396,305 @@
                     }
                 }
             },
+            "ContactTargetRequest": {
+                "type": "object",
+                "properties": {
+                    "contactIds": {
+                        "type": "array",
+                        "items": {
+                            "type": "string"
+                        }
+                    }
+                }
+            },
+            "LiveCallView": {
+                "type": "object",
+                "properties": {
+                    "sessionId": {
+                        "type": "string"
+                    },
+                    "tenantId": {
+                        "type": "string"
+                    },
+                    "currentIntent": {
+                        "type": "string",
+                        "enum": [
+                            "BALANCE_INQUIRY",
+                            "CARD_BLOCK",
+                            "LOAN_STATUS",
+                            "FRAUD_REPORT",
+                            "BRANCH_OR_ATM",
+                            "BILL_PAYMENT",
+                            "BILL_ENQUIRY",
+                            "OUTAGE_REPORT",
+                            "OUTAGE_STATUS",
+                            "METER_READING",
+                            "GENERAL_SUPPORT",
+                            "HUMAN_ESCALATION"
+                        ]
+                    },
+                    "sentiment": {
+                        "type": "string",
+                        "enum": [
+                            "NEUTRAL",
+                            "FRUSTRATED",
+                            "DISTRESSED"
+                        ]
+                    },
+                    "escalationRequired": {
+                        "type": "boolean"
+                    },
+                    "escalationReason": {
+                        "type": "string",
+                        "enum": [
+                            "CUSTOMER_REQUESTED_AGENT",
+                            "HIGH_RISK_FINANCIAL_ACTION",
+                            "VERIFICATION_FAILED",
+                            "FRAUD_OR_DISPUTE",
+                            "POLICY_BLOCKED",
+                            "LOW_CONFIDENCE",
+                            "SAFETY_HAZARD"
+                        ]
+                    },
+                    "flaggedForReview": {
+                        "type": "boolean"
+                    },
+                    "flagReason": {
+                        "type": "string",
+                        "enum": [
+                            "SENTIMENT_THRESHOLD_REACHED"
+                        ]
+                    },
+                    "verification": {
+                        "type": "string",
+                        "enum": [
+                            "ANONYMOUS",
+                            "PHONE_MATCHED",
+                            "VERIFIED",
+                            "FAILED"
+                        ]
+                    },
+                    "transcript": {
+                        "type": "array",
+                        "items": {
+                            "type": "string"
+                        }
+                    },
+                    "startedAt": {
+                        "type": "string",
+                        "format": "date-time"
+                    },
+                    "confidence": {
+                        "type": "number",
+                        "format": "double"
+                    },
+                    "operatorState": {
+                        "type": "string",
+                        "enum": [
+                            "AI",
+                            "TAKEOVER_REQUESTED",
+                            "HUMAN",
+                            "TRANSFER_REQUESTED"
+                        ]
+                    },
+                    "takeoverRequested": {
+                        "type": "boolean"
+                    },
+                    "operatorUser": {
+                        "type": "string"
+                    },
+                    "toolCalls": {
+                        "type": "array",
+                        "items": {
+                            "$ref": "#/components/schemas/LiveToolCall"
+                        }
+                    }
+                }
+            },
+            "LiveToolCall": {
+                "type": "object",
+                "properties": {
+                    "toolCallId": {
+                        "type": "string"
+                    },
+                    "toolName": {
+                        "type": "string"
+                    },
+                    "referenceId": {
+                        "type": "string"
+                    },
+                    "status": {
+                        "type": "string"
+                    },
+                    "startedAt": {
+                        "type": "string",
+                        "format": "date-time"
+                    },
+                    "completedAt": {
+                        "type": "string",
+                        "format": "date-time"
+                    }
+                }
+            },
+            "SupervisorRequest": {
+                "type": "object",
+                "properties": {
+                    "operatorUser": {
+                        "type": "string"
+                    },
+                    "targetUser": {
+                        "type": "string"
+                    },
+                    "message": {
+                        "type": "string"
+                    }
+                }
+            },
+            "SupervisorAction": {
+                "type": "object",
+                "properties": {
+                    "actionId": {
+                        "type": "string"
+                    },
+                    "tenantId": {
+                        "type": "string"
+                    },
+                    "sessionId": {
+                        "type": "string"
+                    },
+                    "actionType": {
+                        "type": "string",
+                        "enum": [
+                            "BLIND_TRANSFER",
+                            "ASSISTED_TRANSFER",
+                            "WHISPER",
+                            "COACHING"
+                        ]
+                    },
+                    "operatorUser": {
+                        "type": "string"
+                    },
+                    "targetUser": {
+                        "type": "string"
+                    },
+                    "message": {
+                        "type": "string"
+                    },
+                    "provider": {
+                        "type": "string"
+                    },
+                    "status": {
+                        "type": "string"
+                    },
+                    "createdAt": {
+                        "type": "string",
+                        "format": "date-time"
+                    }
+                }
+            },
+            "TransferRequest": {
+                "type": "object",
+                "properties": {
+                    "mode": {
+                        "type": "string",
+                        "enum": [
+                            "BLIND",
+                            "ASSISTED"
+                        ]
+                    },
+                    "channel": {
+                        "type": "string",
+                        "enum": [
+                            "PSTN",
+                            "SIP",
+                            "CCAAS",
+                            "CALLBACK_QUEUE"
+                        ]
+                    },
+                    "destination": {
+                        "type": "string"
+                    },
+                    "operatorUser": {
+                        "type": "string"
+                    }
+                }
+            },
+            "TransferResponse": {
+                "type": "object",
+                "properties": {
+                    "accepted": {
+                        "type": "boolean"
+                    },
+                    "providerReference": {
+                        "type": "string"
+                    },
+                    "message": {
+                        "type": "string"
+                    },
+                    "auditActionId": {
+                        "type": "string"
+                    }
+                }
+            },
+            "RecordingCallback": {
+                "type": "object",
+                "properties": {
+                    "provider": {
+                        "type": "string"
+                    },
+                    "providerRecordingId": {
+                        "type": "string"
+                    },
+                    "storageUri": {
+                        "type": "string"
+                    },
+                    "durationSeconds": {
+                        "type": "integer",
+                        "format": "int64"
+                    },
+                    "consentCaptured": {
+                        "type": "boolean"
+                    }
+                }
+            },
+            "CallRecordingMetadata": {
+                "type": "object",
+                "properties": {
+                    "id": {
+                        "type": "integer",
+                        "format": "int64"
+                    },
+                    "sessionId": {
+                        "type": "string"
+                    },
+                    "tenantId": {
+                        "type": "string"
+                    },
+                    "provider": {
+                        "type": "string"
+                    },
+                    "providerRecordingId": {
+                        "type": "string"
+                    },
+                    "storageUri": {
+                        "type": "string"
+                    },
+                    "durationSeconds": {
+                        "type": "integer",
+                        "format": "int64"
+                    },
+                    "consentCaptured": {
+                        "type": "boolean"
+                    },
+                    "encryptedStorage": {
+                        "type": "boolean"
+                    },
+                    "createdAt": {
+                        "type": "string",
+                        "format": "date-time"
+                    }
+                }
+            },
             "AgentDefinitionCreateRequest": {
                 "required": [
                     "industry",
@@ -863,6 +3735,159 @@
                     }
                 }
             },
+            "VibeFlowGenerateRequest": {
+                "required": [
+                    "objective"
+                ],
+                "type": "object",
+                "properties": {
+                    "objective": {
+                        "maxLength": 4000,
+                        "minLength": 0,
+                        "type": "string"
+                    },
+                    "context": {
+                        "maxLength": 4000,
+                        "minLength": 0,
+                        "type": "string"
+                    },
+                    "baseVersionId": {
+                        "maxLength": 80,
+                        "minLength": 0,
+                        "type": "string"
+                    },
+                    "toolBindings": {
+                        "maxItems": 20,
+                        "minItems": 0,
+                        "type": "array",
+                        "items": {
+                            "maxLength": 120,
+                            "minLength": 0,
+                            "type": "string"
+                        }
+                    },
+                    "requestedBy": {
+                        "maxLength": 120,
+                        "minLength": 0,
+                        "type": "string"
+                    }
+                }
+            },
+            "VibeFlowGenerationResponse": {
+                "type": "object",
+                "properties": {
+                    "generationId": {
+                        "type": "string"
+                    },
+                    "agentId": {
+                        "type": "string"
+                    },
+                    "baseVersionId": {
+                        "type": "string"
+                    },
+                    "objective": {
+                        "type": "string"
+                    },
+                    "context": {
+                        "type": "string"
+                    },
+                    "title": {
+                        "type": "string"
+                    },
+                    "summary": {
+                        "type": "string"
+                    },
+                    "graph": {
+                        "$ref": "#/components/schemas/FlowGraph"
+                    },
+                    "toolBindings": {
+                        "type": "array",
+                        "items": {
+                            "type": "string"
+                        }
+                    },
+                    "safetyNotes": {
+                        "type": "array",
+                        "items": {
+                            "type": "string"
+                        }
+                    },
+                    "provider": {
+                        "type": "string"
+                    },
+                    "status": {
+                        "type": "string",
+                        "enum": [
+                            "VALIDATED",
+                            "APPLIED",
+                            "REJECTED"
+                        ]
+                    },
+                    "createdBy": {
+                        "type": "string"
+                    },
+                    "createdAt": {
+                        "type": "string",
+                        "format": "date-time"
+                    },
+                    "appliedBy": {
+                        "type": "string"
+                    },
+                    "appliedVersionId": {
+                        "type": "string"
+                    },
+                    "appliedAt": {
+                        "type": "string",
+                        "format": "date-time"
+                    },
+                    "rejectedBy": {
+                        "type": "string"
+                    },
+                    "rejectionReason": {
+                        "type": "string"
+                    },
+                    "rejectedAt": {
+                        "type": "string",
+                        "format": "date-time"
+                    }
+                }
+            },
+            "VibeFlowRejectRequest": {
+                "type": "object",
+                "properties": {
+                    "rejectedBy": {
+                        "maxLength": 120,
+                        "minLength": 0,
+                        "type": "string"
+                    },
+                    "reason": {
+                        "maxLength": 1000,
+                        "minLength": 0,
+                        "type": "string"
+                    }
+                }
+            },
+            "VibeFlowApplyRequest": {
+                "type": "object",
+                "properties": {
+                    "appliedBy": {
+                        "maxLength": 120,
+                        "minLength": 0,
+                        "type": "string"
+                    }
+                }
+            },
+            "VibeFlowApplyResponse": {
+                "type": "object",
+                "properties": {
+                    "generation": {
+                        "$ref": "#/components/schemas/VibeFlowGenerationResponse"
+                    },
+                    "version": {
+                        "$ref": "#/components/schemas/AgentVersionResponse"
+                    }
+                }
+            },
             "AgentVersionCreateRequest": {
                 "required": [
                     "agentType"
@@ -881,106 +3906,186 @@
                     },
                     "graph": {
                         "$ref": "#/components/schemas/FlowGraph"
-                    }
-                }
-            },
-            "FlowEdge": {
-                "type": "object",
-                "properties": {
-                    "from": {
+                    },
+                    "voiceId": {
                         "type": "string"
                     },
-                    "to": {
-                        "type": "string"
-                    }
-                }
-            },
-            "FlowGraph": {
-                "type": "object",
-                "properties": {
-                    "nodes": {
-                        "type": "array",
-                        "items": {
-                            "$ref": "#/components/schemas/FlowNode"
-                        }
-                    },
-                    "edges": {
-                        "type": "array",
-                        "items": {
-                            "$ref": "#/components/schemas/FlowEdge"
-                        }
-                    }
-                }
-            },
-            "FlowNode": {
-                "type": "object",
-                "properties": {
-                    "id": {
+                    "languageCode": {
                         "type": "string"
                     },
-                    "phase": {
+                    "llmModel": {
+                        "type": "string"
+                    },
+                    "welcomeMessage": {
+                        "type": "string"
+                    },
+                    "whoSpeaksFirst": {
                         "type": "string",
                         "enum": [
-                            "INTAKE",
-                            "IDENTITY",
-                            "VALIDATION",
-                            "LOOKUP",
-                            "CONFIRMATION",
-                            "ACTION",
-                            "RESULT",
-                            "AUDIT",
-                            "HANDOFF"
+                            "AGENT",
+                            "CALLER"
                         ]
                     },
-                    "workflowKey": {
-                        "type": "string"
-                    }
-                }
-            },
-            "AgentVersionResponse": {
-                "type": "object",
-                "properties": {
-                    "versionId": {
-                        "type": "string"
-                    },
-                    "agentId": {
-                        "type": "string"
-                    },
-                    "versionNumber": {
+                    "pauseBeforeSpeakingMs": {
                         "type": "integer",
                         "format": "int32"
                     },
-                    "status": {
+                    "interruptionSensitivity": {
+                        "type": "integer",
+                        "format": "int32"
+                    },
+                    "reminderIntervalSeconds": {
+                        "type": "integer",
+                        "format": "int32"
+                    },
+                    "reminderCount": {
+                        "type": "integer",
+                        "format": "int32"
+                    },
+                    "voicemailDetectionEnabled": {
+                        "type": "boolean"
+                    },
+                    "ivrHangupEnabled": {
+                        "type": "boolean"
+                    },
+                    "dataRetentionPolicy": {
                         "type": "string",
                         "enum": [
-                            "DRAFT",
-                            "STAGING",
-                            "PRODUCTION",
-                            "ARCHIVED"
+                            "KEEP_FOREVER",
+                            "DAYS_30",
+                            "DAYS_90",
+                            "DAYS_365"
                         ]
                     },
-                    "agentType": {
+                    "piiHandling": {
                         "type": "string",
                         "enum": [
-                            "SINGLE_PROMPT",
-                            "CONVERSATION_FLOW"
+                            "EVERYTHING",
+                            "EVERYTHING_EXCEPT_PII",
+                            "BASIC_ATTRIBUTES_ONLY"
                         ]
                     },
-                    "promptText": {
+                    "dynamicVariables": {
+                        "type": "object",
+                        "additionalProperties": {
+                            "type": "string"
+                        }
+                    },
+                    "toolBindings": {
+                        "type": "array",
+                        "items": {
+                            "type": "string"
+                        }
+                    }
+                }
+            },
+            "FlowTestSessionResponse": {
+                "type": "object",
+                "properties": {
+                    "testSessionId": {
+                        "type": "string"
+                    }
+                }
+            },
+            "RollbackRequest": {
+                "type": "object",
+                "properties": {
+                    "reason": {
+                        "type": "string"
+                    }
+                }
+            },
+            "RollbackResponse": {
+                "type": "object",
+                "properties": {
+                    "restored": {
+                        "$ref": "#/components/schemas/AgentVersionResponse"
+                    },
+                    "retiredVersionIds": {
+                        "type": "array",
+                        "items": {
+                            "type": "string"
+                        }
+                    }
+                }
+            },
+            "ReviewRequest": {
+                "type": "object",
+                "properties": {
+                    "decision": {
+                        "type": "string",
+                        "enum": [
+                            "APPROVED",
+                            "CHANGES_REQUESTED"
+                        ]
+                    },
+                    "note": {
+                        "type": "string"
+                    }
+                }
+            },
+            "ReviewResponse": {
+                "type": "object",
+                "properties": {
+                    "reviewId": {
                         "type": "string"
                     },
-                    "graph": {
-                        "$ref": "#/components/schemas/FlowGraph"
+                    "versionId": {
+                        "type": "string"
+                    },
+                    "reviewer": {
+                        "type": "string"
+                    },
+                    "decision": {
+                        "type": "string",
+                        "enum": [
+                            "APPROVED",
+                            "CHANGES_REQUESTED"
+                        ]
+                    },
+                    "note": {
+                        "type": "string"
                     },
                     "createdAt": {
                         "type": "string",
                         "format": "date-time"
                     },
-                    "promotedAt": {
-                        "type": "string",
-                        "format": "date-time"
+                    "appliesToCurrentContent": {
+                        "type": "boolean"
+                    }
+                }
+            },
+            "ReviewStatusResponse": {
+                "type": "object",
+                "properties": {
+                    "required": {
+                        "type": "boolean"
                     },
-                    "promotedBy": {
+                    "distinctReviewer": {
+                        "type": "boolean"
+                    },
+                    "approved": {
+                        "type": "boolean"
+                    },
+                    "blockedReason": {
+                        "type": "string"
+                    },
+                    "reviews": {
+                        "type": "array",
+                        "items": {
+                            "$ref": "#/components/schemas/ReviewResponse"
+                        }
+                    }
+                }
+            },
+            "AgentVersionPublishRequest": {
+                "required": [
+                    "publishedBy"
+                ],
+                "type": "object",
+                "properties": {
+                    "publishedBy": {
+                        "minLength": 1,
                         "type": "string"
                     }
                 }
@@ -1002,7 +4107,20 @@
                         ]
                     },
                     "promotedBy": {
+                        "minLength": 1,
                         "type": "string"
+                    }
+                }
+            },
+            "KnowledgeBaseSearchResultResponse": {
+                "type": "object",
+                "properties": {
+                    "chunk": {
+                        "$ref": "#/components/schemas/KnowledgeBaseChunkResponse"
+                    },
+                    "score": {
+                        "type": "number",
+                        "format": "double"
                     }
                 }
             },
@@ -1060,6 +4178,31 @@
                         "format": "int64"
                     },
                     "conversionRate": {
+                        "type": "number",
+                        "format": "double"
+                    }
+                }
+            },
+            "CampaignProgress": {
+                "type": "object",
+                "properties": {
+                    "total": {
+                        "type": "integer",
+                        "format": "int64"
+                    },
+                    "completed": {
+                        "type": "integer",
+                        "format": "int64"
+                    },
+                    "calling": {
+                        "type": "integer",
+                        "format": "int64"
+                    },
+                    "failed": {
+                        "type": "integer",
+                        "format": "int64"
+                    },
+                    "completionRate": {
                         "type": "number",
                         "format": "double"
                     }
@@ -1172,6 +4315,13 @@
                     },
                     "lastToolReference": {
                         "type": "string"
+                    },
+                    "agentVersionId": {
+                        "type": "string"
+                    },
+                    "confidence": {
+                        "type": "number",
+                        "format": "double"
                     }
                 }
             },
@@ -1251,80 +4401,155 @@
                     }
                 }
             },
-            "LiveCallView": {
+            "SseEmitter": {
                 "type": "object",
                 "properties": {
-                    "sessionId": {
+                    "timeout": {
+                        "type": "integer",
+                        "format": "int64"
+                    }
+                }
+            },
+            "AgentToolResponse": {
+                "type": "object",
+                "properties": {
+                    "name": {
                         "type": "string"
                     },
-                    "tenantId": {
+                    "description": {
                         "type": "string"
                     },
-                    "currentIntent": {
+                    "source": {
+                        "type": "string"
+                    },
+                    "workflowKey": {
+                        "type": "string"
+                    },
+                    "authLevel": {
                         "type": "string",
                         "enum": [
-                            "BALANCE_INQUIRY",
-                            "CARD_BLOCK",
-                            "LOAN_STATUS",
-                            "FRAUD_REPORT",
-                            "BRANCH_OR_ATM",
-                            "BILL_PAYMENT",
-                            "BILL_ENQUIRY",
-                            "OUTAGE_REPORT",
-                            "OUTAGE_STATUS",
-                            "METER_READING",
-                            "GENERAL_SUPPORT",
-                            "HUMAN_ESCALATION"
-                        ]
-                    },
-                    "sentiment": {
-                        "type": "string",
-                        "enum": [
-                            "NEUTRAL",
-                            "FRUSTRATED",
-                            "DISTRESSED"
-                        ]
-                    },
-                    "escalationRequired": {
-                        "type": "boolean"
-                    },
-                    "escalationReason": {
-                        "type": "string",
-                        "enum": [
-                            "CUSTOMER_REQUESTED_AGENT",
-                            "HIGH_RISK_FINANCIAL_ACTION",
-                            "VERIFICATION_FAILED",
-                            "FRAUD_OR_DISPUTE",
-                            "POLICY_BLOCKED",
-                            "LOW_CONFIDENCE",
-                            "SAFETY_HAZARD"
-                        ]
-                    },
-                    "flaggedForReview": {
-                        "type": "boolean"
-                    },
-                    "flagReason": {
-                        "type": "string",
-                        "enum": [
-                            "SENTIMENT_THRESHOLD_REACHED"
-                        ]
-                    },
-                    "verification": {
-                        "type": "string",
-                        "enum": [
-                            "ANONYMOUS",
-                            "PHONE_MATCHED",
+                            "NONE",
+                            "IDENTIFIED",
                             "VERIFIED",
-                            "FAILED"
+                            "STEP_UP"
                         ]
                     },
-                    "transcript": {
+                    "piiClass": {
+                        "type": "string",
+                        "enum": [
+                            "NONE",
+                            "CONTACT",
+                            "FINANCIAL",
+                            "HEALTH",
+                            "BIOMETRIC"
+                        ]
+                    },
+                    "idempotency": {
+                        "type": "string",
+                        "enum": [
+                            "READ_ONLY",
+                            "IDEMPOTENT_KEYED",
+                            "NON_IDEMPOTENT"
+                        ]
+                    },
+                    "confirmationRequired": {
+                        "type": "boolean"
+                    },
+                    "timeoutMs": {
+                        "type": "integer",
+                        "format": "int64"
+                    },
+                    "maxAttempts": {
+                        "type": "integer",
+                        "format": "int32"
+                    },
+                    "auditEventType": {
+                        "type": "string"
+                    },
+                    "handoffOnFailure": {
+                        "type": "boolean"
+                    },
+                    "enabled": {
+                        "type": "boolean"
+                    }
+                }
+            },
+            "EventResponse": {
+                "type": "object",
+                "properties": {
+                    "versionId": {
+                        "type": "string"
+                    },
+                    "versionNumber": {
+                        "type": "integer",
+                        "format": "int32"
+                    },
+                    "type": {
+                        "type": "string",
+                        "enum": [
+                            "PROMOTED",
+                            "ROLLED_BACK_TO",
+                            "ROLLED_OFF"
+                        ]
+                    },
+                    "fromStatus": {
+                        "type": "string",
+                        "enum": [
+                            "DRAFT",
+                            "STAGING",
+                            "PRODUCTION",
+                            "ARCHIVED"
+                        ]
+                    },
+                    "toStatus": {
+                        "type": "string",
+                        "enum": [
+                            "DRAFT",
+                            "STAGING",
+                            "PRODUCTION",
+                            "ARCHIVED"
+                        ]
+                    },
+                    "actor": {
+                        "type": "string"
+                    },
+                    "note": {
+                        "type": "string"
+                    },
+                    "createdAt": {
+                        "type": "string",
+                        "format": "date-time"
+                    }
+                }
+            },
+            "ReleaseHistoryResponse": {
+                "type": "object",
+                "properties": {
+                    "events": {
                         "type": "array",
                         "items": {
-                            "type": "string"
+                            "$ref": "#/components/schemas/EventResponse"
                         }
                     },
-                    "startedAt": {
+                    "rollbackTargets": {
+                        "type": "array",
+                        "items": {
+                            "$ref": "#/components/schemas/RollbackTarget"
+                        }
+                    }
+                }
+            },
+            "RollbackTarget": {
+                "type": "object",
+                "properties": {
+                    "versionId": {
+                        "type": "string"
+                    },
+                    "versionNumber": {
+                        "type": "integer",
+                        "format": "int32"
+                    },
+                    "lastLiveAt": {
                         "type": "string",
                         "format": "date-time"
                     }

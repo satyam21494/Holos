@@ -47,7 +47,20 @@ class TestLiveCallView(unittest.TestCase):
                 transcript = [
                     ''
                     ],
-                started_at = datetime.datetime.strptime('2013-10-20 19:20:30.00', '%Y-%m-%d %H:%M:%S.%f')
+                started_at = datetime.datetime.strptime('2013-10-20 19:20:30.00', '%Y-%m-%d %H:%M:%S.%f'),
+                confidence = 1.337,
+                operator_state = 'AI',
+                takeover_requested = True,
+                operator_user = '',
+                tool_calls = [
+                    holos_sdk.models.live_tool_call.LiveToolCall(
+                        tool_call_id = '', 
+                        tool_name = '', 
+                        reference_id = '', 
+                        status = '', 
+                        started_at = datetime.datetime.strptime('2013-10-20 19:20:30.00', '%Y-%m-%d %H:%M:%S.%f'), 
+                        completed_at = datetime.datetime.strptime('2013-10-20 19:20:30.00', '%Y-%m-%d %H:%M:%S.%f'), )
+                    ]
             )
         else:
             return LiveCallView(

@@ -6,6 +6,10 @@
 set -euo pipefail
 cd "$(dirname "$0")"
 
+# Validate the spec BEFORE touching the checked-in SDKs: the generators below start with `rm -rf`, and a
+# spec the generator rejects used to leave node/ and python/ deleted.
+npx --yes @openapitools/openapi-generator-cli@2.13.4 validate -i openapi.json > /dev/null
+
 # Single source of truth for the dependency versions this script pins into the generated SDK.
 # check-drift.sh fails if the checked-in node/package.json disagrees with these, so a regeneration can
 # never silently move a dependency.
@@ -15,6 +19,8 @@ source ./versions.env
 GENERATOR="npx --yes @openapitools/openapi-generator-cli@2.13.4"
 
 echo "Generating TypeScript/Node SDK..."
+# The lockfile is not generator output; keep it across the rm -rf below.
+[ -f node/package-lock.json ] && cp node/package-lock.json /tmp/holos-sdk-node-lock.json
 rm -rf node
 $GENERATOR generate \
   -i openapi.json \
@@ -36,6 +42,24 @@ $GENERATOR generate \
 sed -i.bak "s/\"axios\": \"\^1.6.1\"/\"axios\": \"${AXIOS_VERSION}\"/" node/package.json
 sed -i.bak "s/\"@types\/node\": \"12.11.5 - 12.20.42\"/\"@types\/node\": \"${TYPES_NODE_RANGE}\"/" node/package.json
 rm -f node/package.json.bak
+[ -f /tmp/holos-sdk-node-lock.json ] && mv /tmp/holos-sdk-node-lock.json node/package-lock.json
+
+# 3. axios >= 1.19 brands AxiosInstance#request's return type with an internal unique symbol, so the
+#    generator's own common.ts no longer compiles ("inferred type of 'createRequestFunction' references an
+#    inaccessible 'unique symbol' type"). The checked-in SDK carried this fix as a hand edit that a
+#    regeneration silently erased; it is applied here instead, and check-drift.sh verifies it is present.
+python3 - <<'PYEOF'
+import re, pathlib
+path = pathlib.Path("node/common.ts")
+text = path.read_text()
+old_sig = "basePath: string = BASE_PATH) => {"
+old_ret = "return axios.request<T, R>(axiosRequestArgs);"
+if old_sig not in text or old_ret not in text:
+    raise SystemExit("generate.sh: node/common.ts no longer has the shape this patch expects; update the patch")
+text = text.replace(old_sig, "basePath: string = BASE_PATH): Promise<R> => {", 1)
+text = text.replace(old_ret, "return axios.request<T, R>(axiosRequestArgs) as unknown as Promise<R>;", 1)
+path.write_text(text)
+PYEOF
 
 echo "Generating Python SDK..."
 rm -rf python

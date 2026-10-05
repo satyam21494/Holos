@@ -38,6 +38,12 @@ class TestCallHistoryControllerApi(unittest.TestCase):
         """
         pass
 
+    def test_export(self) -> None:
+        """Test case for export
+
+        """
+        pass
+
     def test_transcript(self) -> None:
         """Test case for transcript
 

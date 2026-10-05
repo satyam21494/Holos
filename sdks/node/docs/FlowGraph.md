@@ -7,6 +7,7 @@ Name | Type | Description | Notes
 ------------ | ------------- | ------------- | -------------
 **nodes** | [**Array&lt;FlowNode&gt;**](FlowNode.md) |  | [optional] [default to undefined]
 **edges** | [**Array&lt;FlowEdge&gt;**](FlowEdge.md) |  | [optional] [default to undefined]
+**contractVersion** | **number** |  | [optional] [default to undefined]
 
 ## Example
 
@@ -16,6 +17,7 @@ import { FlowGraph } from '@holos/sdk';
 const instance: FlowGraph = {
     nodes,
     edges,
+    contractVersion,
 };
 ```
 

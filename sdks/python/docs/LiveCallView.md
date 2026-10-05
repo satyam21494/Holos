@@ -16,6 +16,11 @@ Name | Type | Description | Notes
 **verification** | **str** |  | [optional] 
 **transcript** | **List[str]** |  | [optional] 
 **started_at** | **datetime** |  | [optional] 
+**confidence** | **float** |  | [optional] 
+**operator_state** | **str** |  | [optional] 
+**takeover_requested** | **bool** |  | [optional] 
+**operator_user** | **str** |  | [optional] 
+**tool_calls** | [**List[LiveToolCall]**](LiveToolCall.md) |  | [optional] 
 
 ## Example
 

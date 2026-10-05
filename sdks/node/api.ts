@@ -82,6 +82,117 @@ export interface AgentDefinitionResponse {
 /**
  * 
  * @export
+ * @interface AgentToolResponse
+ */
+export interface AgentToolResponse {
+    /**
+     * 
+     * @type {string}
+     * @memberof AgentToolResponse
+     */
+    'name'?: string;
+    /**
+     * 
+     * @type {string}
+     * @memberof AgentToolResponse
+     */
+    'description'?: string;
+    /**
+     * 
+     * @type {string}
+     * @memberof AgentToolResponse
+     */
+    'source'?: string;
+    /**
+     * 
+     * @type {string}
+     * @memberof AgentToolResponse
+     */
+    'workflowKey'?: string;
+    /**
+     * 
+     * @type {string}
+     * @memberof AgentToolResponse
+     */
+    'authLevel'?: AgentToolResponseAuthLevelEnum;
+    /**
+     * 
+     * @type {string}
+     * @memberof AgentToolResponse
+     */
+    'piiClass'?: AgentToolResponsePiiClassEnum;
+    /**
+     * 
+     * @type {string}
+     * @memberof AgentToolResponse
+     */
+    'idempotency'?: AgentToolResponseIdempotencyEnum;
+    /**
+     * 
+     * @type {boolean}
+     * @memberof AgentToolResponse
+     */
+    'confirmationRequired'?: boolean;
+    /**
+     * 
+     * @type {number}
+     * @memberof AgentToolResponse
+     */
+    'timeoutMs'?: number;
+    /**
+     * 
+     * @type {number}
+     * @memberof AgentToolResponse
+     */
+    'maxAttempts'?: number;
+    /**
+     * 
+     * @type {string}
+     * @memberof AgentToolResponse
+     */
+    'auditEventType'?: string;
+    /**
+     * 
+     * @type {boolean}
+     * @memberof AgentToolResponse
+     */
+    'handoffOnFailure'?: boolean;
+    /**
+     * 
+     * @type {boolean}
+     * @memberof AgentToolResponse
+     */
+    'enabled'?: boolean;
+}
+
+export const AgentToolResponseAuthLevelEnum = {
+    None: 'NONE',
+    Identified: 'IDENTIFIED',
+    Verified: 'VERIFIED',
+    StepUp: 'STEP_UP'
+} as const;
+
+export type AgentToolResponseAuthLevelEnum = typeof AgentToolResponseAuthLevelEnum[keyof typeof AgentToolResponseAuthLevelEnum];
+export const AgentToolResponsePiiClassEnum = {
+    None: 'NONE',
+    Contact: 'CONTACT',
+    Financial: 'FINANCIAL',
+    Health: 'HEALTH',
+    Biometric: 'BIOMETRIC'
+} as const;
+
+export type AgentToolResponsePiiClassEnum = typeof AgentToolResponsePiiClassEnum[keyof typeof AgentToolResponsePiiClassEnum];
+export const AgentToolResponseIdempotencyEnum = {
+    ReadOnly: 'READ_ONLY',
+    IdempotentKeyed: 'IDEMPOTENT_KEYED',
+    NonIdempotent: 'NON_IDEMPOTENT'
+} as const;
+
+export type AgentToolResponseIdempotencyEnum = typeof AgentToolResponseIdempotencyEnum[keyof typeof AgentToolResponseIdempotencyEnum];
+
+/**
+ * 
+ * @export
  * @interface AgentVersionCreateRequest
  */
 export interface AgentVersionCreateRequest {
@@ -103,6 +214,96 @@ export interface AgentVersionCreateRequest {
      * @memberof AgentVersionCreateRequest
      */
     'graph'?: FlowGraph;
+    /**
+     * 
+     * @type {string}
+     * @memberof AgentVersionCreateRequest
+     */
+    'voiceId'?: string;
+    /**
+     * 
+     * @type {string}
+     * @memberof AgentVersionCreateRequest
+     */
+    'languageCode'?: string;
+    /**
+     * 
+     * @type {string}
+     * @memberof AgentVersionCreateRequest
+     */
+    'llmModel'?: string;
+    /**
+     * 
+     * @type {string}
+     * @memberof AgentVersionCreateRequest
+     */
+    'welcomeMessage'?: string;
+    /**
+     * 
+     * @type {string}
+     * @memberof AgentVersionCreateRequest
+     */
+    'whoSpeaksFirst'?: AgentVersionCreateRequestWhoSpeaksFirstEnum;
+    /**
+     * 
+     * @type {number}
+     * @memberof AgentVersionCreateRequest
+     */
+    'pauseBeforeSpeakingMs'?: number;
+    /**
+     * 
+     * @type {number}
+     * @memberof AgentVersionCreateRequest
+     */
+    'interruptionSensitivity'?: number;
+    /**
+     * 
+     * @type {number}
+     * @memberof AgentVersionCreateRequest
+     */
+    'reminderIntervalSeconds'?: number;
+    /**
+     * 
+     * @type {number}
+     * @memberof AgentVersionCreateRequest
+     */
+    'reminderCount'?: number;
+    /**
+     * 
+     * @type {boolean}
+     * @memberof AgentVersionCreateRequest
+     */
+    'voicemailDetectionEnabled'?: boolean;
+    /**
+     * 
+     * @type {boolean}
+     * @memberof AgentVersionCreateRequest
+     */
+    'ivrHangupEnabled'?: boolean;
+    /**
+     * 
+     * @type {string}
+     * @memberof AgentVersionCreateRequest
+     */
+    'dataRetentionPolicy'?: AgentVersionCreateRequestDataRetentionPolicyEnum;
+    /**
+     * 
+     * @type {string}
+     * @memberof AgentVersionCreateRequest
+     */
+    'piiHandling'?: AgentVersionCreateRequestPiiHandlingEnum;
+    /**
+     * 
+     * @type {{ [key: string]: string; }}
+     * @memberof AgentVersionCreateRequest
+     */
+    'dynamicVariables'?: { [key: string]: string; };
+    /**
+     * 
+     * @type {Array<string>}
+     * @memberof AgentVersionCreateRequest
+     */
+    'toolBindings'?: Array<string>;
 }
 
 export const AgentVersionCreateRequestAgentTypeEnum = {
@@ -111,6 +312,27 @@ export const AgentVersionCreateRequestAgentTypeEnum = {
 } as const;
 
 export type AgentVersionCreateRequestAgentTypeEnum = typeof AgentVersionCreateRequestAgentTypeEnum[keyof typeof AgentVersionCreateRequestAgentTypeEnum];
+export const AgentVersionCreateRequestWhoSpeaksFirstEnum = {
+    Agent: 'AGENT',
+    Caller: 'CALLER'
+} as const;
+
+export type AgentVersionCreateRequestWhoSpeaksFirstEnum = typeof AgentVersionCreateRequestWhoSpeaksFirstEnum[keyof typeof AgentVersionCreateRequestWhoSpeaksFirstEnum];
+export const AgentVersionCreateRequestDataRetentionPolicyEnum = {
+    KeepForever: 'KEEP_FOREVER',
+    Days30: 'DAYS_30',
+    Days90: 'DAYS_90',
+    Days365: 'DAYS_365'
+} as const;
+
+export type AgentVersionCreateRequestDataRetentionPolicyEnum = typeof AgentVersionCreateRequestDataRetentionPolicyEnum[keyof typeof AgentVersionCreateRequestDataRetentionPolicyEnum];
+export const AgentVersionCreateRequestPiiHandlingEnum = {
+    Everything: 'EVERYTHING',
+    EverythingExceptPii: 'EVERYTHING_EXCEPT_PII',
+    BasicAttributesOnly: 'BASIC_ATTRIBUTES_ONLY'
+} as const;
+
+export type AgentVersionCreateRequestPiiHandlingEnum = typeof AgentVersionCreateRequestPiiHandlingEnum[keyof typeof AgentVersionCreateRequestPiiHandlingEnum];
 
 /**
  * 
@@ -141,6 +363,19 @@ export const AgentVersionPromoteRequestTargetEnum = {
 
 export type AgentVersionPromoteRequestTargetEnum = typeof AgentVersionPromoteRequestTargetEnum[keyof typeof AgentVersionPromoteRequestTargetEnum];
 
+/**
+ * 
+ * @export
+ * @interface AgentVersionPublishRequest
+ */
+export interface AgentVersionPublishRequest {
+    /**
+     * 
+     * @type {string}
+     * @memberof AgentVersionPublishRequest
+     */
+    'publishedBy': string;
+}
 /**
  * 
  * @export
@@ -194,6 +429,96 @@ export interface AgentVersionResponse {
      * @type {string}
      * @memberof AgentVersionResponse
      */
+    'voiceId'?: string;
+    /**
+     * 
+     * @type {string}
+     * @memberof AgentVersionResponse
+     */
+    'languageCode'?: string;
+    /**
+     * 
+     * @type {string}
+     * @memberof AgentVersionResponse
+     */
+    'llmModel'?: string;
+    /**
+     * 
+     * @type {string}
+     * @memberof AgentVersionResponse
+     */
+    'welcomeMessage'?: string;
+    /**
+     * 
+     * @type {string}
+     * @memberof AgentVersionResponse
+     */
+    'whoSpeaksFirst'?: AgentVersionResponseWhoSpeaksFirstEnum;
+    /**
+     * 
+     * @type {number}
+     * @memberof AgentVersionResponse
+     */
+    'pauseBeforeSpeakingMs'?: number;
+    /**
+     * 
+     * @type {number}
+     * @memberof AgentVersionResponse
+     */
+    'interruptionSensitivity'?: number;
+    /**
+     * 
+     * @type {number}
+     * @memberof AgentVersionResponse
+     */
+    'reminderIntervalSeconds'?: number;
+    /**
+     * 
+     * @type {number}
+     * @memberof AgentVersionResponse
+     */
+    'reminderCount'?: number;
+    /**
+     * 
+     * @type {boolean}
+     * @memberof AgentVersionResponse
+     */
+    'voicemailDetectionEnabled'?: boolean;
+    /**
+     * 
+     * @type {boolean}
+     * @memberof AgentVersionResponse
+     */
+    'ivrHangupEnabled'?: boolean;
+    /**
+     * 
+     * @type {string}
+     * @memberof AgentVersionResponse
+     */
+    'dataRetentionPolicy'?: AgentVersionResponseDataRetentionPolicyEnum;
+    /**
+     * 
+     * @type {string}
+     * @memberof AgentVersionResponse
+     */
+    'piiHandling'?: AgentVersionResponsePiiHandlingEnum;
+    /**
+     * 
+     * @type {{ [key: string]: string; }}
+     * @memberof AgentVersionResponse
+     */
+    'dynamicVariables'?: { [key: string]: string; };
+    /**
+     * 
+     * @type {Array<string>}
+     * @memberof AgentVersionResponse
+     */
+    'toolBindings'?: Array<string>;
+    /**
+     * 
+     * @type {string}
+     * @memberof AgentVersionResponse
+     */
     'createdAt'?: string;
     /**
      * 
@@ -207,6 +532,12 @@ export interface AgentVersionResponse {
      * @memberof AgentVersionResponse
      */
     'promotedBy'?: string;
+    /**
+     * 
+     * @type {number}
+     * @memberof AgentVersionResponse
+     */
+    'revision'?: number;
 }
 
 export const AgentVersionResponseStatusEnum = {
@@ -223,6 +554,159 @@ export const AgentVersionResponseAgentTypeEnum = {
 } as const;
 
 export type AgentVersionResponseAgentTypeEnum = typeof AgentVersionResponseAgentTypeEnum[keyof typeof AgentVersionResponseAgentTypeEnum];
+export const AgentVersionResponseWhoSpeaksFirstEnum = {
+    Agent: 'AGENT',
+    Caller: 'CALLER'
+} as const;
+
+export type AgentVersionResponseWhoSpeaksFirstEnum = typeof AgentVersionResponseWhoSpeaksFirstEnum[keyof typeof AgentVersionResponseWhoSpeaksFirstEnum];
+export const AgentVersionResponseDataRetentionPolicyEnum = {
+    KeepForever: 'KEEP_FOREVER',
+    Days30: 'DAYS_30',
+    Days90: 'DAYS_90',
+    Days365: 'DAYS_365'
+} as const;
+
+export type AgentVersionResponseDataRetentionPolicyEnum = typeof AgentVersionResponseDataRetentionPolicyEnum[keyof typeof AgentVersionResponseDataRetentionPolicyEnum];
+export const AgentVersionResponsePiiHandlingEnum = {
+    Everything: 'EVERYTHING',
+    EverythingExceptPii: 'EVERYTHING_EXCEPT_PII',
+    BasicAttributesOnly: 'BASIC_ATTRIBUTES_ONLY'
+} as const;
+
+export type AgentVersionResponsePiiHandlingEnum = typeof AgentVersionResponsePiiHandlingEnum[keyof typeof AgentVersionResponsePiiHandlingEnum];
+
+/**
+ * 
+ * @export
+ * @interface AgentVersionUpdateRequest
+ */
+export interface AgentVersionUpdateRequest {
+    /**
+     * 
+     * @type {string}
+     * @memberof AgentVersionUpdateRequest
+     */
+    'promptText'?: string;
+    /**
+     * 
+     * @type {FlowGraph}
+     * @memberof AgentVersionUpdateRequest
+     */
+    'graph'?: FlowGraph;
+    /**
+     * 
+     * @type {string}
+     * @memberof AgentVersionUpdateRequest
+     */
+    'voiceId'?: string;
+    /**
+     * 
+     * @type {string}
+     * @memberof AgentVersionUpdateRequest
+     */
+    'languageCode'?: string;
+    /**
+     * 
+     * @type {string}
+     * @memberof AgentVersionUpdateRequest
+     */
+    'llmModel'?: string;
+    /**
+     * 
+     * @type {string}
+     * @memberof AgentVersionUpdateRequest
+     */
+    'welcomeMessage'?: string;
+    /**
+     * 
+     * @type {string}
+     * @memberof AgentVersionUpdateRequest
+     */
+    'whoSpeaksFirst'?: AgentVersionUpdateRequestWhoSpeaksFirstEnum;
+    /**
+     * 
+     * @type {number}
+     * @memberof AgentVersionUpdateRequest
+     */
+    'pauseBeforeSpeakingMs'?: number;
+    /**
+     * 
+     * @type {number}
+     * @memberof AgentVersionUpdateRequest
+     */
+    'interruptionSensitivity'?: number;
+    /**
+     * 
+     * @type {number}
+     * @memberof AgentVersionUpdateRequest
+     */
+    'reminderIntervalSeconds'?: number;
+    /**
+     * 
+     * @type {number}
+     * @memberof AgentVersionUpdateRequest
+     */
+    'reminderCount'?: number;
+    /**
+     * 
+     * @type {boolean}
+     * @memberof AgentVersionUpdateRequest
+     */
+    'voicemailDetectionEnabled'?: boolean;
+    /**
+     * 
+     * @type {boolean}
+     * @memberof AgentVersionUpdateRequest
+     */
+    'ivrHangupEnabled'?: boolean;
+    /**
+     * 
+     * @type {string}
+     * @memberof AgentVersionUpdateRequest
+     */
+    'dataRetentionPolicy'?: AgentVersionUpdateRequestDataRetentionPolicyEnum;
+    /**
+     * 
+     * @type {string}
+     * @memberof AgentVersionUpdateRequest
+     */
+    'piiHandling'?: AgentVersionUpdateRequestPiiHandlingEnum;
+    /**
+     * 
+     * @type {{ [key: string]: string; }}
+     * @memberof AgentVersionUpdateRequest
+     */
+    'dynamicVariables'?: { [key: string]: string; };
+    /**
+     * 
+     * @type {Array<string>}
+     * @memberof AgentVersionUpdateRequest
+     */
+    'toolBindings'?: Array<string>;
+}
+
+export const AgentVersionUpdateRequestWhoSpeaksFirstEnum = {
+    Agent: 'AGENT',
+    Caller: 'CALLER'
+} as const;
+
+export type AgentVersionUpdateRequestWhoSpeaksFirstEnum = typeof AgentVersionUpdateRequestWhoSpeaksFirstEnum[keyof typeof AgentVersionUpdateRequestWhoSpeaksFirstEnum];
+export const AgentVersionUpdateRequestDataRetentionPolicyEnum = {
+    KeepForever: 'KEEP_FOREVER',
+    Days30: 'DAYS_30',
+    Days90: 'DAYS_90',
+    Days365: 'DAYS_365'
+} as const;
+
+export type AgentVersionUpdateRequestDataRetentionPolicyEnum = typeof AgentVersionUpdateRequestDataRetentionPolicyEnum[keyof typeof AgentVersionUpdateRequestDataRetentionPolicyEnum];
+export const AgentVersionUpdateRequestPiiHandlingEnum = {
+    Everything: 'EVERYTHING',
+    EverythingExceptPii: 'EVERYTHING_EXCEPT_PII',
+    BasicAttributesOnly: 'BASIC_ATTRIBUTES_ONLY'
+} as const;
+
+export type AgentVersionUpdateRequestPiiHandlingEnum = typeof AgentVersionUpdateRequestPiiHandlingEnum[keyof typeof AgentVersionUpdateRequestPiiHandlingEnum];
 
 /**
  * 
@@ -351,6 +835,18 @@ export interface CallListRowResponse {
      * @memberof CallListRowResponse
      */
     'lastToolReference'?: string;
+    /**
+     * 
+     * @type {string}
+     * @memberof CallListRowResponse
+     */
+    'agentVersionId'?: string;
+    /**
+     * 
+     * @type {number}
+     * @memberof CallListRowResponse
+     */
+    'confidence'?: number;
 }
 
 export const CallListRowResponseStatusEnum = {
@@ -398,6 +894,154 @@ export type CallListRowResponseEscalationReasonEnum = typeof CallListRowResponse
 /**
  * 
  * @export
+ * @interface CallRecordingMetadata
+ */
+export interface CallRecordingMetadata {
+    /**
+     * 
+     * @type {number}
+     * @memberof CallRecordingMetadata
+     */
+    'id'?: number;
+    /**
+     * 
+     * @type {string}
+     * @memberof CallRecordingMetadata
+     */
+    'sessionId'?: string;
+    /**
+     * 
+     * @type {string}
+     * @memberof CallRecordingMetadata
+     */
+    'tenantId'?: string;
+    /**
+     * 
+     * @type {string}
+     * @memberof CallRecordingMetadata
+     */
+    'provider'?: string;
+    /**
+     * 
+     * @type {string}
+     * @memberof CallRecordingMetadata
+     */
+    'providerRecordingId'?: string;
+    /**
+     * 
+     * @type {string}
+     * @memberof CallRecordingMetadata
+     */
+    'storageUri'?: string;
+    /**
+     * 
+     * @type {number}
+     * @memberof CallRecordingMetadata
+     */
+    'durationSeconds'?: number;
+    /**
+     * 
+     * @type {boolean}
+     * @memberof CallRecordingMetadata
+     */
+    'consentCaptured'?: boolean;
+    /**
+     * 
+     * @type {boolean}
+     * @memberof CallRecordingMetadata
+     */
+    'encryptedStorage'?: boolean;
+    /**
+     * 
+     * @type {string}
+     * @memberof CallRecordingMetadata
+     */
+    'createdAt'?: string;
+}
+/**
+ * 
+ * @export
+ * @interface CallSummaryNote
+ */
+export interface CallSummaryNote {
+    /**
+     * 
+     * @type {string}
+     * @memberof CallSummaryNote
+     */
+    'noteId'?: string;
+    /**
+     * 
+     * @type {string}
+     * @memberof CallSummaryNote
+     */
+    'tenantId'?: string;
+    /**
+     * 
+     * @type {string}
+     * @memberof CallSummaryNote
+     */
+    'sessionId'?: string;
+    /**
+     * 
+     * @type {string}
+     * @memberof CallSummaryNote
+     */
+    'source'?: CallSummaryNoteSourceEnum;
+    /**
+     * 
+     * @type {string}
+     * @memberof CallSummaryNote
+     */
+    'summary'?: string;
+    /**
+     * 
+     * @type {string}
+     * @memberof CallSummaryNote
+     */
+    'outcome'?: string;
+    /**
+     * 
+     * @type {string}
+     * @memberof CallSummaryNote
+     */
+    'intent'?: string;
+    /**
+     * 
+     * @type {string}
+     * @memberof CallSummaryNote
+     */
+    'noteText'?: string;
+    /**
+     * 
+     * @type {string}
+     * @memberof CallSummaryNote
+     */
+    'author'?: string;
+    /**
+     * 
+     * @type {string}
+     * @memberof CallSummaryNote
+     */
+    'createdAt'?: string;
+    /**
+     * 
+     * @type {string}
+     * @memberof CallSummaryNote
+     */
+    'updatedAt'?: string;
+}
+
+export const CallSummaryNoteSourceEnum = {
+    Ai: 'AI',
+    Operator: 'OPERATOR'
+} as const;
+
+export type CallSummaryNoteSourceEnum = typeof CallSummaryNoteSourceEnum[keyof typeof CallSummaryNoteSourceEnum];
+
+/**
+ * 
+ * @export
  * @interface CampaignConversionSummary
  */
 export interface CampaignConversionSummary {
@@ -425,6 +1069,43 @@ export interface CampaignConversionSummary {
      * @memberof CampaignConversionSummary
      */
     'conversionRate'?: number;
+}
+/**
+ * 
+ * @export
+ * @interface CampaignProgress
+ */
+export interface CampaignProgress {
+    /**
+     * 
+     * @type {number}
+     * @memberof CampaignProgress
+     */
+    'total'?: number;
+    /**
+     * 
+     * @type {number}
+     * @memberof CampaignProgress
+     */
+    'completed'?: number;
+    /**
+     * 
+     * @type {number}
+     * @memberof CampaignProgress
+     */
+    'calling'?: number;
+    /**
+     * 
+     * @type {number}
+     * @memberof CampaignProgress
+     */
+    'failed'?: number;
+    /**
+     * 
+     * @type {number}
+     * @memberof CampaignProgress
+     */
+    'completionRate'?: number;
 }
 /**
  * 
@@ -538,6 +1219,19 @@ export type CampaignTargetResponseOutcomeEnum = typeof CampaignTargetResponseOut
 /**
  * 
  * @export
+ * @interface ContactTargetRequest
+ */
+export interface ContactTargetRequest {
+    /**
+     * 
+     * @type {Array<string>}
+     * @memberof ContactTargetRequest
+     */
+    'contactIds'?: Array<string>;
+}
+/**
+ * 
+ * @export
  * @interface CreateCampaignRequest
  */
 export interface CreateCampaignRequest {
@@ -563,6 +1257,99 @@ export interface CreateCampaignRequest {
 /**
  * 
  * @export
+ * @interface EnableScheduledSyncRequest
+ */
+export interface EnableScheduledSyncRequest {
+    /**
+     * 
+     * @type {string}
+     * @memberof EnableScheduledSyncRequest
+     */
+    'cronSchedule': string;
+}
+/**
+ * 
+ * @export
+ * @interface EventResponse
+ */
+export interface EventResponse {
+    /**
+     * 
+     * @type {string}
+     * @memberof EventResponse
+     */
+    'versionId'?: string;
+    /**
+     * 
+     * @type {number}
+     * @memberof EventResponse
+     */
+    'versionNumber'?: number;
+    /**
+     * 
+     * @type {string}
+     * @memberof EventResponse
+     */
+    'type'?: EventResponseTypeEnum;
+    /**
+     * 
+     * @type {string}
+     * @memberof EventResponse
+     */
+    'fromStatus'?: EventResponseFromStatusEnum;
+    /**
+     * 
+     * @type {string}
+     * @memberof EventResponse
+     */
+    'toStatus'?: EventResponseToStatusEnum;
+    /**
+     * 
+     * @type {string}
+     * @memberof EventResponse
+     */
+    'actor'?: string;
+    /**
+     * 
+     * @type {string}
+     * @memberof EventResponse
+     */
+    'note'?: string;
+    /**
+     * 
+     * @type {string}
+     * @memberof EventResponse
+     */
+    'createdAt'?: string;
+}
+
+export const EventResponseTypeEnum = {
+    Promoted: 'PROMOTED',
+    RolledBackTo: 'ROLLED_BACK_TO',
+    RolledOff: 'ROLLED_OFF'
+} as const;
+
+export type EventResponseTypeEnum = typeof EventResponseTypeEnum[keyof typeof EventResponseTypeEnum];
+export const EventResponseFromStatusEnum = {
+    Draft: 'DRAFT',
+    Staging: 'STAGING',
+    Production: 'PRODUCTION',
+    Archived: 'ARCHIVED'
+} as const;
+
+export type EventResponseFromStatusEnum = typeof EventResponseFromStatusEnum[keyof typeof EventResponseFromStatusEnum];
+export const EventResponseToStatusEnum = {
+    Draft: 'DRAFT',
+    Staging: 'STAGING',
+    Production: 'PRODUCTION',
+    Archived: 'ARCHIVED'
+} as const;
+
+export type EventResponseToStatusEnum = typeof EventResponseToStatusEnum[keyof typeof EventResponseToStatusEnum];
+
+/**
+ * 
+ * @export
  * @interface FlowEdge
  */
 export interface FlowEdge {
@@ -578,7 +1365,25 @@ export interface FlowEdge {
      * @memberof FlowEdge
      */
     'to'?: string;
+    /**
+     * 
+     * @type {string}
+     * @memberof FlowEdge
+     */
+    'when'?: FlowEdgeWhenEnum;
 }
+
+export const FlowEdgeWhenEnum = {
+    NeedsInput: 'NEEDS_INPUT',
+    NeedsVerification: 'NEEDS_VERIFICATION',
+    NeedsConfirmation: 'NEEDS_CONFIRMATION',
+    Completed: 'COMPLETED',
+    HandedOff: 'HANDED_OFF',
+    Rejected: 'REJECTED'
+} as const;
+
+export type FlowEdgeWhenEnum = typeof FlowEdgeWhenEnum[keyof typeof FlowEdgeWhenEnum];
+
 /**
  * 
  * @export
@@ -597,6 +1402,12 @@ export interface FlowGraph {
      * @memberof FlowGraph
      */
     'edges'?: Array<FlowEdge>;
+    /**
+     * 
+     * @type {number}
+     * @memberof FlowGraph
+     */
+    'contractVersion'?: number;
 }
 /**
  * 
@@ -622,6 +1433,48 @@ export interface FlowNode {
      * @memberof FlowNode
      */
     'workflowKey'?: string;
+    /**
+     * 
+     * @type {string}
+     * @memberof FlowNode
+     */
+    'toolName'?: string;
+    /**
+     * 
+     * @type {number}
+     * @memberof FlowNode
+     */
+    'x'?: number;
+    /**
+     * 
+     * @type {number}
+     * @memberof FlowNode
+     */
+    'y'?: number;
+    /**
+     * 
+     * @type {string}
+     * @memberof FlowNode
+     */
+    'label'?: string;
+    /**
+     * 
+     * @type {string}
+     * @memberof FlowNode
+     */
+    'successMessage'?: string;
+    /**
+     * 
+     * @type {string}
+     * @memberof FlowNode
+     */
+    'failureMessage'?: string;
+    /**
+     * 
+     * @type {boolean}
+     * @memberof FlowNode
+     */
+    'toolNode'?: boolean;
 }
 
 export const FlowNodePhaseEnum = {
@@ -638,6 +1491,203 @@ export const FlowNodePhaseEnum = {
 
 export type FlowNodePhaseEnum = typeof FlowNodePhaseEnum[keyof typeof FlowNodePhaseEnum];
 
+/**
+ * 
+ * @export
+ * @interface FlowTestSessionResponse
+ */
+export interface FlowTestSessionResponse {
+    /**
+     * 
+     * @type {string}
+     * @memberof FlowTestSessionResponse
+     */
+    'testSessionId'?: string;
+}
+/**
+ * 
+ * @export
+ * @interface IngestTextRequest
+ */
+export interface IngestTextRequest {
+    /**
+     * 
+     * @type {string}
+     * @memberof IngestTextRequest
+     */
+    'text': string;
+    /**
+     * 
+     * @type {string}
+     * @memberof IngestTextRequest
+     */
+    'sourceRef'?: string;
+}
+/**
+ * 
+ * @export
+ * @interface IngestUrlRequest
+ */
+export interface IngestUrlRequest {
+    /**
+     * 
+     * @type {string}
+     * @memberof IngestUrlRequest
+     */
+    'url': string;
+}
+/**
+ * 
+ * @export
+ * @interface KnowledgeBaseChunkResponse
+ */
+export interface KnowledgeBaseChunkResponse {
+    /**
+     * 
+     * @type {string}
+     * @memberof KnowledgeBaseChunkResponse
+     */
+    'chunkId'?: string;
+    /**
+     * 
+     * @type {string}
+     * @memberof KnowledgeBaseChunkResponse
+     */
+    'knowledgeBaseId'?: string;
+    /**
+     * 
+     * @type {string}
+     * @memberof KnowledgeBaseChunkResponse
+     */
+    'content'?: string;
+    /**
+     * 
+     * @type {string}
+     * @memberof KnowledgeBaseChunkResponse
+     */
+    'sourceRef'?: string;
+    /**
+     * 
+     * @type {string}
+     * @memberof KnowledgeBaseChunkResponse
+     */
+    'createdAt'?: string;
+}
+/**
+ * 
+ * @export
+ * @interface KnowledgeBaseCreateRequest
+ */
+export interface KnowledgeBaseCreateRequest {
+    /**
+     * 
+     * @type {string}
+     * @memberof KnowledgeBaseCreateRequest
+     */
+    'name': string;
+    /**
+     * 
+     * @type {string}
+     * @memberof KnowledgeBaseCreateRequest
+     */
+    'sourceType': KnowledgeBaseCreateRequestSourceTypeEnum;
+}
+
+export const KnowledgeBaseCreateRequestSourceTypeEnum = {
+    Url: 'URL',
+    SiteCrawl: 'SITE_CRAWL',
+    Pdf: 'PDF',
+    Docx: 'DOCX',
+    Text: 'TEXT'
+} as const;
+
+export type KnowledgeBaseCreateRequestSourceTypeEnum = typeof KnowledgeBaseCreateRequestSourceTypeEnum[keyof typeof KnowledgeBaseCreateRequestSourceTypeEnum];
+
+/**
+ * 
+ * @export
+ * @interface KnowledgeBaseResponse
+ */
+export interface KnowledgeBaseResponse {
+    /**
+     * 
+     * @type {string}
+     * @memberof KnowledgeBaseResponse
+     */
+    'knowledgeBaseId'?: string;
+    /**
+     * 
+     * @type {string}
+     * @memberof KnowledgeBaseResponse
+     */
+    'tenantId'?: string;
+    /**
+     * 
+     * @type {string}
+     * @memberof KnowledgeBaseResponse
+     */
+    'name'?: string;
+    /**
+     * 
+     * @type {string}
+     * @memberof KnowledgeBaseResponse
+     */
+    'sourceType'?: KnowledgeBaseResponseSourceTypeEnum;
+    /**
+     * 
+     * @type {string}
+     * @memberof KnowledgeBaseResponse
+     */
+    'syncSchedule'?: string;
+    /**
+     * 
+     * @type {string}
+     * @memberof KnowledgeBaseResponse
+     */
+    'sourceRef'?: string;
+    /**
+     * 
+     * @type {string}
+     * @memberof KnowledgeBaseResponse
+     */
+    'lastSyncedAt'?: string;
+    /**
+     * 
+     * @type {string}
+     * @memberof KnowledgeBaseResponse
+     */
+    'createdAt'?: string;
+}
+
+export const KnowledgeBaseResponseSourceTypeEnum = {
+    Url: 'URL',
+    SiteCrawl: 'SITE_CRAWL',
+    Pdf: 'PDF',
+    Docx: 'DOCX',
+    Text: 'TEXT'
+} as const;
+
+export type KnowledgeBaseResponseSourceTypeEnum = typeof KnowledgeBaseResponseSourceTypeEnum[keyof typeof KnowledgeBaseResponseSourceTypeEnum];
+
+/**
+ * 
+ * @export
+ * @interface KnowledgeBaseSearchResultResponse
+ */
+export interface KnowledgeBaseSearchResultResponse {
+    /**
+     * 
+     * @type {KnowledgeBaseChunkResponse}
+     * @memberof KnowledgeBaseSearchResultResponse
+     */
+    'chunk'?: KnowledgeBaseChunkResponse;
+    /**
+     * 
+     * @type {number}
+     * @memberof KnowledgeBaseSearchResultResponse
+     */
+    'score'?: number;
+}
 /**
  * 
  * @export
@@ -710,6 +1760,36 @@ export interface LiveCallView {
      * @memberof LiveCallView
      */
     'startedAt'?: string;
+    /**
+     * 
+     * @type {number}
+     * @memberof LiveCallView
+     */
+    'confidence'?: number;
+    /**
+     * 
+     * @type {string}
+     * @memberof LiveCallView
+     */
+    'operatorState'?: LiveCallViewOperatorStateEnum;
+    /**
+     * 
+     * @type {boolean}
+     * @memberof LiveCallView
+     */
+    'takeoverRequested'?: boolean;
+    /**
+     * 
+     * @type {string}
+     * @memberof LiveCallView
+     */
+    'operatorUser'?: string;
+    /**
+     * 
+     * @type {Array<LiveToolCall>}
+     * @memberof LiveCallView
+     */
+    'toolCalls'?: Array<LiveToolCall>;
 }
 
 export const LiveCallViewCurrentIntentEnum = {
@@ -759,7 +1839,542 @@ export const LiveCallViewVerificationEnum = {
 } as const;
 
 export type LiveCallViewVerificationEnum = typeof LiveCallViewVerificationEnum[keyof typeof LiveCallViewVerificationEnum];
+export const LiveCallViewOperatorStateEnum = {
+    Ai: 'AI',
+    TakeoverRequested: 'TAKEOVER_REQUESTED',
+    Human: 'HUMAN',
+    TransferRequested: 'TRANSFER_REQUESTED'
+} as const;
 
+export type LiveCallViewOperatorStateEnum = typeof LiveCallViewOperatorStateEnum[keyof typeof LiveCallViewOperatorStateEnum];
+
+/**
+ * 
+ * @export
+ * @interface LiveToolCall
+ */
+export interface LiveToolCall {
+    /**
+     * 
+     * @type {string}
+     * @memberof LiveToolCall
+     */
+    'toolCallId'?: string;
+    /**
+     * 
+     * @type {string}
+     * @memberof LiveToolCall
+     */
+    'toolName'?: string;
+    /**
+     * 
+     * @type {string}
+     * @memberof LiveToolCall
+     */
+    'referenceId'?: string;
+    /**
+     * 
+     * @type {string}
+     * @memberof LiveToolCall
+     */
+    'status'?: string;
+    /**
+     * 
+     * @type {string}
+     * @memberof LiveToolCall
+     */
+    'startedAt'?: string;
+    /**
+     * 
+     * @type {string}
+     * @memberof LiveToolCall
+     */
+    'completedAt'?: string;
+}
+/**
+ * 
+ * @export
+ * @interface MetadataRequest
+ */
+export interface MetadataRequest {
+    /**
+     * 
+     * @type {string}
+     * @memberof MetadataRequest
+     */
+    'userId'?: string;
+    /**
+     * 
+     * @type {string}
+     * @memberof MetadataRequest
+     */
+    'customerId'?: string;
+    /**
+     * 
+     * @type {string}
+     * @memberof MetadataRequest
+     */
+    'channel'?: string;
+    /**
+     * 
+     * @type {string}
+     * @memberof MetadataRequest
+     */
+    'provider'?: string;
+    /**
+     * 
+     * @type {{ [key: string]: string; }}
+     * @memberof MetadataRequest
+     */
+    'metadata'?: { [key: string]: string; };
+}
+/**
+ * 
+ * @export
+ * @interface MetadataResponse
+ */
+export interface MetadataResponse {
+    /**
+     * 
+     * @type {string}
+     * @memberof MetadataResponse
+     */
+    'tenantId'?: string;
+    /**
+     * 
+     * @type {string}
+     * @memberof MetadataResponse
+     */
+    'sessionId'?: string;
+    /**
+     * 
+     * @type {string}
+     * @memberof MetadataResponse
+     */
+    'userId'?: string;
+    /**
+     * 
+     * @type {string}
+     * @memberof MetadataResponse
+     */
+    'customerId'?: string;
+    /**
+     * 
+     * @type {string}
+     * @memberof MetadataResponse
+     */
+    'channel'?: string;
+    /**
+     * 
+     * @type {string}
+     * @memberof MetadataResponse
+     */
+    'provider'?: string;
+    /**
+     * 
+     * @type {{ [key: string]: string; }}
+     * @memberof MetadataResponse
+     */
+    'metadata'?: { [key: string]: string; };
+    /**
+     * 
+     * @type {string}
+     * @memberof MetadataResponse
+     */
+    'createdAt'?: string;
+    /**
+     * 
+     * @type {string}
+     * @memberof MetadataResponse
+     */
+    'updatedAt'?: string;
+}
+/**
+ * 
+ * @export
+ * @interface RecordingCallback
+ */
+export interface RecordingCallback {
+    /**
+     * 
+     * @type {string}
+     * @memberof RecordingCallback
+     */
+    'provider'?: string;
+    /**
+     * 
+     * @type {string}
+     * @memberof RecordingCallback
+     */
+    'providerRecordingId'?: string;
+    /**
+     * 
+     * @type {string}
+     * @memberof RecordingCallback
+     */
+    'storageUri'?: string;
+    /**
+     * 
+     * @type {number}
+     * @memberof RecordingCallback
+     */
+    'durationSeconds'?: number;
+    /**
+     * 
+     * @type {boolean}
+     * @memberof RecordingCallback
+     */
+    'consentCaptured'?: boolean;
+}
+/**
+ * 
+ * @export
+ * @interface ReleaseHistoryResponse
+ */
+export interface ReleaseHistoryResponse {
+    /**
+     * 
+     * @type {Array<EventResponse>}
+     * @memberof ReleaseHistoryResponse
+     */
+    'events'?: Array<EventResponse>;
+    /**
+     * 
+     * @type {Array<RollbackTarget>}
+     * @memberof ReleaseHistoryResponse
+     */
+    'rollbackTargets'?: Array<RollbackTarget>;
+}
+/**
+ * 
+ * @export
+ * @interface ReviewRequest
+ */
+export interface ReviewRequest {
+    /**
+     * 
+     * @type {string}
+     * @memberof ReviewRequest
+     */
+    'decision'?: ReviewRequestDecisionEnum;
+    /**
+     * 
+     * @type {string}
+     * @memberof ReviewRequest
+     */
+    'note'?: string;
+}
+
+export const ReviewRequestDecisionEnum = {
+    Approved: 'APPROVED',
+    ChangesRequested: 'CHANGES_REQUESTED'
+} as const;
+
+export type ReviewRequestDecisionEnum = typeof ReviewRequestDecisionEnum[keyof typeof ReviewRequestDecisionEnum];
+
+/**
+ * 
+ * @export
+ * @interface ReviewResponse
+ */
+export interface ReviewResponse {
+    /**
+     * 
+     * @type {string}
+     * @memberof ReviewResponse
+     */
+    'reviewId'?: string;
+    /**
+     * 
+     * @type {string}
+     * @memberof ReviewResponse
+     */
+    'versionId'?: string;
+    /**
+     * 
+     * @type {string}
+     * @memberof ReviewResponse
+     */
+    'reviewer'?: string;
+    /**
+     * 
+     * @type {string}
+     * @memberof ReviewResponse
+     */
+    'decision'?: ReviewResponseDecisionEnum;
+    /**
+     * 
+     * @type {string}
+     * @memberof ReviewResponse
+     */
+    'note'?: string;
+    /**
+     * 
+     * @type {string}
+     * @memberof ReviewResponse
+     */
+    'createdAt'?: string;
+    /**
+     * 
+     * @type {boolean}
+     * @memberof ReviewResponse
+     */
+    'appliesToCurrentContent'?: boolean;
+}
+
+export const ReviewResponseDecisionEnum = {
+    Approved: 'APPROVED',
+    ChangesRequested: 'CHANGES_REQUESTED'
+} as const;
+
+export type ReviewResponseDecisionEnum = typeof ReviewResponseDecisionEnum[keyof typeof ReviewResponseDecisionEnum];
+
+/**
+ * 
+ * @export
+ * @interface ReviewStatusResponse
+ */
+export interface ReviewStatusResponse {
+    /**
+     * 
+     * @type {boolean}
+     * @memberof ReviewStatusResponse
+     */
+    'required'?: boolean;
+    /**
+     * 
+     * @type {boolean}
+     * @memberof ReviewStatusResponse
+     */
+    'distinctReviewer'?: boolean;
+    /**
+     * 
+     * @type {boolean}
+     * @memberof ReviewStatusResponse
+     */
+    'approved'?: boolean;
+    /**
+     * 
+     * @type {string}
+     * @memberof ReviewStatusResponse
+     */
+    'blockedReason'?: string;
+    /**
+     * 
+     * @type {Array<ReviewResponse>}
+     * @memberof ReviewStatusResponse
+     */
+    'reviews'?: Array<ReviewResponse>;
+}
+/**
+ * 
+ * @export
+ * @interface RollbackRequest
+ */
+export interface RollbackRequest {
+    /**
+     * 
+     * @type {string}
+     * @memberof RollbackRequest
+     */
+    'reason'?: string;
+}
+/**
+ * 
+ * @export
+ * @interface RollbackResponse
+ */
+export interface RollbackResponse {
+    /**
+     * 
+     * @type {AgentVersionResponse}
+     * @memberof RollbackResponse
+     */
+    'restored'?: AgentVersionResponse;
+    /**
+     * 
+     * @type {Array<string>}
+     * @memberof RollbackResponse
+     */
+    'retiredVersionIds'?: Array<string>;
+}
+/**
+ * 
+ * @export
+ * @interface RollbackTarget
+ */
+export interface RollbackTarget {
+    /**
+     * 
+     * @type {string}
+     * @memberof RollbackTarget
+     */
+    'versionId'?: string;
+    /**
+     * 
+     * @type {number}
+     * @memberof RollbackTarget
+     */
+    'versionNumber'?: number;
+    /**
+     * 
+     * @type {string}
+     * @memberof RollbackTarget
+     */
+    'lastLiveAt'?: string;
+}
+/**
+ * 
+ * @export
+ * @interface SseEmitter
+ */
+export interface SseEmitter {
+    /**
+     * 
+     * @type {number}
+     * @memberof SseEmitter
+     */
+    'timeout'?: number;
+}
+/**
+ * 
+ * @export
+ * @interface SummaryRequest
+ */
+export interface SummaryRequest {
+    /**
+     * 
+     * @type {string}
+     * @memberof SummaryRequest
+     */
+    'summary'?: string;
+    /**
+     * 
+     * @type {string}
+     * @memberof SummaryRequest
+     */
+    'outcome'?: string;
+    /**
+     * 
+     * @type {string}
+     * @memberof SummaryRequest
+     */
+    'intent'?: string;
+    /**
+     * 
+     * @type {string}
+     * @memberof SummaryRequest
+     */
+    'noteText'?: string;
+    /**
+     * 
+     * @type {string}
+     * @memberof SummaryRequest
+     */
+    'author'?: string;
+}
+/**
+ * 
+ * @export
+ * @interface SupervisorAction
+ */
+export interface SupervisorAction {
+    /**
+     * 
+     * @type {string}
+     * @memberof SupervisorAction
+     */
+    'actionId'?: string;
+    /**
+     * 
+     * @type {string}
+     * @memberof SupervisorAction
+     */
+    'tenantId'?: string;
+    /**
+     * 
+     * @type {string}
+     * @memberof SupervisorAction
+     */
+    'sessionId'?: string;
+    /**
+     * 
+     * @type {string}
+     * @memberof SupervisorAction
+     */
+    'actionType'?: SupervisorActionActionTypeEnum;
+    /**
+     * 
+     * @type {string}
+     * @memberof SupervisorAction
+     */
+    'operatorUser'?: string;
+    /**
+     * 
+     * @type {string}
+     * @memberof SupervisorAction
+     */
+    'targetUser'?: string;
+    /**
+     * 
+     * @type {string}
+     * @memberof SupervisorAction
+     */
+    'message'?: string;
+    /**
+     * 
+     * @type {string}
+     * @memberof SupervisorAction
+     */
+    'provider'?: string;
+    /**
+     * 
+     * @type {string}
+     * @memberof SupervisorAction
+     */
+    'status'?: string;
+    /**
+     * 
+     * @type {string}
+     * @memberof SupervisorAction
+     */
+    'createdAt'?: string;
+}
+
+export const SupervisorActionActionTypeEnum = {
+    BlindTransfer: 'BLIND_TRANSFER',
+    AssistedTransfer: 'ASSISTED_TRANSFER',
+    Whisper: 'WHISPER',
+    Coaching: 'COACHING'
+} as const;
+
+export type SupervisorActionActionTypeEnum = typeof SupervisorActionActionTypeEnum[keyof typeof SupervisorActionActionTypeEnum];
+
+/**
+ * 
+ * @export
+ * @interface SupervisorRequest
+ */
+export interface SupervisorRequest {
+    /**
+     * 
+     * @type {string}
+     * @memberof SupervisorRequest
+     */
+    'operatorUser'?: string;
+    /**
+     * 
+     * @type {string}
+     * @memberof SupervisorRequest
+     */
+    'targetUser'?: string;
+    /**
+     * 
+     * @type {string}
+     * @memberof SupervisorRequest
+     */
+    'message'?: string;
+}
 /**
  * 
  * @export
@@ -815,6 +2430,84 @@ export interface TranscriptResponse {
      * @memberof TranscriptResponse
      */
     'entries'?: Array<TranscriptEntryResponse>;
+}
+/**
+ * 
+ * @export
+ * @interface TransferRequest
+ */
+export interface TransferRequest {
+    /**
+     * 
+     * @type {string}
+     * @memberof TransferRequest
+     */
+    'mode'?: TransferRequestModeEnum;
+    /**
+     * 
+     * @type {string}
+     * @memberof TransferRequest
+     */
+    'channel'?: TransferRequestChannelEnum;
+    /**
+     * 
+     * @type {string}
+     * @memberof TransferRequest
+     */
+    'destination'?: string;
+    /**
+     * 
+     * @type {string}
+     * @memberof TransferRequest
+     */
+    'operatorUser'?: string;
+}
+
+export const TransferRequestModeEnum = {
+    Blind: 'BLIND',
+    Assisted: 'ASSISTED'
+} as const;
+
+export type TransferRequestModeEnum = typeof TransferRequestModeEnum[keyof typeof TransferRequestModeEnum];
+export const TransferRequestChannelEnum = {
+    Pstn: 'PSTN',
+    Sip: 'SIP',
+    Ccaas: 'CCAAS',
+    CallbackQueue: 'CALLBACK_QUEUE'
+} as const;
+
+export type TransferRequestChannelEnum = typeof TransferRequestChannelEnum[keyof typeof TransferRequestChannelEnum];
+
+/**
+ * 
+ * @export
+ * @interface TransferResponse
+ */
+export interface TransferResponse {
+    /**
+     * 
+     * @type {boolean}
+     * @memberof TransferResponse
+     */
+    'accepted'?: boolean;
+    /**
+     * 
+     * @type {string}
+     * @memberof TransferResponse
+     */
+    'providerReference'?: string;
+    /**
+     * 
+     * @type {string}
+     * @memberof TransferResponse
+     */
+    'message'?: string;
+    /**
+     * 
+     * @type {string}
+     * @memberof TransferResponse
+     */
+    'auditActionId'?: string;
 }
 /**
  * 
@@ -879,6 +2572,230 @@ export const UsageComponentTotalComponentEnum = {
 
 export type UsageComponentTotalComponentEnum = typeof UsageComponentTotalComponentEnum[keyof typeof UsageComponentTotalComponentEnum];
 
+/**
+ * 
+ * @export
+ * @interface VibeFlowApplyRequest
+ */
+export interface VibeFlowApplyRequest {
+    /**
+     * 
+     * @type {string}
+     * @memberof VibeFlowApplyRequest
+     */
+    'appliedBy'?: string;
+}
+/**
+ * 
+ * @export
+ * @interface VibeFlowApplyResponse
+ */
+export interface VibeFlowApplyResponse {
+    /**
+     * 
+     * @type {VibeFlowGenerationResponse}
+     * @memberof VibeFlowApplyResponse
+     */
+    'generation'?: VibeFlowGenerationResponse;
+    /**
+     * 
+     * @type {AgentVersionResponse}
+     * @memberof VibeFlowApplyResponse
+     */
+    'version'?: AgentVersionResponse;
+}
+/**
+ * 
+ * @export
+ * @interface VibeFlowGenerateRequest
+ */
+export interface VibeFlowGenerateRequest {
+    /**
+     * 
+     * @type {string}
+     * @memberof VibeFlowGenerateRequest
+     */
+    'objective': string;
+    /**
+     * 
+     * @type {string}
+     * @memberof VibeFlowGenerateRequest
+     */
+    'context'?: string;
+    /**
+     * 
+     * @type {string}
+     * @memberof VibeFlowGenerateRequest
+     */
+    'baseVersionId'?: string;
+    /**
+     * 
+     * @type {Array<string>}
+     * @memberof VibeFlowGenerateRequest
+     */
+    'toolBindings'?: Array<string>;
+    /**
+     * 
+     * @type {string}
+     * @memberof VibeFlowGenerateRequest
+     */
+    'requestedBy'?: string;
+}
+/**
+ * 
+ * @export
+ * @interface VibeFlowGenerationResponse
+ */
+export interface VibeFlowGenerationResponse {
+    /**
+     * 
+     * @type {string}
+     * @memberof VibeFlowGenerationResponse
+     */
+    'generationId'?: string;
+    /**
+     * 
+     * @type {string}
+     * @memberof VibeFlowGenerationResponse
+     */
+    'agentId'?: string;
+    /**
+     * 
+     * @type {string}
+     * @memberof VibeFlowGenerationResponse
+     */
+    'baseVersionId'?: string;
+    /**
+     * 
+     * @type {string}
+     * @memberof VibeFlowGenerationResponse
+     */
+    'objective'?: string;
+    /**
+     * 
+     * @type {string}
+     * @memberof VibeFlowGenerationResponse
+     */
+    'context'?: string;
+    /**
+     * 
+     * @type {string}
+     * @memberof VibeFlowGenerationResponse
+     */
+    'title'?: string;
+    /**
+     * 
+     * @type {string}
+     * @memberof VibeFlowGenerationResponse
+     */
+    'summary'?: string;
+    /**
+     * 
+     * @type {FlowGraph}
+     * @memberof VibeFlowGenerationResponse
+     */
+    'graph'?: FlowGraph;
+    /**
+     * 
+     * @type {Array<string>}
+     * @memberof VibeFlowGenerationResponse
+     */
+    'toolBindings'?: Array<string>;
+    /**
+     * 
+     * @type {Array<string>}
+     * @memberof VibeFlowGenerationResponse
+     */
+    'safetyNotes'?: Array<string>;
+    /**
+     * 
+     * @type {string}
+     * @memberof VibeFlowGenerationResponse
+     */
+    'provider'?: string;
+    /**
+     * 
+     * @type {string}
+     * @memberof VibeFlowGenerationResponse
+     */
+    'status'?: VibeFlowGenerationResponseStatusEnum;
+    /**
+     * 
+     * @type {string}
+     * @memberof VibeFlowGenerationResponse
+     */
+    'createdBy'?: string;
+    /**
+     * 
+     * @type {string}
+     * @memberof VibeFlowGenerationResponse
+     */
+    'createdAt'?: string;
+    /**
+     * 
+     * @type {string}
+     * @memberof VibeFlowGenerationResponse
+     */
+    'appliedBy'?: string;
+    /**
+     * 
+     * @type {string}
+     * @memberof VibeFlowGenerationResponse
+     */
+    'appliedVersionId'?: string;
+    /**
+     * 
+     * @type {string}
+     * @memberof VibeFlowGenerationResponse
+     */
+    'appliedAt'?: string;
+    /**
+     * 
+     * @type {string}
+     * @memberof VibeFlowGenerationResponse
+     */
+    'rejectedBy'?: string;
+    /**
+     * 
+     * @type {string}
+     * @memberof VibeFlowGenerationResponse
+     */
+    'rejectionReason'?: string;
+    /**
+     * 
+     * @type {string}
+     * @memberof VibeFlowGenerationResponse
+     */
+    'rejectedAt'?: string;
+}
+
+export const VibeFlowGenerationResponseStatusEnum = {
+    Validated: 'VALIDATED',
+    Applied: 'APPLIED',
+    Rejected: 'REJECTED'
+} as const;
+
+export type VibeFlowGenerationResponseStatusEnum = typeof VibeFlowGenerationResponseStatusEnum[keyof typeof VibeFlowGenerationResponseStatusEnum];
+
+/**
+ * 
+ * @export
+ * @interface VibeFlowRejectRequest
+ */
+export interface VibeFlowRejectRequest {
+    /**
+     * 
+     * @type {string}
+     * @memberof VibeFlowRejectRequest
+     */
+    'rejectedBy'?: string;
+    /**
+     * 
+     * @type {string}
+     * @memberof VibeFlowRejectRequest
+     */
+    'reason'?: string;
+}
 
 /**
  * AgentControllerApi - axios parameter creator
@@ -1110,6 +3027,300 @@ export const AgentControllerApiAxiosParamCreator = function (configuration?: Con
          * @param {string} tenantId 
          * @param {string} agentId 
          * @param {string} versionId 
+         * @param {AgentVersionPublishRequest} agentVersionPublishRequest 
+         * @param {*} [options] Override http request option.
+         * @throws {RequiredError}
+         */
+        publish: async (tenantId: string, agentId: string, versionId: string, agentVersionPublishRequest: AgentVersionPublishRequest, options: RawAxiosRequestConfig = {}): Promise<RequestArgs> => {
+            // verify required parameter 'tenantId' is not null or undefined
+            assertParamExists('publish', 'tenantId', tenantId)
+            // verify required parameter 'agentId' is not null or undefined
+            assertParamExists('publish', 'agentId', agentId)
+            // verify required parameter 'versionId' is not null or undefined
+            assertParamExists('publish', 'versionId', versionId)
+            // verify required parameter 'agentVersionPublishRequest' is not null or undefined
+            assertParamExists('publish', 'agentVersionPublishRequest', agentVersionPublishRequest)
+            const localVarPath = `/api/v1/tenants/{tenantId}/agents/{agentId}/versions/{versionId}/publish`
+                .replace(`{${"tenantId"}}`, encodeURIComponent(String(tenantId)))
+                .replace(`{${"agentId"}}`, encodeURIComponent(String(agentId)))
+                .replace(`{${"versionId"}}`, encodeURIComponent(String(versionId)));
+            // use dummy base URL string because the URL constructor only accepts absolute URLs.
+            const localVarUrlObj = new URL(localVarPath, DUMMY_BASE_URL);
+            let baseOptions;
+            if (configuration) {
+                baseOptions = configuration.baseOptions;
+            }
+
+            const localVarRequestOptions = { method: 'POST', ...baseOptions, ...options};
+            const localVarHeaderParameter = {} as any;
+            const localVarQueryParameter = {} as any;
+
+            // authentication basicAuth required
+            // http basic authentication required
+            setBasicAuthToObject(localVarRequestOptions, configuration)
+
+
+    
+            localVarHeaderParameter['Content-Type'] = 'application/json';
+
+            setSearchParams(localVarUrlObj, localVarQueryParameter);
+            let headersFromBaseOptions = baseOptions && baseOptions.headers ? baseOptions.headers : {};
+            localVarRequestOptions.headers = {...localVarHeaderParameter, ...headersFromBaseOptions, ...options.headers};
+            localVarRequestOptions.data = serializeDataIfNeeded(agentVersionPublishRequest, localVarRequestOptions, configuration)
+
+            return {
+                url: toPathString(localVarUrlObj),
+                options: localVarRequestOptions,
+            };
+        },
+        /**
+         * 
+         * @param {string} tenantId 
+         * @param {string} agentId 
+         * @param {*} [options] Override http request option.
+         * @throws {RequiredError}
+         */
+        releaseHistory: async (tenantId: string, agentId: string, options: RawAxiosRequestConfig = {}): Promise<RequestArgs> => {
+            // verify required parameter 'tenantId' is not null or undefined
+            assertParamExists('releaseHistory', 'tenantId', tenantId)
+            // verify required parameter 'agentId' is not null or undefined
+            assertParamExists('releaseHistory', 'agentId', agentId)
+            const localVarPath = `/api/v1/tenants/{tenantId}/agents/{agentId}/release-history`
+                .replace(`{${"tenantId"}}`, encodeURIComponent(String(tenantId)))
+                .replace(`{${"agentId"}}`, encodeURIComponent(String(agentId)));
+            // use dummy base URL string because the URL constructor only accepts absolute URLs.
+            const localVarUrlObj = new URL(localVarPath, DUMMY_BASE_URL);
+            let baseOptions;
+            if (configuration) {
+                baseOptions = configuration.baseOptions;
+            }
+
+            const localVarRequestOptions = { method: 'GET', ...baseOptions, ...options};
+            const localVarHeaderParameter = {} as any;
+            const localVarQueryParameter = {} as any;
+
+            // authentication basicAuth required
+            // http basic authentication required
+            setBasicAuthToObject(localVarRequestOptions, configuration)
+
+
+    
+            setSearchParams(localVarUrlObj, localVarQueryParameter);
+            let headersFromBaseOptions = baseOptions && baseOptions.headers ? baseOptions.headers : {};
+            localVarRequestOptions.headers = {...localVarHeaderParameter, ...headersFromBaseOptions, ...options.headers};
+
+            return {
+                url: toPathString(localVarUrlObj),
+                options: localVarRequestOptions,
+            };
+        },
+        /**
+         * 
+         * @param {string} tenantId 
+         * @param {string} agentId 
+         * @param {string} versionId 
+         * @param {ReviewRequest} reviewRequest 
+         * @param {*} [options] Override http request option.
+         * @throws {RequiredError}
+         */
+        review: async (tenantId: string, agentId: string, versionId: string, reviewRequest: ReviewRequest, options: RawAxiosRequestConfig = {}): Promise<RequestArgs> => {
+            // verify required parameter 'tenantId' is not null or undefined
+            assertParamExists('review', 'tenantId', tenantId)
+            // verify required parameter 'agentId' is not null or undefined
+            assertParamExists('review', 'agentId', agentId)
+            // verify required parameter 'versionId' is not null or undefined
+            assertParamExists('review', 'versionId', versionId)
+            // verify required parameter 'reviewRequest' is not null or undefined
+            assertParamExists('review', 'reviewRequest', reviewRequest)
+            const localVarPath = `/api/v1/tenants/{tenantId}/agents/{agentId}/versions/{versionId}/reviews`
+                .replace(`{${"tenantId"}}`, encodeURIComponent(String(tenantId)))
+                .replace(`{${"agentId"}}`, encodeURIComponent(String(agentId)))
+                .replace(`{${"versionId"}}`, encodeURIComponent(String(versionId)));
+            // use dummy base URL string because the URL constructor only accepts absolute URLs.
+            const localVarUrlObj = new URL(localVarPath, DUMMY_BASE_URL);
+            let baseOptions;
+            if (configuration) {
+                baseOptions = configuration.baseOptions;
+            }
+
+            const localVarRequestOptions = { method: 'POST', ...baseOptions, ...options};
+            const localVarHeaderParameter = {} as any;
+            const localVarQueryParameter = {} as any;
+
+            // authentication basicAuth required
+            // http basic authentication required
+            setBasicAuthToObject(localVarRequestOptions, configuration)
+
+
+    
+            localVarHeaderParameter['Content-Type'] = 'application/json';
+
+            setSearchParams(localVarUrlObj, localVarQueryParameter);
+            let headersFromBaseOptions = baseOptions && baseOptions.headers ? baseOptions.headers : {};
+            localVarRequestOptions.headers = {...localVarHeaderParameter, ...headersFromBaseOptions, ...options.headers};
+            localVarRequestOptions.data = serializeDataIfNeeded(reviewRequest, localVarRequestOptions, configuration)
+
+            return {
+                url: toPathString(localVarUrlObj),
+                options: localVarRequestOptions,
+            };
+        },
+        /**
+         * 
+         * @param {string} tenantId 
+         * @param {string} agentId 
+         * @param {string} versionId 
+         * @param {*} [options] Override http request option.
+         * @throws {RequiredError}
+         */
+        reviews: async (tenantId: string, agentId: string, versionId: string, options: RawAxiosRequestConfig = {}): Promise<RequestArgs> => {
+            // verify required parameter 'tenantId' is not null or undefined
+            assertParamExists('reviews', 'tenantId', tenantId)
+            // verify required parameter 'agentId' is not null or undefined
+            assertParamExists('reviews', 'agentId', agentId)
+            // verify required parameter 'versionId' is not null or undefined
+            assertParamExists('reviews', 'versionId', versionId)
+            const localVarPath = `/api/v1/tenants/{tenantId}/agents/{agentId}/versions/{versionId}/reviews`
+                .replace(`{${"tenantId"}}`, encodeURIComponent(String(tenantId)))
+                .replace(`{${"agentId"}}`, encodeURIComponent(String(agentId)))
+                .replace(`{${"versionId"}}`, encodeURIComponent(String(versionId)));
+            // use dummy base URL string because the URL constructor only accepts absolute URLs.
+            const localVarUrlObj = new URL(localVarPath, DUMMY_BASE_URL);
+            let baseOptions;
+            if (configuration) {
+                baseOptions = configuration.baseOptions;
+            }
+
+            const localVarRequestOptions = { method: 'GET', ...baseOptions, ...options};
+            const localVarHeaderParameter = {} as any;
+            const localVarQueryParameter = {} as any;
+
+            // authentication basicAuth required
+            // http basic authentication required
+            setBasicAuthToObject(localVarRequestOptions, configuration)
+
+
+    
+            setSearchParams(localVarUrlObj, localVarQueryParameter);
+            let headersFromBaseOptions = baseOptions && baseOptions.headers ? baseOptions.headers : {};
+            localVarRequestOptions.headers = {...localVarHeaderParameter, ...headersFromBaseOptions, ...options.headers};
+
+            return {
+                url: toPathString(localVarUrlObj),
+                options: localVarRequestOptions,
+            };
+        },
+        /**
+         * 
+         * @param {string} tenantId 
+         * @param {string} agentId 
+         * @param {string} versionId 
+         * @param {RollbackRequest} rollbackRequest 
+         * @param {*} [options] Override http request option.
+         * @throws {RequiredError}
+         */
+        rollback: async (tenantId: string, agentId: string, versionId: string, rollbackRequest: RollbackRequest, options: RawAxiosRequestConfig = {}): Promise<RequestArgs> => {
+            // verify required parameter 'tenantId' is not null or undefined
+            assertParamExists('rollback', 'tenantId', tenantId)
+            // verify required parameter 'agentId' is not null or undefined
+            assertParamExists('rollback', 'agentId', agentId)
+            // verify required parameter 'versionId' is not null or undefined
+            assertParamExists('rollback', 'versionId', versionId)
+            // verify required parameter 'rollbackRequest' is not null or undefined
+            assertParamExists('rollback', 'rollbackRequest', rollbackRequest)
+            const localVarPath = `/api/v1/tenants/{tenantId}/agents/{agentId}/versions/{versionId}/rollback`
+                .replace(`{${"tenantId"}}`, encodeURIComponent(String(tenantId)))
+                .replace(`{${"agentId"}}`, encodeURIComponent(String(agentId)))
+                .replace(`{${"versionId"}}`, encodeURIComponent(String(versionId)));
+            // use dummy base URL string because the URL constructor only accepts absolute URLs.
+            const localVarUrlObj = new URL(localVarPath, DUMMY_BASE_URL);
+            let baseOptions;
+            if (configuration) {
+                baseOptions = configuration.baseOptions;
+            }
+
+            const localVarRequestOptions = { method: 'POST', ...baseOptions, ...options};
+            const localVarHeaderParameter = {} as any;
+            const localVarQueryParameter = {} as any;
+
+            // authentication basicAuth required
+            // http basic authentication required
+            setBasicAuthToObject(localVarRequestOptions, configuration)
+
+
+    
+            localVarHeaderParameter['Content-Type'] = 'application/json';
+
+            setSearchParams(localVarUrlObj, localVarQueryParameter);
+            let headersFromBaseOptions = baseOptions && baseOptions.headers ? baseOptions.headers : {};
+            localVarRequestOptions.headers = {...localVarHeaderParameter, ...headersFromBaseOptions, ...options.headers};
+            localVarRequestOptions.data = serializeDataIfNeeded(rollbackRequest, localVarRequestOptions, configuration)
+
+            return {
+                url: toPathString(localVarUrlObj),
+                options: localVarRequestOptions,
+            };
+        },
+        /**
+         * 
+         * @param {string} tenantId 
+         * @param {string} agentId 
+         * @param {string} versionId 
+         * @param {AgentVersionUpdateRequest} agentVersionUpdateRequest 
+         * @param {string} [ifMatch] 
+         * @param {*} [options] Override http request option.
+         * @throws {RequiredError}
+         */
+        updateDraft: async (tenantId: string, agentId: string, versionId: string, agentVersionUpdateRequest: AgentVersionUpdateRequest, ifMatch?: string, options: RawAxiosRequestConfig = {}): Promise<RequestArgs> => {
+            // verify required parameter 'tenantId' is not null or undefined
+            assertParamExists('updateDraft', 'tenantId', tenantId)
+            // verify required parameter 'agentId' is not null or undefined
+            assertParamExists('updateDraft', 'agentId', agentId)
+            // verify required parameter 'versionId' is not null or undefined
+            assertParamExists('updateDraft', 'versionId', versionId)
+            // verify required parameter 'agentVersionUpdateRequest' is not null or undefined
+            assertParamExists('updateDraft', 'agentVersionUpdateRequest', agentVersionUpdateRequest)
+            const localVarPath = `/api/v1/tenants/{tenantId}/agents/{agentId}/versions/{versionId}`
+                .replace(`{${"tenantId"}}`, encodeURIComponent(String(tenantId)))
+                .replace(`{${"agentId"}}`, encodeURIComponent(String(agentId)))
+                .replace(`{${"versionId"}}`, encodeURIComponent(String(versionId)));
+            // use dummy base URL string because the URL constructor only accepts absolute URLs.
+            const localVarUrlObj = new URL(localVarPath, DUMMY_BASE_URL);
+            let baseOptions;
+            if (configuration) {
+                baseOptions = configuration.baseOptions;
+            }
+
+            const localVarRequestOptions = { method: 'PUT', ...baseOptions, ...options};
+            const localVarHeaderParameter = {} as any;
+            const localVarQueryParameter = {} as any;
+
+            // authentication basicAuth required
+            // http basic authentication required
+            setBasicAuthToObject(localVarRequestOptions, configuration)
+
+
+    
+            localVarHeaderParameter['Content-Type'] = 'application/json';
+
+            if (ifMatch != null) {
+                localVarHeaderParameter['If-Match'] = String(ifMatch);
+            }
+            setSearchParams(localVarUrlObj, localVarQueryParameter);
+            let headersFromBaseOptions = baseOptions && baseOptions.headers ? baseOptions.headers : {};
+            localVarRequestOptions.headers = {...localVarHeaderParameter, ...headersFromBaseOptions, ...options.headers};
+            localVarRequestOptions.data = serializeDataIfNeeded(agentVersionUpdateRequest, localVarRequestOptions, configuration)
+
+            return {
+                url: toPathString(localVarUrlObj),
+                options: localVarRequestOptions,
+            };
+        },
+        /**
+         * 
+         * @param {string} tenantId 
+         * @param {string} agentId 
+         * @param {string} versionId 
          * @param {*} [options] Override http request option.
          * @throws {RequiredError}
          */
@@ -1273,6 +3484,94 @@ export const AgentControllerApiFp = function(configuration?: Configuration) {
          * @param {string} tenantId 
          * @param {string} agentId 
          * @param {string} versionId 
+         * @param {AgentVersionPublishRequest} agentVersionPublishRequest 
+         * @param {*} [options] Override http request option.
+         * @throws {RequiredError}
+         */
+        async publish(tenantId: string, agentId: string, versionId: string, agentVersionPublishRequest: AgentVersionPublishRequest, options?: RawAxiosRequestConfig): Promise<(axios?: AxiosInstance, basePath?: string) => AxiosPromise<AgentVersionResponse>> {
+            const localVarAxiosArgs = await localVarAxiosParamCreator.publish(tenantId, agentId, versionId, agentVersionPublishRequest, options);
+            const localVarOperationServerIndex = configuration?.serverIndex ?? 0;
+            const localVarOperationServerBasePath = operationServerMap['AgentControllerApi.publish']?.[localVarOperationServerIndex]?.url;
+            return (axios, basePath) => createRequestFunction(localVarAxiosArgs, globalAxios, BASE_PATH, configuration)(axios, localVarOperationServerBasePath || basePath);
+        },
+        /**
+         * 
+         * @param {string} tenantId 
+         * @param {string} agentId 
+         * @param {*} [options] Override http request option.
+         * @throws {RequiredError}
+         */
+        async releaseHistory(tenantId: string, agentId: string, options?: RawAxiosRequestConfig): Promise<(axios?: AxiosInstance, basePath?: string) => AxiosPromise<ReleaseHistoryResponse>> {
+            const localVarAxiosArgs = await localVarAxiosParamCreator.releaseHistory(tenantId, agentId, options);
+            const localVarOperationServerIndex = configuration?.serverIndex ?? 0;
+            const localVarOperationServerBasePath = operationServerMap['AgentControllerApi.releaseHistory']?.[localVarOperationServerIndex]?.url;
+            return (axios, basePath) => createRequestFunction(localVarAxiosArgs, globalAxios, BASE_PATH, configuration)(axios, localVarOperationServerBasePath || basePath);
+        },
+        /**
+         * 
+         * @param {string} tenantId 
+         * @param {string} agentId 
+         * @param {string} versionId 
+         * @param {ReviewRequest} reviewRequest 
+         * @param {*} [options] Override http request option.
+         * @throws {RequiredError}
+         */
+        async review(tenantId: string, agentId: string, versionId: string, reviewRequest: ReviewRequest, options?: RawAxiosRequestConfig): Promise<(axios?: AxiosInstance, basePath?: string) => AxiosPromise<ReviewStatusResponse>> {
+            const localVarAxiosArgs = await localVarAxiosParamCreator.review(tenantId, agentId, versionId, reviewRequest, options);
+            const localVarOperationServerIndex = configuration?.serverIndex ?? 0;
+            const localVarOperationServerBasePath = operationServerMap['AgentControllerApi.review']?.[localVarOperationServerIndex]?.url;
+            return (axios, basePath) => createRequestFunction(localVarAxiosArgs, globalAxios, BASE_PATH, configuration)(axios, localVarOperationServerBasePath || basePath);
+        },
+        /**
+         * 
+         * @param {string} tenantId 
+         * @param {string} agentId 
+         * @param {string} versionId 
+         * @param {*} [options] Override http request option.
+         * @throws {RequiredError}
+         */
+        async reviews(tenantId: string, agentId: string, versionId: string, options?: RawAxiosRequestConfig): Promise<(axios?: AxiosInstance, basePath?: string) => AxiosPromise<ReviewStatusResponse>> {
+            const localVarAxiosArgs = await localVarAxiosParamCreator.reviews(tenantId, agentId, versionId, options);
+            const localVarOperationServerIndex = configuration?.serverIndex ?? 0;
+            const localVarOperationServerBasePath = operationServerMap['AgentControllerApi.reviews']?.[localVarOperationServerIndex]?.url;
+            return (axios, basePath) => createRequestFunction(localVarAxiosArgs, globalAxios, BASE_PATH, configuration)(axios, localVarOperationServerBasePath || basePath);
+        },
+        /**
+         * 
+         * @param {string} tenantId 
+         * @param {string} agentId 
+         * @param {string} versionId 
+         * @param {RollbackRequest} rollbackRequest 
+         * @param {*} [options] Override http request option.
+         * @throws {RequiredError}
+         */
+        async rollback(tenantId: string, agentId: string, versionId: string, rollbackRequest: RollbackRequest, options?: RawAxiosRequestConfig): Promise<(axios?: AxiosInstance, basePath?: string) => AxiosPromise<RollbackResponse>> {
+            const localVarAxiosArgs = await localVarAxiosParamCreator.rollback(tenantId, agentId, versionId, rollbackRequest, options);
+            const localVarOperationServerIndex = configuration?.serverIndex ?? 0;
+            const localVarOperationServerBasePath = operationServerMap['AgentControllerApi.rollback']?.[localVarOperationServerIndex]?.url;
+            return (axios, basePath) => createRequestFunction(localVarAxiosArgs, globalAxios, BASE_PATH, configuration)(axios, localVarOperationServerBasePath || basePath);
+        },
+        /**
+         * 
+         * @param {string} tenantId 
+         * @param {string} agentId 
+         * @param {string} versionId 
+         * @param {AgentVersionUpdateRequest} agentVersionUpdateRequest 
+         * @param {string} [ifMatch] 
+         * @param {*} [options] Override http request option.
+         * @throws {RequiredError}
+         */
+        async updateDraft(tenantId: string, agentId: string, versionId: string, agentVersionUpdateRequest: AgentVersionUpdateRequest, ifMatch?: string, options?: RawAxiosRequestConfig): Promise<(axios?: AxiosInstance, basePath?: string) => AxiosPromise<AgentVersionResponse>> {
+            const localVarAxiosArgs = await localVarAxiosParamCreator.updateDraft(tenantId, agentId, versionId, agentVersionUpdateRequest, ifMatch, options);
+            const localVarOperationServerIndex = configuration?.serverIndex ?? 0;
+            const localVarOperationServerBasePath = operationServerMap['AgentControllerApi.updateDraft']?.[localVarOperationServerIndex]?.url;
+            return (axios, basePath) => createRequestFunction(localVarAxiosArgs, globalAxios, BASE_PATH, configuration)(axios, localVarOperationServerBasePath || basePath);
+        },
+        /**
+         * 
+         * @param {string} tenantId 
+         * @param {string} agentId 
+         * @param {string} versionId 
          * @param {*} [options] Override http request option.
          * @throws {RequiredError}
          */
@@ -1362,6 +3661,76 @@ export const AgentControllerApiFactory = function (configuration?: Configuration
          * @param {string} tenantId 
          * @param {string} agentId 
          * @param {string} versionId 
+         * @param {AgentVersionPublishRequest} agentVersionPublishRequest 
+         * @param {*} [options] Override http request option.
+         * @throws {RequiredError}
+         */
+        publish(tenantId: string, agentId: string, versionId: string, agentVersionPublishRequest: AgentVersionPublishRequest, options?: RawAxiosRequestConfig): AxiosPromise<AgentVersionResponse> {
+            return localVarFp.publish(tenantId, agentId, versionId, agentVersionPublishRequest, options).then((request) => request(axios, basePath));
+        },
+        /**
+         * 
+         * @param {string} tenantId 
+         * @param {string} agentId 
+         * @param {*} [options] Override http request option.
+         * @throws {RequiredError}
+         */
+        releaseHistory(tenantId: string, agentId: string, options?: RawAxiosRequestConfig): AxiosPromise<ReleaseHistoryResponse> {
+            return localVarFp.releaseHistory(tenantId, agentId, options).then((request) => request(axios, basePath));
+        },
+        /**
+         * 
+         * @param {string} tenantId 
+         * @param {string} agentId 
+         * @param {string} versionId 
+         * @param {ReviewRequest} reviewRequest 
+         * @param {*} [options] Override http request option.
+         * @throws {RequiredError}
+         */
+        review(tenantId: string, agentId: string, versionId: string, reviewRequest: ReviewRequest, options?: RawAxiosRequestConfig): AxiosPromise<ReviewStatusResponse> {
+            return localVarFp.review(tenantId, agentId, versionId, reviewRequest, options).then((request) => request(axios, basePath));
+        },
+        /**
+         * 
+         * @param {string} tenantId 
+         * @param {string} agentId 
+         * @param {string} versionId 
+         * @param {*} [options] Override http request option.
+         * @throws {RequiredError}
+         */
+        reviews(tenantId: string, agentId: string, versionId: string, options?: RawAxiosRequestConfig): AxiosPromise<ReviewStatusResponse> {
+            return localVarFp.reviews(tenantId, agentId, versionId, options).then((request) => request(axios, basePath));
+        },
+        /**
+         * 
+         * @param {string} tenantId 
+         * @param {string} agentId 
+         * @param {string} versionId 
+         * @param {RollbackRequest} rollbackRequest 
+         * @param {*} [options] Override http request option.
+         * @throws {RequiredError}
+         */
+        rollback(tenantId: string, agentId: string, versionId: string, rollbackRequest: RollbackRequest, options?: RawAxiosRequestConfig): AxiosPromise<RollbackResponse> {
+            return localVarFp.rollback(tenantId, agentId, versionId, rollbackRequest, options).then((request) => request(axios, basePath));
+        },
+        /**
+         * 
+         * @param {string} tenantId 
+         * @param {string} agentId 
+         * @param {string} versionId 
+         * @param {AgentVersionUpdateRequest} agentVersionUpdateRequest 
+         * @param {string} [ifMatch] 
+         * @param {*} [options] Override http request option.
+         * @throws {RequiredError}
+         */
+        updateDraft(tenantId: string, agentId: string, versionId: string, agentVersionUpdateRequest: AgentVersionUpdateRequest, ifMatch?: string, options?: RawAxiosRequestConfig): AxiosPromise<AgentVersionResponse> {
+            return localVarFp.updateDraft(tenantId, agentId, versionId, agentVersionUpdateRequest, ifMatch, options).then((request) => request(axios, basePath));
+        },
+        /**
+         * 
+         * @param {string} tenantId 
+         * @param {string} agentId 
+         * @param {string} versionId 
          * @param {*} [options] Override http request option.
          * @throws {RequiredError}
          */
@@ -1438,6 +3807,76 @@ export interface AgentControllerApiInterface {
      * @memberof AgentControllerApiInterface
      */
     promote(tenantId: string, agentId: string, versionId: string, agentVersionPromoteRequest: AgentVersionPromoteRequest, options?: RawAxiosRequestConfig): AxiosPromise<AgentVersionResponse>;
+
+    /**
+     * 
+     * @param {string} tenantId 
+     * @param {string} agentId 
+     * @param {string} versionId 
+     * @param {AgentVersionPublishRequest} agentVersionPublishRequest 
+     * @param {*} [options] Override http request option.
+     * @throws {RequiredError}
+     * @memberof AgentControllerApiInterface
+     */
+    publish(tenantId: string, agentId: string, versionId: string, agentVersionPublishRequest: AgentVersionPublishRequest, options?: RawAxiosRequestConfig): AxiosPromise<AgentVersionResponse>;
+
+    /**
+     * 
+     * @param {string} tenantId 
+     * @param {string} agentId 
+     * @param {*} [options] Override http request option.
+     * @throws {RequiredError}
+     * @memberof AgentControllerApiInterface
+     */
+    releaseHistory(tenantId: string, agentId: string, options?: RawAxiosRequestConfig): AxiosPromise<ReleaseHistoryResponse>;
+
+    /**
+     * 
+     * @param {string} tenantId 
+     * @param {string} agentId 
+     * @param {string} versionId 
+     * @param {ReviewRequest} reviewRequest 
+     * @param {*} [options] Override http request option.
+     * @throws {RequiredError}
+     * @memberof AgentControllerApiInterface
+     */
+    review(tenantId: string, agentId: string, versionId: string, reviewRequest: ReviewRequest, options?: RawAxiosRequestConfig): AxiosPromise<ReviewStatusResponse>;
+
+    /**
+     * 
+     * @param {string} tenantId 
+     * @param {string} agentId 
+     * @param {string} versionId 
+     * @param {*} [options] Override http request option.
+     * @throws {RequiredError}
+     * @memberof AgentControllerApiInterface
+     */
+    reviews(tenantId: string, agentId: string, versionId: string, options?: RawAxiosRequestConfig): AxiosPromise<ReviewStatusResponse>;
+
+    /**
+     * 
+     * @param {string} tenantId 
+     * @param {string} agentId 
+     * @param {string} versionId 
+     * @param {RollbackRequest} rollbackRequest 
+     * @param {*} [options] Override http request option.
+     * @throws {RequiredError}
+     * @memberof AgentControllerApiInterface
+     */
+    rollback(tenantId: string, agentId: string, versionId: string, rollbackRequest: RollbackRequest, options?: RawAxiosRequestConfig): AxiosPromise<RollbackResponse>;
+
+    /**
+     * 
+     * @param {string} tenantId 
+     * @param {string} agentId 
+     * @param {string} versionId 
+     * @param {AgentVersionUpdateRequest} agentVersionUpdateRequest 
+     * @param {string} [ifMatch] 
+     * @param {*} [options] Override http request option.
+     * @throws {RequiredError}
+     * @memberof AgentControllerApiInterface
+     */
+    updateDraft(tenantId: string, agentId: string, versionId: string, agentVersionUpdateRequest: AgentVersionUpdateRequest, ifMatch?: string, options?: RawAxiosRequestConfig): AxiosPromise<AgentVersionResponse>;
 
     /**
      * 
@@ -1536,6 +3975,88 @@ export class AgentControllerApi extends BaseAPI implements AgentControllerApiInt
      * @param {string} tenantId 
      * @param {string} agentId 
      * @param {string} versionId 
+     * @param {AgentVersionPublishRequest} agentVersionPublishRequest 
+     * @param {*} [options] Override http request option.
+     * @throws {RequiredError}
+     * @memberof AgentControllerApi
+     */
+    public publish(tenantId: string, agentId: string, versionId: string, agentVersionPublishRequest: AgentVersionPublishRequest, options?: RawAxiosRequestConfig) {
+        return AgentControllerApiFp(this.configuration).publish(tenantId, agentId, versionId, agentVersionPublishRequest, options).then((request) => request(this.axios, this.basePath));
+    }
+
+    /**
+     * 
+     * @param {string} tenantId 
+     * @param {string} agentId 
+     * @param {*} [options] Override http request option.
+     * @throws {RequiredError}
+     * @memberof AgentControllerApi
+     */
+    public releaseHistory(tenantId: string, agentId: string, options?: RawAxiosRequestConfig) {
+        return AgentControllerApiFp(this.configuration).releaseHistory(tenantId, agentId, options).then((request) => request(this.axios, this.basePath));
+    }
+
+    /**
+     * 
+     * @param {string} tenantId 
+     * @param {string} agentId 
+     * @param {string} versionId 
+     * @param {ReviewRequest} reviewRequest 
+     * @param {*} [options] Override http request option.
+     * @throws {RequiredError}
+     * @memberof AgentControllerApi
+     */
+    public review(tenantId: string, agentId: string, versionId: string, reviewRequest: ReviewRequest, options?: RawAxiosRequestConfig) {
+        return AgentControllerApiFp(this.configuration).review(tenantId, agentId, versionId, reviewRequest, options).then((request) => request(this.axios, this.basePath));
+    }
+
+    /**
+     * 
+     * @param {string} tenantId 
+     * @param {string} agentId 
+     * @param {string} versionId 
+     * @param {*} [options] Override http request option.
+     * @throws {RequiredError}
+     * @memberof AgentControllerApi
+     */
+    public reviews(tenantId: string, agentId: string, versionId: string, options?: RawAxiosRequestConfig) {
+        return AgentControllerApiFp(this.configuration).reviews(tenantId, agentId, versionId, options).then((request) => request(this.axios, this.basePath));
+    }
+
+    /**
+     * 
+     * @param {string} tenantId 
+     * @param {string} agentId 
+     * @param {string} versionId 
+     * @param {RollbackRequest} rollbackRequest 
+     * @param {*} [options] Override http request option.
+     * @throws {RequiredError}
+     * @memberof AgentControllerApi
+     */
+    public rollback(tenantId: string, agentId: string, versionId: string, rollbackRequest: RollbackRequest, options?: RawAxiosRequestConfig) {
+        return AgentControllerApiFp(this.configuration).rollback(tenantId, agentId, versionId, rollbackRequest, options).then((request) => request(this.axios, this.basePath));
+    }
+
+    /**
+     * 
+     * @param {string} tenantId 
+     * @param {string} agentId 
+     * @param {string} versionId 
+     * @param {AgentVersionUpdateRequest} agentVersionUpdateRequest 
+     * @param {string} [ifMatch] 
+     * @param {*} [options] Override http request option.
+     * @throws {RequiredError}
+     * @memberof AgentControllerApi
+     */
+    public updateDraft(tenantId: string, agentId: string, versionId: string, agentVersionUpdateRequest: AgentVersionUpdateRequest, ifMatch?: string, options?: RawAxiosRequestConfig) {
+        return AgentControllerApiFp(this.configuration).updateDraft(tenantId, agentId, versionId, agentVersionUpdateRequest, ifMatch, options).then((request) => request(this.axios, this.basePath));
+    }
+
+    /**
+     * 
+     * @param {string} tenantId 
+     * @param {string} agentId 
+     * @param {string} versionId 
      * @param {*} [options] Override http request option.
      * @throws {RequiredError}
      * @memberof AgentControllerApi
@@ -1560,11 +4081,215 @@ export class AgentControllerApi extends BaseAPI implements AgentControllerApiInt
 
 
 /**
+ * AgentToolControllerApi - axios parameter creator
+ * @export
+ */
+export const AgentToolControllerApiAxiosParamCreator = function (configuration?: Configuration) {
+    return {
+        /**
+         * 
+         * @param {string} tenantId 
+         * @param {string} agentId 
+         * @param {*} [options] Override http request option.
+         * @throws {RequiredError}
+         */
+        list3: async (tenantId: string, agentId: string, options: RawAxiosRequestConfig = {}): Promise<RequestArgs> => {
+            // verify required parameter 'tenantId' is not null or undefined
+            assertParamExists('list3', 'tenantId', tenantId)
+            // verify required parameter 'agentId' is not null or undefined
+            assertParamExists('list3', 'agentId', agentId)
+            const localVarPath = `/api/v1/tenants/{tenantId}/agents/{agentId}/tools`
+                .replace(`{${"tenantId"}}`, encodeURIComponent(String(tenantId)))
+                .replace(`{${"agentId"}}`, encodeURIComponent(String(agentId)));
+            // use dummy base URL string because the URL constructor only accepts absolute URLs.
+            const localVarUrlObj = new URL(localVarPath, DUMMY_BASE_URL);
+            let baseOptions;
+            if (configuration) {
+                baseOptions = configuration.baseOptions;
+            }
+
+            const localVarRequestOptions = { method: 'GET', ...baseOptions, ...options};
+            const localVarHeaderParameter = {} as any;
+            const localVarQueryParameter = {} as any;
+
+            // authentication basicAuth required
+            // http basic authentication required
+            setBasicAuthToObject(localVarRequestOptions, configuration)
+
+
+    
+            setSearchParams(localVarUrlObj, localVarQueryParameter);
+            let headersFromBaseOptions = baseOptions && baseOptions.headers ? baseOptions.headers : {};
+            localVarRequestOptions.headers = {...localVarHeaderParameter, ...headersFromBaseOptions, ...options.headers};
+
+            return {
+                url: toPathString(localVarUrlObj),
+                options: localVarRequestOptions,
+            };
+        },
+    }
+};
+
+/**
+ * AgentToolControllerApi - functional programming interface
+ * @export
+ */
+export const AgentToolControllerApiFp = function(configuration?: Configuration) {
+    const localVarAxiosParamCreator = AgentToolControllerApiAxiosParamCreator(configuration)
+    return {
+        /**
+         * 
+         * @param {string} tenantId 
+         * @param {string} agentId 
+         * @param {*} [options] Override http request option.
+         * @throws {RequiredError}
+         */
+        async list3(tenantId: string, agentId: string, options?: RawAxiosRequestConfig): Promise<(axios?: AxiosInstance, basePath?: string) => AxiosPromise<Array<AgentToolResponse>>> {
+            const localVarAxiosArgs = await localVarAxiosParamCreator.list3(tenantId, agentId, options);
+            const localVarOperationServerIndex = configuration?.serverIndex ?? 0;
+            const localVarOperationServerBasePath = operationServerMap['AgentToolControllerApi.list3']?.[localVarOperationServerIndex]?.url;
+            return (axios, basePath) => createRequestFunction(localVarAxiosArgs, globalAxios, BASE_PATH, configuration)(axios, localVarOperationServerBasePath || basePath);
+        },
+    }
+};
+
+/**
+ * AgentToolControllerApi - factory interface
+ * @export
+ */
+export const AgentToolControllerApiFactory = function (configuration?: Configuration, basePath?: string, axios?: AxiosInstance) {
+    const localVarFp = AgentToolControllerApiFp(configuration)
+    return {
+        /**
+         * 
+         * @param {string} tenantId 
+         * @param {string} agentId 
+         * @param {*} [options] Override http request option.
+         * @throws {RequiredError}
+         */
+        list3(tenantId: string, agentId: string, options?: RawAxiosRequestConfig): AxiosPromise<Array<AgentToolResponse>> {
+            return localVarFp.list3(tenantId, agentId, options).then((request) => request(axios, basePath));
+        },
+    };
+};
+
+/**
+ * AgentToolControllerApi - interface
+ * @export
+ * @interface AgentToolControllerApi
+ */
+export interface AgentToolControllerApiInterface {
+    /**
+     * 
+     * @param {string} tenantId 
+     * @param {string} agentId 
+     * @param {*} [options] Override http request option.
+     * @throws {RequiredError}
+     * @memberof AgentToolControllerApiInterface
+     */
+    list3(tenantId: string, agentId: string, options?: RawAxiosRequestConfig): AxiosPromise<Array<AgentToolResponse>>;
+
+}
+
+/**
+ * AgentToolControllerApi - object-oriented interface
+ * @export
+ * @class AgentToolControllerApi
+ * @extends {BaseAPI}
+ */
+export class AgentToolControllerApi extends BaseAPI implements AgentToolControllerApiInterface {
+    /**
+     * 
+     * @param {string} tenantId 
+     * @param {string} agentId 
+     * @param {*} [options] Override http request option.
+     * @throws {RequiredError}
+     * @memberof AgentToolControllerApi
+     */
+    public list3(tenantId: string, agentId: string, options?: RawAxiosRequestConfig) {
+        return AgentToolControllerApiFp(this.configuration).list3(tenantId, agentId, options).then((request) => request(this.axios, this.basePath));
+    }
+}
+
+
+
+/**
  * CallHistoryControllerApi - axios parameter creator
  * @export
  */
 export const CallHistoryControllerApiAxiosParamCreator = function (configuration?: Configuration) {
     return {
+        /**
+         * 
+         * @param {string} tenantId 
+         * @param {ExportStatusEnum} [status] 
+         * @param {ExportIntentEnum} [intent] 
+         * @param {string} [agentVersionId] 
+         * @param {string} [from] 
+         * @param {string} [to] 
+         * @param {string} [query] 
+         * @param {*} [options] Override http request option.
+         * @throws {RequiredError}
+         */
+        _export: async (tenantId: string, status?: ExportStatusEnum, intent?: ExportIntentEnum, agentVersionId?: string, from?: string, to?: string, query?: string, options: RawAxiosRequestConfig = {}): Promise<RequestArgs> => {
+            // verify required parameter 'tenantId' is not null or undefined
+            assertParamExists('_export', 'tenantId', tenantId)
+            const localVarPath = `/api/v1/tenants/{tenantId}/calls/export`
+                .replace(`{${"tenantId"}}`, encodeURIComponent(String(tenantId)));
+            // use dummy base URL string because the URL constructor only accepts absolute URLs.
+            const localVarUrlObj = new URL(localVarPath, DUMMY_BASE_URL);
+            let baseOptions;
+            if (configuration) {
+                baseOptions = configuration.baseOptions;
+            }
+
+            const localVarRequestOptions = { method: 'GET', ...baseOptions, ...options};
+            const localVarHeaderParameter = {} as any;
+            const localVarQueryParameter = {} as any;
+
+            // authentication basicAuth required
+            // http basic authentication required
+            setBasicAuthToObject(localVarRequestOptions, configuration)
+
+            if (status !== undefined) {
+                localVarQueryParameter['status'] = status;
+            }
+
+            if (intent !== undefined) {
+                localVarQueryParameter['intent'] = intent;
+            }
+
+            if (agentVersionId !== undefined) {
+                localVarQueryParameter['agentVersionId'] = agentVersionId;
+            }
+
+            if (from !== undefined) {
+                localVarQueryParameter['from'] = (from as any instanceof Date) ?
+                    (from as any).toISOString() :
+                    from;
+            }
+
+            if (to !== undefined) {
+                localVarQueryParameter['to'] = (to as any instanceof Date) ?
+                    (to as any).toISOString() :
+                    to;
+            }
+
+            if (query !== undefined) {
+                localVarQueryParameter['query'] = query;
+            }
+
+
+    
+            setSearchParams(localVarUrlObj, localVarQueryParameter);
+            let headersFromBaseOptions = baseOptions && baseOptions.headers ? baseOptions.headers : {};
+            localVarRequestOptions.headers = {...localVarHeaderParameter, ...headersFromBaseOptions, ...options.headers};
+
+            return {
+                url: toPathString(localVarUrlObj),
+                options: localVarRequestOptions,
+            };
+        },
         /**
          * 
          * @param {string} tenantId 
@@ -1610,12 +4335,17 @@ export const CallHistoryControllerApiAxiosParamCreator = function (configuration
          * 
          * @param {string} tenantId 
          * @param {CallsStatusEnum} [status] 
+         * @param {CallsIntentEnum} [intent] 
+         * @param {string} [agentVersionId] 
+         * @param {string} [from] 
+         * @param {string} [to] 
+         * @param {string} [query] 
          * @param {number} [page] 
          * @param {number} [size] 
          * @param {*} [options] Override http request option.
          * @throws {RequiredError}
          */
-        calls: async (tenantId: string, status?: CallsStatusEnum, page?: number, size?: number, options: RawAxiosRequestConfig = {}): Promise<RequestArgs> => {
+        calls: async (tenantId: string, status?: CallsStatusEnum, intent?: CallsIntentEnum, agentVersionId?: string, from?: string, to?: string, query?: string, page?: number, size?: number, options: RawAxiosRequestConfig = {}): Promise<RequestArgs> => {
             // verify required parameter 'tenantId' is not null or undefined
             assertParamExists('calls', 'tenantId', tenantId)
             const localVarPath = `/api/v1/tenants/{tenantId}/calls`
@@ -1637,6 +4367,30 @@ export const CallHistoryControllerApiAxiosParamCreator = function (configuration
 
             if (status !== undefined) {
                 localVarQueryParameter['status'] = status;
+            }
+
+            if (intent !== undefined) {
+                localVarQueryParameter['intent'] = intent;
+            }
+
+            if (agentVersionId !== undefined) {
+                localVarQueryParameter['agentVersionId'] = agentVersionId;
+            }
+
+            if (from !== undefined) {
+                localVarQueryParameter['from'] = (from as any instanceof Date) ?
+                    (from as any).toISOString() :
+                    from;
+            }
+
+            if (to !== undefined) {
+                localVarQueryParameter['to'] = (to as any instanceof Date) ?
+                    (to as any).toISOString() :
+                    to;
+            }
+
+            if (query !== undefined) {
+                localVarQueryParameter['query'] = query;
             }
 
             if (page !== undefined) {
@@ -1753,6 +4507,24 @@ export const CallHistoryControllerApiFp = function(configuration?: Configuration
         /**
          * 
          * @param {string} tenantId 
+         * @param {ExportStatusEnum} [status] 
+         * @param {ExportIntentEnum} [intent] 
+         * @param {string} [agentVersionId] 
+         * @param {string} [from] 
+         * @param {string} [to] 
+         * @param {string} [query] 
+         * @param {*} [options] Override http request option.
+         * @throws {RequiredError}
+         */
+        async _export(tenantId: string, status?: ExportStatusEnum, intent?: ExportIntentEnum, agentVersionId?: string, from?: string, to?: string, query?: string, options?: RawAxiosRequestConfig): Promise<(axios?: AxiosInstance, basePath?: string) => AxiosPromise<string>> {
+            const localVarAxiosArgs = await localVarAxiosParamCreator._export(tenantId, status, intent, agentVersionId, from, to, query, options);
+            const localVarOperationServerIndex = configuration?.serverIndex ?? 0;
+            const localVarOperationServerBasePath = operationServerMap['CallHistoryControllerApi._export']?.[localVarOperationServerIndex]?.url;
+            return (axios, basePath) => createRequestFunction(localVarAxiosArgs, globalAxios, BASE_PATH, configuration)(axios, localVarOperationServerBasePath || basePath);
+        },
+        /**
+         * 
+         * @param {string} tenantId 
          * @param {string} sessionId 
          * @param {*} [options] Override http request option.
          * @throws {RequiredError}
@@ -1767,13 +4539,18 @@ export const CallHistoryControllerApiFp = function(configuration?: Configuration
          * 
          * @param {string} tenantId 
          * @param {CallsStatusEnum} [status] 
+         * @param {CallsIntentEnum} [intent] 
+         * @param {string} [agentVersionId] 
+         * @param {string} [from] 
+         * @param {string} [to] 
+         * @param {string} [query] 
          * @param {number} [page] 
          * @param {number} [size] 
          * @param {*} [options] Override http request option.
          * @throws {RequiredError}
          */
-        async calls(tenantId: string, status?: CallsStatusEnum, page?: number, size?: number, options?: RawAxiosRequestConfig): Promise<(axios?: AxiosInstance, basePath?: string) => AxiosPromise<CallListPageResponse>> {
-            const localVarAxiosArgs = await localVarAxiosParamCreator.calls(tenantId, status, page, size, options);
+        async calls(tenantId: string, status?: CallsStatusEnum, intent?: CallsIntentEnum, agentVersionId?: string, from?: string, to?: string, query?: string, page?: number, size?: number, options?: RawAxiosRequestConfig): Promise<(axios?: AxiosInstance, basePath?: string) => AxiosPromise<CallListPageResponse>> {
+            const localVarAxiosArgs = await localVarAxiosParamCreator.calls(tenantId, status, intent, agentVersionId, from, to, query, page, size, options);
             const localVarOperationServerIndex = configuration?.serverIndex ?? 0;
             const localVarOperationServerBasePath = operationServerMap['CallHistoryControllerApi.calls']?.[localVarOperationServerIndex]?.url;
             return (axios, basePath) => createRequestFunction(localVarAxiosArgs, globalAxios, BASE_PATH, configuration)(axios, localVarOperationServerBasePath || basePath);
@@ -1817,6 +4594,21 @@ export const CallHistoryControllerApiFactory = function (configuration?: Configu
         /**
          * 
          * @param {string} tenantId 
+         * @param {ExportStatusEnum} [status] 
+         * @param {ExportIntentEnum} [intent] 
+         * @param {string} [agentVersionId] 
+         * @param {string} [from] 
+         * @param {string} [to] 
+         * @param {string} [query] 
+         * @param {*} [options] Override http request option.
+         * @throws {RequiredError}
+         */
+        _export(tenantId: string, status?: ExportStatusEnum, intent?: ExportIntentEnum, agentVersionId?: string, from?: string, to?: string, query?: string, options?: RawAxiosRequestConfig): AxiosPromise<string> {
+            return localVarFp._export(tenantId, status, intent, agentVersionId, from, to, query, options).then((request) => request(axios, basePath));
+        },
+        /**
+         * 
+         * @param {string} tenantId 
          * @param {string} sessionId 
          * @param {*} [options] Override http request option.
          * @throws {RequiredError}
@@ -1828,13 +4620,18 @@ export const CallHistoryControllerApiFactory = function (configuration?: Configu
          * 
          * @param {string} tenantId 
          * @param {CallsStatusEnum} [status] 
+         * @param {CallsIntentEnum} [intent] 
+         * @param {string} [agentVersionId] 
+         * @param {string} [from] 
+         * @param {string} [to] 
+         * @param {string} [query] 
          * @param {number} [page] 
          * @param {number} [size] 
          * @param {*} [options] Override http request option.
          * @throws {RequiredError}
          */
-        calls(tenantId: string, status?: CallsStatusEnum, page?: number, size?: number, options?: RawAxiosRequestConfig): AxiosPromise<CallListPageResponse> {
-            return localVarFp.calls(tenantId, status, page, size, options).then((request) => request(axios, basePath));
+        calls(tenantId: string, status?: CallsStatusEnum, intent?: CallsIntentEnum, agentVersionId?: string, from?: string, to?: string, query?: string, page?: number, size?: number, options?: RawAxiosRequestConfig): AxiosPromise<CallListPageResponse> {
+            return localVarFp.calls(tenantId, status, intent, agentVersionId, from, to, query, page, size, options).then((request) => request(axios, basePath));
         },
         /**
          * 
@@ -1868,6 +4665,21 @@ export interface CallHistoryControllerApiInterface {
     /**
      * 
      * @param {string} tenantId 
+     * @param {ExportStatusEnum} [status] 
+     * @param {ExportIntentEnum} [intent] 
+     * @param {string} [agentVersionId] 
+     * @param {string} [from] 
+     * @param {string} [to] 
+     * @param {string} [query] 
+     * @param {*} [options] Override http request option.
+     * @throws {RequiredError}
+     * @memberof CallHistoryControllerApiInterface
+     */
+    _export(tenantId: string, status?: ExportStatusEnum, intent?: ExportIntentEnum, agentVersionId?: string, from?: string, to?: string, query?: string, options?: RawAxiosRequestConfig): AxiosPromise<string>;
+
+    /**
+     * 
+     * @param {string} tenantId 
      * @param {string} sessionId 
      * @param {*} [options] Override http request option.
      * @throws {RequiredError}
@@ -1879,13 +4691,18 @@ export interface CallHistoryControllerApiInterface {
      * 
      * @param {string} tenantId 
      * @param {CallsStatusEnum} [status] 
+     * @param {CallsIntentEnum} [intent] 
+     * @param {string} [agentVersionId] 
+     * @param {string} [from] 
+     * @param {string} [to] 
+     * @param {string} [query] 
      * @param {number} [page] 
      * @param {number} [size] 
      * @param {*} [options] Override http request option.
      * @throws {RequiredError}
      * @memberof CallHistoryControllerApiInterface
      */
-    calls(tenantId: string, status?: CallsStatusEnum, page?: number, size?: number, options?: RawAxiosRequestConfig): AxiosPromise<CallListPageResponse>;
+    calls(tenantId: string, status?: CallsStatusEnum, intent?: CallsIntentEnum, agentVersionId?: string, from?: string, to?: string, query?: string, page?: number, size?: number, options?: RawAxiosRequestConfig): AxiosPromise<CallListPageResponse>;
 
     /**
      * 
@@ -1919,6 +4736,23 @@ export class CallHistoryControllerApi extends BaseAPI implements CallHistoryCont
     /**
      * 
      * @param {string} tenantId 
+     * @param {ExportStatusEnum} [status] 
+     * @param {ExportIntentEnum} [intent] 
+     * @param {string} [agentVersionId] 
+     * @param {string} [from] 
+     * @param {string} [to] 
+     * @param {string} [query] 
+     * @param {*} [options] Override http request option.
+     * @throws {RequiredError}
+     * @memberof CallHistoryControllerApi
+     */
+    public _export(tenantId: string, status?: ExportStatusEnum, intent?: ExportIntentEnum, agentVersionId?: string, from?: string, to?: string, query?: string, options?: RawAxiosRequestConfig) {
+        return CallHistoryControllerApiFp(this.configuration)._export(tenantId, status, intent, agentVersionId, from, to, query, options).then((request) => request(this.axios, this.basePath));
+    }
+
+    /**
+     * 
+     * @param {string} tenantId 
      * @param {string} sessionId 
      * @param {*} [options] Override http request option.
      * @throws {RequiredError}
@@ -1932,14 +4766,19 @@ export class CallHistoryControllerApi extends BaseAPI implements CallHistoryCont
      * 
      * @param {string} tenantId 
      * @param {CallsStatusEnum} [status] 
+     * @param {CallsIntentEnum} [intent] 
+     * @param {string} [agentVersionId] 
+     * @param {string} [from] 
+     * @param {string} [to] 
+     * @param {string} [query] 
      * @param {number} [page] 
      * @param {number} [size] 
      * @param {*} [options] Override http request option.
      * @throws {RequiredError}
      * @memberof CallHistoryControllerApi
      */
-    public calls(tenantId: string, status?: CallsStatusEnum, page?: number, size?: number, options?: RawAxiosRequestConfig) {
-        return CallHistoryControllerApiFp(this.configuration).calls(tenantId, status, page, size, options).then((request) => request(this.axios, this.basePath));
+    public calls(tenantId: string, status?: CallsStatusEnum, intent?: CallsIntentEnum, agentVersionId?: string, from?: string, to?: string, query?: string, page?: number, size?: number, options?: RawAxiosRequestConfig) {
+        return CallHistoryControllerApiFp(this.configuration).calls(tenantId, status, intent, agentVersionId, from, to, query, page, size, options).then((request) => request(this.axios, this.basePath));
     }
 
     /**
@@ -1970,11 +4809,704 @@ export class CallHistoryControllerApi extends BaseAPI implements CallHistoryCont
 /**
  * @export
  */
+export const ExportStatusEnum = {
+    Active: 'ACTIVE',
+    Completed: 'COMPLETED'
+} as const;
+export type ExportStatusEnum = typeof ExportStatusEnum[keyof typeof ExportStatusEnum];
+/**
+ * @export
+ */
+export const ExportIntentEnum = {
+    BalanceInquiry: 'BALANCE_INQUIRY',
+    CardBlock: 'CARD_BLOCK',
+    LoanStatus: 'LOAN_STATUS',
+    FraudReport: 'FRAUD_REPORT',
+    BranchOrAtm: 'BRANCH_OR_ATM',
+    BillPayment: 'BILL_PAYMENT',
+    BillEnquiry: 'BILL_ENQUIRY',
+    OutageReport: 'OUTAGE_REPORT',
+    OutageStatus: 'OUTAGE_STATUS',
+    MeterReading: 'METER_READING',
+    GeneralSupport: 'GENERAL_SUPPORT',
+    HumanEscalation: 'HUMAN_ESCALATION'
+} as const;
+export type ExportIntentEnum = typeof ExportIntentEnum[keyof typeof ExportIntentEnum];
+/**
+ * @export
+ */
 export const CallsStatusEnum = {
     Active: 'ACTIVE',
     Completed: 'COMPLETED'
 } as const;
 export type CallsStatusEnum = typeof CallsStatusEnum[keyof typeof CallsStatusEnum];
+/**
+ * @export
+ */
+export const CallsIntentEnum = {
+    BalanceInquiry: 'BALANCE_INQUIRY',
+    CardBlock: 'CARD_BLOCK',
+    LoanStatus: 'LOAN_STATUS',
+    FraudReport: 'FRAUD_REPORT',
+    BranchOrAtm: 'BRANCH_OR_ATM',
+    BillPayment: 'BILL_PAYMENT',
+    BillEnquiry: 'BILL_ENQUIRY',
+    OutageReport: 'OUTAGE_REPORT',
+    OutageStatus: 'OUTAGE_STATUS',
+    MeterReading: 'METER_READING',
+    GeneralSupport: 'GENERAL_SUPPORT',
+    HumanEscalation: 'HUMAN_ESCALATION'
+} as const;
+export type CallsIntentEnum = typeof CallsIntentEnum[keyof typeof CallsIntentEnum];
+
+
+/**
+ * CallRecordingControllerApi - axios parameter creator
+ * @export
+ */
+export const CallRecordingControllerApiAxiosParamCreator = function (configuration?: Configuration) {
+    return {
+        /**
+         * 
+         * @param {string} tenantId 
+         * @param {string} sessionId 
+         * @param {RecordingCallback} recordingCallback 
+         * @param {*} [options] Override http request option.
+         * @throws {RequiredError}
+         */
+        ingest: async (tenantId: string, sessionId: string, recordingCallback: RecordingCallback, options: RawAxiosRequestConfig = {}): Promise<RequestArgs> => {
+            // verify required parameter 'tenantId' is not null or undefined
+            assertParamExists('ingest', 'tenantId', tenantId)
+            // verify required parameter 'sessionId' is not null or undefined
+            assertParamExists('ingest', 'sessionId', sessionId)
+            // verify required parameter 'recordingCallback' is not null or undefined
+            assertParamExists('ingest', 'recordingCallback', recordingCallback)
+            const localVarPath = `/api/v1/tenants/{tenantId}/calls/{sessionId}/recordings`
+                .replace(`{${"tenantId"}}`, encodeURIComponent(String(tenantId)))
+                .replace(`{${"sessionId"}}`, encodeURIComponent(String(sessionId)));
+            // use dummy base URL string because the URL constructor only accepts absolute URLs.
+            const localVarUrlObj = new URL(localVarPath, DUMMY_BASE_URL);
+            let baseOptions;
+            if (configuration) {
+                baseOptions = configuration.baseOptions;
+            }
+
+            const localVarRequestOptions = { method: 'POST', ...baseOptions, ...options};
+            const localVarHeaderParameter = {} as any;
+            const localVarQueryParameter = {} as any;
+
+            // authentication basicAuth required
+            // http basic authentication required
+            setBasicAuthToObject(localVarRequestOptions, configuration)
+
+
+    
+            localVarHeaderParameter['Content-Type'] = 'application/json';
+
+            setSearchParams(localVarUrlObj, localVarQueryParameter);
+            let headersFromBaseOptions = baseOptions && baseOptions.headers ? baseOptions.headers : {};
+            localVarRequestOptions.headers = {...localVarHeaderParameter, ...headersFromBaseOptions, ...options.headers};
+            localVarRequestOptions.data = serializeDataIfNeeded(recordingCallback, localVarRequestOptions, configuration)
+
+            return {
+                url: toPathString(localVarUrlObj),
+                options: localVarRequestOptions,
+            };
+        },
+        /**
+         * 
+         * @param {string} tenantId 
+         * @param {string} sessionId 
+         * @param {*} [options] Override http request option.
+         * @throws {RequiredError}
+         */
+        list1: async (tenantId: string, sessionId: string, options: RawAxiosRequestConfig = {}): Promise<RequestArgs> => {
+            // verify required parameter 'tenantId' is not null or undefined
+            assertParamExists('list1', 'tenantId', tenantId)
+            // verify required parameter 'sessionId' is not null or undefined
+            assertParamExists('list1', 'sessionId', sessionId)
+            const localVarPath = `/api/v1/tenants/{tenantId}/calls/{sessionId}/recordings`
+                .replace(`{${"tenantId"}}`, encodeURIComponent(String(tenantId)))
+                .replace(`{${"sessionId"}}`, encodeURIComponent(String(sessionId)));
+            // use dummy base URL string because the URL constructor only accepts absolute URLs.
+            const localVarUrlObj = new URL(localVarPath, DUMMY_BASE_URL);
+            let baseOptions;
+            if (configuration) {
+                baseOptions = configuration.baseOptions;
+            }
+
+            const localVarRequestOptions = { method: 'GET', ...baseOptions, ...options};
+            const localVarHeaderParameter = {} as any;
+            const localVarQueryParameter = {} as any;
+
+            // authentication basicAuth required
+            // http basic authentication required
+            setBasicAuthToObject(localVarRequestOptions, configuration)
+
+
+    
+            setSearchParams(localVarUrlObj, localVarQueryParameter);
+            let headersFromBaseOptions = baseOptions && baseOptions.headers ? baseOptions.headers : {};
+            localVarRequestOptions.headers = {...localVarHeaderParameter, ...headersFromBaseOptions, ...options.headers};
+
+            return {
+                url: toPathString(localVarUrlObj),
+                options: localVarRequestOptions,
+            };
+        },
+    }
+};
+
+/**
+ * CallRecordingControllerApi - functional programming interface
+ * @export
+ */
+export const CallRecordingControllerApiFp = function(configuration?: Configuration) {
+    const localVarAxiosParamCreator = CallRecordingControllerApiAxiosParamCreator(configuration)
+    return {
+        /**
+         * 
+         * @param {string} tenantId 
+         * @param {string} sessionId 
+         * @param {RecordingCallback} recordingCallback 
+         * @param {*} [options] Override http request option.
+         * @throws {RequiredError}
+         */
+        async ingest(tenantId: string, sessionId: string, recordingCallback: RecordingCallback, options?: RawAxiosRequestConfig): Promise<(axios?: AxiosInstance, basePath?: string) => AxiosPromise<CallRecordingMetadata>> {
+            const localVarAxiosArgs = await localVarAxiosParamCreator.ingest(tenantId, sessionId, recordingCallback, options);
+            const localVarOperationServerIndex = configuration?.serverIndex ?? 0;
+            const localVarOperationServerBasePath = operationServerMap['CallRecordingControllerApi.ingest']?.[localVarOperationServerIndex]?.url;
+            return (axios, basePath) => createRequestFunction(localVarAxiosArgs, globalAxios, BASE_PATH, configuration)(axios, localVarOperationServerBasePath || basePath);
+        },
+        /**
+         * 
+         * @param {string} tenantId 
+         * @param {string} sessionId 
+         * @param {*} [options] Override http request option.
+         * @throws {RequiredError}
+         */
+        async list1(tenantId: string, sessionId: string, options?: RawAxiosRequestConfig): Promise<(axios?: AxiosInstance, basePath?: string) => AxiosPromise<Array<CallRecordingMetadata>>> {
+            const localVarAxiosArgs = await localVarAxiosParamCreator.list1(tenantId, sessionId, options);
+            const localVarOperationServerIndex = configuration?.serverIndex ?? 0;
+            const localVarOperationServerBasePath = operationServerMap['CallRecordingControllerApi.list1']?.[localVarOperationServerIndex]?.url;
+            return (axios, basePath) => createRequestFunction(localVarAxiosArgs, globalAxios, BASE_PATH, configuration)(axios, localVarOperationServerBasePath || basePath);
+        },
+    }
+};
+
+/**
+ * CallRecordingControllerApi - factory interface
+ * @export
+ */
+export const CallRecordingControllerApiFactory = function (configuration?: Configuration, basePath?: string, axios?: AxiosInstance) {
+    const localVarFp = CallRecordingControllerApiFp(configuration)
+    return {
+        /**
+         * 
+         * @param {string} tenantId 
+         * @param {string} sessionId 
+         * @param {RecordingCallback} recordingCallback 
+         * @param {*} [options] Override http request option.
+         * @throws {RequiredError}
+         */
+        ingest(tenantId: string, sessionId: string, recordingCallback: RecordingCallback, options?: RawAxiosRequestConfig): AxiosPromise<CallRecordingMetadata> {
+            return localVarFp.ingest(tenantId, sessionId, recordingCallback, options).then((request) => request(axios, basePath));
+        },
+        /**
+         * 
+         * @param {string} tenantId 
+         * @param {string} sessionId 
+         * @param {*} [options] Override http request option.
+         * @throws {RequiredError}
+         */
+        list1(tenantId: string, sessionId: string, options?: RawAxiosRequestConfig): AxiosPromise<Array<CallRecordingMetadata>> {
+            return localVarFp.list1(tenantId, sessionId, options).then((request) => request(axios, basePath));
+        },
+    };
+};
+
+/**
+ * CallRecordingControllerApi - interface
+ * @export
+ * @interface CallRecordingControllerApi
+ */
+export interface CallRecordingControllerApiInterface {
+    /**
+     * 
+     * @param {string} tenantId 
+     * @param {string} sessionId 
+     * @param {RecordingCallback} recordingCallback 
+     * @param {*} [options] Override http request option.
+     * @throws {RequiredError}
+     * @memberof CallRecordingControllerApiInterface
+     */
+    ingest(tenantId: string, sessionId: string, recordingCallback: RecordingCallback, options?: RawAxiosRequestConfig): AxiosPromise<CallRecordingMetadata>;
+
+    /**
+     * 
+     * @param {string} tenantId 
+     * @param {string} sessionId 
+     * @param {*} [options] Override http request option.
+     * @throws {RequiredError}
+     * @memberof CallRecordingControllerApiInterface
+     */
+    list1(tenantId: string, sessionId: string, options?: RawAxiosRequestConfig): AxiosPromise<Array<CallRecordingMetadata>>;
+
+}
+
+/**
+ * CallRecordingControllerApi - object-oriented interface
+ * @export
+ * @class CallRecordingControllerApi
+ * @extends {BaseAPI}
+ */
+export class CallRecordingControllerApi extends BaseAPI implements CallRecordingControllerApiInterface {
+    /**
+     * 
+     * @param {string} tenantId 
+     * @param {string} sessionId 
+     * @param {RecordingCallback} recordingCallback 
+     * @param {*} [options] Override http request option.
+     * @throws {RequiredError}
+     * @memberof CallRecordingControllerApi
+     */
+    public ingest(tenantId: string, sessionId: string, recordingCallback: RecordingCallback, options?: RawAxiosRequestConfig) {
+        return CallRecordingControllerApiFp(this.configuration).ingest(tenantId, sessionId, recordingCallback, options).then((request) => request(this.axios, this.basePath));
+    }
+
+    /**
+     * 
+     * @param {string} tenantId 
+     * @param {string} sessionId 
+     * @param {*} [options] Override http request option.
+     * @throws {RequiredError}
+     * @memberof CallRecordingControllerApi
+     */
+    public list1(tenantId: string, sessionId: string, options?: RawAxiosRequestConfig) {
+        return CallRecordingControllerApiFp(this.configuration).list1(tenantId, sessionId, options).then((request) => request(this.axios, this.basePath));
+    }
+}
+
+
+
+/**
+ * CallSummaryNoteControllerApi - axios parameter creator
+ * @export
+ */
+export const CallSummaryNoteControllerApiAxiosParamCreator = function (configuration?: Configuration) {
+    return {
+        /**
+         * 
+         * @param {string} tenantId 
+         * @param {string} sessionId 
+         * @param {SummaryRequest} summaryRequest 
+         * @param {*} [options] Override http request option.
+         * @throws {RequiredError}
+         */
+        addNote: async (tenantId: string, sessionId: string, summaryRequest: SummaryRequest, options: RawAxiosRequestConfig = {}): Promise<RequestArgs> => {
+            // verify required parameter 'tenantId' is not null or undefined
+            assertParamExists('addNote', 'tenantId', tenantId)
+            // verify required parameter 'sessionId' is not null or undefined
+            assertParamExists('addNote', 'sessionId', sessionId)
+            // verify required parameter 'summaryRequest' is not null or undefined
+            assertParamExists('addNote', 'summaryRequest', summaryRequest)
+            const localVarPath = `/api/v1/tenants/{tenantId}/calls/{sessionId}/notes`
+                .replace(`{${"tenantId"}}`, encodeURIComponent(String(tenantId)))
+                .replace(`{${"sessionId"}}`, encodeURIComponent(String(sessionId)));
+            // use dummy base URL string because the URL constructor only accepts absolute URLs.
+            const localVarUrlObj = new URL(localVarPath, DUMMY_BASE_URL);
+            let baseOptions;
+            if (configuration) {
+                baseOptions = configuration.baseOptions;
+            }
+
+            const localVarRequestOptions = { method: 'POST', ...baseOptions, ...options};
+            const localVarHeaderParameter = {} as any;
+            const localVarQueryParameter = {} as any;
+
+            // authentication basicAuth required
+            // http basic authentication required
+            setBasicAuthToObject(localVarRequestOptions, configuration)
+
+
+    
+            localVarHeaderParameter['Content-Type'] = 'application/json';
+
+            setSearchParams(localVarUrlObj, localVarQueryParameter);
+            let headersFromBaseOptions = baseOptions && baseOptions.headers ? baseOptions.headers : {};
+            localVarRequestOptions.headers = {...localVarHeaderParameter, ...headersFromBaseOptions, ...options.headers};
+            localVarRequestOptions.data = serializeDataIfNeeded(summaryRequest, localVarRequestOptions, configuration)
+
+            return {
+                url: toPathString(localVarUrlObj),
+                options: localVarRequestOptions,
+            };
+        },
+        /**
+         * 
+         * @param {string} tenantId 
+         * @param {string} sessionId 
+         * @param {string} [author] 
+         * @param {*} [options] Override http request option.
+         * @throws {RequiredError}
+         */
+        generate: async (tenantId: string, sessionId: string, author?: string, options: RawAxiosRequestConfig = {}): Promise<RequestArgs> => {
+            // verify required parameter 'tenantId' is not null or undefined
+            assertParamExists('generate', 'tenantId', tenantId)
+            // verify required parameter 'sessionId' is not null or undefined
+            assertParamExists('generate', 'sessionId', sessionId)
+            const localVarPath = `/api/v1/tenants/{tenantId}/calls/{sessionId}/summary/generate`
+                .replace(`{${"tenantId"}}`, encodeURIComponent(String(tenantId)))
+                .replace(`{${"sessionId"}}`, encodeURIComponent(String(sessionId)));
+            // use dummy base URL string because the URL constructor only accepts absolute URLs.
+            const localVarUrlObj = new URL(localVarPath, DUMMY_BASE_URL);
+            let baseOptions;
+            if (configuration) {
+                baseOptions = configuration.baseOptions;
+            }
+
+            const localVarRequestOptions = { method: 'POST', ...baseOptions, ...options};
+            const localVarHeaderParameter = {} as any;
+            const localVarQueryParameter = {} as any;
+
+            // authentication basicAuth required
+            // http basic authentication required
+            setBasicAuthToObject(localVarRequestOptions, configuration)
+
+            if (author !== undefined) {
+                localVarQueryParameter['author'] = author;
+            }
+
+
+    
+            setSearchParams(localVarUrlObj, localVarQueryParameter);
+            let headersFromBaseOptions = baseOptions && baseOptions.headers ? baseOptions.headers : {};
+            localVarRequestOptions.headers = {...localVarHeaderParameter, ...headersFromBaseOptions, ...options.headers};
+
+            return {
+                url: toPathString(localVarUrlObj),
+                options: localVarRequestOptions,
+            };
+        },
+        /**
+         * 
+         * @param {string} tenantId 
+         * @param {string} sessionId 
+         * @param {*} [options] Override http request option.
+         * @throws {RequiredError}
+         */
+        summary: async (tenantId: string, sessionId: string, options: RawAxiosRequestConfig = {}): Promise<RequestArgs> => {
+            // verify required parameter 'tenantId' is not null or undefined
+            assertParamExists('summary', 'tenantId', tenantId)
+            // verify required parameter 'sessionId' is not null or undefined
+            assertParamExists('summary', 'sessionId', sessionId)
+            const localVarPath = `/api/v1/tenants/{tenantId}/calls/{sessionId}/summary`
+                .replace(`{${"tenantId"}}`, encodeURIComponent(String(tenantId)))
+                .replace(`{${"sessionId"}}`, encodeURIComponent(String(sessionId)));
+            // use dummy base URL string because the URL constructor only accepts absolute URLs.
+            const localVarUrlObj = new URL(localVarPath, DUMMY_BASE_URL);
+            let baseOptions;
+            if (configuration) {
+                baseOptions = configuration.baseOptions;
+            }
+
+            const localVarRequestOptions = { method: 'GET', ...baseOptions, ...options};
+            const localVarHeaderParameter = {} as any;
+            const localVarQueryParameter = {} as any;
+
+            // authentication basicAuth required
+            // http basic authentication required
+            setBasicAuthToObject(localVarRequestOptions, configuration)
+
+
+    
+            setSearchParams(localVarUrlObj, localVarQueryParameter);
+            let headersFromBaseOptions = baseOptions && baseOptions.headers ? baseOptions.headers : {};
+            localVarRequestOptions.headers = {...localVarHeaderParameter, ...headersFromBaseOptions, ...options.headers};
+
+            return {
+                url: toPathString(localVarUrlObj),
+                options: localVarRequestOptions,
+            };
+        },
+        /**
+         * 
+         * @param {string} tenantId 
+         * @param {string} sessionId 
+         * @param {SummaryRequest} summaryRequest 
+         * @param {*} [options] Override http request option.
+         * @throws {RequiredError}
+         */
+        updateSummary: async (tenantId: string, sessionId: string, summaryRequest: SummaryRequest, options: RawAxiosRequestConfig = {}): Promise<RequestArgs> => {
+            // verify required parameter 'tenantId' is not null or undefined
+            assertParamExists('updateSummary', 'tenantId', tenantId)
+            // verify required parameter 'sessionId' is not null or undefined
+            assertParamExists('updateSummary', 'sessionId', sessionId)
+            // verify required parameter 'summaryRequest' is not null or undefined
+            assertParamExists('updateSummary', 'summaryRequest', summaryRequest)
+            const localVarPath = `/api/v1/tenants/{tenantId}/calls/{sessionId}/summary`
+                .replace(`{${"tenantId"}}`, encodeURIComponent(String(tenantId)))
+                .replace(`{${"sessionId"}}`, encodeURIComponent(String(sessionId)));
+            // use dummy base URL string because the URL constructor only accepts absolute URLs.
+            const localVarUrlObj = new URL(localVarPath, DUMMY_BASE_URL);
+            let baseOptions;
+            if (configuration) {
+                baseOptions = configuration.baseOptions;
+            }
+
+            const localVarRequestOptions = { method: 'PUT', ...baseOptions, ...options};
+            const localVarHeaderParameter = {} as any;
+            const localVarQueryParameter = {} as any;
+
+            // authentication basicAuth required
+            // http basic authentication required
+            setBasicAuthToObject(localVarRequestOptions, configuration)
+
+
+    
+            localVarHeaderParameter['Content-Type'] = 'application/json';
+
+            setSearchParams(localVarUrlObj, localVarQueryParameter);
+            let headersFromBaseOptions = baseOptions && baseOptions.headers ? baseOptions.headers : {};
+            localVarRequestOptions.headers = {...localVarHeaderParameter, ...headersFromBaseOptions, ...options.headers};
+            localVarRequestOptions.data = serializeDataIfNeeded(summaryRequest, localVarRequestOptions, configuration)
+
+            return {
+                url: toPathString(localVarUrlObj),
+                options: localVarRequestOptions,
+            };
+        },
+    }
+};
+
+/**
+ * CallSummaryNoteControllerApi - functional programming interface
+ * @export
+ */
+export const CallSummaryNoteControllerApiFp = function(configuration?: Configuration) {
+    const localVarAxiosParamCreator = CallSummaryNoteControllerApiAxiosParamCreator(configuration)
+    return {
+        /**
+         * 
+         * @param {string} tenantId 
+         * @param {string} sessionId 
+         * @param {SummaryRequest} summaryRequest 
+         * @param {*} [options] Override http request option.
+         * @throws {RequiredError}
+         */
+        async addNote(tenantId: string, sessionId: string, summaryRequest: SummaryRequest, options?: RawAxiosRequestConfig): Promise<(axios?: AxiosInstance, basePath?: string) => AxiosPromise<CallSummaryNote>> {
+            const localVarAxiosArgs = await localVarAxiosParamCreator.addNote(tenantId, sessionId, summaryRequest, options);
+            const localVarOperationServerIndex = configuration?.serverIndex ?? 0;
+            const localVarOperationServerBasePath = operationServerMap['CallSummaryNoteControllerApi.addNote']?.[localVarOperationServerIndex]?.url;
+            return (axios, basePath) => createRequestFunction(localVarAxiosArgs, globalAxios, BASE_PATH, configuration)(axios, localVarOperationServerBasePath || basePath);
+        },
+        /**
+         * 
+         * @param {string} tenantId 
+         * @param {string} sessionId 
+         * @param {string} [author] 
+         * @param {*} [options] Override http request option.
+         * @throws {RequiredError}
+         */
+        async generate(tenantId: string, sessionId: string, author?: string, options?: RawAxiosRequestConfig): Promise<(axios?: AxiosInstance, basePath?: string) => AxiosPromise<CallSummaryNote>> {
+            const localVarAxiosArgs = await localVarAxiosParamCreator.generate(tenantId, sessionId, author, options);
+            const localVarOperationServerIndex = configuration?.serverIndex ?? 0;
+            const localVarOperationServerBasePath = operationServerMap['CallSummaryNoteControllerApi.generate']?.[localVarOperationServerIndex]?.url;
+            return (axios, basePath) => createRequestFunction(localVarAxiosArgs, globalAxios, BASE_PATH, configuration)(axios, localVarOperationServerBasePath || basePath);
+        },
+        /**
+         * 
+         * @param {string} tenantId 
+         * @param {string} sessionId 
+         * @param {*} [options] Override http request option.
+         * @throws {RequiredError}
+         */
+        async summary(tenantId: string, sessionId: string, options?: RawAxiosRequestConfig): Promise<(axios?: AxiosInstance, basePath?: string) => AxiosPromise<Array<CallSummaryNote>>> {
+            const localVarAxiosArgs = await localVarAxiosParamCreator.summary(tenantId, sessionId, options);
+            const localVarOperationServerIndex = configuration?.serverIndex ?? 0;
+            const localVarOperationServerBasePath = operationServerMap['CallSummaryNoteControllerApi.summary']?.[localVarOperationServerIndex]?.url;
+            return (axios, basePath) => createRequestFunction(localVarAxiosArgs, globalAxios, BASE_PATH, configuration)(axios, localVarOperationServerBasePath || basePath);
+        },
+        /**
+         * 
+         * @param {string} tenantId 
+         * @param {string} sessionId 
+         * @param {SummaryRequest} summaryRequest 
+         * @param {*} [options] Override http request option.
+         * @throws {RequiredError}
+         */
+        async updateSummary(tenantId: string, sessionId: string, summaryRequest: SummaryRequest, options?: RawAxiosRequestConfig): Promise<(axios?: AxiosInstance, basePath?: string) => AxiosPromise<CallSummaryNote>> {
+            const localVarAxiosArgs = await localVarAxiosParamCreator.updateSummary(tenantId, sessionId, summaryRequest, options);
+            const localVarOperationServerIndex = configuration?.serverIndex ?? 0;
+            const localVarOperationServerBasePath = operationServerMap['CallSummaryNoteControllerApi.updateSummary']?.[localVarOperationServerIndex]?.url;
+            return (axios, basePath) => createRequestFunction(localVarAxiosArgs, globalAxios, BASE_PATH, configuration)(axios, localVarOperationServerBasePath || basePath);
+        },
+    }
+};
+
+/**
+ * CallSummaryNoteControllerApi - factory interface
+ * @export
+ */
+export const CallSummaryNoteControllerApiFactory = function (configuration?: Configuration, basePath?: string, axios?: AxiosInstance) {
+    const localVarFp = CallSummaryNoteControllerApiFp(configuration)
+    return {
+        /**
+         * 
+         * @param {string} tenantId 
+         * @param {string} sessionId 
+         * @param {SummaryRequest} summaryRequest 
+         * @param {*} [options] Override http request option.
+         * @throws {RequiredError}
+         */
+        addNote(tenantId: string, sessionId: string, summaryRequest: SummaryRequest, options?: RawAxiosRequestConfig): AxiosPromise<CallSummaryNote> {
+            return localVarFp.addNote(tenantId, sessionId, summaryRequest, options).then((request) => request(axios, basePath));
+        },
+        /**
+         * 
+         * @param {string} tenantId 
+         * @param {string} sessionId 
+         * @param {string} [author] 
+         * @param {*} [options] Override http request option.
+         * @throws {RequiredError}
+         */
+        generate(tenantId: string, sessionId: string, author?: string, options?: RawAxiosRequestConfig): AxiosPromise<CallSummaryNote> {
+            return localVarFp.generate(tenantId, sessionId, author, options).then((request) => request(axios, basePath));
+        },
+        /**
+         * 
+         * @param {string} tenantId 
+         * @param {string} sessionId 
+         * @param {*} [options] Override http request option.
+         * @throws {RequiredError}
+         */
+        summary(tenantId: string, sessionId: string, options?: RawAxiosRequestConfig): AxiosPromise<Array<CallSummaryNote>> {
+            return localVarFp.summary(tenantId, sessionId, options).then((request) => request(axios, basePath));
+        },
+        /**
+         * 
+         * @param {string} tenantId 
+         * @param {string} sessionId 
+         * @param {SummaryRequest} summaryRequest 
+         * @param {*} [options] Override http request option.
+         * @throws {RequiredError}
+         */
+        updateSummary(tenantId: string, sessionId: string, summaryRequest: SummaryRequest, options?: RawAxiosRequestConfig): AxiosPromise<CallSummaryNote> {
+            return localVarFp.updateSummary(tenantId, sessionId, summaryRequest, options).then((request) => request(axios, basePath));
+        },
+    };
+};
+
+/**
+ * CallSummaryNoteControllerApi - interface
+ * @export
+ * @interface CallSummaryNoteControllerApi
+ */
+export interface CallSummaryNoteControllerApiInterface {
+    /**
+     * 
+     * @param {string} tenantId 
+     * @param {string} sessionId 
+     * @param {SummaryRequest} summaryRequest 
+     * @param {*} [options] Override http request option.
+     * @throws {RequiredError}
+     * @memberof CallSummaryNoteControllerApiInterface
+     */
+    addNote(tenantId: string, sessionId: string, summaryRequest: SummaryRequest, options?: RawAxiosRequestConfig): AxiosPromise<CallSummaryNote>;
+
+    /**
+     * 
+     * @param {string} tenantId 
+     * @param {string} sessionId 
+     * @param {string} [author] 
+     * @param {*} [options] Override http request option.
+     * @throws {RequiredError}
+     * @memberof CallSummaryNoteControllerApiInterface
+     */
+    generate(tenantId: string, sessionId: string, author?: string, options?: RawAxiosRequestConfig): AxiosPromise<CallSummaryNote>;
+
+    /**
+     * 
+     * @param {string} tenantId 
+     * @param {string} sessionId 
+     * @param {*} [options] Override http request option.
+     * @throws {RequiredError}
+     * @memberof CallSummaryNoteControllerApiInterface
+     */
+    summary(tenantId: string, sessionId: string, options?: RawAxiosRequestConfig): AxiosPromise<Array<CallSummaryNote>>;
+
+    /**
+     * 
+     * @param {string} tenantId 
+     * @param {string} sessionId 
+     * @param {SummaryRequest} summaryRequest 
+     * @param {*} [options] Override http request option.
+     * @throws {RequiredError}
+     * @memberof CallSummaryNoteControllerApiInterface
+     */
+    updateSummary(tenantId: string, sessionId: string, summaryRequest: SummaryRequest, options?: RawAxiosRequestConfig): AxiosPromise<CallSummaryNote>;
+
+}
+
+/**
+ * CallSummaryNoteControllerApi - object-oriented interface
+ * @export
+ * @class CallSummaryNoteControllerApi
+ * @extends {BaseAPI}
+ */
+export class CallSummaryNoteControllerApi extends BaseAPI implements CallSummaryNoteControllerApiInterface {
+    /**
+     * 
+     * @param {string} tenantId 
+     * @param {string} sessionId 
+     * @param {SummaryRequest} summaryRequest 
+     * @param {*} [options] Override http request option.
+     * @throws {RequiredError}
+     * @memberof CallSummaryNoteControllerApi
+     */
+    public addNote(tenantId: string, sessionId: string, summaryRequest: SummaryRequest, options?: RawAxiosRequestConfig) {
+        return CallSummaryNoteControllerApiFp(this.configuration).addNote(tenantId, sessionId, summaryRequest, options).then((request) => request(this.axios, this.basePath));
+    }
+
+    /**
+     * 
+     * @param {string} tenantId 
+     * @param {string} sessionId 
+     * @param {string} [author] 
+     * @param {*} [options] Override http request option.
+     * @throws {RequiredError}
+     * @memberof CallSummaryNoteControllerApi
+     */
+    public generate(tenantId: string, sessionId: string, author?: string, options?: RawAxiosRequestConfig) {
+        return CallSummaryNoteControllerApiFp(this.configuration).generate(tenantId, sessionId, author, options).then((request) => request(this.axios, this.basePath));
+    }
+
+    /**
+     * 
+     * @param {string} tenantId 
+     * @param {string} sessionId 
+     * @param {*} [options] Override http request option.
+     * @throws {RequiredError}
+     * @memberof CallSummaryNoteControllerApi
+     */
+    public summary(tenantId: string, sessionId: string, options?: RawAxiosRequestConfig) {
+        return CallSummaryNoteControllerApiFp(this.configuration).summary(tenantId, sessionId, options).then((request) => request(this.axios, this.basePath));
+    }
+
+    /**
+     * 
+     * @param {string} tenantId 
+     * @param {string} sessionId 
+     * @param {SummaryRequest} summaryRequest 
+     * @param {*} [options] Override http request option.
+     * @throws {RequiredError}
+     * @memberof CallSummaryNoteControllerApi
+     */
+    public updateSummary(tenantId: string, sessionId: string, summaryRequest: SummaryRequest, options?: RawAxiosRequestConfig) {
+        return CallSummaryNoteControllerApiFp(this.configuration).updateSummary(tenantId, sessionId, summaryRequest, options).then((request) => request(this.axios, this.basePath));
+    }
+}
+
 
 
 /**
@@ -1983,6 +5515,53 @@ export type CallsStatusEnum = typeof CallsStatusEnum[keyof typeof CallsStatusEnu
  */
 export const CampaignControllerApiAxiosParamCreator = function (configuration?: Configuration) {
     return {
+        /**
+         * 
+         * @param {string} tenantId 
+         * @param {number} campaignId 
+         * @param {ContactTargetRequest} contactTargetRequest 
+         * @param {*} [options] Override http request option.
+         * @throws {RequiredError}
+         */
+        addContacts: async (tenantId: string, campaignId: number, contactTargetRequest: ContactTargetRequest, options: RawAxiosRequestConfig = {}): Promise<RequestArgs> => {
+            // verify required parameter 'tenantId' is not null or undefined
+            assertParamExists('addContacts', 'tenantId', tenantId)
+            // verify required parameter 'campaignId' is not null or undefined
+            assertParamExists('addContacts', 'campaignId', campaignId)
+            // verify required parameter 'contactTargetRequest' is not null or undefined
+            assertParamExists('addContacts', 'contactTargetRequest', contactTargetRequest)
+            const localVarPath = `/api/v1/tenants/{tenantId}/campaigns/{campaignId}/contacts`
+                .replace(`{${"tenantId"}}`, encodeURIComponent(String(tenantId)))
+                .replace(`{${"campaignId"}}`, encodeURIComponent(String(campaignId)));
+            // use dummy base URL string because the URL constructor only accepts absolute URLs.
+            const localVarUrlObj = new URL(localVarPath, DUMMY_BASE_URL);
+            let baseOptions;
+            if (configuration) {
+                baseOptions = configuration.baseOptions;
+            }
+
+            const localVarRequestOptions = { method: 'POST', ...baseOptions, ...options};
+            const localVarHeaderParameter = {} as any;
+            const localVarQueryParameter = {} as any;
+
+            // authentication basicAuth required
+            // http basic authentication required
+            setBasicAuthToObject(localVarRequestOptions, configuration)
+
+
+    
+            localVarHeaderParameter['Content-Type'] = 'application/json';
+
+            setSearchParams(localVarUrlObj, localVarQueryParameter);
+            let headersFromBaseOptions = baseOptions && baseOptions.headers ? baseOptions.headers : {};
+            localVarRequestOptions.headers = {...localVarHeaderParameter, ...headersFromBaseOptions, ...options.headers};
+            localVarRequestOptions.data = serializeDataIfNeeded(contactTargetRequest, localVarRequestOptions, configuration)
+
+            return {
+                url: toPathString(localVarUrlObj),
+                options: localVarRequestOptions,
+            };
+        },
         /**
          * 
          * @param {string} tenantId 
@@ -2033,14 +5612,51 @@ export const CampaignControllerApiAxiosParamCreator = function (configuration?: 
          * @param {*} [options] Override http request option.
          * @throws {RequiredError}
          */
-        get: async (tenantId: string, campaignId: number, options: RawAxiosRequestConfig = {}): Promise<RequestArgs> => {
+        get1: async (tenantId: string, campaignId: number, options: RawAxiosRequestConfig = {}): Promise<RequestArgs> => {
             // verify required parameter 'tenantId' is not null or undefined
-            assertParamExists('get', 'tenantId', tenantId)
+            assertParamExists('get1', 'tenantId', tenantId)
             // verify required parameter 'campaignId' is not null or undefined
-            assertParamExists('get', 'campaignId', campaignId)
+            assertParamExists('get1', 'campaignId', campaignId)
             const localVarPath = `/api/v1/tenants/{tenantId}/campaigns/{campaignId}`
                 .replace(`{${"tenantId"}}`, encodeURIComponent(String(tenantId)))
                 .replace(`{${"campaignId"}}`, encodeURIComponent(String(campaignId)));
+            // use dummy base URL string because the URL constructor only accepts absolute URLs.
+            const localVarUrlObj = new URL(localVarPath, DUMMY_BASE_URL);
+            let baseOptions;
+            if (configuration) {
+                baseOptions = configuration.baseOptions;
+            }
+
+            const localVarRequestOptions = { method: 'GET', ...baseOptions, ...options};
+            const localVarHeaderParameter = {} as any;
+            const localVarQueryParameter = {} as any;
+
+            // authentication basicAuth required
+            // http basic authentication required
+            setBasicAuthToObject(localVarRequestOptions, configuration)
+
+
+    
+            setSearchParams(localVarUrlObj, localVarQueryParameter);
+            let headersFromBaseOptions = baseOptions && baseOptions.headers ? baseOptions.headers : {};
+            localVarRequestOptions.headers = {...localVarHeaderParameter, ...headersFromBaseOptions, ...options.headers};
+
+            return {
+                url: toPathString(localVarUrlObj),
+                options: localVarRequestOptions,
+            };
+        },
+        /**
+         * 
+         * @param {string} tenantId 
+         * @param {*} [options] Override http request option.
+         * @throws {RequiredError}
+         */
+        list: async (tenantId: string, options: RawAxiosRequestConfig = {}): Promise<RequestArgs> => {
+            // verify required parameter 'tenantId' is not null or undefined
+            assertParamExists('list', 'tenantId', tenantId)
+            const localVarPath = `/api/v1/tenants/{tenantId}/campaigns`
+                .replace(`{${"tenantId"}}`, encodeURIComponent(String(tenantId)));
             // use dummy base URL string because the URL constructor only accepts absolute URLs.
             const localVarUrlObj = new URL(localVarPath, DUMMY_BASE_URL);
             let baseOptions;
@@ -2115,6 +5731,47 @@ export const CampaignControllerApiAxiosParamCreator = function (configuration?: 
          * @param {*} [options] Override http request option.
          * @throws {RequiredError}
          */
+        progress: async (tenantId: string, campaignId: number, options: RawAxiosRequestConfig = {}): Promise<RequestArgs> => {
+            // verify required parameter 'tenantId' is not null or undefined
+            assertParamExists('progress', 'tenantId', tenantId)
+            // verify required parameter 'campaignId' is not null or undefined
+            assertParamExists('progress', 'campaignId', campaignId)
+            const localVarPath = `/api/v1/tenants/{tenantId}/campaigns/{campaignId}/progress`
+                .replace(`{${"tenantId"}}`, encodeURIComponent(String(tenantId)))
+                .replace(`{${"campaignId"}}`, encodeURIComponent(String(campaignId)));
+            // use dummy base URL string because the URL constructor only accepts absolute URLs.
+            const localVarUrlObj = new URL(localVarPath, DUMMY_BASE_URL);
+            let baseOptions;
+            if (configuration) {
+                baseOptions = configuration.baseOptions;
+            }
+
+            const localVarRequestOptions = { method: 'GET', ...baseOptions, ...options};
+            const localVarHeaderParameter = {} as any;
+            const localVarQueryParameter = {} as any;
+
+            // authentication basicAuth required
+            // http basic authentication required
+            setBasicAuthToObject(localVarRequestOptions, configuration)
+
+
+    
+            setSearchParams(localVarUrlObj, localVarQueryParameter);
+            let headersFromBaseOptions = baseOptions && baseOptions.headers ? baseOptions.headers : {};
+            localVarRequestOptions.headers = {...localVarHeaderParameter, ...headersFromBaseOptions, ...options.headers};
+
+            return {
+                url: toPathString(localVarUrlObj),
+                options: localVarRequestOptions,
+            };
+        },
+        /**
+         * 
+         * @param {string} tenantId 
+         * @param {number} campaignId 
+         * @param {*} [options] Override http request option.
+         * @throws {RequiredError}
+         */
         start: async (tenantId: string, campaignId: number, options: RawAxiosRequestConfig = {}): Promise<RequestArgs> => {
             // verify required parameter 'tenantId' is not null or undefined
             assertParamExists('start', 'tenantId', tenantId)
@@ -2156,11 +5813,11 @@ export const CampaignControllerApiAxiosParamCreator = function (configuration?: 
          * @param {*} [options] Override http request option.
          * @throws {RequiredError}
          */
-        summary: async (tenantId: string, campaignId: number, options: RawAxiosRequestConfig = {}): Promise<RequestArgs> => {
+        summary1: async (tenantId: string, campaignId: number, options: RawAxiosRequestConfig = {}): Promise<RequestArgs> => {
             // verify required parameter 'tenantId' is not null or undefined
-            assertParamExists('summary', 'tenantId', tenantId)
+            assertParamExists('summary1', 'tenantId', tenantId)
             // verify required parameter 'campaignId' is not null or undefined
-            assertParamExists('summary', 'campaignId', campaignId)
+            assertParamExists('summary1', 'campaignId', campaignId)
             const localVarPath = `/api/v1/tenants/{tenantId}/campaigns/{campaignId}/summary`
                 .replace(`{${"tenantId"}}`, encodeURIComponent(String(tenantId)))
                 .replace(`{${"campaignId"}}`, encodeURIComponent(String(campaignId)));
@@ -2244,6 +5901,20 @@ export const CampaignControllerApiFp = function(configuration?: Configuration) {
         /**
          * 
          * @param {string} tenantId 
+         * @param {number} campaignId 
+         * @param {ContactTargetRequest} contactTargetRequest 
+         * @param {*} [options] Override http request option.
+         * @throws {RequiredError}
+         */
+        async addContacts(tenantId: string, campaignId: number, contactTargetRequest: ContactTargetRequest, options?: RawAxiosRequestConfig): Promise<(axios?: AxiosInstance, basePath?: string) => AxiosPromise<{ [key: string]: number; }>> {
+            const localVarAxiosArgs = await localVarAxiosParamCreator.addContacts(tenantId, campaignId, contactTargetRequest, options);
+            const localVarOperationServerIndex = configuration?.serverIndex ?? 0;
+            const localVarOperationServerBasePath = operationServerMap['CampaignControllerApi.addContacts']?.[localVarOperationServerIndex]?.url;
+            return (axios, basePath) => createRequestFunction(localVarAxiosArgs, globalAxios, BASE_PATH, configuration)(axios, localVarOperationServerBasePath || basePath);
+        },
+        /**
+         * 
+         * @param {string} tenantId 
          * @param {CreateCampaignRequest} createCampaignRequest 
          * @param {*} [options] Override http request option.
          * @throws {RequiredError}
@@ -2261,10 +5932,22 @@ export const CampaignControllerApiFp = function(configuration?: Configuration) {
          * @param {*} [options] Override http request option.
          * @throws {RequiredError}
          */
-        async get(tenantId: string, campaignId: number, options?: RawAxiosRequestConfig): Promise<(axios?: AxiosInstance, basePath?: string) => AxiosPromise<CampaignResponse>> {
-            const localVarAxiosArgs = await localVarAxiosParamCreator.get(tenantId, campaignId, options);
+        async get1(tenantId: string, campaignId: number, options?: RawAxiosRequestConfig): Promise<(axios?: AxiosInstance, basePath?: string) => AxiosPromise<CampaignResponse>> {
+            const localVarAxiosArgs = await localVarAxiosParamCreator.get1(tenantId, campaignId, options);
             const localVarOperationServerIndex = configuration?.serverIndex ?? 0;
-            const localVarOperationServerBasePath = operationServerMap['CampaignControllerApi.get']?.[localVarOperationServerIndex]?.url;
+            const localVarOperationServerBasePath = operationServerMap['CampaignControllerApi.get1']?.[localVarOperationServerIndex]?.url;
+            return (axios, basePath) => createRequestFunction(localVarAxiosArgs, globalAxios, BASE_PATH, configuration)(axios, localVarOperationServerBasePath || basePath);
+        },
+        /**
+         * 
+         * @param {string} tenantId 
+         * @param {*} [options] Override http request option.
+         * @throws {RequiredError}
+         */
+        async list(tenantId: string, options?: RawAxiosRequestConfig): Promise<(axios?: AxiosInstance, basePath?: string) => AxiosPromise<Array<CampaignResponse>>> {
+            const localVarAxiosArgs = await localVarAxiosParamCreator.list(tenantId, options);
+            const localVarOperationServerIndex = configuration?.serverIndex ?? 0;
+            const localVarOperationServerBasePath = operationServerMap['CampaignControllerApi.list']?.[localVarOperationServerIndex]?.url;
             return (axios, basePath) => createRequestFunction(localVarAxiosArgs, globalAxios, BASE_PATH, configuration)(axios, localVarOperationServerBasePath || basePath);
         },
         /**
@@ -2287,6 +5970,19 @@ export const CampaignControllerApiFp = function(configuration?: Configuration) {
          * @param {*} [options] Override http request option.
          * @throws {RequiredError}
          */
+        async progress(tenantId: string, campaignId: number, options?: RawAxiosRequestConfig): Promise<(axios?: AxiosInstance, basePath?: string) => AxiosPromise<CampaignProgress>> {
+            const localVarAxiosArgs = await localVarAxiosParamCreator.progress(tenantId, campaignId, options);
+            const localVarOperationServerIndex = configuration?.serverIndex ?? 0;
+            const localVarOperationServerBasePath = operationServerMap['CampaignControllerApi.progress']?.[localVarOperationServerIndex]?.url;
+            return (axios, basePath) => createRequestFunction(localVarAxiosArgs, globalAxios, BASE_PATH, configuration)(axios, localVarOperationServerBasePath || basePath);
+        },
+        /**
+         * 
+         * @param {string} tenantId 
+         * @param {number} campaignId 
+         * @param {*} [options] Override http request option.
+         * @throws {RequiredError}
+         */
         async start(tenantId: string, campaignId: number, options?: RawAxiosRequestConfig): Promise<(axios?: AxiosInstance, basePath?: string) => AxiosPromise<CampaignResponse>> {
             const localVarAxiosArgs = await localVarAxiosParamCreator.start(tenantId, campaignId, options);
             const localVarOperationServerIndex = configuration?.serverIndex ?? 0;
@@ -2300,10 +5996,10 @@ export const CampaignControllerApiFp = function(configuration?: Configuration) {
          * @param {*} [options] Override http request option.
          * @throws {RequiredError}
          */
-        async summary(tenantId: string, campaignId: number, options?: RawAxiosRequestConfig): Promise<(axios?: AxiosInstance, basePath?: string) => AxiosPromise<CampaignConversionSummary>> {
-            const localVarAxiosArgs = await localVarAxiosParamCreator.summary(tenantId, campaignId, options);
+        async summary1(tenantId: string, campaignId: number, options?: RawAxiosRequestConfig): Promise<(axios?: AxiosInstance, basePath?: string) => AxiosPromise<CampaignConversionSummary>> {
+            const localVarAxiosArgs = await localVarAxiosParamCreator.summary1(tenantId, campaignId, options);
             const localVarOperationServerIndex = configuration?.serverIndex ?? 0;
-            const localVarOperationServerBasePath = operationServerMap['CampaignControllerApi.summary']?.[localVarOperationServerIndex]?.url;
+            const localVarOperationServerBasePath = operationServerMap['CampaignControllerApi.summary1']?.[localVarOperationServerIndex]?.url;
             return (axios, basePath) => createRequestFunction(localVarAxiosArgs, globalAxios, BASE_PATH, configuration)(axios, localVarOperationServerBasePath || basePath);
         },
         /**
@@ -2332,6 +6028,17 @@ export const CampaignControllerApiFactory = function (configuration?: Configurat
         /**
          * 
          * @param {string} tenantId 
+         * @param {number} campaignId 
+         * @param {ContactTargetRequest} contactTargetRequest 
+         * @param {*} [options] Override http request option.
+         * @throws {RequiredError}
+         */
+        addContacts(tenantId: string, campaignId: number, contactTargetRequest: ContactTargetRequest, options?: RawAxiosRequestConfig): AxiosPromise<{ [key: string]: number; }> {
+            return localVarFp.addContacts(tenantId, campaignId, contactTargetRequest, options).then((request) => request(axios, basePath));
+        },
+        /**
+         * 
+         * @param {string} tenantId 
          * @param {CreateCampaignRequest} createCampaignRequest 
          * @param {*} [options] Override http request option.
          * @throws {RequiredError}
@@ -2346,8 +6053,17 @@ export const CampaignControllerApiFactory = function (configuration?: Configurat
          * @param {*} [options] Override http request option.
          * @throws {RequiredError}
          */
-        get(tenantId: string, campaignId: number, options?: RawAxiosRequestConfig): AxiosPromise<CampaignResponse> {
-            return localVarFp.get(tenantId, campaignId, options).then((request) => request(axios, basePath));
+        get1(tenantId: string, campaignId: number, options?: RawAxiosRequestConfig): AxiosPromise<CampaignResponse> {
+            return localVarFp.get1(tenantId, campaignId, options).then((request) => request(axios, basePath));
+        },
+        /**
+         * 
+         * @param {string} tenantId 
+         * @param {*} [options] Override http request option.
+         * @throws {RequiredError}
+         */
+        list(tenantId: string, options?: RawAxiosRequestConfig): AxiosPromise<Array<CampaignResponse>> {
+            return localVarFp.list(tenantId, options).then((request) => request(axios, basePath));
         },
         /**
          * 
@@ -2366,6 +6082,16 @@ export const CampaignControllerApiFactory = function (configuration?: Configurat
          * @param {*} [options] Override http request option.
          * @throws {RequiredError}
          */
+        progress(tenantId: string, campaignId: number, options?: RawAxiosRequestConfig): AxiosPromise<CampaignProgress> {
+            return localVarFp.progress(tenantId, campaignId, options).then((request) => request(axios, basePath));
+        },
+        /**
+         * 
+         * @param {string} tenantId 
+         * @param {number} campaignId 
+         * @param {*} [options] Override http request option.
+         * @throws {RequiredError}
+         */
         start(tenantId: string, campaignId: number, options?: RawAxiosRequestConfig): AxiosPromise<CampaignResponse> {
             return localVarFp.start(tenantId, campaignId, options).then((request) => request(axios, basePath));
         },
@@ -2376,8 +6102,8 @@ export const CampaignControllerApiFactory = function (configuration?: Configurat
          * @param {*} [options] Override http request option.
          * @throws {RequiredError}
          */
-        summary(tenantId: string, campaignId: number, options?: RawAxiosRequestConfig): AxiosPromise<CampaignConversionSummary> {
-            return localVarFp.summary(tenantId, campaignId, options).then((request) => request(axios, basePath));
+        summary1(tenantId: string, campaignId: number, options?: RawAxiosRequestConfig): AxiosPromise<CampaignConversionSummary> {
+            return localVarFp.summary1(tenantId, campaignId, options).then((request) => request(axios, basePath));
         },
         /**
          * 
@@ -2401,6 +6127,17 @@ export interface CampaignControllerApiInterface {
     /**
      * 
      * @param {string} tenantId 
+     * @param {number} campaignId 
+     * @param {ContactTargetRequest} contactTargetRequest 
+     * @param {*} [options] Override http request option.
+     * @throws {RequiredError}
+     * @memberof CampaignControllerApiInterface
+     */
+    addContacts(tenantId: string, campaignId: number, contactTargetRequest: ContactTargetRequest, options?: RawAxiosRequestConfig): AxiosPromise<{ [key: string]: number; }>;
+
+    /**
+     * 
+     * @param {string} tenantId 
      * @param {CreateCampaignRequest} createCampaignRequest 
      * @param {*} [options] Override http request option.
      * @throws {RequiredError}
@@ -2416,7 +6153,16 @@ export interface CampaignControllerApiInterface {
      * @throws {RequiredError}
      * @memberof CampaignControllerApiInterface
      */
-    get(tenantId: string, campaignId: number, options?: RawAxiosRequestConfig): AxiosPromise<CampaignResponse>;
+    get1(tenantId: string, campaignId: number, options?: RawAxiosRequestConfig): AxiosPromise<CampaignResponse>;
+
+    /**
+     * 
+     * @param {string} tenantId 
+     * @param {*} [options] Override http request option.
+     * @throws {RequiredError}
+     * @memberof CampaignControllerApiInterface
+     */
+    list(tenantId: string, options?: RawAxiosRequestConfig): AxiosPromise<Array<CampaignResponse>>;
 
     /**
      * 
@@ -2436,6 +6182,16 @@ export interface CampaignControllerApiInterface {
      * @throws {RequiredError}
      * @memberof CampaignControllerApiInterface
      */
+    progress(tenantId: string, campaignId: number, options?: RawAxiosRequestConfig): AxiosPromise<CampaignProgress>;
+
+    /**
+     * 
+     * @param {string} tenantId 
+     * @param {number} campaignId 
+     * @param {*} [options] Override http request option.
+     * @throws {RequiredError}
+     * @memberof CampaignControllerApiInterface
+     */
     start(tenantId: string, campaignId: number, options?: RawAxiosRequestConfig): AxiosPromise<CampaignResponse>;
 
     /**
@@ -2446,7 +6202,7 @@ export interface CampaignControllerApiInterface {
      * @throws {RequiredError}
      * @memberof CampaignControllerApiInterface
      */
-    summary(tenantId: string, campaignId: number, options?: RawAxiosRequestConfig): AxiosPromise<CampaignConversionSummary>;
+    summary1(tenantId: string, campaignId: number, options?: RawAxiosRequestConfig): AxiosPromise<CampaignConversionSummary>;
 
     /**
      * 
@@ -2470,6 +6226,19 @@ export class CampaignControllerApi extends BaseAPI implements CampaignController
     /**
      * 
      * @param {string} tenantId 
+     * @param {number} campaignId 
+     * @param {ContactTargetRequest} contactTargetRequest 
+     * @param {*} [options] Override http request option.
+     * @throws {RequiredError}
+     * @memberof CampaignControllerApi
+     */
+    public addContacts(tenantId: string, campaignId: number, contactTargetRequest: ContactTargetRequest, options?: RawAxiosRequestConfig) {
+        return CampaignControllerApiFp(this.configuration).addContacts(tenantId, campaignId, contactTargetRequest, options).then((request) => request(this.axios, this.basePath));
+    }
+
+    /**
+     * 
+     * @param {string} tenantId 
      * @param {CreateCampaignRequest} createCampaignRequest 
      * @param {*} [options] Override http request option.
      * @throws {RequiredError}
@@ -2487,8 +6256,19 @@ export class CampaignControllerApi extends BaseAPI implements CampaignController
      * @throws {RequiredError}
      * @memberof CampaignControllerApi
      */
-    public get(tenantId: string, campaignId: number, options?: RawAxiosRequestConfig) {
-        return CampaignControllerApiFp(this.configuration).get(tenantId, campaignId, options).then((request) => request(this.axios, this.basePath));
+    public get1(tenantId: string, campaignId: number, options?: RawAxiosRequestConfig) {
+        return CampaignControllerApiFp(this.configuration).get1(tenantId, campaignId, options).then((request) => request(this.axios, this.basePath));
+    }
+
+    /**
+     * 
+     * @param {string} tenantId 
+     * @param {*} [options] Override http request option.
+     * @throws {RequiredError}
+     * @memberof CampaignControllerApi
+     */
+    public list(tenantId: string, options?: RawAxiosRequestConfig) {
+        return CampaignControllerApiFp(this.configuration).list(tenantId, options).then((request) => request(this.axios, this.basePath));
     }
 
     /**
@@ -2511,6 +6291,18 @@ export class CampaignControllerApi extends BaseAPI implements CampaignController
      * @throws {RequiredError}
      * @memberof CampaignControllerApi
      */
+    public progress(tenantId: string, campaignId: number, options?: RawAxiosRequestConfig) {
+        return CampaignControllerApiFp(this.configuration).progress(tenantId, campaignId, options).then((request) => request(this.axios, this.basePath));
+    }
+
+    /**
+     * 
+     * @param {string} tenantId 
+     * @param {number} campaignId 
+     * @param {*} [options] Override http request option.
+     * @throws {RequiredError}
+     * @memberof CampaignControllerApi
+     */
     public start(tenantId: string, campaignId: number, options?: RawAxiosRequestConfig) {
         return CampaignControllerApiFp(this.configuration).start(tenantId, campaignId, options).then((request) => request(this.axios, this.basePath));
     }
@@ -2523,8 +6315,8 @@ export class CampaignControllerApi extends BaseAPI implements CampaignController
      * @throws {RequiredError}
      * @memberof CampaignControllerApi
      */
-    public summary(tenantId: string, campaignId: number, options?: RawAxiosRequestConfig) {
-        return CampaignControllerApiFp(this.configuration).summary(tenantId, campaignId, options).then((request) => request(this.axios, this.basePath));
+    public summary1(tenantId: string, campaignId: number, options?: RawAxiosRequestConfig) {
+        return CampaignControllerApiFp(this.configuration).summary1(tenantId, campaignId, options).then((request) => request(this.axios, this.basePath));
     }
 
     /**
@@ -2543,11 +6335,891 @@ export class CampaignControllerApi extends BaseAPI implements CampaignController
 
 
 /**
+ * FlowTestSessionControllerApi - axios parameter creator
+ * @export
+ */
+export const FlowTestSessionControllerApiAxiosParamCreator = function (configuration?: Configuration) {
+    return {
+        /**
+         * 
+         * @param {string} tenantId 
+         * @param {string} agentId 
+         * @param {string} versionId 
+         * @param {*} [options] Override http request option.
+         * @throws {RequiredError}
+         */
+        start1: async (tenantId: string, agentId: string, versionId: string, options: RawAxiosRequestConfig = {}): Promise<RequestArgs> => {
+            // verify required parameter 'tenantId' is not null or undefined
+            assertParamExists('start1', 'tenantId', tenantId)
+            // verify required parameter 'agentId' is not null or undefined
+            assertParamExists('start1', 'agentId', agentId)
+            // verify required parameter 'versionId' is not null or undefined
+            assertParamExists('start1', 'versionId', versionId)
+            const localVarPath = `/api/v1/tenants/{tenantId}/agents/{agentId}/versions/{versionId}/test-sessions`
+                .replace(`{${"tenantId"}}`, encodeURIComponent(String(tenantId)))
+                .replace(`{${"agentId"}}`, encodeURIComponent(String(agentId)))
+                .replace(`{${"versionId"}}`, encodeURIComponent(String(versionId)));
+            // use dummy base URL string because the URL constructor only accepts absolute URLs.
+            const localVarUrlObj = new URL(localVarPath, DUMMY_BASE_URL);
+            let baseOptions;
+            if (configuration) {
+                baseOptions = configuration.baseOptions;
+            }
+
+            const localVarRequestOptions = { method: 'POST', ...baseOptions, ...options};
+            const localVarHeaderParameter = {} as any;
+            const localVarQueryParameter = {} as any;
+
+            // authentication basicAuth required
+            // http basic authentication required
+            setBasicAuthToObject(localVarRequestOptions, configuration)
+
+
+    
+            setSearchParams(localVarUrlObj, localVarQueryParameter);
+            let headersFromBaseOptions = baseOptions && baseOptions.headers ? baseOptions.headers : {};
+            localVarRequestOptions.headers = {...localVarHeaderParameter, ...headersFromBaseOptions, ...options.headers};
+
+            return {
+                url: toPathString(localVarUrlObj),
+                options: localVarRequestOptions,
+            };
+        },
+    }
+};
+
+/**
+ * FlowTestSessionControllerApi - functional programming interface
+ * @export
+ */
+export const FlowTestSessionControllerApiFp = function(configuration?: Configuration) {
+    const localVarAxiosParamCreator = FlowTestSessionControllerApiAxiosParamCreator(configuration)
+    return {
+        /**
+         * 
+         * @param {string} tenantId 
+         * @param {string} agentId 
+         * @param {string} versionId 
+         * @param {*} [options] Override http request option.
+         * @throws {RequiredError}
+         */
+        async start1(tenantId: string, agentId: string, versionId: string, options?: RawAxiosRequestConfig): Promise<(axios?: AxiosInstance, basePath?: string) => AxiosPromise<FlowTestSessionResponse>> {
+            const localVarAxiosArgs = await localVarAxiosParamCreator.start1(tenantId, agentId, versionId, options);
+            const localVarOperationServerIndex = configuration?.serverIndex ?? 0;
+            const localVarOperationServerBasePath = operationServerMap['FlowTestSessionControllerApi.start1']?.[localVarOperationServerIndex]?.url;
+            return (axios, basePath) => createRequestFunction(localVarAxiosArgs, globalAxios, BASE_PATH, configuration)(axios, localVarOperationServerBasePath || basePath);
+        },
+    }
+};
+
+/**
+ * FlowTestSessionControllerApi - factory interface
+ * @export
+ */
+export const FlowTestSessionControllerApiFactory = function (configuration?: Configuration, basePath?: string, axios?: AxiosInstance) {
+    const localVarFp = FlowTestSessionControllerApiFp(configuration)
+    return {
+        /**
+         * 
+         * @param {string} tenantId 
+         * @param {string} agentId 
+         * @param {string} versionId 
+         * @param {*} [options] Override http request option.
+         * @throws {RequiredError}
+         */
+        start1(tenantId: string, agentId: string, versionId: string, options?: RawAxiosRequestConfig): AxiosPromise<FlowTestSessionResponse> {
+            return localVarFp.start1(tenantId, agentId, versionId, options).then((request) => request(axios, basePath));
+        },
+    };
+};
+
+/**
+ * FlowTestSessionControllerApi - interface
+ * @export
+ * @interface FlowTestSessionControllerApi
+ */
+export interface FlowTestSessionControllerApiInterface {
+    /**
+     * 
+     * @param {string} tenantId 
+     * @param {string} agentId 
+     * @param {string} versionId 
+     * @param {*} [options] Override http request option.
+     * @throws {RequiredError}
+     * @memberof FlowTestSessionControllerApiInterface
+     */
+    start1(tenantId: string, agentId: string, versionId: string, options?: RawAxiosRequestConfig): AxiosPromise<FlowTestSessionResponse>;
+
+}
+
+/**
+ * FlowTestSessionControllerApi - object-oriented interface
+ * @export
+ * @class FlowTestSessionControllerApi
+ * @extends {BaseAPI}
+ */
+export class FlowTestSessionControllerApi extends BaseAPI implements FlowTestSessionControllerApiInterface {
+    /**
+     * 
+     * @param {string} tenantId 
+     * @param {string} agentId 
+     * @param {string} versionId 
+     * @param {*} [options] Override http request option.
+     * @throws {RequiredError}
+     * @memberof FlowTestSessionControllerApi
+     */
+    public start1(tenantId: string, agentId: string, versionId: string, options?: RawAxiosRequestConfig) {
+        return FlowTestSessionControllerApiFp(this.configuration).start1(tenantId, agentId, versionId, options).then((request) => request(this.axios, this.basePath));
+    }
+}
+
+
+
+/**
+ * KnowledgeBaseControllerApi - axios parameter creator
+ * @export
+ */
+export const KnowledgeBaseControllerApiAxiosParamCreator = function (configuration?: Configuration) {
+    return {
+        /**
+         * 
+         * @param {string} tenantId 
+         * @param {KnowledgeBaseCreateRequest} knowledgeBaseCreateRequest 
+         * @param {*} [options] Override http request option.
+         * @throws {RequiredError}
+         */
+        createKnowledgeBase: async (tenantId: string, knowledgeBaseCreateRequest: KnowledgeBaseCreateRequest, options: RawAxiosRequestConfig = {}): Promise<RequestArgs> => {
+            // verify required parameter 'tenantId' is not null or undefined
+            assertParamExists('createKnowledgeBase', 'tenantId', tenantId)
+            // verify required parameter 'knowledgeBaseCreateRequest' is not null or undefined
+            assertParamExists('createKnowledgeBase', 'knowledgeBaseCreateRequest', knowledgeBaseCreateRequest)
+            const localVarPath = `/api/v1/tenants/{tenantId}/knowledge-bases`
+                .replace(`{${"tenantId"}}`, encodeURIComponent(String(tenantId)));
+            // use dummy base URL string because the URL constructor only accepts absolute URLs.
+            const localVarUrlObj = new URL(localVarPath, DUMMY_BASE_URL);
+            let baseOptions;
+            if (configuration) {
+                baseOptions = configuration.baseOptions;
+            }
+
+            const localVarRequestOptions = { method: 'POST', ...baseOptions, ...options};
+            const localVarHeaderParameter = {} as any;
+            const localVarQueryParameter = {} as any;
+
+            // authentication basicAuth required
+            // http basic authentication required
+            setBasicAuthToObject(localVarRequestOptions, configuration)
+
+
+    
+            localVarHeaderParameter['Content-Type'] = 'application/json';
+
+            setSearchParams(localVarUrlObj, localVarQueryParameter);
+            let headersFromBaseOptions = baseOptions && baseOptions.headers ? baseOptions.headers : {};
+            localVarRequestOptions.headers = {...localVarHeaderParameter, ...headersFromBaseOptions, ...options.headers};
+            localVarRequestOptions.data = serializeDataIfNeeded(knowledgeBaseCreateRequest, localVarRequestOptions, configuration)
+
+            return {
+                url: toPathString(localVarUrlObj),
+                options: localVarRequestOptions,
+            };
+        },
+        /**
+         * 
+         * @param {string} tenantId 
+         * @param {string} knowledgeBaseId 
+         * @param {EnableScheduledSyncRequest} enableScheduledSyncRequest 
+         * @param {*} [options] Override http request option.
+         * @throws {RequiredError}
+         */
+        enableScheduledSync: async (tenantId: string, knowledgeBaseId: string, enableScheduledSyncRequest: EnableScheduledSyncRequest, options: RawAxiosRequestConfig = {}): Promise<RequestArgs> => {
+            // verify required parameter 'tenantId' is not null or undefined
+            assertParamExists('enableScheduledSync', 'tenantId', tenantId)
+            // verify required parameter 'knowledgeBaseId' is not null or undefined
+            assertParamExists('enableScheduledSync', 'knowledgeBaseId', knowledgeBaseId)
+            // verify required parameter 'enableScheduledSyncRequest' is not null or undefined
+            assertParamExists('enableScheduledSync', 'enableScheduledSyncRequest', enableScheduledSyncRequest)
+            const localVarPath = `/api/v1/tenants/{tenantId}/knowledge-bases/{knowledgeBaseId}/sync-schedule`
+                .replace(`{${"tenantId"}}`, encodeURIComponent(String(tenantId)))
+                .replace(`{${"knowledgeBaseId"}}`, encodeURIComponent(String(knowledgeBaseId)));
+            // use dummy base URL string because the URL constructor only accepts absolute URLs.
+            const localVarUrlObj = new URL(localVarPath, DUMMY_BASE_URL);
+            let baseOptions;
+            if (configuration) {
+                baseOptions = configuration.baseOptions;
+            }
+
+            const localVarRequestOptions = { method: 'POST', ...baseOptions, ...options};
+            const localVarHeaderParameter = {} as any;
+            const localVarQueryParameter = {} as any;
+
+            // authentication basicAuth required
+            // http basic authentication required
+            setBasicAuthToObject(localVarRequestOptions, configuration)
+
+
+    
+            localVarHeaderParameter['Content-Type'] = 'application/json';
+
+            setSearchParams(localVarUrlObj, localVarQueryParameter);
+            let headersFromBaseOptions = baseOptions && baseOptions.headers ? baseOptions.headers : {};
+            localVarRequestOptions.headers = {...localVarHeaderParameter, ...headersFromBaseOptions, ...options.headers};
+            localVarRequestOptions.data = serializeDataIfNeeded(enableScheduledSyncRequest, localVarRequestOptions, configuration)
+
+            return {
+                url: toPathString(localVarUrlObj),
+                options: localVarRequestOptions,
+            };
+        },
+        /**
+         * 
+         * @param {string} tenantId 
+         * @param {string} knowledgeBaseId 
+         * @param {IngestTextRequest} ingestTextRequest 
+         * @param {*} [options] Override http request option.
+         * @throws {RequiredError}
+         */
+        ingestText: async (tenantId: string, knowledgeBaseId: string, ingestTextRequest: IngestTextRequest, options: RawAxiosRequestConfig = {}): Promise<RequestArgs> => {
+            // verify required parameter 'tenantId' is not null or undefined
+            assertParamExists('ingestText', 'tenantId', tenantId)
+            // verify required parameter 'knowledgeBaseId' is not null or undefined
+            assertParamExists('ingestText', 'knowledgeBaseId', knowledgeBaseId)
+            // verify required parameter 'ingestTextRequest' is not null or undefined
+            assertParamExists('ingestText', 'ingestTextRequest', ingestTextRequest)
+            const localVarPath = `/api/v1/tenants/{tenantId}/knowledge-bases/{knowledgeBaseId}/ingest/text`
+                .replace(`{${"tenantId"}}`, encodeURIComponent(String(tenantId)))
+                .replace(`{${"knowledgeBaseId"}}`, encodeURIComponent(String(knowledgeBaseId)));
+            // use dummy base URL string because the URL constructor only accepts absolute URLs.
+            const localVarUrlObj = new URL(localVarPath, DUMMY_BASE_URL);
+            let baseOptions;
+            if (configuration) {
+                baseOptions = configuration.baseOptions;
+            }
+
+            const localVarRequestOptions = { method: 'POST', ...baseOptions, ...options};
+            const localVarHeaderParameter = {} as any;
+            const localVarQueryParameter = {} as any;
+
+            // authentication basicAuth required
+            // http basic authentication required
+            setBasicAuthToObject(localVarRequestOptions, configuration)
+
+
+    
+            localVarHeaderParameter['Content-Type'] = 'application/json';
+
+            setSearchParams(localVarUrlObj, localVarQueryParameter);
+            let headersFromBaseOptions = baseOptions && baseOptions.headers ? baseOptions.headers : {};
+            localVarRequestOptions.headers = {...localVarHeaderParameter, ...headersFromBaseOptions, ...options.headers};
+            localVarRequestOptions.data = serializeDataIfNeeded(ingestTextRequest, localVarRequestOptions, configuration)
+
+            return {
+                url: toPathString(localVarUrlObj),
+                options: localVarRequestOptions,
+            };
+        },
+        /**
+         * 
+         * @param {string} tenantId 
+         * @param {string} knowledgeBaseId 
+         * @param {IngestUrlRequest} ingestUrlRequest 
+         * @param {*} [options] Override http request option.
+         * @throws {RequiredError}
+         */
+        ingestUrl: async (tenantId: string, knowledgeBaseId: string, ingestUrlRequest: IngestUrlRequest, options: RawAxiosRequestConfig = {}): Promise<RequestArgs> => {
+            // verify required parameter 'tenantId' is not null or undefined
+            assertParamExists('ingestUrl', 'tenantId', tenantId)
+            // verify required parameter 'knowledgeBaseId' is not null or undefined
+            assertParamExists('ingestUrl', 'knowledgeBaseId', knowledgeBaseId)
+            // verify required parameter 'ingestUrlRequest' is not null or undefined
+            assertParamExists('ingestUrl', 'ingestUrlRequest', ingestUrlRequest)
+            const localVarPath = `/api/v1/tenants/{tenantId}/knowledge-bases/{knowledgeBaseId}/ingest/url`
+                .replace(`{${"tenantId"}}`, encodeURIComponent(String(tenantId)))
+                .replace(`{${"knowledgeBaseId"}}`, encodeURIComponent(String(knowledgeBaseId)));
+            // use dummy base URL string because the URL constructor only accepts absolute URLs.
+            const localVarUrlObj = new URL(localVarPath, DUMMY_BASE_URL);
+            let baseOptions;
+            if (configuration) {
+                baseOptions = configuration.baseOptions;
+            }
+
+            const localVarRequestOptions = { method: 'POST', ...baseOptions, ...options};
+            const localVarHeaderParameter = {} as any;
+            const localVarQueryParameter = {} as any;
+
+            // authentication basicAuth required
+            // http basic authentication required
+            setBasicAuthToObject(localVarRequestOptions, configuration)
+
+
+    
+            localVarHeaderParameter['Content-Type'] = 'application/json';
+
+            setSearchParams(localVarUrlObj, localVarQueryParameter);
+            let headersFromBaseOptions = baseOptions && baseOptions.headers ? baseOptions.headers : {};
+            localVarRequestOptions.headers = {...localVarHeaderParameter, ...headersFromBaseOptions, ...options.headers};
+            localVarRequestOptions.data = serializeDataIfNeeded(ingestUrlRequest, localVarRequestOptions, configuration)
+
+            return {
+                url: toPathString(localVarUrlObj),
+                options: localVarRequestOptions,
+            };
+        },
+        /**
+         * 
+         * @param {string} tenantId 
+         * @param {string} knowledgeBaseId 
+         * @param {*} [options] Override http request option.
+         * @throws {RequiredError}
+         */
+        knowledgeBase: async (tenantId: string, knowledgeBaseId: string, options: RawAxiosRequestConfig = {}): Promise<RequestArgs> => {
+            // verify required parameter 'tenantId' is not null or undefined
+            assertParamExists('knowledgeBase', 'tenantId', tenantId)
+            // verify required parameter 'knowledgeBaseId' is not null or undefined
+            assertParamExists('knowledgeBase', 'knowledgeBaseId', knowledgeBaseId)
+            const localVarPath = `/api/v1/tenants/{tenantId}/knowledge-bases/{knowledgeBaseId}`
+                .replace(`{${"tenantId"}}`, encodeURIComponent(String(tenantId)))
+                .replace(`{${"knowledgeBaseId"}}`, encodeURIComponent(String(knowledgeBaseId)));
+            // use dummy base URL string because the URL constructor only accepts absolute URLs.
+            const localVarUrlObj = new URL(localVarPath, DUMMY_BASE_URL);
+            let baseOptions;
+            if (configuration) {
+                baseOptions = configuration.baseOptions;
+            }
+
+            const localVarRequestOptions = { method: 'GET', ...baseOptions, ...options};
+            const localVarHeaderParameter = {} as any;
+            const localVarQueryParameter = {} as any;
+
+            // authentication basicAuth required
+            // http basic authentication required
+            setBasicAuthToObject(localVarRequestOptions, configuration)
+
+
+    
+            setSearchParams(localVarUrlObj, localVarQueryParameter);
+            let headersFromBaseOptions = baseOptions && baseOptions.headers ? baseOptions.headers : {};
+            localVarRequestOptions.headers = {...localVarHeaderParameter, ...headersFromBaseOptions, ...options.headers};
+
+            return {
+                url: toPathString(localVarUrlObj),
+                options: localVarRequestOptions,
+            };
+        },
+        /**
+         * 
+         * @param {string} tenantId 
+         * @param {*} [options] Override http request option.
+         * @throws {RequiredError}
+         */
+        knowledgeBases: async (tenantId: string, options: RawAxiosRequestConfig = {}): Promise<RequestArgs> => {
+            // verify required parameter 'tenantId' is not null or undefined
+            assertParamExists('knowledgeBases', 'tenantId', tenantId)
+            const localVarPath = `/api/v1/tenants/{tenantId}/knowledge-bases`
+                .replace(`{${"tenantId"}}`, encodeURIComponent(String(tenantId)));
+            // use dummy base URL string because the URL constructor only accepts absolute URLs.
+            const localVarUrlObj = new URL(localVarPath, DUMMY_BASE_URL);
+            let baseOptions;
+            if (configuration) {
+                baseOptions = configuration.baseOptions;
+            }
+
+            const localVarRequestOptions = { method: 'GET', ...baseOptions, ...options};
+            const localVarHeaderParameter = {} as any;
+            const localVarQueryParameter = {} as any;
+
+            // authentication basicAuth required
+            // http basic authentication required
+            setBasicAuthToObject(localVarRequestOptions, configuration)
+
+
+    
+            setSearchParams(localVarUrlObj, localVarQueryParameter);
+            let headersFromBaseOptions = baseOptions && baseOptions.headers ? baseOptions.headers : {};
+            localVarRequestOptions.headers = {...localVarHeaderParameter, ...headersFromBaseOptions, ...options.headers};
+
+            return {
+                url: toPathString(localVarUrlObj),
+                options: localVarRequestOptions,
+            };
+        },
+        /**
+         * 
+         * @param {string} tenantId 
+         * @param {string} knowledgeBaseId 
+         * @param {string} query 
+         * @param {number} [topK] 
+         * @param {*} [options] Override http request option.
+         * @throws {RequiredError}
+         */
+        search: async (tenantId: string, knowledgeBaseId: string, query: string, topK?: number, options: RawAxiosRequestConfig = {}): Promise<RequestArgs> => {
+            // verify required parameter 'tenantId' is not null or undefined
+            assertParamExists('search', 'tenantId', tenantId)
+            // verify required parameter 'knowledgeBaseId' is not null or undefined
+            assertParamExists('search', 'knowledgeBaseId', knowledgeBaseId)
+            // verify required parameter 'query' is not null or undefined
+            assertParamExists('search', 'query', query)
+            const localVarPath = `/api/v1/tenants/{tenantId}/knowledge-bases/{knowledgeBaseId}/search`
+                .replace(`{${"tenantId"}}`, encodeURIComponent(String(tenantId)))
+                .replace(`{${"knowledgeBaseId"}}`, encodeURIComponent(String(knowledgeBaseId)));
+            // use dummy base URL string because the URL constructor only accepts absolute URLs.
+            const localVarUrlObj = new URL(localVarPath, DUMMY_BASE_URL);
+            let baseOptions;
+            if (configuration) {
+                baseOptions = configuration.baseOptions;
+            }
+
+            const localVarRequestOptions = { method: 'GET', ...baseOptions, ...options};
+            const localVarHeaderParameter = {} as any;
+            const localVarQueryParameter = {} as any;
+
+            // authentication basicAuth required
+            // http basic authentication required
+            setBasicAuthToObject(localVarRequestOptions, configuration)
+
+            if (query !== undefined) {
+                localVarQueryParameter['query'] = query;
+            }
+
+            if (topK !== undefined) {
+                localVarQueryParameter['topK'] = topK;
+            }
+
+
+    
+            setSearchParams(localVarUrlObj, localVarQueryParameter);
+            let headersFromBaseOptions = baseOptions && baseOptions.headers ? baseOptions.headers : {};
+            localVarRequestOptions.headers = {...localVarHeaderParameter, ...headersFromBaseOptions, ...options.headers};
+
+            return {
+                url: toPathString(localVarUrlObj),
+                options: localVarRequestOptions,
+            };
+        },
+    }
+};
+
+/**
+ * KnowledgeBaseControllerApi - functional programming interface
+ * @export
+ */
+export const KnowledgeBaseControllerApiFp = function(configuration?: Configuration) {
+    const localVarAxiosParamCreator = KnowledgeBaseControllerApiAxiosParamCreator(configuration)
+    return {
+        /**
+         * 
+         * @param {string} tenantId 
+         * @param {KnowledgeBaseCreateRequest} knowledgeBaseCreateRequest 
+         * @param {*} [options] Override http request option.
+         * @throws {RequiredError}
+         */
+        async createKnowledgeBase(tenantId: string, knowledgeBaseCreateRequest: KnowledgeBaseCreateRequest, options?: RawAxiosRequestConfig): Promise<(axios?: AxiosInstance, basePath?: string) => AxiosPromise<KnowledgeBaseResponse>> {
+            const localVarAxiosArgs = await localVarAxiosParamCreator.createKnowledgeBase(tenantId, knowledgeBaseCreateRequest, options);
+            const localVarOperationServerIndex = configuration?.serverIndex ?? 0;
+            const localVarOperationServerBasePath = operationServerMap['KnowledgeBaseControllerApi.createKnowledgeBase']?.[localVarOperationServerIndex]?.url;
+            return (axios, basePath) => createRequestFunction(localVarAxiosArgs, globalAxios, BASE_PATH, configuration)(axios, localVarOperationServerBasePath || basePath);
+        },
+        /**
+         * 
+         * @param {string} tenantId 
+         * @param {string} knowledgeBaseId 
+         * @param {EnableScheduledSyncRequest} enableScheduledSyncRequest 
+         * @param {*} [options] Override http request option.
+         * @throws {RequiredError}
+         */
+        async enableScheduledSync(tenantId: string, knowledgeBaseId: string, enableScheduledSyncRequest: EnableScheduledSyncRequest, options?: RawAxiosRequestConfig): Promise<(axios?: AxiosInstance, basePath?: string) => AxiosPromise<KnowledgeBaseResponse>> {
+            const localVarAxiosArgs = await localVarAxiosParamCreator.enableScheduledSync(tenantId, knowledgeBaseId, enableScheduledSyncRequest, options);
+            const localVarOperationServerIndex = configuration?.serverIndex ?? 0;
+            const localVarOperationServerBasePath = operationServerMap['KnowledgeBaseControllerApi.enableScheduledSync']?.[localVarOperationServerIndex]?.url;
+            return (axios, basePath) => createRequestFunction(localVarAxiosArgs, globalAxios, BASE_PATH, configuration)(axios, localVarOperationServerBasePath || basePath);
+        },
+        /**
+         * 
+         * @param {string} tenantId 
+         * @param {string} knowledgeBaseId 
+         * @param {IngestTextRequest} ingestTextRequest 
+         * @param {*} [options] Override http request option.
+         * @throws {RequiredError}
+         */
+        async ingestText(tenantId: string, knowledgeBaseId: string, ingestTextRequest: IngestTextRequest, options?: RawAxiosRequestConfig): Promise<(axios?: AxiosInstance, basePath?: string) => AxiosPromise<Array<KnowledgeBaseChunkResponse>>> {
+            const localVarAxiosArgs = await localVarAxiosParamCreator.ingestText(tenantId, knowledgeBaseId, ingestTextRequest, options);
+            const localVarOperationServerIndex = configuration?.serverIndex ?? 0;
+            const localVarOperationServerBasePath = operationServerMap['KnowledgeBaseControllerApi.ingestText']?.[localVarOperationServerIndex]?.url;
+            return (axios, basePath) => createRequestFunction(localVarAxiosArgs, globalAxios, BASE_PATH, configuration)(axios, localVarOperationServerBasePath || basePath);
+        },
+        /**
+         * 
+         * @param {string} tenantId 
+         * @param {string} knowledgeBaseId 
+         * @param {IngestUrlRequest} ingestUrlRequest 
+         * @param {*} [options] Override http request option.
+         * @throws {RequiredError}
+         */
+        async ingestUrl(tenantId: string, knowledgeBaseId: string, ingestUrlRequest: IngestUrlRequest, options?: RawAxiosRequestConfig): Promise<(axios?: AxiosInstance, basePath?: string) => AxiosPromise<Array<KnowledgeBaseChunkResponse>>> {
+            const localVarAxiosArgs = await localVarAxiosParamCreator.ingestUrl(tenantId, knowledgeBaseId, ingestUrlRequest, options);
+            const localVarOperationServerIndex = configuration?.serverIndex ?? 0;
+            const localVarOperationServerBasePath = operationServerMap['KnowledgeBaseControllerApi.ingestUrl']?.[localVarOperationServerIndex]?.url;
+            return (axios, basePath) => createRequestFunction(localVarAxiosArgs, globalAxios, BASE_PATH, configuration)(axios, localVarOperationServerBasePath || basePath);
+        },
+        /**
+         * 
+         * @param {string} tenantId 
+         * @param {string} knowledgeBaseId 
+         * @param {*} [options] Override http request option.
+         * @throws {RequiredError}
+         */
+        async knowledgeBase(tenantId: string, knowledgeBaseId: string, options?: RawAxiosRequestConfig): Promise<(axios?: AxiosInstance, basePath?: string) => AxiosPromise<KnowledgeBaseResponse>> {
+            const localVarAxiosArgs = await localVarAxiosParamCreator.knowledgeBase(tenantId, knowledgeBaseId, options);
+            const localVarOperationServerIndex = configuration?.serverIndex ?? 0;
+            const localVarOperationServerBasePath = operationServerMap['KnowledgeBaseControllerApi.knowledgeBase']?.[localVarOperationServerIndex]?.url;
+            return (axios, basePath) => createRequestFunction(localVarAxiosArgs, globalAxios, BASE_PATH, configuration)(axios, localVarOperationServerBasePath || basePath);
+        },
+        /**
+         * 
+         * @param {string} tenantId 
+         * @param {*} [options] Override http request option.
+         * @throws {RequiredError}
+         */
+        async knowledgeBases(tenantId: string, options?: RawAxiosRequestConfig): Promise<(axios?: AxiosInstance, basePath?: string) => AxiosPromise<Array<KnowledgeBaseResponse>>> {
+            const localVarAxiosArgs = await localVarAxiosParamCreator.knowledgeBases(tenantId, options);
+            const localVarOperationServerIndex = configuration?.serverIndex ?? 0;
+            const localVarOperationServerBasePath = operationServerMap['KnowledgeBaseControllerApi.knowledgeBases']?.[localVarOperationServerIndex]?.url;
+            return (axios, basePath) => createRequestFunction(localVarAxiosArgs, globalAxios, BASE_PATH, configuration)(axios, localVarOperationServerBasePath || basePath);
+        },
+        /**
+         * 
+         * @param {string} tenantId 
+         * @param {string} knowledgeBaseId 
+         * @param {string} query 
+         * @param {number} [topK] 
+         * @param {*} [options] Override http request option.
+         * @throws {RequiredError}
+         */
+        async search(tenantId: string, knowledgeBaseId: string, query: string, topK?: number, options?: RawAxiosRequestConfig): Promise<(axios?: AxiosInstance, basePath?: string) => AxiosPromise<Array<KnowledgeBaseSearchResultResponse>>> {
+            const localVarAxiosArgs = await localVarAxiosParamCreator.search(tenantId, knowledgeBaseId, query, topK, options);
+            const localVarOperationServerIndex = configuration?.serverIndex ?? 0;
+            const localVarOperationServerBasePath = operationServerMap['KnowledgeBaseControllerApi.search']?.[localVarOperationServerIndex]?.url;
+            return (axios, basePath) => createRequestFunction(localVarAxiosArgs, globalAxios, BASE_PATH, configuration)(axios, localVarOperationServerBasePath || basePath);
+        },
+    }
+};
+
+/**
+ * KnowledgeBaseControllerApi - factory interface
+ * @export
+ */
+export const KnowledgeBaseControllerApiFactory = function (configuration?: Configuration, basePath?: string, axios?: AxiosInstance) {
+    const localVarFp = KnowledgeBaseControllerApiFp(configuration)
+    return {
+        /**
+         * 
+         * @param {string} tenantId 
+         * @param {KnowledgeBaseCreateRequest} knowledgeBaseCreateRequest 
+         * @param {*} [options] Override http request option.
+         * @throws {RequiredError}
+         */
+        createKnowledgeBase(tenantId: string, knowledgeBaseCreateRequest: KnowledgeBaseCreateRequest, options?: RawAxiosRequestConfig): AxiosPromise<KnowledgeBaseResponse> {
+            return localVarFp.createKnowledgeBase(tenantId, knowledgeBaseCreateRequest, options).then((request) => request(axios, basePath));
+        },
+        /**
+         * 
+         * @param {string} tenantId 
+         * @param {string} knowledgeBaseId 
+         * @param {EnableScheduledSyncRequest} enableScheduledSyncRequest 
+         * @param {*} [options] Override http request option.
+         * @throws {RequiredError}
+         */
+        enableScheduledSync(tenantId: string, knowledgeBaseId: string, enableScheduledSyncRequest: EnableScheduledSyncRequest, options?: RawAxiosRequestConfig): AxiosPromise<KnowledgeBaseResponse> {
+            return localVarFp.enableScheduledSync(tenantId, knowledgeBaseId, enableScheduledSyncRequest, options).then((request) => request(axios, basePath));
+        },
+        /**
+         * 
+         * @param {string} tenantId 
+         * @param {string} knowledgeBaseId 
+         * @param {IngestTextRequest} ingestTextRequest 
+         * @param {*} [options] Override http request option.
+         * @throws {RequiredError}
+         */
+        ingestText(tenantId: string, knowledgeBaseId: string, ingestTextRequest: IngestTextRequest, options?: RawAxiosRequestConfig): AxiosPromise<Array<KnowledgeBaseChunkResponse>> {
+            return localVarFp.ingestText(tenantId, knowledgeBaseId, ingestTextRequest, options).then((request) => request(axios, basePath));
+        },
+        /**
+         * 
+         * @param {string} tenantId 
+         * @param {string} knowledgeBaseId 
+         * @param {IngestUrlRequest} ingestUrlRequest 
+         * @param {*} [options] Override http request option.
+         * @throws {RequiredError}
+         */
+        ingestUrl(tenantId: string, knowledgeBaseId: string, ingestUrlRequest: IngestUrlRequest, options?: RawAxiosRequestConfig): AxiosPromise<Array<KnowledgeBaseChunkResponse>> {
+            return localVarFp.ingestUrl(tenantId, knowledgeBaseId, ingestUrlRequest, options).then((request) => request(axios, basePath));
+        },
+        /**
+         * 
+         * @param {string} tenantId 
+         * @param {string} knowledgeBaseId 
+         * @param {*} [options] Override http request option.
+         * @throws {RequiredError}
+         */
+        knowledgeBase(tenantId: string, knowledgeBaseId: string, options?: RawAxiosRequestConfig): AxiosPromise<KnowledgeBaseResponse> {
+            return localVarFp.knowledgeBase(tenantId, knowledgeBaseId, options).then((request) => request(axios, basePath));
+        },
+        /**
+         * 
+         * @param {string} tenantId 
+         * @param {*} [options] Override http request option.
+         * @throws {RequiredError}
+         */
+        knowledgeBases(tenantId: string, options?: RawAxiosRequestConfig): AxiosPromise<Array<KnowledgeBaseResponse>> {
+            return localVarFp.knowledgeBases(tenantId, options).then((request) => request(axios, basePath));
+        },
+        /**
+         * 
+         * @param {string} tenantId 
+         * @param {string} knowledgeBaseId 
+         * @param {string} query 
+         * @param {number} [topK] 
+         * @param {*} [options] Override http request option.
+         * @throws {RequiredError}
+         */
+        search(tenantId: string, knowledgeBaseId: string, query: string, topK?: number, options?: RawAxiosRequestConfig): AxiosPromise<Array<KnowledgeBaseSearchResultResponse>> {
+            return localVarFp.search(tenantId, knowledgeBaseId, query, topK, options).then((request) => request(axios, basePath));
+        },
+    };
+};
+
+/**
+ * KnowledgeBaseControllerApi - interface
+ * @export
+ * @interface KnowledgeBaseControllerApi
+ */
+export interface KnowledgeBaseControllerApiInterface {
+    /**
+     * 
+     * @param {string} tenantId 
+     * @param {KnowledgeBaseCreateRequest} knowledgeBaseCreateRequest 
+     * @param {*} [options] Override http request option.
+     * @throws {RequiredError}
+     * @memberof KnowledgeBaseControllerApiInterface
+     */
+    createKnowledgeBase(tenantId: string, knowledgeBaseCreateRequest: KnowledgeBaseCreateRequest, options?: RawAxiosRequestConfig): AxiosPromise<KnowledgeBaseResponse>;
+
+    /**
+     * 
+     * @param {string} tenantId 
+     * @param {string} knowledgeBaseId 
+     * @param {EnableScheduledSyncRequest} enableScheduledSyncRequest 
+     * @param {*} [options] Override http request option.
+     * @throws {RequiredError}
+     * @memberof KnowledgeBaseControllerApiInterface
+     */
+    enableScheduledSync(tenantId: string, knowledgeBaseId: string, enableScheduledSyncRequest: EnableScheduledSyncRequest, options?: RawAxiosRequestConfig): AxiosPromise<KnowledgeBaseResponse>;
+
+    /**
+     * 
+     * @param {string} tenantId 
+     * @param {string} knowledgeBaseId 
+     * @param {IngestTextRequest} ingestTextRequest 
+     * @param {*} [options] Override http request option.
+     * @throws {RequiredError}
+     * @memberof KnowledgeBaseControllerApiInterface
+     */
+    ingestText(tenantId: string, knowledgeBaseId: string, ingestTextRequest: IngestTextRequest, options?: RawAxiosRequestConfig): AxiosPromise<Array<KnowledgeBaseChunkResponse>>;
+
+    /**
+     * 
+     * @param {string} tenantId 
+     * @param {string} knowledgeBaseId 
+     * @param {IngestUrlRequest} ingestUrlRequest 
+     * @param {*} [options] Override http request option.
+     * @throws {RequiredError}
+     * @memberof KnowledgeBaseControllerApiInterface
+     */
+    ingestUrl(tenantId: string, knowledgeBaseId: string, ingestUrlRequest: IngestUrlRequest, options?: RawAxiosRequestConfig): AxiosPromise<Array<KnowledgeBaseChunkResponse>>;
+
+    /**
+     * 
+     * @param {string} tenantId 
+     * @param {string} knowledgeBaseId 
+     * @param {*} [options] Override http request option.
+     * @throws {RequiredError}
+     * @memberof KnowledgeBaseControllerApiInterface
+     */
+    knowledgeBase(tenantId: string, knowledgeBaseId: string, options?: RawAxiosRequestConfig): AxiosPromise<KnowledgeBaseResponse>;
+
+    /**
+     * 
+     * @param {string} tenantId 
+     * @param {*} [options] Override http request option.
+     * @throws {RequiredError}
+     * @memberof KnowledgeBaseControllerApiInterface
+     */
+    knowledgeBases(tenantId: string, options?: RawAxiosRequestConfig): AxiosPromise<Array<KnowledgeBaseResponse>>;
+
+    /**
+     * 
+     * @param {string} tenantId 
+     * @param {string} knowledgeBaseId 
+     * @param {string} query 
+     * @param {number} [topK] 
+     * @param {*} [options] Override http request option.
+     * @throws {RequiredError}
+     * @memberof KnowledgeBaseControllerApiInterface
+     */
+    search(tenantId: string, knowledgeBaseId: string, query: string, topK?: number, options?: RawAxiosRequestConfig): AxiosPromise<Array<KnowledgeBaseSearchResultResponse>>;
+
+}
+
+/**
+ * KnowledgeBaseControllerApi - object-oriented interface
+ * @export
+ * @class KnowledgeBaseControllerApi
+ * @extends {BaseAPI}
+ */
+export class KnowledgeBaseControllerApi extends BaseAPI implements KnowledgeBaseControllerApiInterface {
+    /**
+     * 
+     * @param {string} tenantId 
+     * @param {KnowledgeBaseCreateRequest} knowledgeBaseCreateRequest 
+     * @param {*} [options] Override http request option.
+     * @throws {RequiredError}
+     * @memberof KnowledgeBaseControllerApi
+     */
+    public createKnowledgeBase(tenantId: string, knowledgeBaseCreateRequest: KnowledgeBaseCreateRequest, options?: RawAxiosRequestConfig) {
+        return KnowledgeBaseControllerApiFp(this.configuration).createKnowledgeBase(tenantId, knowledgeBaseCreateRequest, options).then((request) => request(this.axios, this.basePath));
+    }
+
+    /**
+     * 
+     * @param {string} tenantId 
+     * @param {string} knowledgeBaseId 
+     * @param {EnableScheduledSyncRequest} enableScheduledSyncRequest 
+     * @param {*} [options] Override http request option.
+     * @throws {RequiredError}
+     * @memberof KnowledgeBaseControllerApi
+     */
+    public enableScheduledSync(tenantId: string, knowledgeBaseId: string, enableScheduledSyncRequest: EnableScheduledSyncRequest, options?: RawAxiosRequestConfig) {
+        return KnowledgeBaseControllerApiFp(this.configuration).enableScheduledSync(tenantId, knowledgeBaseId, enableScheduledSyncRequest, options).then((request) => request(this.axios, this.basePath));
+    }
+
+    /**
+     * 
+     * @param {string} tenantId 
+     * @param {string} knowledgeBaseId 
+     * @param {IngestTextRequest} ingestTextRequest 
+     * @param {*} [options] Override http request option.
+     * @throws {RequiredError}
+     * @memberof KnowledgeBaseControllerApi
+     */
+    public ingestText(tenantId: string, knowledgeBaseId: string, ingestTextRequest: IngestTextRequest, options?: RawAxiosRequestConfig) {
+        return KnowledgeBaseControllerApiFp(this.configuration).ingestText(tenantId, knowledgeBaseId, ingestTextRequest, options).then((request) => request(this.axios, this.basePath));
+    }
+
+    /**
+     * 
+     * @param {string} tenantId 
+     * @param {string} knowledgeBaseId 
+     * @param {IngestUrlRequest} ingestUrlRequest 
+     * @param {*} [options] Override http request option.
+     * @throws {RequiredError}
+     * @memberof KnowledgeBaseControllerApi
+     */
+    public ingestUrl(tenantId: string, knowledgeBaseId: string, ingestUrlRequest: IngestUrlRequest, options?: RawAxiosRequestConfig) {
+        return KnowledgeBaseControllerApiFp(this.configuration).ingestUrl(tenantId, knowledgeBaseId, ingestUrlRequest, options).then((request) => request(this.axios, this.basePath));
+    }
+
+    /**
+     * 
+     * @param {string} tenantId 
+     * @param {string} knowledgeBaseId 
+     * @param {*} [options] Override http request option.
+     * @throws {RequiredError}
+     * @memberof KnowledgeBaseControllerApi
+     */
+    public knowledgeBase(tenantId: string, knowledgeBaseId: string, options?: RawAxiosRequestConfig) {
+        return KnowledgeBaseControllerApiFp(this.configuration).knowledgeBase(tenantId, knowledgeBaseId, options).then((request) => request(this.axios, this.basePath));
+    }
+
+    /**
+     * 
+     * @param {string} tenantId 
+     * @param {*} [options] Override http request option.
+     * @throws {RequiredError}
+     * @memberof KnowledgeBaseControllerApi
+     */
+    public knowledgeBases(tenantId: string, options?: RawAxiosRequestConfig) {
+        return KnowledgeBaseControllerApiFp(this.configuration).knowledgeBases(tenantId, options).then((request) => request(this.axios, this.basePath));
+    }
+
+    /**
+     * 
+     * @param {string} tenantId 
+     * @param {string} knowledgeBaseId 
+     * @param {string} query 
+     * @param {number} [topK] 
+     * @param {*} [options] Override http request option.
+     * @throws {RequiredError}
+     * @memberof KnowledgeBaseControllerApi
+     */
+    public search(tenantId: string, knowledgeBaseId: string, query: string, topK?: number, options?: RawAxiosRequestConfig) {
+        return KnowledgeBaseControllerApiFp(this.configuration).search(tenantId, knowledgeBaseId, query, topK, options).then((request) => request(this.axios, this.basePath));
+    }
+}
+
+
+
+/**
  * LiveCallControllerApi - axios parameter creator
  * @export
  */
 export const LiveCallControllerApiAxiosParamCreator = function (configuration?: Configuration) {
     return {
+        /**
+         * 
+         * @param {string} tenantId 
+         * @param {string} sessionId 
+         * @param {string} [operator] 
+         * @param {*} [options] Override http request option.
+         * @throws {RequiredError}
+         */
+        accept: async (tenantId: string, sessionId: string, operator?: string, options: RawAxiosRequestConfig = {}): Promise<RequestArgs> => {
+            // verify required parameter 'tenantId' is not null or undefined
+            assertParamExists('accept', 'tenantId', tenantId)
+            // verify required parameter 'sessionId' is not null or undefined
+            assertParamExists('accept', 'sessionId', sessionId)
+            const localVarPath = `/api/v1/tenants/{tenantId}/calls/{sessionId}/accept`
+                .replace(`{${"tenantId"}}`, encodeURIComponent(String(tenantId)))
+                .replace(`{${"sessionId"}}`, encodeURIComponent(String(sessionId)));
+            // use dummy base URL string because the URL constructor only accepts absolute URLs.
+            const localVarUrlObj = new URL(localVarPath, DUMMY_BASE_URL);
+            let baseOptions;
+            if (configuration) {
+                baseOptions = configuration.baseOptions;
+            }
+
+            const localVarRequestOptions = { method: 'POST', ...baseOptions, ...options};
+            const localVarHeaderParameter = {} as any;
+            const localVarQueryParameter = {} as any;
+
+            // authentication basicAuth required
+            // http basic authentication required
+            setBasicAuthToObject(localVarRequestOptions, configuration)
+
+            if (operator !== undefined) {
+                localVarQueryParameter['operator'] = operator;
+            }
+
+
+    
+            setSearchParams(localVarUrlObj, localVarQueryParameter);
+            let headersFromBaseOptions = baseOptions && baseOptions.headers ? baseOptions.headers : {};
+            localVarRequestOptions.headers = {...localVarHeaderParameter, ...headersFromBaseOptions, ...options.headers};
+
+            return {
+                url: toPathString(localVarUrlObj),
+                options: localVarRequestOptions,
+            };
+        },
         /**
          * 
          * @param {string} tenantId 
@@ -2589,6 +7261,218 @@ export const LiveCallControllerApiAxiosParamCreator = function (configuration?: 
                 options: localVarRequestOptions,
             };
         },
+        /**
+         * 
+         * @param {string} tenantId 
+         * @param {*} [options] Override http request option.
+         * @throws {RequiredError}
+         */
+        liveCalls: async (tenantId: string, options: RawAxiosRequestConfig = {}): Promise<RequestArgs> => {
+            // verify required parameter 'tenantId' is not null or undefined
+            assertParamExists('liveCalls', 'tenantId', tenantId)
+            const localVarPath = `/api/v1/tenants/{tenantId}/calls/live`
+                .replace(`{${"tenantId"}}`, encodeURIComponent(String(tenantId)));
+            // use dummy base URL string because the URL constructor only accepts absolute URLs.
+            const localVarUrlObj = new URL(localVarPath, DUMMY_BASE_URL);
+            let baseOptions;
+            if (configuration) {
+                baseOptions = configuration.baseOptions;
+            }
+
+            const localVarRequestOptions = { method: 'GET', ...baseOptions, ...options};
+            const localVarHeaderParameter = {} as any;
+            const localVarQueryParameter = {} as any;
+
+            // authentication basicAuth required
+            // http basic authentication required
+            setBasicAuthToObject(localVarRequestOptions, configuration)
+
+
+    
+            setSearchParams(localVarUrlObj, localVarQueryParameter);
+            let headersFromBaseOptions = baseOptions && baseOptions.headers ? baseOptions.headers : {};
+            localVarRequestOptions.headers = {...localVarHeaderParameter, ...headersFromBaseOptions, ...options.headers};
+
+            return {
+                url: toPathString(localVarUrlObj),
+                options: localVarRequestOptions,
+            };
+        },
+        /**
+         * 
+         * @param {string} tenantId 
+         * @param {string} sessionId 
+         * @param {string} [operator] 
+         * @param {*} [options] Override http request option.
+         * @throws {RequiredError}
+         */
+        resume: async (tenantId: string, sessionId: string, operator?: string, options: RawAxiosRequestConfig = {}): Promise<RequestArgs> => {
+            // verify required parameter 'tenantId' is not null or undefined
+            assertParamExists('resume', 'tenantId', tenantId)
+            // verify required parameter 'sessionId' is not null or undefined
+            assertParamExists('resume', 'sessionId', sessionId)
+            const localVarPath = `/api/v1/tenants/{tenantId}/calls/{sessionId}/resume`
+                .replace(`{${"tenantId"}}`, encodeURIComponent(String(tenantId)))
+                .replace(`{${"sessionId"}}`, encodeURIComponent(String(sessionId)));
+            // use dummy base URL string because the URL constructor only accepts absolute URLs.
+            const localVarUrlObj = new URL(localVarPath, DUMMY_BASE_URL);
+            let baseOptions;
+            if (configuration) {
+                baseOptions = configuration.baseOptions;
+            }
+
+            const localVarRequestOptions = { method: 'POST', ...baseOptions, ...options};
+            const localVarHeaderParameter = {} as any;
+            const localVarQueryParameter = {} as any;
+
+            // authentication basicAuth required
+            // http basic authentication required
+            setBasicAuthToObject(localVarRequestOptions, configuration)
+
+            if (operator !== undefined) {
+                localVarQueryParameter['operator'] = operator;
+            }
+
+
+    
+            setSearchParams(localVarUrlObj, localVarQueryParameter);
+            let headersFromBaseOptions = baseOptions && baseOptions.headers ? baseOptions.headers : {};
+            localVarRequestOptions.headers = {...localVarHeaderParameter, ...headersFromBaseOptions, ...options.headers};
+
+            return {
+                url: toPathString(localVarUrlObj),
+                options: localVarRequestOptions,
+            };
+        },
+        /**
+         * 
+         * @param {string} tenantId 
+         * @param {*} [options] Override http request option.
+         * @throws {RequiredError}
+         */
+        stream: async (tenantId: string, options: RawAxiosRequestConfig = {}): Promise<RequestArgs> => {
+            // verify required parameter 'tenantId' is not null or undefined
+            assertParamExists('stream', 'tenantId', tenantId)
+            const localVarPath = `/api/v1/tenants/{tenantId}/calls/stream`
+                .replace(`{${"tenantId"}}`, encodeURIComponent(String(tenantId)));
+            // use dummy base URL string because the URL constructor only accepts absolute URLs.
+            const localVarUrlObj = new URL(localVarPath, DUMMY_BASE_URL);
+            let baseOptions;
+            if (configuration) {
+                baseOptions = configuration.baseOptions;
+            }
+
+            const localVarRequestOptions = { method: 'GET', ...baseOptions, ...options};
+            const localVarHeaderParameter = {} as any;
+            const localVarQueryParameter = {} as any;
+
+            // authentication basicAuth required
+            // http basic authentication required
+            setBasicAuthToObject(localVarRequestOptions, configuration)
+
+
+    
+            setSearchParams(localVarUrlObj, localVarQueryParameter);
+            let headersFromBaseOptions = baseOptions && baseOptions.headers ? baseOptions.headers : {};
+            localVarRequestOptions.headers = {...localVarHeaderParameter, ...headersFromBaseOptions, ...options.headers};
+
+            return {
+                url: toPathString(localVarUrlObj),
+                options: localVarRequestOptions,
+            };
+        },
+        /**
+         * 
+         * @param {string} tenantId 
+         * @param {string} sessionId 
+         * @param {string} [operator] 
+         * @param {*} [options] Override http request option.
+         * @throws {RequiredError}
+         */
+        takeover: async (tenantId: string, sessionId: string, operator?: string, options: RawAxiosRequestConfig = {}): Promise<RequestArgs> => {
+            // verify required parameter 'tenantId' is not null or undefined
+            assertParamExists('takeover', 'tenantId', tenantId)
+            // verify required parameter 'sessionId' is not null or undefined
+            assertParamExists('takeover', 'sessionId', sessionId)
+            const localVarPath = `/api/v1/tenants/{tenantId}/calls/{sessionId}/takeover`
+                .replace(`{${"tenantId"}}`, encodeURIComponent(String(tenantId)))
+                .replace(`{${"sessionId"}}`, encodeURIComponent(String(sessionId)));
+            // use dummy base URL string because the URL constructor only accepts absolute URLs.
+            const localVarUrlObj = new URL(localVarPath, DUMMY_BASE_URL);
+            let baseOptions;
+            if (configuration) {
+                baseOptions = configuration.baseOptions;
+            }
+
+            const localVarRequestOptions = { method: 'POST', ...baseOptions, ...options};
+            const localVarHeaderParameter = {} as any;
+            const localVarQueryParameter = {} as any;
+
+            // authentication basicAuth required
+            // http basic authentication required
+            setBasicAuthToObject(localVarRequestOptions, configuration)
+
+            if (operator !== undefined) {
+                localVarQueryParameter['operator'] = operator;
+            }
+
+
+    
+            setSearchParams(localVarUrlObj, localVarQueryParameter);
+            let headersFromBaseOptions = baseOptions && baseOptions.headers ? baseOptions.headers : {};
+            localVarRequestOptions.headers = {...localVarHeaderParameter, ...headersFromBaseOptions, ...options.headers};
+
+            return {
+                url: toPathString(localVarUrlObj),
+                options: localVarRequestOptions,
+            };
+        },
+        /**
+         * 
+         * @param {string} tenantId 
+         * @param {string} sessionId 
+         * @param {string} [operator] 
+         * @param {*} [options] Override http request option.
+         * @throws {RequiredError}
+         */
+        transfer: async (tenantId: string, sessionId: string, operator?: string, options: RawAxiosRequestConfig = {}): Promise<RequestArgs> => {
+            // verify required parameter 'tenantId' is not null or undefined
+            assertParamExists('transfer', 'tenantId', tenantId)
+            // verify required parameter 'sessionId' is not null or undefined
+            assertParamExists('transfer', 'sessionId', sessionId)
+            const localVarPath = `/api/v1/tenants/{tenantId}/calls/{sessionId}/transfer`
+                .replace(`{${"tenantId"}}`, encodeURIComponent(String(tenantId)))
+                .replace(`{${"sessionId"}}`, encodeURIComponent(String(sessionId)));
+            // use dummy base URL string because the URL constructor only accepts absolute URLs.
+            const localVarUrlObj = new URL(localVarPath, DUMMY_BASE_URL);
+            let baseOptions;
+            if (configuration) {
+                baseOptions = configuration.baseOptions;
+            }
+
+            const localVarRequestOptions = { method: 'POST', ...baseOptions, ...options};
+            const localVarHeaderParameter = {} as any;
+            const localVarQueryParameter = {} as any;
+
+            // authentication basicAuth required
+            // http basic authentication required
+            setBasicAuthToObject(localVarRequestOptions, configuration)
+
+            if (operator !== undefined) {
+                localVarQueryParameter['operator'] = operator;
+            }
+
+
+    
+            setSearchParams(localVarUrlObj, localVarQueryParameter);
+            let headersFromBaseOptions = baseOptions && baseOptions.headers ? baseOptions.headers : {};
+            localVarRequestOptions.headers = {...localVarHeaderParameter, ...headersFromBaseOptions, ...options.headers};
+
+            return {
+                url: toPathString(localVarUrlObj),
+                options: localVarRequestOptions,
+            };
+        },
     }
 };
 
@@ -2603,6 +7487,20 @@ export const LiveCallControllerApiFp = function(configuration?: Configuration) {
          * 
          * @param {string} tenantId 
          * @param {string} sessionId 
+         * @param {string} [operator] 
+         * @param {*} [options] Override http request option.
+         * @throws {RequiredError}
+         */
+        async accept(tenantId: string, sessionId: string, operator?: string, options?: RawAxiosRequestConfig): Promise<(axios?: AxiosInstance, basePath?: string) => AxiosPromise<LiveCallView>> {
+            const localVarAxiosArgs = await localVarAxiosParamCreator.accept(tenantId, sessionId, operator, options);
+            const localVarOperationServerIndex = configuration?.serverIndex ?? 0;
+            const localVarOperationServerBasePath = operationServerMap['LiveCallControllerApi.accept']?.[localVarOperationServerIndex]?.url;
+            return (axios, basePath) => createRequestFunction(localVarAxiosArgs, globalAxios, BASE_PATH, configuration)(axios, localVarOperationServerBasePath || basePath);
+        },
+        /**
+         * 
+         * @param {string} tenantId 
+         * @param {string} sessionId 
          * @param {*} [options] Override http request option.
          * @throws {RequiredError}
          */
@@ -2610,6 +7508,72 @@ export const LiveCallControllerApiFp = function(configuration?: Configuration) {
             const localVarAxiosArgs = await localVarAxiosParamCreator.liveCall(tenantId, sessionId, options);
             const localVarOperationServerIndex = configuration?.serverIndex ?? 0;
             const localVarOperationServerBasePath = operationServerMap['LiveCallControllerApi.liveCall']?.[localVarOperationServerIndex]?.url;
+            return (axios, basePath) => createRequestFunction(localVarAxiosArgs, globalAxios, BASE_PATH, configuration)(axios, localVarOperationServerBasePath || basePath);
+        },
+        /**
+         * 
+         * @param {string} tenantId 
+         * @param {*} [options] Override http request option.
+         * @throws {RequiredError}
+         */
+        async liveCalls(tenantId: string, options?: RawAxiosRequestConfig): Promise<(axios?: AxiosInstance, basePath?: string) => AxiosPromise<Array<LiveCallView>>> {
+            const localVarAxiosArgs = await localVarAxiosParamCreator.liveCalls(tenantId, options);
+            const localVarOperationServerIndex = configuration?.serverIndex ?? 0;
+            const localVarOperationServerBasePath = operationServerMap['LiveCallControllerApi.liveCalls']?.[localVarOperationServerIndex]?.url;
+            return (axios, basePath) => createRequestFunction(localVarAxiosArgs, globalAxios, BASE_PATH, configuration)(axios, localVarOperationServerBasePath || basePath);
+        },
+        /**
+         * 
+         * @param {string} tenantId 
+         * @param {string} sessionId 
+         * @param {string} [operator] 
+         * @param {*} [options] Override http request option.
+         * @throws {RequiredError}
+         */
+        async resume(tenantId: string, sessionId: string, operator?: string, options?: RawAxiosRequestConfig): Promise<(axios?: AxiosInstance, basePath?: string) => AxiosPromise<LiveCallView>> {
+            const localVarAxiosArgs = await localVarAxiosParamCreator.resume(tenantId, sessionId, operator, options);
+            const localVarOperationServerIndex = configuration?.serverIndex ?? 0;
+            const localVarOperationServerBasePath = operationServerMap['LiveCallControllerApi.resume']?.[localVarOperationServerIndex]?.url;
+            return (axios, basePath) => createRequestFunction(localVarAxiosArgs, globalAxios, BASE_PATH, configuration)(axios, localVarOperationServerBasePath || basePath);
+        },
+        /**
+         * 
+         * @param {string} tenantId 
+         * @param {*} [options] Override http request option.
+         * @throws {RequiredError}
+         */
+        async stream(tenantId: string, options?: RawAxiosRequestConfig): Promise<(axios?: AxiosInstance, basePath?: string) => AxiosPromise<SseEmitter>> {
+            const localVarAxiosArgs = await localVarAxiosParamCreator.stream(tenantId, options);
+            const localVarOperationServerIndex = configuration?.serverIndex ?? 0;
+            const localVarOperationServerBasePath = operationServerMap['LiveCallControllerApi.stream']?.[localVarOperationServerIndex]?.url;
+            return (axios, basePath) => createRequestFunction(localVarAxiosArgs, globalAxios, BASE_PATH, configuration)(axios, localVarOperationServerBasePath || basePath);
+        },
+        /**
+         * 
+         * @param {string} tenantId 
+         * @param {string} sessionId 
+         * @param {string} [operator] 
+         * @param {*} [options] Override http request option.
+         * @throws {RequiredError}
+         */
+        async takeover(tenantId: string, sessionId: string, operator?: string, options?: RawAxiosRequestConfig): Promise<(axios?: AxiosInstance, basePath?: string) => AxiosPromise<LiveCallView>> {
+            const localVarAxiosArgs = await localVarAxiosParamCreator.takeover(tenantId, sessionId, operator, options);
+            const localVarOperationServerIndex = configuration?.serverIndex ?? 0;
+            const localVarOperationServerBasePath = operationServerMap['LiveCallControllerApi.takeover']?.[localVarOperationServerIndex]?.url;
+            return (axios, basePath) => createRequestFunction(localVarAxiosArgs, globalAxios, BASE_PATH, configuration)(axios, localVarOperationServerBasePath || basePath);
+        },
+        /**
+         * 
+         * @param {string} tenantId 
+         * @param {string} sessionId 
+         * @param {string} [operator] 
+         * @param {*} [options] Override http request option.
+         * @throws {RequiredError}
+         */
+        async transfer(tenantId: string, sessionId: string, operator?: string, options?: RawAxiosRequestConfig): Promise<(axios?: AxiosInstance, basePath?: string) => AxiosPromise<LiveCallView>> {
+            const localVarAxiosArgs = await localVarAxiosParamCreator.transfer(tenantId, sessionId, operator, options);
+            const localVarOperationServerIndex = configuration?.serverIndex ?? 0;
+            const localVarOperationServerBasePath = operationServerMap['LiveCallControllerApi.transfer']?.[localVarOperationServerIndex]?.url;
             return (axios, basePath) => createRequestFunction(localVarAxiosArgs, globalAxios, BASE_PATH, configuration)(axios, localVarOperationServerBasePath || basePath);
         },
     }
@@ -2626,11 +7590,73 @@ export const LiveCallControllerApiFactory = function (configuration?: Configurat
          * 
          * @param {string} tenantId 
          * @param {string} sessionId 
+         * @param {string} [operator] 
+         * @param {*} [options] Override http request option.
+         * @throws {RequiredError}
+         */
+        accept(tenantId: string, sessionId: string, operator?: string, options?: RawAxiosRequestConfig): AxiosPromise<LiveCallView> {
+            return localVarFp.accept(tenantId, sessionId, operator, options).then((request) => request(axios, basePath));
+        },
+        /**
+         * 
+         * @param {string} tenantId 
+         * @param {string} sessionId 
          * @param {*} [options] Override http request option.
          * @throws {RequiredError}
          */
         liveCall(tenantId: string, sessionId: string, options?: RawAxiosRequestConfig): AxiosPromise<LiveCallView> {
             return localVarFp.liveCall(tenantId, sessionId, options).then((request) => request(axios, basePath));
+        },
+        /**
+         * 
+         * @param {string} tenantId 
+         * @param {*} [options] Override http request option.
+         * @throws {RequiredError}
+         */
+        liveCalls(tenantId: string, options?: RawAxiosRequestConfig): AxiosPromise<Array<LiveCallView>> {
+            return localVarFp.liveCalls(tenantId, options).then((request) => request(axios, basePath));
+        },
+        /**
+         * 
+         * @param {string} tenantId 
+         * @param {string} sessionId 
+         * @param {string} [operator] 
+         * @param {*} [options] Override http request option.
+         * @throws {RequiredError}
+         */
+        resume(tenantId: string, sessionId: string, operator?: string, options?: RawAxiosRequestConfig): AxiosPromise<LiveCallView> {
+            return localVarFp.resume(tenantId, sessionId, operator, options).then((request) => request(axios, basePath));
+        },
+        /**
+         * 
+         * @param {string} tenantId 
+         * @param {*} [options] Override http request option.
+         * @throws {RequiredError}
+         */
+        stream(tenantId: string, options?: RawAxiosRequestConfig): AxiosPromise<SseEmitter> {
+            return localVarFp.stream(tenantId, options).then((request) => request(axios, basePath));
+        },
+        /**
+         * 
+         * @param {string} tenantId 
+         * @param {string} sessionId 
+         * @param {string} [operator] 
+         * @param {*} [options] Override http request option.
+         * @throws {RequiredError}
+         */
+        takeover(tenantId: string, sessionId: string, operator?: string, options?: RawAxiosRequestConfig): AxiosPromise<LiveCallView> {
+            return localVarFp.takeover(tenantId, sessionId, operator, options).then((request) => request(axios, basePath));
+        },
+        /**
+         * 
+         * @param {string} tenantId 
+         * @param {string} sessionId 
+         * @param {string} [operator] 
+         * @param {*} [options] Override http request option.
+         * @throws {RequiredError}
+         */
+        transfer(tenantId: string, sessionId: string, operator?: string, options?: RawAxiosRequestConfig): AxiosPromise<LiveCallView> {
+            return localVarFp.transfer(tenantId, sessionId, operator, options).then((request) => request(axios, basePath));
         },
     };
 };
@@ -2645,11 +7671,73 @@ export interface LiveCallControllerApiInterface {
      * 
      * @param {string} tenantId 
      * @param {string} sessionId 
+     * @param {string} [operator] 
+     * @param {*} [options] Override http request option.
+     * @throws {RequiredError}
+     * @memberof LiveCallControllerApiInterface
+     */
+    accept(tenantId: string, sessionId: string, operator?: string, options?: RawAxiosRequestConfig): AxiosPromise<LiveCallView>;
+
+    /**
+     * 
+     * @param {string} tenantId 
+     * @param {string} sessionId 
      * @param {*} [options] Override http request option.
      * @throws {RequiredError}
      * @memberof LiveCallControllerApiInterface
      */
     liveCall(tenantId: string, sessionId: string, options?: RawAxiosRequestConfig): AxiosPromise<LiveCallView>;
+
+    /**
+     * 
+     * @param {string} tenantId 
+     * @param {*} [options] Override http request option.
+     * @throws {RequiredError}
+     * @memberof LiveCallControllerApiInterface
+     */
+    liveCalls(tenantId: string, options?: RawAxiosRequestConfig): AxiosPromise<Array<LiveCallView>>;
+
+    /**
+     * 
+     * @param {string} tenantId 
+     * @param {string} sessionId 
+     * @param {string} [operator] 
+     * @param {*} [options] Override http request option.
+     * @throws {RequiredError}
+     * @memberof LiveCallControllerApiInterface
+     */
+    resume(tenantId: string, sessionId: string, operator?: string, options?: RawAxiosRequestConfig): AxiosPromise<LiveCallView>;
+
+    /**
+     * 
+     * @param {string} tenantId 
+     * @param {*} [options] Override http request option.
+     * @throws {RequiredError}
+     * @memberof LiveCallControllerApiInterface
+     */
+    stream(tenantId: string, options?: RawAxiosRequestConfig): AxiosPromise<SseEmitter>;
+
+    /**
+     * 
+     * @param {string} tenantId 
+     * @param {string} sessionId 
+     * @param {string} [operator] 
+     * @param {*} [options] Override http request option.
+     * @throws {RequiredError}
+     * @memberof LiveCallControllerApiInterface
+     */
+    takeover(tenantId: string, sessionId: string, operator?: string, options?: RawAxiosRequestConfig): AxiosPromise<LiveCallView>;
+
+    /**
+     * 
+     * @param {string} tenantId 
+     * @param {string} sessionId 
+     * @param {string} [operator] 
+     * @param {*} [options] Override http request option.
+     * @throws {RequiredError}
+     * @memberof LiveCallControllerApiInterface
+     */
+    transfer(tenantId: string, sessionId: string, operator?: string, options?: RawAxiosRequestConfig): AxiosPromise<LiveCallView>;
 
 }
 
@@ -2664,12 +7752,1267 @@ export class LiveCallControllerApi extends BaseAPI implements LiveCallController
      * 
      * @param {string} tenantId 
      * @param {string} sessionId 
+     * @param {string} [operator] 
+     * @param {*} [options] Override http request option.
+     * @throws {RequiredError}
+     * @memberof LiveCallControllerApi
+     */
+    public accept(tenantId: string, sessionId: string, operator?: string, options?: RawAxiosRequestConfig) {
+        return LiveCallControllerApiFp(this.configuration).accept(tenantId, sessionId, operator, options).then((request) => request(this.axios, this.basePath));
+    }
+
+    /**
+     * 
+     * @param {string} tenantId 
+     * @param {string} sessionId 
      * @param {*} [options] Override http request option.
      * @throws {RequiredError}
      * @memberof LiveCallControllerApi
      */
     public liveCall(tenantId: string, sessionId: string, options?: RawAxiosRequestConfig) {
         return LiveCallControllerApiFp(this.configuration).liveCall(tenantId, sessionId, options).then((request) => request(this.axios, this.basePath));
+    }
+
+    /**
+     * 
+     * @param {string} tenantId 
+     * @param {*} [options] Override http request option.
+     * @throws {RequiredError}
+     * @memberof LiveCallControllerApi
+     */
+    public liveCalls(tenantId: string, options?: RawAxiosRequestConfig) {
+        return LiveCallControllerApiFp(this.configuration).liveCalls(tenantId, options).then((request) => request(this.axios, this.basePath));
+    }
+
+    /**
+     * 
+     * @param {string} tenantId 
+     * @param {string} sessionId 
+     * @param {string} [operator] 
+     * @param {*} [options] Override http request option.
+     * @throws {RequiredError}
+     * @memberof LiveCallControllerApi
+     */
+    public resume(tenantId: string, sessionId: string, operator?: string, options?: RawAxiosRequestConfig) {
+        return LiveCallControllerApiFp(this.configuration).resume(tenantId, sessionId, operator, options).then((request) => request(this.axios, this.basePath));
+    }
+
+    /**
+     * 
+     * @param {string} tenantId 
+     * @param {*} [options] Override http request option.
+     * @throws {RequiredError}
+     * @memberof LiveCallControllerApi
+     */
+    public stream(tenantId: string, options?: RawAxiosRequestConfig) {
+        return LiveCallControllerApiFp(this.configuration).stream(tenantId, options).then((request) => request(this.axios, this.basePath));
+    }
+
+    /**
+     * 
+     * @param {string} tenantId 
+     * @param {string} sessionId 
+     * @param {string} [operator] 
+     * @param {*} [options] Override http request option.
+     * @throws {RequiredError}
+     * @memberof LiveCallControllerApi
+     */
+    public takeover(tenantId: string, sessionId: string, operator?: string, options?: RawAxiosRequestConfig) {
+        return LiveCallControllerApiFp(this.configuration).takeover(tenantId, sessionId, operator, options).then((request) => request(this.axios, this.basePath));
+    }
+
+    /**
+     * 
+     * @param {string} tenantId 
+     * @param {string} sessionId 
+     * @param {string} [operator] 
+     * @param {*} [options] Override http request option.
+     * @throws {RequiredError}
+     * @memberof LiveCallControllerApi
+     */
+    public transfer(tenantId: string, sessionId: string, operator?: string, options?: RawAxiosRequestConfig) {
+        return LiveCallControllerApiFp(this.configuration).transfer(tenantId, sessionId, operator, options).then((request) => request(this.axios, this.basePath));
+    }
+}
+
+
+
+/**
+ * SessionMetadataControllerApi - axios parameter creator
+ * @export
+ */
+export const SessionMetadataControllerApiAxiosParamCreator = function (configuration?: Configuration) {
+    return {
+        /**
+         * 
+         * @param {string} tenantId 
+         * @param {string} sessionId 
+         * @param {*} [options] Override http request option.
+         * @throws {RequiredError}
+         */
+        get: async (tenantId: string, sessionId: string, options: RawAxiosRequestConfig = {}): Promise<RequestArgs> => {
+            // verify required parameter 'tenantId' is not null or undefined
+            assertParamExists('get', 'tenantId', tenantId)
+            // verify required parameter 'sessionId' is not null or undefined
+            assertParamExists('get', 'sessionId', sessionId)
+            const localVarPath = `/api/v1/tenants/{tenantId}/calls/{sessionId}/metadata`
+                .replace(`{${"tenantId"}}`, encodeURIComponent(String(tenantId)))
+                .replace(`{${"sessionId"}}`, encodeURIComponent(String(sessionId)));
+            // use dummy base URL string because the URL constructor only accepts absolute URLs.
+            const localVarUrlObj = new URL(localVarPath, DUMMY_BASE_URL);
+            let baseOptions;
+            if (configuration) {
+                baseOptions = configuration.baseOptions;
+            }
+
+            const localVarRequestOptions = { method: 'GET', ...baseOptions, ...options};
+            const localVarHeaderParameter = {} as any;
+            const localVarQueryParameter = {} as any;
+
+            // authentication basicAuth required
+            // http basic authentication required
+            setBasicAuthToObject(localVarRequestOptions, configuration)
+
+
+    
+            setSearchParams(localVarUrlObj, localVarQueryParameter);
+            let headersFromBaseOptions = baseOptions && baseOptions.headers ? baseOptions.headers : {};
+            localVarRequestOptions.headers = {...localVarHeaderParameter, ...headersFromBaseOptions, ...options.headers};
+
+            return {
+                url: toPathString(localVarUrlObj),
+                options: localVarRequestOptions,
+            };
+        },
+        /**
+         * 
+         * @param {string} tenantId 
+         * @param {string} sessionId 
+         * @param {MetadataRequest} metadataRequest 
+         * @param {*} [options] Override http request option.
+         * @throws {RequiredError}
+         */
+        upsert: async (tenantId: string, sessionId: string, metadataRequest: MetadataRequest, options: RawAxiosRequestConfig = {}): Promise<RequestArgs> => {
+            // verify required parameter 'tenantId' is not null or undefined
+            assertParamExists('upsert', 'tenantId', tenantId)
+            // verify required parameter 'sessionId' is not null or undefined
+            assertParamExists('upsert', 'sessionId', sessionId)
+            // verify required parameter 'metadataRequest' is not null or undefined
+            assertParamExists('upsert', 'metadataRequest', metadataRequest)
+            const localVarPath = `/api/v1/tenants/{tenantId}/calls/{sessionId}/metadata`
+                .replace(`{${"tenantId"}}`, encodeURIComponent(String(tenantId)))
+                .replace(`{${"sessionId"}}`, encodeURIComponent(String(sessionId)));
+            // use dummy base URL string because the URL constructor only accepts absolute URLs.
+            const localVarUrlObj = new URL(localVarPath, DUMMY_BASE_URL);
+            let baseOptions;
+            if (configuration) {
+                baseOptions = configuration.baseOptions;
+            }
+
+            const localVarRequestOptions = { method: 'PUT', ...baseOptions, ...options};
+            const localVarHeaderParameter = {} as any;
+            const localVarQueryParameter = {} as any;
+
+            // authentication basicAuth required
+            // http basic authentication required
+            setBasicAuthToObject(localVarRequestOptions, configuration)
+
+
+    
+            localVarHeaderParameter['Content-Type'] = 'application/json';
+
+            setSearchParams(localVarUrlObj, localVarQueryParameter);
+            let headersFromBaseOptions = baseOptions && baseOptions.headers ? baseOptions.headers : {};
+            localVarRequestOptions.headers = {...localVarHeaderParameter, ...headersFromBaseOptions, ...options.headers};
+            localVarRequestOptions.data = serializeDataIfNeeded(metadataRequest, localVarRequestOptions, configuration)
+
+            return {
+                url: toPathString(localVarUrlObj),
+                options: localVarRequestOptions,
+            };
+        },
+    }
+};
+
+/**
+ * SessionMetadataControllerApi - functional programming interface
+ * @export
+ */
+export const SessionMetadataControllerApiFp = function(configuration?: Configuration) {
+    const localVarAxiosParamCreator = SessionMetadataControllerApiAxiosParamCreator(configuration)
+    return {
+        /**
+         * 
+         * @param {string} tenantId 
+         * @param {string} sessionId 
+         * @param {*} [options] Override http request option.
+         * @throws {RequiredError}
+         */
+        async get(tenantId: string, sessionId: string, options?: RawAxiosRequestConfig): Promise<(axios?: AxiosInstance, basePath?: string) => AxiosPromise<MetadataResponse>> {
+            const localVarAxiosArgs = await localVarAxiosParamCreator.get(tenantId, sessionId, options);
+            const localVarOperationServerIndex = configuration?.serverIndex ?? 0;
+            const localVarOperationServerBasePath = operationServerMap['SessionMetadataControllerApi.get']?.[localVarOperationServerIndex]?.url;
+            return (axios, basePath) => createRequestFunction(localVarAxiosArgs, globalAxios, BASE_PATH, configuration)(axios, localVarOperationServerBasePath || basePath);
+        },
+        /**
+         * 
+         * @param {string} tenantId 
+         * @param {string} sessionId 
+         * @param {MetadataRequest} metadataRequest 
+         * @param {*} [options] Override http request option.
+         * @throws {RequiredError}
+         */
+        async upsert(tenantId: string, sessionId: string, metadataRequest: MetadataRequest, options?: RawAxiosRequestConfig): Promise<(axios?: AxiosInstance, basePath?: string) => AxiosPromise<MetadataResponse>> {
+            const localVarAxiosArgs = await localVarAxiosParamCreator.upsert(tenantId, sessionId, metadataRequest, options);
+            const localVarOperationServerIndex = configuration?.serverIndex ?? 0;
+            const localVarOperationServerBasePath = operationServerMap['SessionMetadataControllerApi.upsert']?.[localVarOperationServerIndex]?.url;
+            return (axios, basePath) => createRequestFunction(localVarAxiosArgs, globalAxios, BASE_PATH, configuration)(axios, localVarOperationServerBasePath || basePath);
+        },
+    }
+};
+
+/**
+ * SessionMetadataControllerApi - factory interface
+ * @export
+ */
+export const SessionMetadataControllerApiFactory = function (configuration?: Configuration, basePath?: string, axios?: AxiosInstance) {
+    const localVarFp = SessionMetadataControllerApiFp(configuration)
+    return {
+        /**
+         * 
+         * @param {string} tenantId 
+         * @param {string} sessionId 
+         * @param {*} [options] Override http request option.
+         * @throws {RequiredError}
+         */
+        get(tenantId: string, sessionId: string, options?: RawAxiosRequestConfig): AxiosPromise<MetadataResponse> {
+            return localVarFp.get(tenantId, sessionId, options).then((request) => request(axios, basePath));
+        },
+        /**
+         * 
+         * @param {string} tenantId 
+         * @param {string} sessionId 
+         * @param {MetadataRequest} metadataRequest 
+         * @param {*} [options] Override http request option.
+         * @throws {RequiredError}
+         */
+        upsert(tenantId: string, sessionId: string, metadataRequest: MetadataRequest, options?: RawAxiosRequestConfig): AxiosPromise<MetadataResponse> {
+            return localVarFp.upsert(tenantId, sessionId, metadataRequest, options).then((request) => request(axios, basePath));
+        },
+    };
+};
+
+/**
+ * SessionMetadataControllerApi - interface
+ * @export
+ * @interface SessionMetadataControllerApi
+ */
+export interface SessionMetadataControllerApiInterface {
+    /**
+     * 
+     * @param {string} tenantId 
+     * @param {string} sessionId 
+     * @param {*} [options] Override http request option.
+     * @throws {RequiredError}
+     * @memberof SessionMetadataControllerApiInterface
+     */
+    get(tenantId: string, sessionId: string, options?: RawAxiosRequestConfig): AxiosPromise<MetadataResponse>;
+
+    /**
+     * 
+     * @param {string} tenantId 
+     * @param {string} sessionId 
+     * @param {MetadataRequest} metadataRequest 
+     * @param {*} [options] Override http request option.
+     * @throws {RequiredError}
+     * @memberof SessionMetadataControllerApiInterface
+     */
+    upsert(tenantId: string, sessionId: string, metadataRequest: MetadataRequest, options?: RawAxiosRequestConfig): AxiosPromise<MetadataResponse>;
+
+}
+
+/**
+ * SessionMetadataControllerApi - object-oriented interface
+ * @export
+ * @class SessionMetadataControllerApi
+ * @extends {BaseAPI}
+ */
+export class SessionMetadataControllerApi extends BaseAPI implements SessionMetadataControllerApiInterface {
+    /**
+     * 
+     * @param {string} tenantId 
+     * @param {string} sessionId 
+     * @param {*} [options] Override http request option.
+     * @throws {RequiredError}
+     * @memberof SessionMetadataControllerApi
+     */
+    public get(tenantId: string, sessionId: string, options?: RawAxiosRequestConfig) {
+        return SessionMetadataControllerApiFp(this.configuration).get(tenantId, sessionId, options).then((request) => request(this.axios, this.basePath));
+    }
+
+    /**
+     * 
+     * @param {string} tenantId 
+     * @param {string} sessionId 
+     * @param {MetadataRequest} metadataRequest 
+     * @param {*} [options] Override http request option.
+     * @throws {RequiredError}
+     * @memberof SessionMetadataControllerApi
+     */
+    public upsert(tenantId: string, sessionId: string, metadataRequest: MetadataRequest, options?: RawAxiosRequestConfig) {
+        return SessionMetadataControllerApiFp(this.configuration).upsert(tenantId, sessionId, metadataRequest, options).then((request) => request(this.axios, this.basePath));
+    }
+}
+
+
+
+/**
+ * TransferOperationsControllerApi - axios parameter creator
+ * @export
+ */
+export const TransferOperationsControllerApiAxiosParamCreator = function (configuration?: Configuration) {
+    return {
+        /**
+         * 
+         * @param {string} tenantId 
+         * @param {string} sessionId 
+         * @param {*} [options] Override http request option.
+         * @throws {RequiredError}
+         */
+        actions: async (tenantId: string, sessionId: string, options: RawAxiosRequestConfig = {}): Promise<RequestArgs> => {
+            // verify required parameter 'tenantId' is not null or undefined
+            assertParamExists('actions', 'tenantId', tenantId)
+            // verify required parameter 'sessionId' is not null or undefined
+            assertParamExists('actions', 'sessionId', sessionId)
+            const localVarPath = `/api/v1/tenants/{tenantId}/calls/{sessionId}/supervision/actions`
+                .replace(`{${"tenantId"}}`, encodeURIComponent(String(tenantId)))
+                .replace(`{${"sessionId"}}`, encodeURIComponent(String(sessionId)));
+            // use dummy base URL string because the URL constructor only accepts absolute URLs.
+            const localVarUrlObj = new URL(localVarPath, DUMMY_BASE_URL);
+            let baseOptions;
+            if (configuration) {
+                baseOptions = configuration.baseOptions;
+            }
+
+            const localVarRequestOptions = { method: 'GET', ...baseOptions, ...options};
+            const localVarHeaderParameter = {} as any;
+            const localVarQueryParameter = {} as any;
+
+            // authentication basicAuth required
+            // http basic authentication required
+            setBasicAuthToObject(localVarRequestOptions, configuration)
+
+
+    
+            setSearchParams(localVarUrlObj, localVarQueryParameter);
+            let headersFromBaseOptions = baseOptions && baseOptions.headers ? baseOptions.headers : {};
+            localVarRequestOptions.headers = {...localVarHeaderParameter, ...headersFromBaseOptions, ...options.headers};
+
+            return {
+                url: toPathString(localVarUrlObj),
+                options: localVarRequestOptions,
+            };
+        },
+        /**
+         * 
+         * @param {string} tenantId 
+         * @param {string} sessionId 
+         * @param {SupervisorRequest} supervisorRequest 
+         * @param {*} [options] Override http request option.
+         * @throws {RequiredError}
+         */
+        coaching: async (tenantId: string, sessionId: string, supervisorRequest: SupervisorRequest, options: RawAxiosRequestConfig = {}): Promise<RequestArgs> => {
+            // verify required parameter 'tenantId' is not null or undefined
+            assertParamExists('coaching', 'tenantId', tenantId)
+            // verify required parameter 'sessionId' is not null or undefined
+            assertParamExists('coaching', 'sessionId', sessionId)
+            // verify required parameter 'supervisorRequest' is not null or undefined
+            assertParamExists('coaching', 'supervisorRequest', supervisorRequest)
+            const localVarPath = `/api/v1/tenants/{tenantId}/calls/{sessionId}/supervision/coaching`
+                .replace(`{${"tenantId"}}`, encodeURIComponent(String(tenantId)))
+                .replace(`{${"sessionId"}}`, encodeURIComponent(String(sessionId)));
+            // use dummy base URL string because the URL constructor only accepts absolute URLs.
+            const localVarUrlObj = new URL(localVarPath, DUMMY_BASE_URL);
+            let baseOptions;
+            if (configuration) {
+                baseOptions = configuration.baseOptions;
+            }
+
+            const localVarRequestOptions = { method: 'POST', ...baseOptions, ...options};
+            const localVarHeaderParameter = {} as any;
+            const localVarQueryParameter = {} as any;
+
+            // authentication basicAuth required
+            // http basic authentication required
+            setBasicAuthToObject(localVarRequestOptions, configuration)
+
+
+    
+            localVarHeaderParameter['Content-Type'] = 'application/json';
+
+            setSearchParams(localVarUrlObj, localVarQueryParameter);
+            let headersFromBaseOptions = baseOptions && baseOptions.headers ? baseOptions.headers : {};
+            localVarRequestOptions.headers = {...localVarHeaderParameter, ...headersFromBaseOptions, ...options.headers};
+            localVarRequestOptions.data = serializeDataIfNeeded(supervisorRequest, localVarRequestOptions, configuration)
+
+            return {
+                url: toPathString(localVarUrlObj),
+                options: localVarRequestOptions,
+            };
+        },
+        /**
+         * 
+         * @param {string} tenantId 
+         * @param {string} sessionId 
+         * @param {TransferRequest} transferRequest 
+         * @param {*} [options] Override http request option.
+         * @throws {RequiredError}
+         */
+        transfer1: async (tenantId: string, sessionId: string, transferRequest: TransferRequest, options: RawAxiosRequestConfig = {}): Promise<RequestArgs> => {
+            // verify required parameter 'tenantId' is not null or undefined
+            assertParamExists('transfer1', 'tenantId', tenantId)
+            // verify required parameter 'sessionId' is not null or undefined
+            assertParamExists('transfer1', 'sessionId', sessionId)
+            // verify required parameter 'transferRequest' is not null or undefined
+            assertParamExists('transfer1', 'transferRequest', transferRequest)
+            const localVarPath = `/api/v1/tenants/{tenantId}/calls/{sessionId}/supervision/transfer`
+                .replace(`{${"tenantId"}}`, encodeURIComponent(String(tenantId)))
+                .replace(`{${"sessionId"}}`, encodeURIComponent(String(sessionId)));
+            // use dummy base URL string because the URL constructor only accepts absolute URLs.
+            const localVarUrlObj = new URL(localVarPath, DUMMY_BASE_URL);
+            let baseOptions;
+            if (configuration) {
+                baseOptions = configuration.baseOptions;
+            }
+
+            const localVarRequestOptions = { method: 'POST', ...baseOptions, ...options};
+            const localVarHeaderParameter = {} as any;
+            const localVarQueryParameter = {} as any;
+
+            // authentication basicAuth required
+            // http basic authentication required
+            setBasicAuthToObject(localVarRequestOptions, configuration)
+
+
+    
+            localVarHeaderParameter['Content-Type'] = 'application/json';
+
+            setSearchParams(localVarUrlObj, localVarQueryParameter);
+            let headersFromBaseOptions = baseOptions && baseOptions.headers ? baseOptions.headers : {};
+            localVarRequestOptions.headers = {...localVarHeaderParameter, ...headersFromBaseOptions, ...options.headers};
+            localVarRequestOptions.data = serializeDataIfNeeded(transferRequest, localVarRequestOptions, configuration)
+
+            return {
+                url: toPathString(localVarUrlObj),
+                options: localVarRequestOptions,
+            };
+        },
+        /**
+         * 
+         * @param {string} tenantId 
+         * @param {string} sessionId 
+         * @param {SupervisorRequest} supervisorRequest 
+         * @param {*} [options] Override http request option.
+         * @throws {RequiredError}
+         */
+        whisper: async (tenantId: string, sessionId: string, supervisorRequest: SupervisorRequest, options: RawAxiosRequestConfig = {}): Promise<RequestArgs> => {
+            // verify required parameter 'tenantId' is not null or undefined
+            assertParamExists('whisper', 'tenantId', tenantId)
+            // verify required parameter 'sessionId' is not null or undefined
+            assertParamExists('whisper', 'sessionId', sessionId)
+            // verify required parameter 'supervisorRequest' is not null or undefined
+            assertParamExists('whisper', 'supervisorRequest', supervisorRequest)
+            const localVarPath = `/api/v1/tenants/{tenantId}/calls/{sessionId}/supervision/whisper`
+                .replace(`{${"tenantId"}}`, encodeURIComponent(String(tenantId)))
+                .replace(`{${"sessionId"}}`, encodeURIComponent(String(sessionId)));
+            // use dummy base URL string because the URL constructor only accepts absolute URLs.
+            const localVarUrlObj = new URL(localVarPath, DUMMY_BASE_URL);
+            let baseOptions;
+            if (configuration) {
+                baseOptions = configuration.baseOptions;
+            }
+
+            const localVarRequestOptions = { method: 'POST', ...baseOptions, ...options};
+            const localVarHeaderParameter = {} as any;
+            const localVarQueryParameter = {} as any;
+
+            // authentication basicAuth required
+            // http basic authentication required
+            setBasicAuthToObject(localVarRequestOptions, configuration)
+
+
+    
+            localVarHeaderParameter['Content-Type'] = 'application/json';
+
+            setSearchParams(localVarUrlObj, localVarQueryParameter);
+            let headersFromBaseOptions = baseOptions && baseOptions.headers ? baseOptions.headers : {};
+            localVarRequestOptions.headers = {...localVarHeaderParameter, ...headersFromBaseOptions, ...options.headers};
+            localVarRequestOptions.data = serializeDataIfNeeded(supervisorRequest, localVarRequestOptions, configuration)
+
+            return {
+                url: toPathString(localVarUrlObj),
+                options: localVarRequestOptions,
+            };
+        },
+    }
+};
+
+/**
+ * TransferOperationsControllerApi - functional programming interface
+ * @export
+ */
+export const TransferOperationsControllerApiFp = function(configuration?: Configuration) {
+    const localVarAxiosParamCreator = TransferOperationsControllerApiAxiosParamCreator(configuration)
+    return {
+        /**
+         * 
+         * @param {string} tenantId 
+         * @param {string} sessionId 
+         * @param {*} [options] Override http request option.
+         * @throws {RequiredError}
+         */
+        async actions(tenantId: string, sessionId: string, options?: RawAxiosRequestConfig): Promise<(axios?: AxiosInstance, basePath?: string) => AxiosPromise<Array<SupervisorAction>>> {
+            const localVarAxiosArgs = await localVarAxiosParamCreator.actions(tenantId, sessionId, options);
+            const localVarOperationServerIndex = configuration?.serverIndex ?? 0;
+            const localVarOperationServerBasePath = operationServerMap['TransferOperationsControllerApi.actions']?.[localVarOperationServerIndex]?.url;
+            return (axios, basePath) => createRequestFunction(localVarAxiosArgs, globalAxios, BASE_PATH, configuration)(axios, localVarOperationServerBasePath || basePath);
+        },
+        /**
+         * 
+         * @param {string} tenantId 
+         * @param {string} sessionId 
+         * @param {SupervisorRequest} supervisorRequest 
+         * @param {*} [options] Override http request option.
+         * @throws {RequiredError}
+         */
+        async coaching(tenantId: string, sessionId: string, supervisorRequest: SupervisorRequest, options?: RawAxiosRequestConfig): Promise<(axios?: AxiosInstance, basePath?: string) => AxiosPromise<SupervisorAction>> {
+            const localVarAxiosArgs = await localVarAxiosParamCreator.coaching(tenantId, sessionId, supervisorRequest, options);
+            const localVarOperationServerIndex = configuration?.serverIndex ?? 0;
+            const localVarOperationServerBasePath = operationServerMap['TransferOperationsControllerApi.coaching']?.[localVarOperationServerIndex]?.url;
+            return (axios, basePath) => createRequestFunction(localVarAxiosArgs, globalAxios, BASE_PATH, configuration)(axios, localVarOperationServerBasePath || basePath);
+        },
+        /**
+         * 
+         * @param {string} tenantId 
+         * @param {string} sessionId 
+         * @param {TransferRequest} transferRequest 
+         * @param {*} [options] Override http request option.
+         * @throws {RequiredError}
+         */
+        async transfer1(tenantId: string, sessionId: string, transferRequest: TransferRequest, options?: RawAxiosRequestConfig): Promise<(axios?: AxiosInstance, basePath?: string) => AxiosPromise<TransferResponse>> {
+            const localVarAxiosArgs = await localVarAxiosParamCreator.transfer1(tenantId, sessionId, transferRequest, options);
+            const localVarOperationServerIndex = configuration?.serverIndex ?? 0;
+            const localVarOperationServerBasePath = operationServerMap['TransferOperationsControllerApi.transfer1']?.[localVarOperationServerIndex]?.url;
+            return (axios, basePath) => createRequestFunction(localVarAxiosArgs, globalAxios, BASE_PATH, configuration)(axios, localVarOperationServerBasePath || basePath);
+        },
+        /**
+         * 
+         * @param {string} tenantId 
+         * @param {string} sessionId 
+         * @param {SupervisorRequest} supervisorRequest 
+         * @param {*} [options] Override http request option.
+         * @throws {RequiredError}
+         */
+        async whisper(tenantId: string, sessionId: string, supervisorRequest: SupervisorRequest, options?: RawAxiosRequestConfig): Promise<(axios?: AxiosInstance, basePath?: string) => AxiosPromise<SupervisorAction>> {
+            const localVarAxiosArgs = await localVarAxiosParamCreator.whisper(tenantId, sessionId, supervisorRequest, options);
+            const localVarOperationServerIndex = configuration?.serverIndex ?? 0;
+            const localVarOperationServerBasePath = operationServerMap['TransferOperationsControllerApi.whisper']?.[localVarOperationServerIndex]?.url;
+            return (axios, basePath) => createRequestFunction(localVarAxiosArgs, globalAxios, BASE_PATH, configuration)(axios, localVarOperationServerBasePath || basePath);
+        },
+    }
+};
+
+/**
+ * TransferOperationsControllerApi - factory interface
+ * @export
+ */
+export const TransferOperationsControllerApiFactory = function (configuration?: Configuration, basePath?: string, axios?: AxiosInstance) {
+    const localVarFp = TransferOperationsControllerApiFp(configuration)
+    return {
+        /**
+         * 
+         * @param {string} tenantId 
+         * @param {string} sessionId 
+         * @param {*} [options] Override http request option.
+         * @throws {RequiredError}
+         */
+        actions(tenantId: string, sessionId: string, options?: RawAxiosRequestConfig): AxiosPromise<Array<SupervisorAction>> {
+            return localVarFp.actions(tenantId, sessionId, options).then((request) => request(axios, basePath));
+        },
+        /**
+         * 
+         * @param {string} tenantId 
+         * @param {string} sessionId 
+         * @param {SupervisorRequest} supervisorRequest 
+         * @param {*} [options] Override http request option.
+         * @throws {RequiredError}
+         */
+        coaching(tenantId: string, sessionId: string, supervisorRequest: SupervisorRequest, options?: RawAxiosRequestConfig): AxiosPromise<SupervisorAction> {
+            return localVarFp.coaching(tenantId, sessionId, supervisorRequest, options).then((request) => request(axios, basePath));
+        },
+        /**
+         * 
+         * @param {string} tenantId 
+         * @param {string} sessionId 
+         * @param {TransferRequest} transferRequest 
+         * @param {*} [options] Override http request option.
+         * @throws {RequiredError}
+         */
+        transfer1(tenantId: string, sessionId: string, transferRequest: TransferRequest, options?: RawAxiosRequestConfig): AxiosPromise<TransferResponse> {
+            return localVarFp.transfer1(tenantId, sessionId, transferRequest, options).then((request) => request(axios, basePath));
+        },
+        /**
+         * 
+         * @param {string} tenantId 
+         * @param {string} sessionId 
+         * @param {SupervisorRequest} supervisorRequest 
+         * @param {*} [options] Override http request option.
+         * @throws {RequiredError}
+         */
+        whisper(tenantId: string, sessionId: string, supervisorRequest: SupervisorRequest, options?: RawAxiosRequestConfig): AxiosPromise<SupervisorAction> {
+            return localVarFp.whisper(tenantId, sessionId, supervisorRequest, options).then((request) => request(axios, basePath));
+        },
+    };
+};
+
+/**
+ * TransferOperationsControllerApi - interface
+ * @export
+ * @interface TransferOperationsControllerApi
+ */
+export interface TransferOperationsControllerApiInterface {
+    /**
+     * 
+     * @param {string} tenantId 
+     * @param {string} sessionId 
+     * @param {*} [options] Override http request option.
+     * @throws {RequiredError}
+     * @memberof TransferOperationsControllerApiInterface
+     */
+    actions(tenantId: string, sessionId: string, options?: RawAxiosRequestConfig): AxiosPromise<Array<SupervisorAction>>;
+
+    /**
+     * 
+     * @param {string} tenantId 
+     * @param {string} sessionId 
+     * @param {SupervisorRequest} supervisorRequest 
+     * @param {*} [options] Override http request option.
+     * @throws {RequiredError}
+     * @memberof TransferOperationsControllerApiInterface
+     */
+    coaching(tenantId: string, sessionId: string, supervisorRequest: SupervisorRequest, options?: RawAxiosRequestConfig): AxiosPromise<SupervisorAction>;
+
+    /**
+     * 
+     * @param {string} tenantId 
+     * @param {string} sessionId 
+     * @param {TransferRequest} transferRequest 
+     * @param {*} [options] Override http request option.
+     * @throws {RequiredError}
+     * @memberof TransferOperationsControllerApiInterface
+     */
+    transfer1(tenantId: string, sessionId: string, transferRequest: TransferRequest, options?: RawAxiosRequestConfig): AxiosPromise<TransferResponse>;
+
+    /**
+     * 
+     * @param {string} tenantId 
+     * @param {string} sessionId 
+     * @param {SupervisorRequest} supervisorRequest 
+     * @param {*} [options] Override http request option.
+     * @throws {RequiredError}
+     * @memberof TransferOperationsControllerApiInterface
+     */
+    whisper(tenantId: string, sessionId: string, supervisorRequest: SupervisorRequest, options?: RawAxiosRequestConfig): AxiosPromise<SupervisorAction>;
+
+}
+
+/**
+ * TransferOperationsControllerApi - object-oriented interface
+ * @export
+ * @class TransferOperationsControllerApi
+ * @extends {BaseAPI}
+ */
+export class TransferOperationsControllerApi extends BaseAPI implements TransferOperationsControllerApiInterface {
+    /**
+     * 
+     * @param {string} tenantId 
+     * @param {string} sessionId 
+     * @param {*} [options] Override http request option.
+     * @throws {RequiredError}
+     * @memberof TransferOperationsControllerApi
+     */
+    public actions(tenantId: string, sessionId: string, options?: RawAxiosRequestConfig) {
+        return TransferOperationsControllerApiFp(this.configuration).actions(tenantId, sessionId, options).then((request) => request(this.axios, this.basePath));
+    }
+
+    /**
+     * 
+     * @param {string} tenantId 
+     * @param {string} sessionId 
+     * @param {SupervisorRequest} supervisorRequest 
+     * @param {*} [options] Override http request option.
+     * @throws {RequiredError}
+     * @memberof TransferOperationsControllerApi
+     */
+    public coaching(tenantId: string, sessionId: string, supervisorRequest: SupervisorRequest, options?: RawAxiosRequestConfig) {
+        return TransferOperationsControllerApiFp(this.configuration).coaching(tenantId, sessionId, supervisorRequest, options).then((request) => request(this.axios, this.basePath));
+    }
+
+    /**
+     * 
+     * @param {string} tenantId 
+     * @param {string} sessionId 
+     * @param {TransferRequest} transferRequest 
+     * @param {*} [options] Override http request option.
+     * @throws {RequiredError}
+     * @memberof TransferOperationsControllerApi
+     */
+    public transfer1(tenantId: string, sessionId: string, transferRequest: TransferRequest, options?: RawAxiosRequestConfig) {
+        return TransferOperationsControllerApiFp(this.configuration).transfer1(tenantId, sessionId, transferRequest, options).then((request) => request(this.axios, this.basePath));
+    }
+
+    /**
+     * 
+     * @param {string} tenantId 
+     * @param {string} sessionId 
+     * @param {SupervisorRequest} supervisorRequest 
+     * @param {*} [options] Override http request option.
+     * @throws {RequiredError}
+     * @memberof TransferOperationsControllerApi
+     */
+    public whisper(tenantId: string, sessionId: string, supervisorRequest: SupervisorRequest, options?: RawAxiosRequestConfig) {
+        return TransferOperationsControllerApiFp(this.configuration).whisper(tenantId, sessionId, supervisorRequest, options).then((request) => request(this.axios, this.basePath));
+    }
+}
+
+
+
+/**
+ * VibeFlowStudioControllerApi - axios parameter creator
+ * @export
+ */
+export const VibeFlowStudioControllerApiAxiosParamCreator = function (configuration?: Configuration) {
+    return {
+        /**
+         * 
+         * @param {string} tenantId 
+         * @param {string} agentId 
+         * @param {string} generationId 
+         * @param {VibeFlowApplyRequest} vibeFlowApplyRequest 
+         * @param {*} [options] Override http request option.
+         * @throws {RequiredError}
+         */
+        apply: async (tenantId: string, agentId: string, generationId: string, vibeFlowApplyRequest: VibeFlowApplyRequest, options: RawAxiosRequestConfig = {}): Promise<RequestArgs> => {
+            // verify required parameter 'tenantId' is not null or undefined
+            assertParamExists('apply', 'tenantId', tenantId)
+            // verify required parameter 'agentId' is not null or undefined
+            assertParamExists('apply', 'agentId', agentId)
+            // verify required parameter 'generationId' is not null or undefined
+            assertParamExists('apply', 'generationId', generationId)
+            // verify required parameter 'vibeFlowApplyRequest' is not null or undefined
+            assertParamExists('apply', 'vibeFlowApplyRequest', vibeFlowApplyRequest)
+            const localVarPath = `/api/v1/tenants/{tenantId}/agents/{agentId}/vibe/generations/{generationId}/apply`
+                .replace(`{${"tenantId"}}`, encodeURIComponent(String(tenantId)))
+                .replace(`{${"agentId"}}`, encodeURIComponent(String(agentId)))
+                .replace(`{${"generationId"}}`, encodeURIComponent(String(generationId)));
+            // use dummy base URL string because the URL constructor only accepts absolute URLs.
+            const localVarUrlObj = new URL(localVarPath, DUMMY_BASE_URL);
+            let baseOptions;
+            if (configuration) {
+                baseOptions = configuration.baseOptions;
+            }
+
+            const localVarRequestOptions = { method: 'POST', ...baseOptions, ...options};
+            const localVarHeaderParameter = {} as any;
+            const localVarQueryParameter = {} as any;
+
+            // authentication basicAuth required
+            // http basic authentication required
+            setBasicAuthToObject(localVarRequestOptions, configuration)
+
+
+    
+            localVarHeaderParameter['Content-Type'] = 'application/json';
+
+            setSearchParams(localVarUrlObj, localVarQueryParameter);
+            let headersFromBaseOptions = baseOptions && baseOptions.headers ? baseOptions.headers : {};
+            localVarRequestOptions.headers = {...localVarHeaderParameter, ...headersFromBaseOptions, ...options.headers};
+            localVarRequestOptions.data = serializeDataIfNeeded(vibeFlowApplyRequest, localVarRequestOptions, configuration)
+
+            return {
+                url: toPathString(localVarUrlObj),
+                options: localVarRequestOptions,
+            };
+        },
+        /**
+         * 
+         * @param {string} tenantId 
+         * @param {string} agentId 
+         * @param {VibeFlowGenerateRequest} vibeFlowGenerateRequest 
+         * @param {*} [options] Override http request option.
+         * @throws {RequiredError}
+         */
+        generate1: async (tenantId: string, agentId: string, vibeFlowGenerateRequest: VibeFlowGenerateRequest, options: RawAxiosRequestConfig = {}): Promise<RequestArgs> => {
+            // verify required parameter 'tenantId' is not null or undefined
+            assertParamExists('generate1', 'tenantId', tenantId)
+            // verify required parameter 'agentId' is not null or undefined
+            assertParamExists('generate1', 'agentId', agentId)
+            // verify required parameter 'vibeFlowGenerateRequest' is not null or undefined
+            assertParamExists('generate1', 'vibeFlowGenerateRequest', vibeFlowGenerateRequest)
+            const localVarPath = `/api/v1/tenants/{tenantId}/agents/{agentId}/vibe/generations`
+                .replace(`{${"tenantId"}}`, encodeURIComponent(String(tenantId)))
+                .replace(`{${"agentId"}}`, encodeURIComponent(String(agentId)));
+            // use dummy base URL string because the URL constructor only accepts absolute URLs.
+            const localVarUrlObj = new URL(localVarPath, DUMMY_BASE_URL);
+            let baseOptions;
+            if (configuration) {
+                baseOptions = configuration.baseOptions;
+            }
+
+            const localVarRequestOptions = { method: 'POST', ...baseOptions, ...options};
+            const localVarHeaderParameter = {} as any;
+            const localVarQueryParameter = {} as any;
+
+            // authentication basicAuth required
+            // http basic authentication required
+            setBasicAuthToObject(localVarRequestOptions, configuration)
+
+
+    
+            localVarHeaderParameter['Content-Type'] = 'application/json';
+
+            setSearchParams(localVarUrlObj, localVarQueryParameter);
+            let headersFromBaseOptions = baseOptions && baseOptions.headers ? baseOptions.headers : {};
+            localVarRequestOptions.headers = {...localVarHeaderParameter, ...headersFromBaseOptions, ...options.headers};
+            localVarRequestOptions.data = serializeDataIfNeeded(vibeFlowGenerateRequest, localVarRequestOptions, configuration)
+
+            return {
+                url: toPathString(localVarUrlObj),
+                options: localVarRequestOptions,
+            };
+        },
+        /**
+         * 
+         * @param {string} tenantId 
+         * @param {string} agentId 
+         * @param {string} generationId 
+         * @param {*} [options] Override http request option.
+         * @throws {RequiredError}
+         */
+        get2: async (tenantId: string, agentId: string, generationId: string, options: RawAxiosRequestConfig = {}): Promise<RequestArgs> => {
+            // verify required parameter 'tenantId' is not null or undefined
+            assertParamExists('get2', 'tenantId', tenantId)
+            // verify required parameter 'agentId' is not null or undefined
+            assertParamExists('get2', 'agentId', agentId)
+            // verify required parameter 'generationId' is not null or undefined
+            assertParamExists('get2', 'generationId', generationId)
+            const localVarPath = `/api/v1/tenants/{tenantId}/agents/{agentId}/vibe/generations/{generationId}`
+                .replace(`{${"tenantId"}}`, encodeURIComponent(String(tenantId)))
+                .replace(`{${"agentId"}}`, encodeURIComponent(String(agentId)))
+                .replace(`{${"generationId"}}`, encodeURIComponent(String(generationId)));
+            // use dummy base URL string because the URL constructor only accepts absolute URLs.
+            const localVarUrlObj = new URL(localVarPath, DUMMY_BASE_URL);
+            let baseOptions;
+            if (configuration) {
+                baseOptions = configuration.baseOptions;
+            }
+
+            const localVarRequestOptions = { method: 'GET', ...baseOptions, ...options};
+            const localVarHeaderParameter = {} as any;
+            const localVarQueryParameter = {} as any;
+
+            // authentication basicAuth required
+            // http basic authentication required
+            setBasicAuthToObject(localVarRequestOptions, configuration)
+
+
+    
+            setSearchParams(localVarUrlObj, localVarQueryParameter);
+            let headersFromBaseOptions = baseOptions && baseOptions.headers ? baseOptions.headers : {};
+            localVarRequestOptions.headers = {...localVarHeaderParameter, ...headersFromBaseOptions, ...options.headers};
+
+            return {
+                url: toPathString(localVarUrlObj),
+                options: localVarRequestOptions,
+            };
+        },
+        /**
+         * 
+         * @param {string} tenantId 
+         * @param {string} agentId 
+         * @param {*} [options] Override http request option.
+         * @throws {RequiredError}
+         */
+        list2: async (tenantId: string, agentId: string, options: RawAxiosRequestConfig = {}): Promise<RequestArgs> => {
+            // verify required parameter 'tenantId' is not null or undefined
+            assertParamExists('list2', 'tenantId', tenantId)
+            // verify required parameter 'agentId' is not null or undefined
+            assertParamExists('list2', 'agentId', agentId)
+            const localVarPath = `/api/v1/tenants/{tenantId}/agents/{agentId}/vibe/generations`
+                .replace(`{${"tenantId"}}`, encodeURIComponent(String(tenantId)))
+                .replace(`{${"agentId"}}`, encodeURIComponent(String(agentId)));
+            // use dummy base URL string because the URL constructor only accepts absolute URLs.
+            const localVarUrlObj = new URL(localVarPath, DUMMY_BASE_URL);
+            let baseOptions;
+            if (configuration) {
+                baseOptions = configuration.baseOptions;
+            }
+
+            const localVarRequestOptions = { method: 'GET', ...baseOptions, ...options};
+            const localVarHeaderParameter = {} as any;
+            const localVarQueryParameter = {} as any;
+
+            // authentication basicAuth required
+            // http basic authentication required
+            setBasicAuthToObject(localVarRequestOptions, configuration)
+
+
+    
+            setSearchParams(localVarUrlObj, localVarQueryParameter);
+            let headersFromBaseOptions = baseOptions && baseOptions.headers ? baseOptions.headers : {};
+            localVarRequestOptions.headers = {...localVarHeaderParameter, ...headersFromBaseOptions, ...options.headers};
+
+            return {
+                url: toPathString(localVarUrlObj),
+                options: localVarRequestOptions,
+            };
+        },
+        /**
+         * 
+         * @param {string} tenantId 
+         * @param {string} agentId 
+         * @param {string} generationId 
+         * @param {VibeFlowRejectRequest} vibeFlowRejectRequest 
+         * @param {*} [options] Override http request option.
+         * @throws {RequiredError}
+         */
+        reject: async (tenantId: string, agentId: string, generationId: string, vibeFlowRejectRequest: VibeFlowRejectRequest, options: RawAxiosRequestConfig = {}): Promise<RequestArgs> => {
+            // verify required parameter 'tenantId' is not null or undefined
+            assertParamExists('reject', 'tenantId', tenantId)
+            // verify required parameter 'agentId' is not null or undefined
+            assertParamExists('reject', 'agentId', agentId)
+            // verify required parameter 'generationId' is not null or undefined
+            assertParamExists('reject', 'generationId', generationId)
+            // verify required parameter 'vibeFlowRejectRequest' is not null or undefined
+            assertParamExists('reject', 'vibeFlowRejectRequest', vibeFlowRejectRequest)
+            const localVarPath = `/api/v1/tenants/{tenantId}/agents/{agentId}/vibe/generations/{generationId}/reject`
+                .replace(`{${"tenantId"}}`, encodeURIComponent(String(tenantId)))
+                .replace(`{${"agentId"}}`, encodeURIComponent(String(agentId)))
+                .replace(`{${"generationId"}}`, encodeURIComponent(String(generationId)));
+            // use dummy base URL string because the URL constructor only accepts absolute URLs.
+            const localVarUrlObj = new URL(localVarPath, DUMMY_BASE_URL);
+            let baseOptions;
+            if (configuration) {
+                baseOptions = configuration.baseOptions;
+            }
+
+            const localVarRequestOptions = { method: 'POST', ...baseOptions, ...options};
+            const localVarHeaderParameter = {} as any;
+            const localVarQueryParameter = {} as any;
+
+            // authentication basicAuth required
+            // http basic authentication required
+            setBasicAuthToObject(localVarRequestOptions, configuration)
+
+
+    
+            localVarHeaderParameter['Content-Type'] = 'application/json';
+
+            setSearchParams(localVarUrlObj, localVarQueryParameter);
+            let headersFromBaseOptions = baseOptions && baseOptions.headers ? baseOptions.headers : {};
+            localVarRequestOptions.headers = {...localVarHeaderParameter, ...headersFromBaseOptions, ...options.headers};
+            localVarRequestOptions.data = serializeDataIfNeeded(vibeFlowRejectRequest, localVarRequestOptions, configuration)
+
+            return {
+                url: toPathString(localVarUrlObj),
+                options: localVarRequestOptions,
+            };
+        },
+    }
+};
+
+/**
+ * VibeFlowStudioControllerApi - functional programming interface
+ * @export
+ */
+export const VibeFlowStudioControllerApiFp = function(configuration?: Configuration) {
+    const localVarAxiosParamCreator = VibeFlowStudioControllerApiAxiosParamCreator(configuration)
+    return {
+        /**
+         * 
+         * @param {string} tenantId 
+         * @param {string} agentId 
+         * @param {string} generationId 
+         * @param {VibeFlowApplyRequest} vibeFlowApplyRequest 
+         * @param {*} [options] Override http request option.
+         * @throws {RequiredError}
+         */
+        async apply(tenantId: string, agentId: string, generationId: string, vibeFlowApplyRequest: VibeFlowApplyRequest, options?: RawAxiosRequestConfig): Promise<(axios?: AxiosInstance, basePath?: string) => AxiosPromise<VibeFlowApplyResponse>> {
+            const localVarAxiosArgs = await localVarAxiosParamCreator.apply(tenantId, agentId, generationId, vibeFlowApplyRequest, options);
+            const localVarOperationServerIndex = configuration?.serverIndex ?? 0;
+            const localVarOperationServerBasePath = operationServerMap['VibeFlowStudioControllerApi.apply']?.[localVarOperationServerIndex]?.url;
+            return (axios, basePath) => createRequestFunction(localVarAxiosArgs, globalAxios, BASE_PATH, configuration)(axios, localVarOperationServerBasePath || basePath);
+        },
+        /**
+         * 
+         * @param {string} tenantId 
+         * @param {string} agentId 
+         * @param {VibeFlowGenerateRequest} vibeFlowGenerateRequest 
+         * @param {*} [options] Override http request option.
+         * @throws {RequiredError}
+         */
+        async generate1(tenantId: string, agentId: string, vibeFlowGenerateRequest: VibeFlowGenerateRequest, options?: RawAxiosRequestConfig): Promise<(axios?: AxiosInstance, basePath?: string) => AxiosPromise<VibeFlowGenerationResponse>> {
+            const localVarAxiosArgs = await localVarAxiosParamCreator.generate1(tenantId, agentId, vibeFlowGenerateRequest, options);
+            const localVarOperationServerIndex = configuration?.serverIndex ?? 0;
+            const localVarOperationServerBasePath = operationServerMap['VibeFlowStudioControllerApi.generate1']?.[localVarOperationServerIndex]?.url;
+            return (axios, basePath) => createRequestFunction(localVarAxiosArgs, globalAxios, BASE_PATH, configuration)(axios, localVarOperationServerBasePath || basePath);
+        },
+        /**
+         * 
+         * @param {string} tenantId 
+         * @param {string} agentId 
+         * @param {string} generationId 
+         * @param {*} [options] Override http request option.
+         * @throws {RequiredError}
+         */
+        async get2(tenantId: string, agentId: string, generationId: string, options?: RawAxiosRequestConfig): Promise<(axios?: AxiosInstance, basePath?: string) => AxiosPromise<VibeFlowGenerationResponse>> {
+            const localVarAxiosArgs = await localVarAxiosParamCreator.get2(tenantId, agentId, generationId, options);
+            const localVarOperationServerIndex = configuration?.serverIndex ?? 0;
+            const localVarOperationServerBasePath = operationServerMap['VibeFlowStudioControllerApi.get2']?.[localVarOperationServerIndex]?.url;
+            return (axios, basePath) => createRequestFunction(localVarAxiosArgs, globalAxios, BASE_PATH, configuration)(axios, localVarOperationServerBasePath || basePath);
+        },
+        /**
+         * 
+         * @param {string} tenantId 
+         * @param {string} agentId 
+         * @param {*} [options] Override http request option.
+         * @throws {RequiredError}
+         */
+        async list2(tenantId: string, agentId: string, options?: RawAxiosRequestConfig): Promise<(axios?: AxiosInstance, basePath?: string) => AxiosPromise<Array<VibeFlowGenerationResponse>>> {
+            const localVarAxiosArgs = await localVarAxiosParamCreator.list2(tenantId, agentId, options);
+            const localVarOperationServerIndex = configuration?.serverIndex ?? 0;
+            const localVarOperationServerBasePath = operationServerMap['VibeFlowStudioControllerApi.list2']?.[localVarOperationServerIndex]?.url;
+            return (axios, basePath) => createRequestFunction(localVarAxiosArgs, globalAxios, BASE_PATH, configuration)(axios, localVarOperationServerBasePath || basePath);
+        },
+        /**
+         * 
+         * @param {string} tenantId 
+         * @param {string} agentId 
+         * @param {string} generationId 
+         * @param {VibeFlowRejectRequest} vibeFlowRejectRequest 
+         * @param {*} [options] Override http request option.
+         * @throws {RequiredError}
+         */
+        async reject(tenantId: string, agentId: string, generationId: string, vibeFlowRejectRequest: VibeFlowRejectRequest, options?: RawAxiosRequestConfig): Promise<(axios?: AxiosInstance, basePath?: string) => AxiosPromise<VibeFlowGenerationResponse>> {
+            const localVarAxiosArgs = await localVarAxiosParamCreator.reject(tenantId, agentId, generationId, vibeFlowRejectRequest, options);
+            const localVarOperationServerIndex = configuration?.serverIndex ?? 0;
+            const localVarOperationServerBasePath = operationServerMap['VibeFlowStudioControllerApi.reject']?.[localVarOperationServerIndex]?.url;
+            return (axios, basePath) => createRequestFunction(localVarAxiosArgs, globalAxios, BASE_PATH, configuration)(axios, localVarOperationServerBasePath || basePath);
+        },
+    }
+};
+
+/**
+ * VibeFlowStudioControllerApi - factory interface
+ * @export
+ */
+export const VibeFlowStudioControllerApiFactory = function (configuration?: Configuration, basePath?: string, axios?: AxiosInstance) {
+    const localVarFp = VibeFlowStudioControllerApiFp(configuration)
+    return {
+        /**
+         * 
+         * @param {string} tenantId 
+         * @param {string} agentId 
+         * @param {string} generationId 
+         * @param {VibeFlowApplyRequest} vibeFlowApplyRequest 
+         * @param {*} [options] Override http request option.
+         * @throws {RequiredError}
+         */
+        apply(tenantId: string, agentId: string, generationId: string, vibeFlowApplyRequest: VibeFlowApplyRequest, options?: RawAxiosRequestConfig): AxiosPromise<VibeFlowApplyResponse> {
+            return localVarFp.apply(tenantId, agentId, generationId, vibeFlowApplyRequest, options).then((request) => request(axios, basePath));
+        },
+        /**
+         * 
+         * @param {string} tenantId 
+         * @param {string} agentId 
+         * @param {VibeFlowGenerateRequest} vibeFlowGenerateRequest 
+         * @param {*} [options] Override http request option.
+         * @throws {RequiredError}
+         */
+        generate1(tenantId: string, agentId: string, vibeFlowGenerateRequest: VibeFlowGenerateRequest, options?: RawAxiosRequestConfig): AxiosPromise<VibeFlowGenerationResponse> {
+            return localVarFp.generate1(tenantId, agentId, vibeFlowGenerateRequest, options).then((request) => request(axios, basePath));
+        },
+        /**
+         * 
+         * @param {string} tenantId 
+         * @param {string} agentId 
+         * @param {string} generationId 
+         * @param {*} [options] Override http request option.
+         * @throws {RequiredError}
+         */
+        get2(tenantId: string, agentId: string, generationId: string, options?: RawAxiosRequestConfig): AxiosPromise<VibeFlowGenerationResponse> {
+            return localVarFp.get2(tenantId, agentId, generationId, options).then((request) => request(axios, basePath));
+        },
+        /**
+         * 
+         * @param {string} tenantId 
+         * @param {string} agentId 
+         * @param {*} [options] Override http request option.
+         * @throws {RequiredError}
+         */
+        list2(tenantId: string, agentId: string, options?: RawAxiosRequestConfig): AxiosPromise<Array<VibeFlowGenerationResponse>> {
+            return localVarFp.list2(tenantId, agentId, options).then((request) => request(axios, basePath));
+        },
+        /**
+         * 
+         * @param {string} tenantId 
+         * @param {string} agentId 
+         * @param {string} generationId 
+         * @param {VibeFlowRejectRequest} vibeFlowRejectRequest 
+         * @param {*} [options] Override http request option.
+         * @throws {RequiredError}
+         */
+        reject(tenantId: string, agentId: string, generationId: string, vibeFlowRejectRequest: VibeFlowRejectRequest, options?: RawAxiosRequestConfig): AxiosPromise<VibeFlowGenerationResponse> {
+            return localVarFp.reject(tenantId, agentId, generationId, vibeFlowRejectRequest, options).then((request) => request(axios, basePath));
+        },
+    };
+};
+
+/**
+ * VibeFlowStudioControllerApi - interface
+ * @export
+ * @interface VibeFlowStudioControllerApi
+ */
+export interface VibeFlowStudioControllerApiInterface {
+    /**
+     * 
+     * @param {string} tenantId 
+     * @param {string} agentId 
+     * @param {string} generationId 
+     * @param {VibeFlowApplyRequest} vibeFlowApplyRequest 
+     * @param {*} [options] Override http request option.
+     * @throws {RequiredError}
+     * @memberof VibeFlowStudioControllerApiInterface
+     */
+    apply(tenantId: string, agentId: string, generationId: string, vibeFlowApplyRequest: VibeFlowApplyRequest, options?: RawAxiosRequestConfig): AxiosPromise<VibeFlowApplyResponse>;
+
+    /**
+     * 
+     * @param {string} tenantId 
+     * @param {string} agentId 
+     * @param {VibeFlowGenerateRequest} vibeFlowGenerateRequest 
+     * @param {*} [options] Override http request option.
+     * @throws {RequiredError}
+     * @memberof VibeFlowStudioControllerApiInterface
+     */
+    generate1(tenantId: string, agentId: string, vibeFlowGenerateRequest: VibeFlowGenerateRequest, options?: RawAxiosRequestConfig): AxiosPromise<VibeFlowGenerationResponse>;
+
+    /**
+     * 
+     * @param {string} tenantId 
+     * @param {string} agentId 
+     * @param {string} generationId 
+     * @param {*} [options] Override http request option.
+     * @throws {RequiredError}
+     * @memberof VibeFlowStudioControllerApiInterface
+     */
+    get2(tenantId: string, agentId: string, generationId: string, options?: RawAxiosRequestConfig): AxiosPromise<VibeFlowGenerationResponse>;
+
+    /**
+     * 
+     * @param {string} tenantId 
+     * @param {string} agentId 
+     * @param {*} [options] Override http request option.
+     * @throws {RequiredError}
+     * @memberof VibeFlowStudioControllerApiInterface
+     */
+    list2(tenantId: string, agentId: string, options?: RawAxiosRequestConfig): AxiosPromise<Array<VibeFlowGenerationResponse>>;
+
+    /**
+     * 
+     * @param {string} tenantId 
+     * @param {string} agentId 
+     * @param {string} generationId 
+     * @param {VibeFlowRejectRequest} vibeFlowRejectRequest 
+     * @param {*} [options] Override http request option.
+     * @throws {RequiredError}
+     * @memberof VibeFlowStudioControllerApiInterface
+     */
+    reject(tenantId: string, agentId: string, generationId: string, vibeFlowRejectRequest: VibeFlowRejectRequest, options?: RawAxiosRequestConfig): AxiosPromise<VibeFlowGenerationResponse>;
+
+}
+
+/**
+ * VibeFlowStudioControllerApi - object-oriented interface
+ * @export
+ * @class VibeFlowStudioControllerApi
+ * @extends {BaseAPI}
+ */
+export class VibeFlowStudioControllerApi extends BaseAPI implements VibeFlowStudioControllerApiInterface {
+    /**
+     * 
+     * @param {string} tenantId 
+     * @param {string} agentId 
+     * @param {string} generationId 
+     * @param {VibeFlowApplyRequest} vibeFlowApplyRequest 
+     * @param {*} [options] Override http request option.
+     * @throws {RequiredError}
+     * @memberof VibeFlowStudioControllerApi
+     */
+    public apply(tenantId: string, agentId: string, generationId: string, vibeFlowApplyRequest: VibeFlowApplyRequest, options?: RawAxiosRequestConfig) {
+        return VibeFlowStudioControllerApiFp(this.configuration).apply(tenantId, agentId, generationId, vibeFlowApplyRequest, options).then((request) => request(this.axios, this.basePath));
+    }
+
+    /**
+     * 
+     * @param {string} tenantId 
+     * @param {string} agentId 
+     * @param {VibeFlowGenerateRequest} vibeFlowGenerateRequest 
+     * @param {*} [options] Override http request option.
+     * @throws {RequiredError}
+     * @memberof VibeFlowStudioControllerApi
+     */
+    public generate1(tenantId: string, agentId: string, vibeFlowGenerateRequest: VibeFlowGenerateRequest, options?: RawAxiosRequestConfig) {
+        return VibeFlowStudioControllerApiFp(this.configuration).generate1(tenantId, agentId, vibeFlowGenerateRequest, options).then((request) => request(this.axios, this.basePath));
+    }
+
+    /**
+     * 
+     * @param {string} tenantId 
+     * @param {string} agentId 
+     * @param {string} generationId 
+     * @param {*} [options] Override http request option.
+     * @throws {RequiredError}
+     * @memberof VibeFlowStudioControllerApi
+     */
+    public get2(tenantId: string, agentId: string, generationId: string, options?: RawAxiosRequestConfig) {
+        return VibeFlowStudioControllerApiFp(this.configuration).get2(tenantId, agentId, generationId, options).then((request) => request(this.axios, this.basePath));
+    }
+
+    /**
+     * 
+     * @param {string} tenantId 
+     * @param {string} agentId 
+     * @param {*} [options] Override http request option.
+     * @throws {RequiredError}
+     * @memberof VibeFlowStudioControllerApi
+     */
+    public list2(tenantId: string, agentId: string, options?: RawAxiosRequestConfig) {
+        return VibeFlowStudioControllerApiFp(this.configuration).list2(tenantId, agentId, options).then((request) => request(this.axios, this.basePath));
+    }
+
+    /**
+     * 
+     * @param {string} tenantId 
+     * @param {string} agentId 
+     * @param {string} generationId 
+     * @param {VibeFlowRejectRequest} vibeFlowRejectRequest 
+     * @param {*} [options] Override http request option.
+     * @throws {RequiredError}
+     * @memberof VibeFlowStudioControllerApi
+     */
+    public reject(tenantId: string, agentId: string, generationId: string, vibeFlowRejectRequest: VibeFlowRejectRequest, options?: RawAxiosRequestConfig) {
+        return VibeFlowStudioControllerApiFp(this.configuration).reject(tenantId, agentId, generationId, vibeFlowRejectRequest, options).then((request) => request(this.axios, this.basePath));
     }
 }
 

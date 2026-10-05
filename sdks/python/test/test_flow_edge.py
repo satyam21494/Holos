@@ -36,7 +36,8 @@ class TestFlowEdge(unittest.TestCase):
         if include_optional:
             return FlowEdge(
                 var_from = '',
-                to = ''
+                to = '',
+                when = 'NEEDS_INPUT'
             )
         else:
             return FlowEdge(

@@ -19,9 +19,17 @@ __version__ = "0.1.0"
 # Define package exports
 __all__ = [
     "AgentControllerApi",
+    "AgentToolControllerApi",
     "CallHistoryControllerApi",
+    "CallRecordingControllerApi",
+    "CallSummaryNoteControllerApi",
     "CampaignControllerApi",
+    "FlowTestSessionControllerApi",
+    "KnowledgeBaseControllerApi",
     "LiveCallControllerApi",
+    "SessionMetadataControllerApi",
+    "TransferOperationsControllerApi",
+    "VibeFlowStudioControllerApi",
     "ApiResponse",
     "ApiClient",
     "Configuration",
@@ -33,30 +41,76 @@ __all__ = [
     "ApiException",
     "AgentDefinitionCreateRequest",
     "AgentDefinitionResponse",
+    "AgentToolResponse",
     "AgentVersionCreateRequest",
     "AgentVersionPromoteRequest",
+    "AgentVersionPublishRequest",
     "AgentVersionResponse",
+    "AgentVersionUpdateRequest",
     "CallListPageResponse",
     "CallListRowResponse",
+    "CallRecordingMetadata",
+    "CallSummaryNote",
     "CampaignConversionSummary",
+    "CampaignProgress",
     "CampaignResponse",
     "CampaignTargetResponse",
+    "ContactTargetRequest",
     "CreateCampaignRequest",
+    "EnableScheduledSyncRequest",
+    "EventResponse",
     "FlowEdge",
     "FlowGraph",
     "FlowNode",
+    "FlowTestSessionResponse",
+    "IngestTextRequest",
+    "IngestUrlRequest",
+    "KnowledgeBaseChunkResponse",
+    "KnowledgeBaseCreateRequest",
+    "KnowledgeBaseResponse",
+    "KnowledgeBaseSearchResultResponse",
     "LiveCallView",
+    "LiveToolCall",
+    "MetadataRequest",
+    "MetadataResponse",
+    "RecordingCallback",
+    "ReleaseHistoryResponse",
+    "ReviewRequest",
+    "ReviewResponse",
+    "ReviewStatusResponse",
+    "RollbackRequest",
+    "RollbackResponse",
+    "RollbackTarget",
+    "SseEmitter",
+    "SummaryRequest",
+    "SupervisorAction",
+    "SupervisorRequest",
     "TranscriptEntryResponse",
     "TranscriptResponse",
+    "TransferRequest",
+    "TransferResponse",
     "UsageBreakdownResponse",
     "UsageComponentTotal",
+    "VibeFlowApplyRequest",
+    "VibeFlowApplyResponse",
+    "VibeFlowGenerateRequest",
+    "VibeFlowGenerationResponse",
+    "VibeFlowRejectRequest",
 ]
 
 # import apis into sdk package
 from holos_sdk.api.agent_controller_api import AgentControllerApi as AgentControllerApi
+from holos_sdk.api.agent_tool_controller_api import AgentToolControllerApi as AgentToolControllerApi
 from holos_sdk.api.call_history_controller_api import CallHistoryControllerApi as CallHistoryControllerApi
+from holos_sdk.api.call_recording_controller_api import CallRecordingControllerApi as CallRecordingControllerApi
+from holos_sdk.api.call_summary_note_controller_api import CallSummaryNoteControllerApi as CallSummaryNoteControllerApi
 from holos_sdk.api.campaign_controller_api import CampaignControllerApi as CampaignControllerApi
+from holos_sdk.api.flow_test_session_controller_api import FlowTestSessionControllerApi as FlowTestSessionControllerApi
+from holos_sdk.api.knowledge_base_controller_api import KnowledgeBaseControllerApi as KnowledgeBaseControllerApi
 from holos_sdk.api.live_call_controller_api import LiveCallControllerApi as LiveCallControllerApi
+from holos_sdk.api.session_metadata_controller_api import SessionMetadataControllerApi as SessionMetadataControllerApi
+from holos_sdk.api.transfer_operations_controller_api import TransferOperationsControllerApi as TransferOperationsControllerApi
+from holos_sdk.api.vibe_flow_studio_controller_api import VibeFlowStudioControllerApi as VibeFlowStudioControllerApi
 
 # import ApiClient
 from holos_sdk.api_response import ApiResponse as ApiResponse
@@ -72,20 +126,58 @@ from holos_sdk.exceptions import ApiException as ApiException
 # import models into sdk package
 from holos_sdk.models.agent_definition_create_request import AgentDefinitionCreateRequest as AgentDefinitionCreateRequest
 from holos_sdk.models.agent_definition_response import AgentDefinitionResponse as AgentDefinitionResponse
+from holos_sdk.models.agent_tool_response import AgentToolResponse as AgentToolResponse
 from holos_sdk.models.agent_version_create_request import AgentVersionCreateRequest as AgentVersionCreateRequest
 from holos_sdk.models.agent_version_promote_request import AgentVersionPromoteRequest as AgentVersionPromoteRequest
+from holos_sdk.models.agent_version_publish_request import AgentVersionPublishRequest as AgentVersionPublishRequest
 from holos_sdk.models.agent_version_response import AgentVersionResponse as AgentVersionResponse
+from holos_sdk.models.agent_version_update_request import AgentVersionUpdateRequest as AgentVersionUpdateRequest
 from holos_sdk.models.call_list_page_response import CallListPageResponse as CallListPageResponse
 from holos_sdk.models.call_list_row_response import CallListRowResponse as CallListRowResponse
+from holos_sdk.models.call_recording_metadata import CallRecordingMetadata as CallRecordingMetadata
+from holos_sdk.models.call_summary_note import CallSummaryNote as CallSummaryNote
 from holos_sdk.models.campaign_conversion_summary import CampaignConversionSummary as CampaignConversionSummary
+from holos_sdk.models.campaign_progress import CampaignProgress as CampaignProgress
 from holos_sdk.models.campaign_response import CampaignResponse as CampaignResponse
 from holos_sdk.models.campaign_target_response import CampaignTargetResponse as CampaignTargetResponse
+from holos_sdk.models.contact_target_request import ContactTargetRequest as ContactTargetRequest
 from holos_sdk.models.create_campaign_request import CreateCampaignRequest as CreateCampaignRequest
+from holos_sdk.models.enable_scheduled_sync_request import EnableScheduledSyncRequest as EnableScheduledSyncRequest
+from holos_sdk.models.event_response import EventResponse as EventResponse
 from holos_sdk.models.flow_edge import FlowEdge as FlowEdge
 from holos_sdk.models.flow_graph import FlowGraph as FlowGraph
 from holos_sdk.models.flow_node import FlowNode as FlowNode
+from holos_sdk.models.flow_test_session_response import FlowTestSessionResponse as FlowTestSessionResponse
+from holos_sdk.models.ingest_text_request import IngestTextRequest as IngestTextRequest
+from holos_sdk.models.ingest_url_request import IngestUrlRequest as IngestUrlRequest
+from holos_sdk.models.knowledge_base_chunk_response import KnowledgeBaseChunkResponse as KnowledgeBaseChunkResponse
+from holos_sdk.models.knowledge_base_create_request import KnowledgeBaseCreateRequest as KnowledgeBaseCreateRequest
+from holos_sdk.models.knowledge_base_response import KnowledgeBaseResponse as KnowledgeBaseResponse
+from holos_sdk.models.knowledge_base_search_result_response import KnowledgeBaseSearchResultResponse as KnowledgeBaseSearchResultResponse
 from holos_sdk.models.live_call_view import LiveCallView as LiveCallView
+from holos_sdk.models.live_tool_call import LiveToolCall as LiveToolCall
+from holos_sdk.models.metadata_request import MetadataRequest as MetadataRequest
+from holos_sdk.models.metadata_response import MetadataResponse as MetadataResponse
+from holos_sdk.models.recording_callback import RecordingCallback as RecordingCallback
+from holos_sdk.models.release_history_response import ReleaseHistoryResponse as ReleaseHistoryResponse
+from holos_sdk.models.review_request import ReviewRequest as ReviewRequest
+from holos_sdk.models.review_response import ReviewResponse as ReviewResponse
+from holos_sdk.models.review_status_response import ReviewStatusResponse as ReviewStatusResponse
+from holos_sdk.models.rollback_request import RollbackRequest as RollbackRequest
+from holos_sdk.models.rollback_response import RollbackResponse as RollbackResponse
+from holos_sdk.models.rollback_target import RollbackTarget as RollbackTarget
+from holos_sdk.models.sse_emitter import SseEmitter as SseEmitter
+from holos_sdk.models.summary_request import SummaryRequest as SummaryRequest
+from holos_sdk.models.supervisor_action import SupervisorAction as SupervisorAction
+from holos_sdk.models.supervisor_request import SupervisorRequest as SupervisorRequest
 from holos_sdk.models.transcript_entry_response import TranscriptEntryResponse as TranscriptEntryResponse
 from holos_sdk.models.transcript_response import TranscriptResponse as TranscriptResponse
+from holos_sdk.models.transfer_request import TransferRequest as TransferRequest
+from holos_sdk.models.transfer_response import TransferResponse as TransferResponse
 from holos_sdk.models.usage_breakdown_response import UsageBreakdownResponse as UsageBreakdownResponse
 from holos_sdk.models.usage_component_total import UsageComponentTotal as UsageComponentTotal
+from holos_sdk.models.vibe_flow_apply_request import VibeFlowApplyRequest as VibeFlowApplyRequest
+from holos_sdk.models.vibe_flow_apply_response import VibeFlowApplyResponse as VibeFlowApplyResponse
+from holos_sdk.models.vibe_flow_generate_request import VibeFlowGenerateRequest as VibeFlowGenerateRequest
+from holos_sdk.models.vibe_flow_generation_response import VibeFlowGenerationResponse as VibeFlowGenerationResponse
+from holos_sdk.models.vibe_flow_reject_request import VibeFlowRejectRequest as VibeFlowRejectRequest

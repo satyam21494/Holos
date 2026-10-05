@@ -20,6 +20,9 @@ done
 grep -q '^license = { text = ' python/pyproject.toml 2>/dev/null \
   || { echo "python/pyproject.toml license is not the table form generate.sh patches in"; fail=1; }
 
+grep -q 'basePath: string = BASE_PATH): Promise<R> =>' node/common.ts \
+  || { echo "node/common.ts lacks the axios typing fix generate.sh applies (it will not compile with axios >= 1.19)"; fail=1; }
+
 # generate.sh must read its pins from versions.env, not hard-code them again.
 if grep -nE '"axios": "[0-9]' generate.sh >/dev/null; then
   echo "generate.sh hard-codes an axios version; use AXIOS_VERSION from versions.env"; fail=1
