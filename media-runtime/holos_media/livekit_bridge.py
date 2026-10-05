@@ -31,8 +31,7 @@ import threading
 import httpx
 from livekit import api, rtc
 
-from holos_media.providers.factory import create_stt_provider, create_tts_provider
-from holos_media.providers.turn_detection.mock import MockTurnDetector
+from holos_media.providers.factory import create_stt_provider, create_tts_provider, create_turn_detector
 
 logger = logging.getLogger(__name__)
 
@@ -88,7 +87,7 @@ class RoomBridgeSession:
         # omitted in that case, matching the filter's own "off unless configured" default.
         self.service_api_key = service_api_key
         self.stt = create_stt_provider(stt_provider, sample_rate=SAMPLE_RATE)
-        self.turn_detector = MockTurnDetector()
+        self.turn_detector = create_turn_detector(stt_provider, sample_rate=SAMPLE_RATE)
         self.tts = create_tts_provider(tts_provider, sample_rate=SAMPLE_RATE)
         self.room = rtc.Room()
 

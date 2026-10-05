@@ -180,3 +180,11 @@ Keep each PR focused. Avoid combining migration changes, security policy changes
 | Editor | Review tab shows server reviews, the policy and why Publish is blocked, a rollback form with confirmation, and release history. Branch snapshots and notes remain browser-only and are labelled so. |
 
 Known limits: V67 only backfills a PRODUCTION event for versions live at migration time, so older releases that were already archived cannot be rolled back to. The review gate is not enforced for the `STAGING` step. Backend coverage is in `AgentVersionReviewAndRollbackTest`, `AgentVersionReviewGateTest` and `AgentReleaseApiTest`; the editor changes are type-checked and the bundle rebuilt, but were not exercised in a browser against a running server.
+
+## Progress, task 8 (voice endpointing and lab tests)
+
+| Area | Status |
+| --- | --- |
+| Endpointing | Done for the gRPC session path and the LiveKit bridge. `EnergyVadTurnDetector` ends a turn after real trailing silence (default 700 ms after at least 200 ms of speech, 30 s hard cap) against an adaptive noise floor. `HOLOS_TURN_DETECTOR=auto` (default) uses it for every real STT provider and keeps the frame-count mock only for mock STT, whose transcript timing is frame-based; `vad` / `mock` force either. Tunables: `HOLOS_VAD_MIN_RMS`, `_FLOOR_RATIO`, `_MIN_SPEECH_MS`, `_END_SILENCE_MS`, `_MAX_TURN_MS` (invalid values fail loudly). |
+| Lab | Done. `python -m holos_media.lab` prints endpoint latency, false cuts and speech-onset latency for synthetic scenarios; `python -m holos_media.lab file.wav` reports where a real 16 kHz mono recording would end turns. Covered by `tests/test_turn_detection.py`. |
+| Not done | (1) The detector is energy-based, not Silero or a semantic model: it cannot tell a long mid-sentence pause (over the window) from a finished turn and cannot reject loud non-speech noise. The `TurnDetector` protocol is unchanged, so a model can replace it. (2) `livekit_agent.py` is the mock echo loop and keeps the mock detector on purpose. (3) No live capture from a microphone and **no configured carrier call was made**; there are no carrier credentials in this environment, so end-to-end behaviour on a real call is unverified. (4) Interruption (barge-in) handling during TTS playback is measured as onset latency only; nothing yet stops playback on caller speech. |
