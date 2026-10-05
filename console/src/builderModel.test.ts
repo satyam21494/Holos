@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import type { Node } from "@xyflow/react";
-import type { FlowGraphDto, ToolCatalogDto } from "./api";
-import { buildTrace, diffGraphs, validateGraph } from "./builderModel";
+import type { FlowGraphDto, FlowTurnTraceDto, ToolCatalogDto } from "./api";
+import { buildWalkthrough, diffGraphs, localOnlySettings, summarizeNodeRuns, validateGraph } from "./builderModel";
 
 function node(id: string, data: Record<string, unknown>, x = 0): Node {
   return { id, type: "phaseNode", position: { x, y: 0 }, data };
@@ -63,8 +63,8 @@ describe("builderModel", () => {
     expect(issues.some((issue) => issue.severity === "error" && issue.id === "root-count")).toBe(false);
   });
 
-  it("builds a deterministic trace from board order and tool policy", () => {
-    const steps = buildTrace(
+  it("builds a walkthrough from board order and tool policy without inventing runtime numbers", () => {
+    const steps = buildWalkthrough(
       [
         node("tool", { phase: "ACTION", kind: "tool", toolName: "customer_profile" }, 200),
         node("start", workflowData, 0),
@@ -73,8 +73,52 @@ describe("builderModel", () => {
     );
 
     expect(steps.map((step) => step.nodeId)).toEqual(["start", "tool"]);
+    expect(steps[0].detail).toBe("Runs workflow verify_identity");
     expect(steps[1].detail).toContain("VERIFIED gate");
-    expect(steps[1].latencyMs).toBeGreaterThan(steps[0].latencyMs);
+    // A walkthrough is a reading aid: no latency, status, or variables may appear on it.
+    for (const step of steps) {
+      expect(Object.keys(step).sort()).toEqual(["detail", "kind", "label", "nodeId"]);
+    }
+  });
+
+  it("summarises only what real test turns recorded", () => {
+    const turn = (n: number, nodeId: string, status: string, latencyMs: number): FlowTurnTraceDto => ({
+      turn: n, nodeId, nodeLabel: nodeId.toUpperCase(), nodeKind: "workflow", toolName: null, status,
+      nextNodeId: null, flowComplete: false, latencyMs, messageOverridden: false, slotNames: [],
+    });
+
+    const summary = summarizeNodeRuns([
+      turn(1, "a", "NEEDS_INPUT", 10),
+      turn(2, "a", "REJECTED", 30),
+      turn(3, "b", "HANDED_OFF", 7),
+    ]);
+
+    expect(summary).toEqual([
+      { nodeId: "a", nodeLabel: "A", runs: 2, rejected: 1, handedOff: 0, averageLatencyMs: 20, maxLatencyMs: 30 },
+      { nodeId: "b", nodeLabel: "B", runs: 1, rejected: 0, handedOff: 1, averageLatencyMs: 7, maxLatencyMs: 7 },
+    ]);
+    expect(summarizeNodeRuns([])).toEqual([]);
+  });
+
+  it("names settings the saved contract would drop instead of losing them silently", () => {
+    const withExtras = node("start", { ...workflowData, expression: "x == 1", instructions: "  ", memoryScope: "tenant" });
+
+    expect(localOnlySettings(withExtras)).toEqual(["Route expression", "Memory scope"]);
+    const issues = validateGraph([withExtras], [], []);
+    const issue = issues.find((candidate) => candidate.id === "local-only-start");
+    expect(issue?.severity).toBe("warning");
+    expect(issue?.detail).toContain("Route expression, Memory scope");
+  });
+
+  it("flags text the server would refuse, before a save", () => {
+    const issues = validateGraph(
+      [node("start", { ...workflowData, label: "x".repeat(81), successMessage: "y".repeat(501) })],
+      [],
+      [],
+    );
+
+    expect(issues.some((issue) => issue.id === "label-length-start" && issue.severity === "error")).toBe(true);
+    expect(issues.some((issue) => issue.id === "message-length-success-start" && issue.severity === "error")).toBe(true);
   });
 
   it("diffs node and route changes against the loaded version", () => {

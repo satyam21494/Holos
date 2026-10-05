@@ -496,143 +496,6 @@
   border: 2px solid var(--product-panel-raised, #131920) !important;
 }
 
-/* ---------- node inspector ---------- */
-
-.node-inspector {
-  flex: 0 0 272px;
-  display: flex;
-  flex-direction: column;
-  gap: 14px;
-  padding: 16px;
-  border: 1px solid var(--product-line, rgba(255, 255, 255, 0.12));
-  border-radius: var(--product-radius, 8px);
-  background: var(--product-panel, #0e1217);
-  align-self: flex-start;
-}
-
-.node-inspector-header {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-}
-
-.node-inspector-badge {
-  width: 20px;
-  height: 20px;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  border-radius: 50%;
-  flex: 0 0 auto;
-}
-
-.node-inspector-id {
-  font-size: 0.82rem;
-  color: var(--product-text, #f4f7f6);
-  flex: 1;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
-.node-inspector-close {
-  width: 22px;
-  height: 22px;
-  border-radius: 6px;
-  border: 1px solid var(--product-line, rgba(255, 255, 255, 0.14));
-  background: transparent;
-  color: var(--product-muted, #8c99a2);
-  cursor: pointer;
-  line-height: 1;
-}
-
-.node-inspector-close:hover {
-  color: var(--product-text, #f4f7f6);
-}
-
-.node-inspector-field {
-  display: flex;
-  flex-direction: column;
-  gap: 5px;
-  font-size: 0.78rem;
-  color: var(--product-muted, #8c99a2);
-}
-
-.node-inspector-field input,
-.node-inspector-field select,
-.node-inspector-field textarea {
-  padding: 8px 10px;
-  border-radius: 6px;
-  border: 1px solid var(--product-line-strong, rgba(255, 255, 255, 0.18));
-  background: var(--product-input-bg, #101216);
-  color: var(--product-text, #f2f2f2);
-  font-size: 0.88rem;
-}
-
-.node-inspector-field-row {
-  display: flex;
-  gap: 8px;
-}
-
-.node-inspector-field-row > .node-inspector-field {
-  min-width: 0;
-  flex: 1;
-}
-
-.node-inspector-checkbox {
-  display: flex;
-  align-items: flex-start;
-  gap: 7px;
-  color: var(--product-muted, #8c99a2);
-  font-size: 0.78rem;
-  line-height: 1.35;
-}
-
-.node-inspector-checkbox input {
-  width: auto;
-  margin-top: 2px;
-  accent-color: var(--product-signal, #e6ff63);
-}
-
-.node-inspector-details {
-  border-top: 1px dashed var(--product-line, rgba(255, 255, 255, 0.11));
-  padding-top: 8px;
-}
-
-.node-inspector-details summary {
-  padding: 3px 0 7px;
-  color: var(--product-muted, #8c99a2);
-  cursor: pointer;
-  font-size: 0.78rem;
-}
-
-.node-inspector-details[open] summary {
-  color: var(--product-text, #f4f7f6);
-}
-
-.node-inspector-details > .node-inspector-field {
-  margin-top: 8px;
-}
-
-.node-inspector-hint {
-  font-size: 0.72rem;
-  color: var(--product-dim, #5f6a72);
-}
-
-.node-inspector-delete {
-  padding: 8px 12px;
-  border-radius: 6px;
-  border: 1px solid rgba(255, 117, 105, 0.4);
-  background: rgba(255, 117, 105, 0.08);
-  color: var(--product-danger, #ff756f);
-  cursor: pointer;
-  font-size: 0.84rem;
-}
-
-.node-inspector-delete:hover {
-  background: rgba(255, 117, 105, 0.16);
-}
-
 /* ---------- status toast ---------- */
 
 .status-toast-region {
@@ -861,8 +724,7 @@ kbd {
   .graph-editor-shell {
     flex-direction: column;
   }
-  .agent-sidebar,
-  .node-inspector {
+  .agent-sidebar {
     flex-basis: auto;
     width: 100%;
     max-height: none;
@@ -978,23 +840,6 @@ kbd {
   .prompt-editor-footer {
     flex-direction: column;
   }
-}
-
-/* ---------- edge inspector ---------- */
-
-.node-inspector-badge.edge-badge {
-  background: var(--product-signal, #e6ff63);
-}
-
-.edge-route {
-  margin: 0;
-  font-size: 0.82rem;
-  color: var(--product-muted, #8c99a2);
-  word-break: break-all;
-}
-.edge-route span {
-  color: var(--product-signal, #e6ff63);
-  padding: 0 4px;
 }
 
 /* Branch labels on the canvas. XyFlow renders these inside the SVG, so they need their own
@@ -3627,3 +3472,15 @@ kbd {
   .builder-vibe-actions > button,
   .builder-trace-actions > button { flex: 1; }
 }
+
+/* ---------- builder: honest-surface additions ---------- */
+.builder-design-only { display: grid; gap: 8px; }
+.builder-vibe-tab { display: block; }
+.builder-walkthrough { margin-top: 14px; }
+.builder-walkthrough-list { margin: 8px 0 0; padding: 0; list-style: none; display: grid; gap: 8px; }
+.builder-walkthrough-list li { display: grid; grid-template-columns: 30px 1fr; gap: 8px; align-items: start; }
+.builder-walkthrough-list li > span { color: var(--product-dim, #8c99a2); font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 0.74rem; padding-top: 2px; }
+.builder-walkthrough-list small { display: block; color: var(--product-muted, #8c99a2); }
+.builder-properties-fields label > small { display: block; margin-top: 4px; color: var(--product-muted, #8c99a2); font-size: 0.72rem; line-height: 1.4; }
+.builder-properties-fields [aria-invalid="true"] { border-color: var(--product-coral, #ff7569); }
+.builder-palette-group button:disabled { opacity: 0.5; }

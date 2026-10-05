@@ -13,6 +13,11 @@ export type WorkflowPhase =
   | "AUDIT"
   | "HANDOFF";
 
+/**
+ * One step of a saved flow, exactly the fields the server's node contract (v1) supports. Anything
+ * not listed here is rejected by the server instead of ignored, so the editor must not send it:
+ * see `PhaseNodeData` for the editor-only settings that are therefore never persisted.
+ */
 export interface FlowNodeDto {
   id: string;
   phase: WorkflowPhase;
@@ -22,7 +27,18 @@ export interface FlowNodeDto {
    * graphs authored before positions existed, or by API rather than by canvas. */
   x?: number | null;
   y?: number | null;
+  /** Author's display name for the step (80 characters at most). Never read by routing. */
+  label?: string | null;
+  /** Replaces what the caller hears when this step COMPLETES (500 characters at most). */
+  successMessage?: string | null;
+  /** Replaces what the caller hears when this step is REJECTED (500 characters at most). */
+  failureMessage?: string | null;
 }
+
+/** The node contract version this editor writes; mirrors FlowGraph.CURRENT_CONTRACT_VERSION. */
+export const FLOW_CONTRACT_VERSION = 1;
+export const FLOW_LABEL_MAX = 80;
+export const FLOW_MESSAGE_MAX = 500;
 
 /** Mirrors com.holos.workflow.WorkflowStatus. Only the statuses an edge can meaningfully branch on
  * are offered: the interpreter ignores edges for NEEDS_INPUT/NEEDS_VERIFICATION/NEEDS_CONFIRMATION,
@@ -39,6 +55,8 @@ export interface FlowEdgeDto {
 export interface FlowGraphDto {
   nodes: FlowNodeDto[];
   edges: FlowEdgeDto[];
+  /** Which node contract the graph was written against. Omitted means the current one. */
+  contractVersion?: number;
 }
 
 export type ToolAuthLevel = "NONE" | "IDENTIFIED" | "VERIFIED" | "STEP_UP";
@@ -510,10 +528,27 @@ export function listPhoneNumbers(tenantId: string): Promise<TenantPhoneNumberDto
 // realtime-voice pipeline today (see FlowTestSessionService's own javadoc). Not tied to a real
 // call: no phone number, no carrier, and nothing here reaches the tenant's Call History.
 
+/** What one test turn actually did on the server; mirrors com.holos.agent.FlowTurnTrace. Slots are
+ * named, never valued. `latencyMs` is server-side run time for the node only. */
+export interface FlowTurnTraceDto {
+  turn: number;
+  nodeId: string;
+  nodeLabel: string;
+  nodeKind: "workflow" | "tool";
+  toolName: string | null;
+  status: string;
+  nextNodeId: string | null;
+  flowComplete: boolean;
+  latencyMs: number;
+  messageOverridden: boolean;
+  slotNames: string[];
+}
+
 export interface FlowTestTurnResultDto {
   message: string;
   status: string;
   flowComplete: boolean;
+  trace: FlowTurnTraceDto | null;
 }
 
 export function startFlowTestSession(

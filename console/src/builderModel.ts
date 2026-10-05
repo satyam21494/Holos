@@ -1,5 +1,5 @@
 import type { Edge, Node } from "@xyflow/react";
-import type { EdgeCondition, FlowGraphDto, ToolCatalogDto, WorkflowPhase } from "./api";
+import { FLOW_LABEL_MAX, FLOW_MESSAGE_MAX, type EdgeCondition, type FlowGraphDto, type FlowTurnTraceDto, type ToolCatalogDto, type WorkflowPhase } from "./api";
 import type { PhaseNodeData } from "./PhaseNode";
 
 export type BuilderNodeKind =
@@ -35,13 +35,24 @@ export interface GraphDiffEntry {
   detail: string;
 }
 
-export interface TraceStep {
+/** One entry of the static graph walkthrough: board order and the step's declared contract.
+ * Nothing here is measured or simulated, so it carries no timing, status, or runtime state. */
+export interface WalkthroughStep {
   nodeId: string;
   label: string;
   kind: BuilderNodeKind;
-  status: "queued" | "active" | "completed" | "blocked";
-  latencyMs: number;
   detail: string;
+}
+
+/** Per-node arithmetic over the turns of one real test run. */
+export interface NodeRunSummary {
+  nodeId: string;
+  nodeLabel: string;
+  runs: number;
+  rejected: number;
+  handedOff: number;
+  averageLatencyMs: number;
+  maxLatencyMs: number;
 }
 
 export const NODE_KIND_META: Record<BuilderNodeKind, { label: string; hint: string; phase: WorkflowPhase }> = {
@@ -146,11 +157,23 @@ export function validateGraph(nodes: Node[], edges: Edge[], tools: ToolCatalogDt
     if (kind === "tool" && data.toolName && !tools.some((tool) => tool.toolName === data.toolName && tool.enabled)) {
       issues.push({ id: `unknown-tool-${node.id}`, severity: "error", title: "Tool is unavailable", detail: `${data.toolName} is not present in the enabled tenant catalogue.`, nodeId: node.id });
     }
-    if (kind === "condition" || kind === "switch") {
-      issues.push({ id: `condition-expression-${node.id}`, severity: data.expression?.trim() ? "info" : "warning", title: data.expression?.trim() ? "Route expression ready" : "Route expression missing", detail: data.expression?.trim() ? data.expression : "Add an expression before publishing this branch.", nodeId: node.id });
+    const localOnly = localOnlySettings(node);
+    if (executable && localOnly.length > 0) {
+      issues.push({
+        id: `local-only-${node.id}`,
+        severity: "warning",
+        title: "Settings that will not be saved",
+        detail: `${localOnly.join(", ")} ${localOnly.length === 1 ? "is" : "are"} not part of the saved flow contract and will not run. Remove ${localOnly.length === 1 ? "it" : "them"} or keep this node on the local board only.`,
+        nodeId: node.id,
+      });
     }
-    if (kind === "knowledge" && !data.knowledgeSource?.trim()) {
-      issues.push({ id: `knowledge-source-${node.id}`, severity: "warning", title: "Knowledge source not selected", detail: "Choose a source and confidence fallback for grounded answers.", nodeId: node.id });
+    if (overLimit(data.label, FLOW_LABEL_MAX) > 0) {
+      issues.push({ id: `label-length-${node.id}`, severity: "error", title: "Display name is too long", detail: `Shorten it to ${FLOW_LABEL_MAX} characters or fewer; the server will not truncate it.`, nodeId: node.id });
+    }
+    for (const [field, value] of [["Success message", data.successMessage], ["Failure message", data.failureMessage]] as const) {
+      if (overLimit(value, FLOW_MESSAGE_MAX) > 0) {
+        issues.push({ id: `message-length-${field.split(" ")[0].toLowerCase()}-${node.id}`, severity: "error", title: `${field} is too long`, detail: `Shorten it to ${FLOW_MESSAGE_MAX} characters or fewer; the server will not truncate it.`, nodeId: node.id });
+      }
     }
   }
 
@@ -255,10 +278,14 @@ export function diffGraphs(previous: FlowGraphDto | null | undefined, next: Flow
   return changes;
 }
 
-export function buildTrace(nodes: Node[], tools: ToolCatalogDto[]): TraceStep[] {
+/**
+ * The route order of the board, left to right, with each step's declared contract. This is a
+ * reading aid, not an execution: it never invents latency, status, variables, or outcomes.
+ */
+export function buildWalkthrough(nodes: Node[], tools: ToolCatalogDto[]): WalkthroughStep[] {
   return [...nodes]
     .sort((a, b) => a.position.x - b.position.x || a.position.y - b.position.y)
-    .map((node, index) => {
+    .map((node) => {
       const data = nodeData(node);
       const kind = nodeKind(node);
       const tool = data.toolName ? tools.find((candidate) => candidate.toolName === data.toolName) : undefined;
@@ -266,9 +293,60 @@ export function buildTrace(nodes: Node[], tools: ToolCatalogDto[]): TraceStep[] 
         nodeId: node.id,
         label: nodeLabel(node),
         kind,
-        status: index === 0 ? "active" : "queued",
-        latencyMs: 180 + index * 74,
-        detail: tool ? `${tool.authLevel} gate · ${tool.timeoutMs}ms timeout · ${tool.maxAttempts} attempts` : data.instructions?.trim() || NODE_KIND_META[kind].hint,
+        detail: tool
+          ? `${tool.authLevel} gate · ${tool.timeoutMs}ms timeout · ${tool.maxAttempts} attempts`
+          : data.workflowKey?.trim() ? `Runs workflow ${data.workflowKey}` : NODE_KIND_META[kind].hint,
       };
     });
+}
+
+/** What the real turns of a test run say about each node that ran. A node that has not run has no
+ * entry; nothing is estimated. */
+export function summarizeNodeRuns(turns: FlowTurnTraceDto[]): NodeRunSummary[] {
+  const byNode = new Map<string, FlowTurnTraceDto[]>();
+  for (const turn of turns) byNode.set(turn.nodeId, [...(byNode.get(turn.nodeId) ?? []), turn]);
+  return [...byNode.values()].map((runs) => ({
+    nodeId: runs[0].nodeId,
+    nodeLabel: runs[runs.length - 1].nodeLabel,
+    runs: runs.length,
+    rejected: runs.filter((run) => run.status === "REJECTED").length,
+    handedOff: runs.filter((run) => run.status === "HANDED_OFF").length,
+    averageLatencyMs: Math.round(runs.reduce((sum, run) => sum + run.latencyMs, 0) / runs.length),
+    maxLatencyMs: Math.max(...runs.map((run) => run.latencyMs)),
+  }));
+}
+
+/**
+ * Settings the editor model can hold that the server's node contract (v1) does not persist or
+ * execute. The editor no longer offers inputs for them, but a blueprint import or an old local
+ * snapshot can still carry them, and a saved version would silently lose them — so they are named
+ * rather than dropped without a word.
+ */
+export const LOCAL_ONLY_SETTINGS: Record<string, string> = {
+  instructions: "Instructions",
+  description: "Description",
+  expression: "Route expression",
+  inputSchema: "Input schema",
+  outputMapping: "Output mapping",
+  knowledgeSource: "Knowledge source",
+  confidenceThreshold: "Confidence threshold",
+  memoryScope: "Memory scope",
+  handoffTargetAgent: "Handoff target",
+  handoffContract: "Handoff context",
+  returnPath: "Return path",
+};
+
+/** Labels of the local-only settings this node actually carries a value for. */
+export function localOnlySettings(node: Node): string[] {
+  const data = nodeData(node) as Record<string, unknown>;
+  return Object.entries(LOCAL_ONLY_SETTINGS)
+    .filter(([key]) => typeof data[key] === "string" && (data[key] as string).trim().length > 0)
+    .map(([, label]) => label);
+}
+
+/** Characters beyond the server's limits, or 0. The server refuses over-long text, so the editor
+ * says so before a save instead of after. */
+export function overLimit(value: string | undefined, max: number): number {
+  const length = value?.trim().length ?? 0;
+  return length > max ? length - max : 0;
 }

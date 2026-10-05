@@ -40,3 +40,7 @@ infra/oci/dev/backups/
 infra/oci/production.env
 *.tfstate
 *.tfstate.*
+
+# Local SSH private keys must never be tracked (trivy secret-scan flagged one in CI).
+infra/oci/dev/keys/holos-dev
+infra/oci/dev/keys/*.pem

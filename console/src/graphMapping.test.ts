@@ -151,3 +151,51 @@ describe("toGraphDto", () => {
     expect(roundTripped.edges).toEqual(original.edges);
   });
 });
+
+describe("node contract round trip", () => {
+  const node = (data: Record<string, unknown>): Node => ({
+    id: "submit",
+    type: "phaseNode",
+    position: { x: 10, y: 20 },
+    data: { phase: "INTAKE", workflowKey: "meter_reading_submission", ...data } as unknown as Node["data"],
+  });
+
+  it("sends and restores the display name and both spoken overrides", () => {
+    const dto = toGraphDto(
+      [node({ label: "Take the reading", successMessage: "Thanks, got it.", failureMessage: "Try again." })],
+      [],
+    );
+
+    expect(dto.nodes[0]).toMatchObject({
+      label: "Take the reading",
+      successMessage: "Thanks, got it.",
+      failureMessage: "Try again.",
+    });
+    const back = layoutGraph(dto).nodes[0].data as Record<string, unknown>;
+    expect(back.label).toBe("Take the reading");
+    expect(back.successMessage).toBe("Thanks, got it.");
+    expect(back.failureMessage).toBe("Try again.");
+  });
+
+  it("omits blank settings instead of sending empty strings", () => {
+    const dto = toGraphDto([node({ label: "  ", successMessage: "", failureMessage: undefined })], []);
+
+    expect(dto.nodes[0]).not.toHaveProperty("label");
+    expect(dto.nodes[0]).not.toHaveProperty("successMessage");
+    expect(dto.nodes[0]).not.toHaveProperty("failureMessage");
+  });
+
+  it("never sends editor-only settings the server would reject", () => {
+    const dto = toGraphDto(
+      [node({ expression: "x == 1", instructions: "do it", knowledgeSource: "kb", timeoutMs: 9000, maxAttempts: 3, inputSchema: "{}", memoryScope: "tenant" })],
+      [],
+    );
+
+    const sent = Object.keys(dto.nodes[0]).sort();
+    expect(sent).toEqual(["id", "phase", "workflowKey", "x", "y"]);
+  });
+
+  it("states the contract version it was written against", () => {
+    expect(toGraphDto([node({})], []).contractVersion).toBe(1);
+  });
+});

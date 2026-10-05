@@ -78,6 +78,13 @@ public class FlowGraphValidator {
             throw new FlowGraphValidationException("A conversation flow must have at least one node.");
         }
 
+        if (graph.contractVersion() != FlowGraph.CURRENT_CONTRACT_VERSION) {
+            throw new FlowGraphValidationException(
+                    "Unsupported flow contract version " + graph.contractVersion() + ". This server runs version "
+                            + FlowGraph.CURRENT_CONTRACT_VERSION + "; fields from another version would be ignored "
+                            + "at run time, so the graph is refused instead of saved.");
+        }
+
         Map<String, WorkflowPhase> phaseByNodeId = new HashMap<>();
         Set<String> seenIds = new HashSet<>();
         for (FlowNode node : graph.nodes()) {

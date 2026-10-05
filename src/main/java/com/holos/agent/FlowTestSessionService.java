@@ -4,6 +4,8 @@ import com.holos.domain.CallSession;
 import com.holos.domain.CustomerVerification;
 import jakarta.persistence.EntityNotFoundException;
 import java.time.Instant;
+import java.util.ArrayList;
+import java.util.List;
 import java.util.Map;
 import java.util.UUID;
 import java.util.concurrent.ConcurrentHashMap;
@@ -75,7 +77,7 @@ public class FlowTestSessionService {
         // it in this surface -- not "testing the flow," just permanently stuck on it. Pre-verifying
         // here is what makes the rest of the graph actually reachable to test.
         callSession.setVerification(CustomerVerification.VERIFIED);
-        sessions.put(testSessionId, new TestSession(tenantId, versionId, callSession, Instant.now()));
+        sessions.put(testSessionId, new TestSession(tenantId, versionId, callSession, Instant.now(), new ArrayList<>()));
         return testSessionId;
     }
 
@@ -83,15 +85,60 @@ public class FlowTestSessionService {
      * identical in shape, for the same reason {@code AgentVersionService.requireVersion} treats a
      * cross-tenant id as not found rather than forbidden. */
     public FlowExecutionResult turn(String tenantId, String testSessionId, String text) {
+        return turnWithTrace(tenantId, testSessionId, text).result();
+    }
+
+    /** One turn plus what it actually ran. The trace is also kept on the session so the editor can
+     * reload it; at most {@value #MAX_TRACED_TURNS} turns are retained per session. */
+    public TracedTurn turnWithTrace(String tenantId, String testSessionId, String text) {
         TestSession session = requireOwnedSession(tenantId, testSessionId);
         if (text == null || text.isBlank()) {
             throw new IllegalArgumentException("text must not be blank.");
         }
         session.callSession.appendRedactedTranscript("customer", text);
+        long started = System.nanoTime();
         FlowExecutionResult result = conversationFlowRunner.handleUtterance(
                 session.callSession, session.agentVersionId, text, text);
+        long latencyMs = Math.max(0, Math.round((System.nanoTime() - started) / 1_000_000.0));
         session.callSession.appendRedactedTranscript("agent", result.workflowResult().spokenMessage());
-        return result;
+
+        FlowTurnTrace trace;
+        synchronized (session.trace) {
+            trace = traceFor(session, result, latencyMs, session.trace.size() + 1);
+            if (session.trace.size() >= MAX_TRACED_TURNS) {
+                session.trace.remove(0);
+            }
+            session.trace.add(trace);
+        }
+        return new TracedTurn(result, trace);
+    }
+
+    /** @throws EntityNotFoundException for an unknown or another tenant's session, like {@link #turn}. */
+    public FlowTestTraceResponse trace(String tenantId, String testSessionId) {
+        TestSession session = requireOwnedSession(tenantId, testSessionId);
+        synchronized (session.trace) {
+            return FlowTestTraceResponse.of(testSessionId, session.trace);
+        }
+    }
+
+    private FlowTurnTrace traceFor(TestSession session, FlowExecutionResult result, long latencyMs, int turn) {
+        FlowNode node = result.ranNode();
+        return new FlowTurnTrace(
+                turn,
+                result.ranNodeId(),
+                node == null ? result.ranNodeId() : node.displayName(),
+                node != null && node.isToolNode() ? "tool" : "workflow",
+                node != null && node.isToolNode() ? node.toolName() : null,
+                result.workflowResult().status().name(),
+                result.nextNodeId(),
+                result.flowComplete(),
+                latencyMs,
+                result.messageOverridden(),
+                session.callSession.workflowSlots().keySet().stream().sorted().toList()
+        );
+    }
+
+    public record TracedTurn(FlowExecutionResult result, FlowTurnTrace trace) {
     }
 
     public void end(String tenantId, String testSessionId) {
@@ -111,6 +158,10 @@ public class FlowTestSessionService {
         return session;
     }
 
-    private record TestSession(String tenantId, String agentVersionId, CallSession callSession, Instant startedAt) {
+    private static final int MAX_TRACED_TURNS = 200;
+
+    private record TestSession(
+            String tenantId, String agentVersionId, CallSession callSession, Instant startedAt, List<FlowTurnTrace> trace
+    ) {
     }
 }

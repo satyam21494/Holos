@@ -3,6 +3,7 @@ package com.holos.agent;
 import jakarta.validation.Valid;
 import org.springframework.http.HttpStatus;
 import org.springframework.web.bind.annotation.DeleteMapping;
+import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
@@ -45,8 +46,15 @@ public class FlowTestSessionController {
             @PathVariable String testSessionId,
             @Valid @RequestBody FlowTestTurnRequest request
     ) {
-        FlowExecutionResult result = flowTestSessionService.turn(tenantId, testSessionId, request.text());
-        return FlowTestTurnResponse.from(result);
+        FlowTestSessionService.TracedTurn turn =
+                flowTestSessionService.turnWithTrace(tenantId, testSessionId, request.text());
+        return FlowTestTurnResponse.from(turn.result(), turn.trace());
+    }
+
+    /** Every turn this test session has run, with a per-node roll-up. */
+    @GetMapping("/test-sessions/{testSessionId}/trace")
+    public FlowTestTraceResponse trace(@PathVariable String tenantId, @PathVariable String testSessionId) {
+        return flowTestSessionService.trace(tenantId, testSessionId);
     }
 
     @DeleteMapping("/test-sessions/{testSessionId}")

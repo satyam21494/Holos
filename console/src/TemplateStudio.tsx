@@ -1,15 +1,15 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { Background, Controls, ReactFlow, ReactFlowProvider } from '@xyflow/react';
 import { ArrowLeft, ArrowRight, Check, Layers3, Play, RefreshCw, Search, X } from 'lucide-react';
-import { AGENT_TEMPLATES, TEMPLATE_GUARDRAILS, filterTemplates } from './agentTemplates';
-import { applyVibeFlow, createTemplateSetup, generateVibeFlow, listAgentTools, listTemplateSetups, listVibeFlowGenerations, saveTemplateSetup, updateDraftVersion, type AgentToolDto, type AgentVersionDto, type TemplateSetupConfig, type TemplateSetupDto, type VibeFlowGenerationDto } from './api';
+import { AGENT_TEMPLATES, TEMPLATE_GUARDRAILS, filterTemplates, templateSafetyScenario } from './agentTemplates';
+import { applyVibeFlow, createSimulationTestCase, createTemplateSetup, generateVibeFlow, listAgentTools, listTemplateSetups, listVibeFlowGenerations, saveTemplateSetup, updateDraftVersion, type AgentToolDto, type AgentVersionDto, type TemplateSetupConfig, type TemplateSetupDto, type VibeFlowGenerationDto } from './api';
 import { layoutGraph } from './graphMapping';
 import { PhaseNode } from './PhaseNode';
 import './template-studio.css';
 
 const nodeTypes = { phaseNode: PhaseNode };
 const steps = ['Configure', 'Connections', 'Knowledge & voice', 'Review'];
-export function TemplateStudio({ tenantId, onClose, onCreated }: { tenantId: string; onClose: () => void; onCreated: (setup: TemplateSetupDto, version: AgentVersionDto) => void }) {
+export function TemplateStudio({ tenantId, onClose, onCreated }: { tenantId: string; onClose: () => void; onCreated: (setup: TemplateSetupDto, version: AgentVersionDto, scenarioSaved: boolean) => void }) {
   const dialog = useRef<HTMLDialogElement>(null);
   const [query, setQuery] = useState('');
   const [industry, setIndustry] = useState('');
@@ -94,7 +94,11 @@ export function TemplateStudio({ tenantId, onClose, onCreated }: { tenantId: str
       {voiceId:config?.voiceId, languageCode:config?.language, llmModel:config?.model},
       {welcomeMessage:config?.welcome},
       {...applied.version.dynamicVariables, holos_template_id:selected.id, holos_template_version:'1'}, applied.version.toolBindings);
-    onCreated(setup, configured);
+    // A saved scenario is what makes "test before you publish" concrete for a new template draft. It
+    // never blocks the draft: if it cannot be saved the author is told and can add one in Simulation.
+    let scenarioSaved = true;
+    try { await createSimulationTestCase(tenantId, templateSafetyScenario(selected, setup.agentId)); } catch { scenarioSaved = false; }
+    onCreated(setup, configured, scenarioSaved);
   }
   return <dialog id="holos-template-studio" ref={dialog} className="template-studio" aria-labelledby="template-studio-title" onCancel={e => {e.preventDefault(); close();}}>
     <header className="template-studio-header"><div><h2 id="template-studio-title">{setup ? selected.name : 'Agent templates'}</h2><span>{setup ? 'New agent setup · Template v1' : 'Holos library · 10 industries'}</span></div><button type="button" onClick={close} disabled={busy} aria-label="Close template library"><X size={20}/></button></header>
