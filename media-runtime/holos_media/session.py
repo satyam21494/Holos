@@ -14,11 +14,10 @@ per-tenant market routing that decides *which* string the Java side sends
 from __future__ import annotations
 
 import uuid
-from dataclasses import dataclass, field
+from dataclasses import dataclass
 
 from holos_media.proto import media_pb2, media_pb2_grpc
-from holos_media.providers.factory import create_stt_provider, create_tts_provider
-from holos_media.providers.turn_detection.mock import MockTurnDetector
+from holos_media.providers.factory import create_stt_provider, create_tts_provider, create_turn_detector
 
 
 @dataclass
@@ -27,7 +26,7 @@ class _Session:
     tenant_id: str
     stt: object
     tts: object
-    turn_detector: MockTurnDetector = field(default_factory=MockTurnDetector)
+    turn_detector: object
 
 
 class MediaRuntimeServicer(media_pb2_grpc.MediaRuntimeServicer):
@@ -46,6 +45,7 @@ class MediaRuntimeServicer(media_pb2_grpc.MediaRuntimeServicer):
             tenant_id=request.tenant_id,
             stt=create_stt_provider(request.stt.provider),
             tts=create_tts_provider(request.tts.provider),
+            turn_detector=create_turn_detector(request.stt.provider),
         )
         return media_pb2.StartSessionResponse(session_id=session_id)
 

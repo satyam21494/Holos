@@ -44,3 +44,25 @@ def create_tts_provider(provider: str, sample_rate: int = 16000):
             return MockTtsProvider()
         case _:
             raise ValueError(f"Unknown TTS provider: {provider!r}")
+
+
+def create_turn_detector(stt_provider: str, sample_rate: int = 16000, env: dict[str, str] | None = None):
+    """Chooses the end-of-turn detector for a session.
+
+    `HOLOS_TURN_DETECTOR` is `vad`, `mock` or `auto` (the default). `auto` keeps the fixed-frame mock
+    only for sessions whose STT is also the mock (its own transcript timing is frame-count based, so
+    the two must agree); any real STT provider gets the silence-based VAD.
+    """
+    import os
+
+    from holos_media.providers.turn_detection.mock import MockTurnDetector
+    from holos_media.providers.turn_detection.vad import EnergyVadTurnDetector, VadConfig
+
+    env = os.environ if env is None else env
+    mode = (env.get("HOLOS_TURN_DETECTOR") or "auto").strip().lower()
+    if mode not in {"auto", "vad", "mock"}:
+        raise ValueError(f"HOLOS_TURN_DETECTOR must be auto, vad or mock, got {mode!r}")
+    use_mock = mode == "mock" or (mode == "auto" and stt_provider in ("mock", "", None))
+    if use_mock:
+        return MockTurnDetector()
+    return EnergyVadTurnDetector(VadConfig.from_env(sample_rate, env))
