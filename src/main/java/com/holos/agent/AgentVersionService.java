@@ -14,6 +14,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
 
 /**
  * The only path by which an {@link AgentVersion} is created. Both factory methods here are the
@@ -30,6 +31,8 @@ public class AgentVersionService {
     private final ObjectMapper objectMapper;
     private final ToolRegistry toolRegistry;
     private final CustomToolDefinitionService customToolDefinitionService;
+    private final AgentVersionReviewService reviewService;
+    private final AgentVersionEventRepository eventRepository;
 
     public AgentVersionService(
             AgentDefinitionRepository agentDefinitionRepository,
@@ -37,7 +40,9 @@ public class AgentVersionService {
             FlowGraphValidator flowGraphValidator,
             ObjectMapper objectMapper,
             ToolRegistry toolRegistry,
-            CustomToolDefinitionService customToolDefinitionService
+            CustomToolDefinitionService customToolDefinitionService,
+            AgentVersionReviewService reviewService,
+            AgentVersionEventRepository eventRepository
     ) {
         this.agentDefinitionRepository = agentDefinitionRepository;
         this.agentVersionRepository = agentVersionRepository;
@@ -45,6 +50,8 @@ public class AgentVersionService {
         this.objectMapper = objectMapper;
         this.toolRegistry = toolRegistry;
         this.customToolDefinitionService = customToolDefinitionService;
+        this.reviewService = reviewService;
+        this.eventRepository = eventRepository;
     }
 
     public AgentDefinition createAgent(String tenantId, String name, String industry) {
@@ -207,7 +214,7 @@ public class AgentVersionService {
         return updateDraft(version, promptText, graph, voiceConfig, behaviorConfig, dynamicVariables, List.of());
     }
 
-    /** Full-replace draft update used by the editor's debounced autosave. */
+    /** Full-replace draft update used by the editor's debounced autosave, without a revision check. */
     public AgentVersion updateDraft(
             AgentVersion version,
             String promptText,
@@ -217,6 +224,28 @@ public class AgentVersionService {
             Map<String, String> dynamicVariables,
             List<String> toolBindings
     ) {
+        return updateDraft(version, promptText, graph, voiceConfig, behaviorConfig, dynamicVariables, toolBindings, null);
+    }
+
+    /**
+     * As above, but when {@code expectedRevision} is given the save only proceeds if the row is still
+     * at that revision. That is what turns "two windows editing one draft" from a silent
+     * last-writer-wins overwrite into a conflict the second writer is told about. {@code null} keeps
+     * the old unchecked behaviour for API clients that do not track revisions.
+     */
+    public AgentVersion updateDraft(
+            AgentVersion version,
+            String promptText,
+            FlowGraph graph,
+            AgentVoiceConfig voiceConfig,
+            AgentBehaviorConfig behaviorConfig,
+            Map<String, String> dynamicVariables,
+            List<String> toolBindings,
+            Long expectedRevision
+    ) {
+        if (expectedRevision != null && expectedRevision != version.getRevision()) {
+            throw new AgentVersionRevisionConflictException(version.getVersionId(), expectedRevision, version.getRevision());
+        }
         if (version.getStatus() != AgentVersionStatus.DRAFT) {
             throw new IllegalArgumentException(
                     "Only a DRAFT version can be updated in place; " + version.getVersionId()
@@ -279,12 +308,104 @@ public class AgentVersionService {
      * type, prompt, graph, tool bindings — were already immutable from the moment the version was
      * created, since nothing on {@link AgentVersion} exposes a setter for them.
      */
+    @Transactional
     public AgentVersion promote(AgentVersion version, AgentVersionStatus target, String promotedBy) {
         if (target == AgentVersionStatus.PRODUCTION) {
             validateProductionContent(version);
+            // Server-side gate: a no-op unless agent.versioning.review.required is on.
+            reviewService.requireApprovalForProduction(version, promotedBy);
         }
+        AgentVersionStatus from = version.getStatus();
         version.promoteTo(target, promotedBy);
-        return agentVersionRepository.save(version);
+        AgentVersion saved = agentVersionRepository.save(version);
+        recordEvent(saved, AgentVersionEventType.PROMOTED, from, target, promotedBy, null);
+        return saved;
+    }
+
+    /** What a rollback changed, so the caller can show exactly that and nothing it did not do. */
+    public record RollbackResult(AgentVersion restored, List<AgentVersion> retired) {
+    }
+
+    /**
+     * Puts {@code target} back in service as the only PRODUCTION version and archives whatever was
+     * live. This changes real routing: {@code BankingVoiceAgentService} resolves calls to the
+     * agent's PRODUCTION versions, so the next call after this commits runs the restored content.
+     *
+     * <p>Only a version the release history shows actually served as PRODUCTION can be restored,
+     * and its content is re-validated like any publish. A review is deliberately not required: the
+     * content was already live, and a rollback that waits on a reviewer is not a rollback. The
+     * reason is mandatory and stored with the event.
+     */
+    @Transactional
+    public RollbackResult rollback(AgentDefinition agent, String targetVersionId, String actor, String reason) {
+        if (reason == null || reason.isBlank()) {
+            throw new IllegalArgumentException("A rollback needs a reason; it is recorded in the release history.");
+        }
+        String cleanReason = reason.strip();
+        if (cleanReason.length() > 500) {
+            throw new IllegalArgumentException("reason must be at most 500 characters.");
+        }
+        AgentVersion target = requireVersion(agent, targetVersionId);
+        if (target.getStatus() != AgentVersionStatus.ARCHIVED && target.getStatus() != AgentVersionStatus.PRODUCTION) {
+            throw new IllegalArgumentException(
+                    "Only a version that has been live can be rolled back to; " + targetVersionId + " is "
+                            + target.getStatus() + ".");
+        }
+        boolean wasLive = !eventRepository.findByTenantIdAndVersionIdAndToStatus(
+                agent.getTenantId(), target.getVersionId(), AgentVersionStatus.PRODUCTION).isEmpty();
+        if (!wasLive) {
+            throw new IllegalArgumentException(
+                    "There is no record that " + targetVersionId + " ever served as PRODUCTION, so it cannot be rolled back to.");
+        }
+        List<AgentVersion> live = agentVersionRepository
+                .findByAgentDefinitionAndStatus(agent, AgentVersionStatus.PRODUCTION);
+        List<AgentVersion> toRetire = live.stream().filter(version -> !version.getVersionId().equals(target.getVersionId())).toList();
+        if (target.getStatus() == AgentVersionStatus.PRODUCTION && toRetire.isEmpty()) {
+            throw new IllegalArgumentException(targetVersionId + " is already the only live version; there is nothing to roll back.");
+        }
+        validateProductionContent(target);
+
+        for (AgentVersion version : toRetire) {
+            version.promoteTo(AgentVersionStatus.ARCHIVED, actor);
+            agentVersionRepository.save(version);
+            recordEvent(version, AgentVersionEventType.ROLLED_OFF, AgentVersionStatus.PRODUCTION,
+                    AgentVersionStatus.ARCHIVED, actor, "Replaced by rollback to " + target.getVersionId() + ": " + cleanReason);
+        }
+        AgentVersionStatus from = target.getStatus();
+        if (from == AgentVersionStatus.ARCHIVED) {
+            target.restoreToProduction(actor);
+        } else {
+            target.setTrafficPercentage(null);
+        }
+        AgentVersion restored = agentVersionRepository.save(target);
+        recordEvent(restored, AgentVersionEventType.ROLLED_BACK_TO, from, AgentVersionStatus.PRODUCTION, actor, cleanReason);
+        return new RollbackResult(restored, toRetire);
+    }
+
+    /** Release events for an agent, newest first, capped at {@code limit}. */
+    @Transactional(readOnly = true)
+    public List<AgentVersionEvent> releaseHistory(AgentDefinition agent, int limit) {
+        return eventRepository.findByTenantIdAndAgentIdOrderByCreatedAtDescIdDesc(
+                agent.getTenantId(), agent.getAgentId(), org.springframework.data.domain.PageRequest.of(0, Math.max(1, Math.min(limit, 200))));
+    }
+
+    /** Versions a rollback may restore: not live now, but recorded as having been live. */
+    @Transactional(readOnly = true)
+    public List<AgentVersion> rollbackTargets(AgentDefinition agent) {
+        return listVersions(agent).stream()
+                .filter(version -> version.getStatus() == AgentVersionStatus.ARCHIVED)
+                .filter(version -> !eventRepository.findByTenantIdAndVersionIdAndToStatus(
+                        agent.getTenantId(), version.getVersionId(), AgentVersionStatus.PRODUCTION).isEmpty())
+                .toList();
+    }
+
+    private void recordEvent(
+            AgentVersion version, AgentVersionEventType type, AgentVersionStatus from, AgentVersionStatus to,
+            String actor, String note
+    ) {
+        AgentDefinition agent = version.getAgentDefinition();
+        eventRepository.save(new AgentVersionEvent(
+                agent.getTenantId(), agent.getAgentId(), version.getVersionId(), type, from, to, actor, note));
     }
 
     /** Explicit publish vocabulary for the builder; promotion remains available for staging and

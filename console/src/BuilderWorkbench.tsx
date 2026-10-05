@@ -51,7 +51,8 @@ import {
   type Node,
   type NodeChange,
 } from "@xyflow/react";
-import { FLOW_LABEL_MAX, FLOW_MESSAGE_MAX, type AgentVersionStatus, type EdgeCondition, type FlowGraphDto, type FlowTurnTraceDto, type ToolCatalogDto, type WorkflowPhase } from "./api";
+import { FLOW_LABEL_MAX, FLOW_MESSAGE_MAX, type AgentVersionStatus, type EdgeCondition, type FlowGraphDto, type FlowTurnTraceDto, type ReleaseHistoryDto, type ReviewDecision, type ReviewStatusDto, type ToolCatalogDto, type WorkflowPhase } from "./api";
+import { ReviewCard, RollbackCard } from "./ReleasePanel";
 import { PHASE_META, PHASE_ORDER } from "./phaseMeta";
 import { edgeLabel, toFlowNode, layoutGraph, toGraphDto } from "./graphMapping";
 import { PhaseNode, type PhaseNodeData } from "./PhaseNode";
@@ -211,6 +212,15 @@ interface BuilderWorkbenchProps {
   onStatus: (status: Status) => void;
   onSaveDraft: () => void;
   onPublish: () => void;
+  /** Server-recorded review state for the loaded version; null until fetched. */
+  review: ReviewStatusDto | null;
+  releaseHistory: ReleaseHistoryDto | null;
+  hasSavedVersion: boolean;
+  releaseBusy: boolean;
+  reviewError: string | null;
+  rollbackError: string | null;
+  onSubmitReview: (decision: ReviewDecision, note: string) => Promise<boolean>;
+  onRollback: (versionId: string, reason: string) => Promise<boolean>;
   onOpenTemplates: () => void;
   onAddNode: () => void;
   onFitView: () => void;
@@ -255,6 +265,14 @@ export function BuilderWorkbench({
   onStatus,
   onSaveDraft,
   onPublish,
+  review,
+  releaseHistory,
+  hasSavedVersion,
+  releaseBusy,
+  reviewError,
+  rollbackError,
+  onSubmitReview,
+  onRollback,
   onOpenTemplates,
   onAddNode,
   onFitView,
@@ -271,9 +289,6 @@ export function BuilderWorkbench({
   const [paletteCollapsed, setPaletteCollapsed] = useState(() => readPersisted(PALETTE_STORAGE_KEY, false));
   const [selectedTurnIndex, setSelectedTurnIndex] = useState<number | null>(null);
   const [toolContractNodeId, setToolContractNodeId] = useState<string | null>(null);
-  const [reviewer, setReviewer] = useState("");
-  const [reviewNote, setReviewNote] = useState("");
-  const [reviewState, setReviewState] = useState<"needs-review" | "approved" | "changes-requested">("needs-review");
   const [branchName, setBranchName] = useState("");
   const [branches, setBranches] = useState<string[]>(() => readPersisted(`${storageKey}:branches`, ["main"]));
   const [currentBranch, setCurrentBranch] = useState(() => readPersisted(`${storageKey}:current-branch`, "main"));
@@ -300,6 +315,11 @@ export function BuilderWorkbench({
   const currentGraph = useMemo(() => toGraphDto(nodes, edges), [nodes, edges]);
   const issues = useMemo(() => validateGraph(nodes, edges, tools), [nodes, edges, tools]);
   const errors = issues.filter((issue) => issue.severity === "error");
+  const publishBlockedTitle = selectedVersionStatus !== "DRAFT"
+    ? "Only a saved draft can be published."
+    : review?.required && !review.approved
+      ? review.blockedReason ?? "The server requires an approval before this version can be published."
+      : undefined;
   const warnings = issues.filter((issue) => issue.severity === "warning");
   const changes = useMemo(() => diffGraphs(baselineGraph, currentGraph), [baselineGraph, currentGraph]);
   const selectedTool = useMemo(() => {
@@ -863,9 +883,10 @@ export function BuilderWorkbench({
               <div className="builder-review-header"><div><span className="builder-card-kicker">SHIP CHECK</span><h3>Review, compare, and promote</h3><p>Every change is visible before it reaches a caller. Current status: <strong>{selectedVersionStatus ?? "local draft"}</strong>.</p></div><span className={`builder-mini-status ${errors.length === 0 ? "is-ready" : "is-blocked"}`}>{errors.length === 0 ? "preflight clear" : `${errors.length} blockers`}</span></div>
               <div className="builder-review-columns"><section><h4><ListChecks size={15} aria-hidden="true" /> Preflight issues</h4>{issues.length === 0 ? <p className="builder-success-copy"><CheckCircle2 size={15} aria-hidden="true" /> All current graph checks pass.</p> : <div className="builder-issue-list">{issues.map((issue) => <div className={`builder-issue builder-issue--${issue.severity}`} key={issue.id}>{issueIcon(issue.severity)}<div><strong>{issue.title}</strong><small>{issue.detail}</small></div></div>)}</div>}</section><section><h4><GitBranch size={15} aria-hidden="true" /> Version diff</h4>{changes.length === 0 ? <p className="builder-muted">No graph changes from the loaded baseline.</p> : <div className="builder-diff-list">{changes.slice(0, 10).map((change) => <div className={`builder-diff builder-diff--${change.kind}`} key={`${change.kind}-${change.subject}-${change.label}`}><span>{change.kind === "added" ? "+" : change.kind === "removed" ? "−" : "~"}</span><div><strong>{change.label}</strong><small>{change.detail}</small></div></div>)}</div>}</section></div>
               <div className="builder-deployment-strip"><div><span className="builder-card-kicker">PROMOTION</span><strong>{deploymentNote}</strong></div><div className="builder-deployment-stages"><span className="is-current">Draft</span><ArrowDown size={13} aria-hidden="true" /><span>Staging</span><ArrowDown size={13} aria-hidden="true" /><span>Production</span></div></div>
-              <div className="builder-review-actions"><button type="button" className="builder-secondary-button" onClick={onSaveDraft}><Save size={14} aria-hidden="true" /> Save new draft</button><button type="button" className="builder-primary-button" disabled={errors.length > 0 || reviewState !== "approved"} title={reviewState !== "approved" ? "Tick the local review checklist first. The server does not enforce it." : undefined} onClick={() => { setDeploymentNote("Production publish requested. Watch deployment health in Operations."); onPublish(); }}><Send size={14} aria-hidden="true" /> Publish to production</button><button type="button" className="builder-secondary-button" disabled title="Rolling back needs a server-side version switch, which the builder does not offer yet."><RotateCcw size={14} aria-hidden="true" /> Rollback unavailable</button></div>
+              <div className="builder-review-actions"><button type="button" className="builder-secondary-button" onClick={onSaveDraft}><Save size={14} aria-hidden="true" /> Save new draft</button><button type="button" className="builder-primary-button" disabled={errors.length > 0 || selectedVersionStatus !== "DRAFT" || (review?.required === true && !review.approved)} title={publishBlockedTitle} onClick={() => { setDeploymentNote("Production publish requested. Watch deployment health in Operations."); onPublish(); }}><Send size={14} aria-hidden="true" /> Publish to production</button></div>
+              <RollbackCard history={releaseHistory} busy={releaseBusy} error={rollbackError} onRollback={onRollback} />
             </div>
-            <aside className="builder-approval-card"><div className="builder-card-heading"><div><span className="builder-card-kicker">THIS BROWSER ONLY</span><h3>Review checklist</h3></div><ShieldCheck size={17} aria-hidden="true" /></div><label>Reviewer<input value={reviewer} onChange={(event) => setReviewer(event.target.value)} placeholder="Who is reviewing" /></label><label>Review note<textarea rows={4} value={reviewNote} onChange={(event) => setReviewNote(event.target.value)} placeholder="What changed and what should be watched?" /></label><div className="builder-review-state"><button type="button" className={reviewState === "changes-requested" ? "is-active is-danger" : ""} onClick={() => setReviewState("changes-requested")}><X size={14} aria-hidden="true" /> Request changes</button><button type="button" className={reviewState === "approved" ? "is-active is-success" : ""} onClick={() => setReviewState("approved")}><Check size={14} aria-hidden="true" /> Approve</button></div><p className="builder-card-note"><LockKeyhole size={13} aria-hidden="true" /> This checklist only gates the Publish button in this browser. The server does not check it and nobody else sees it.</p><div className="builder-branch-create"><span className="builder-card-kicker">LOCAL SNAPSHOTS</span><div className="builder-branch-tools"><label>Active branch<select value={currentBranch} onChange={(event) => setCurrentBranch(event.target.value)}>{branches.map((branch) => <option key={branch}>{branch}</option>)}</select></label><button type="button" className="builder-secondary-button" onClick={restoreBranch}><RotateCcw size={14} aria-hidden="true" /> Restore</button></div><div className="builder-inline-form"><input value={branchName} onChange={(event) => setBranchName(event.target.value)} placeholder="feature/safer-handoff" /><button type="button" onClick={createBranch} disabled={!branchName.trim()}><GitBranch size={14} aria-hidden="true" /> Clone branch</button></div><div className="builder-branch-tools"><label>Merge branch<select value={mergeBranch} onChange={(event) => setMergeBranch(event.target.value)}><option value="">Choose a branch</option>{branches.filter((branch) => branch !== currentBranch).map((branch) => <option key={branch}>{branch}</option>)}</select></label><button type="button" className="builder-secondary-button" onClick={mergeSelectedBranch} disabled={!mergeBranch}><GitBranch size={14} aria-hidden="true" /> Merge</button></div><p className="builder-card-note">Snapshots are kept in this browser only and cover nodes and routes. Merging keeps the current branch on conflict.</p></div></aside>
+            <aside className="builder-approval-card"><ReviewCard status={review} hasVersion={hasSavedVersion} busy={releaseBusy} error={reviewError} onSubmit={onSubmitReview} /><div className="builder-branch-create"><span className="builder-card-kicker">LOCAL SNAPSHOTS</span><div className="builder-branch-tools"><label>Active branch<select value={currentBranch} onChange={(event) => setCurrentBranch(event.target.value)}>{branches.map((branch) => <option key={branch}>{branch}</option>)}</select></label><button type="button" className="builder-secondary-button" onClick={restoreBranch}><RotateCcw size={14} aria-hidden="true" /> Restore</button></div><div className="builder-inline-form"><input value={branchName} onChange={(event) => setBranchName(event.target.value)} placeholder="feature/safer-handoff" /><button type="button" onClick={createBranch} disabled={!branchName.trim()}><GitBranch size={14} aria-hidden="true" /> Clone branch</button></div><div className="builder-branch-tools"><label>Merge branch<select value={mergeBranch} onChange={(event) => setMergeBranch(event.target.value)}><option value="">Choose a branch</option>{branches.filter((branch) => branch !== currentBranch).map((branch) => <option key={branch}>{branch}</option>)}</select></label><button type="button" className="builder-secondary-button" onClick={mergeSelectedBranch} disabled={!mergeBranch}><GitBranch size={14} aria-hidden="true" /> Merge</button></div><p className="builder-card-note">Snapshots are kept in this browser only and cover nodes and routes. Merging keeps the current branch on conflict.</p></div></aside>
           </div>
         )}
       </motion.div>

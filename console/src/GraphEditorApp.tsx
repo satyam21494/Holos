@@ -19,13 +19,17 @@ import {
   createConversationFlowVersion,
   createSinglePromptVersion,
   fetchModelCatalog,
+  getReleaseHistory,
   getVersion,
+  getVersionReviews,
   listAgentTools,
   listAgents,
   listTools,
   listVersions,
   publishVersion,
   promoteVersion,
+  rollbackVersion,
+  submitVersionReview,
   updateDraftVersion,
   type AgentDefinitionDto,
   type AgentToolDto,
@@ -36,6 +40,9 @@ import {
   type FlowTurnTraceDto,
   type ModelCatalogEntryDto,
   type PiiHandling,
+  type ReleaseHistoryDto,
+  type ReviewDecision,
+  type ReviewStatusDto,
   type ToolCatalogDto,
   type WhoSpeaksFirst,
   type WorkflowPhase,
@@ -136,6 +143,15 @@ function GraphEditorAppInner() {
   // Autosave is disarmed until a version has actually been loaded — otherwise the initial (empty)
   // state of every field above would itself register as a "change" the instant a version loads.
   const autosaveArmed = useRef(false);
+  // Set when the server refused an autosave because the draft changed in another window. Autosave
+  // stays off until the user reloads the latest copy; otherwise the next save would silently
+  // overwrite the other window's edits.
+  const [editConflict, setEditConflict] = useState<string | null>(null);
+  const [review, setReview] = useState<ReviewStatusDto | null>(null);
+  const [releaseHistory, setReleaseHistory] = useState<ReleaseHistoryDto | null>(null);
+  const [releaseBusy, setReleaseBusy] = useState(false);
+  const [reviewError, setReviewError] = useState<string | null>(null);
+  const [rollbackError, setRollbackError] = useState<string | null>(null);
 
   const [promoteTarget, setPromoteTarget] = useState<AgentVersionStatus>("STAGING");
   const [promotedBy, setPromotedBy] = useState("");
@@ -199,6 +215,11 @@ function GraphEditorAppInner() {
     () => versions.find((v) => v.versionId === versionId),
     [versions, versionId],
   );
+  // The revision a save is based on is read at send time, so an autosave that was queued before
+  // the previous save returned still carries the newest revision rather than a stale one.
+  const revisionRef = useRef<number | undefined>(undefined);
+  revisionRef.current = selectedVersion?.revision;
+
 
   const behaviorConfigDto = useCallback(
     () => ({
@@ -476,6 +497,7 @@ function GraphEditorAppInner() {
 
   const hydrateVersion = useCallback((version: AgentVersionDto) => {
     autosaveArmed.current = false;
+    setEditConflict(null);
     resetGraphHistory();
     setAgentType(version.agentType);
     setPromptText(version.promptText ?? "");
@@ -532,6 +554,9 @@ function GraphEditorAppInner() {
     setStatus({ kind: "busy", message: "Loading version…" });
     try {
       const version = await getVersion(tenantId.trim(), agentId, versionId);
+      // Keep the list entry's revision in step with what was just loaded, or the next autosave
+      // would be rejected as based on a stale copy.
+      setVersions((current) => current.map((v) => (v.versionId === version.versionId ? version : v)));
       hydrateVersion(version);
       setStatus({
         kind: "success",
@@ -683,6 +708,77 @@ function GraphEditorAppInner() {
     }
   }, [tenantId, agentId, versionId, promotedBy, selectedVersion]);
 
+  const selectedRevision = selectedVersion?.revision;
+  const selectedStatus = selectedVersion?.status;
+  // Review status follows the content (revision) and lifecycle of the loaded version; release
+  // history follows production changes. Both are read from the server, never cached locally.
+  useEffect(() => {
+    setReview(null);
+    setReviewError(null);
+    if (!tenantId.trim() || !agentId || !versionId) return;
+    let cancelled = false;
+    getVersionReviews(tenantId.trim(), agentId, versionId)
+      .then((result) => { if (!cancelled) setReview(result); })
+      .catch(() => { /* leave null: Publish stays governed by the server on click */ });
+    return () => { cancelled = true; };
+  }, [tenantId, agentId, versionId, selectedRevision, selectedStatus]);
+
+  useEffect(() => {
+    setReleaseHistory(null);
+    setRollbackError(null);
+    if (!tenantId.trim() || !agentId) return;
+    let cancelled = false;
+    getReleaseHistory(tenantId.trim(), agentId)
+      .then((result) => { if (!cancelled) setReleaseHistory(result); })
+      .catch(() => { /* history is informational */ });
+    return () => { cancelled = true; };
+  }, [tenantId, agentId, selectedStatus, versions.length]);
+
+  const handleSubmitReview = useCallback(async (decision: ReviewDecision, note: string) => {
+    setReleaseBusy(true);
+    setReviewError(null);
+    try {
+      setReview(await submitVersionReview(tenantId.trim(), agentId, versionId, decision, note));
+      setStatus({ kind: "success", message: decision === "APPROVED" ? "Approval recorded for this version." : "Change request recorded for this version." });
+      return true;
+    } catch (error) {
+      setReviewError(error instanceof ApiError ? error.message : String(error));
+      return false;
+    } finally {
+      setReleaseBusy(false);
+    }
+  }, [tenantId, agentId, versionId]);
+
+  const handleRollback = useCallback(async (targetVersionId: string, reason: string) => {
+    setReleaseBusy(true);
+    setRollbackError(null);
+    try {
+      const result = await rollbackVersion(tenantId.trim(), agentId, targetVersionId, reason);
+      const fresh = await listVersions(tenantId.trim(), agentId);
+      setVersions(fresh);
+      setReleaseHistory(await getReleaseHistory(tenantId.trim(), agentId));
+      setStatus({ kind: "success", message: `Production now serves version ${result.restored.versionNumber}.` });
+      return true;
+    } catch (error) {
+      setRollbackError(error instanceof ApiError ? error.message : String(error));
+      return false;
+    } finally {
+      setReleaseBusy(false);
+    }
+  }, [tenantId, agentId]);
+
+  const handleReloadLatest = useCallback(async () => {
+    setStatus({ kind: "busy", message: "Loading the latest saved copy…" });
+    try {
+      const latest = await getVersion(tenantId.trim(), agentId, versionId);
+      setVersions((current) => current.map((v) => (v.versionId === latest.versionId ? latest : v)));
+      hydrateVersion(latest);
+      setStatus({ kind: "success", message: `Reloaded version ${latest.versionNumber}. Edits from the other window are now shown.` });
+    } catch (error) {
+      setStatus({ kind: "error", message: error instanceof ApiError ? error.message : String(error) });
+    }
+  }, [tenantId, agentId, versionId, hydrateVersion]);
+
   // Loaded once, not per-tenant -- the model catalog is the same for every workspace. A failed
   // fetch leaves modelCatalog null; ModelSelect falls back to a plain text input rather than
   // blocking the sidebar on it.
@@ -736,11 +832,17 @@ function GraphEditorAppInner() {
           behaviorConfigDto(),
           dynamicVariablesRecord(),
           toolBindings,
+          revisionRef.current,
         );
         setVersions((current) => current.map((v) => (v.versionId === updated.versionId ? updated : v)));
         setAutosaveStatus("saved");
       } catch (error) {
         setAutosaveStatus("error");
+        if (error instanceof ApiError && error.isRevisionConflict) {
+          autosaveArmed.current = false;
+          setEditConflict("This draft was changed in another window or session. Your latest edits here were not saved.");
+          return;
+        }
         setStatus({ kind: "error", message: error instanceof ApiError ? error.message : String(error) });
       }
     }, 1200);
@@ -891,6 +993,12 @@ function GraphEditorAppInner() {
             setWorkbenchTab('draw'); setShowTemplateStudio(false); dismissOnboarding();
             setStatus({kind:'success', message: scenarioSaved ? 'Unpublished template draft created with a saved safety scenario. Review and test before publishing.' : 'Unpublished template draft created. The safety scenario could not be saved; add one in Simulation. Review and test before publishing.'});
           }}/>}
+          {editConflict && (
+            <div className="release-conflict" role="alert">
+              <span>{editConflict}</span>
+              <button type="button" className="builder-secondary-button" onClick={() => void handleReloadLatest()}>Reload latest copy</button>
+            </div>
+          )}
           <BuilderWorkbench
             nodes={nodes}
             edges={edges}
@@ -937,6 +1045,14 @@ function GraphEditorAppInner() {
             onStatus={setStatus}
             onSaveDraft={() => void handleSaveAsNewVersion()}
             onPublish={() => void handlePublish()}
+            review={review}
+            releaseHistory={releaseHistory}
+            hasSavedVersion={Boolean(versionId)}
+            releaseBusy={releaseBusy}
+            reviewError={reviewError}
+            rollbackError={rollbackError}
+            onSubmitReview={handleSubmitReview}
+            onRollback={handleRollback}
             onOpenTemplates={() => { if (tenantId.trim()) setShowTemplateStudio(true); else setStatus({ kind: 'error', message: 'Enter a tenant id before browsing templates.' }); }}
             onAddNode={addNode}
             onFitView={() => fitView({ ...CANVAS_FIT_OPTIONS, duration: 300 })}

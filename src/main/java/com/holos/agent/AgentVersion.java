@@ -142,6 +142,13 @@ public class AgentVersion {
     @Column(name = "traffic_percentage")
     private Integer trafficPercentage;
 
+    /** Optimistic-lock counter: Hibernate bumps it on every write to this row (draft autosave,
+     * promotion, traffic split). A client that loaded revision N and saves against a row that has
+     * since moved on is told it is stale instead of silently overwriting someone else's edit. */
+    @jakarta.persistence.Version
+    @Column(name = "revision", nullable = false)
+    private Long revision;
+
     protected AgentVersion() {
     }
 
@@ -247,6 +254,55 @@ public class AgentVersion {
         applyBehaviorConfig(behaviorConfig);
         this.defaultDynamicVariablesJson = defaultDynamicVariablesJson;
         this.toolBindingsJson = Objects.requireNonNull(toolBindingsJson, "toolBindingsJson");
+    }
+
+    /**
+     * Puts an {@code ARCHIVED} version back into service as part of a rollback. Package-private and
+     * used only by {@link AgentVersionService#rollback}, which checks that the release history shows
+     * this version really served as PRODUCTION; {@link #promoteTo} stays forward-only for everything
+     * else. Any earlier traffic share is cleared so the restored version does not inherit a split
+     * that was configured for a different set of live versions.
+     */
+    void restoreToProduction(String restoredBy) {
+        if (this.status != AgentVersionStatus.ARCHIVED) {
+            throw new AgentVersionPromotionException(
+                    "Only an archived version can be restored; " + versionId + " is " + status + ".");
+        }
+        this.status = AgentVersionStatus.PRODUCTION;
+        this.promotedAt = Instant.now();
+        this.promotedBy = restoredBy;
+        this.trafficPercentage = null;
+    }
+
+    /**
+     * SHA-256 over everything a reviewer is actually approving: type, prompt, graph, tools, dynamic
+     * variables and the voice/behaviour settings. Two versions with equal fingerprints say and do the
+     * same thing, so an approval can be checked against current content instead of trusted blindly.
+     */
+    public String contentFingerprint() {
+        String[] parts = {
+                String.valueOf(agentType), promptText, graphJson, toolBindingsJson, defaultDynamicVariablesJson,
+                voiceId, languageCode, llmModel, welcomeMessage, String.valueOf(whoSpeaksFirst),
+                String.valueOf(pauseBeforeSpeakingMs), String.valueOf(interruptionSensitivity),
+                String.valueOf(reminderIntervalSeconds), String.valueOf(reminderCount),
+                String.valueOf(voicemailDetectionEnabled), String.valueOf(ivrHangupEnabled),
+                String.valueOf(dataRetentionPolicy), String.valueOf(piiHandling)
+        };
+        try {
+            java.security.MessageDigest digest = java.security.MessageDigest.getInstance("SHA-256");
+            for (String part : parts) {
+                digest.update(String.valueOf(part).getBytes(java.nio.charset.StandardCharsets.UTF_8));
+                digest.update((byte) 0x1f);
+            }
+            return java.util.HexFormat.of().formatHex(digest.digest());
+        } catch (java.security.NoSuchAlgorithmException exception) {
+            throw new IllegalStateException("SHA-256 is unavailable.", exception);
+        }
+    }
+
+    /** How many times this row has been written; see the field's own note. */
+    public long getRevision() {
+        return revision == null ? 0L : revision;
     }
 
     public void promoteTo(AgentVersionStatus target, String promotedBy) {

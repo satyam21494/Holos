@@ -167,3 +167,16 @@ Keep each PR focused. Avoid combining migration changes, security policy changes
 | 5. Real trace and metrics | Done for editor test sessions: per-turn node, status, next node, server latency and slot names, plus a per-node roll-up. Not done: traces for live calls, durable storage, token/cost usage. |
 | 6. Vibe and templates | Partly done. One proposal lifecycle (workbench Vibe tab now uses the server Vibe Studio; local generator and templates removed) and a saved safety scenario per template draft. Not done: prebuilt per-template graphs, knowledge binding (no API for it), template-specific outcome scenarios. |
 
+
+## Progress, task 7 (reviews, rollback, revision conflicts)
+
+| Area | Status |
+| --- | --- |
+| Reviews | Done. `POST/GET .../versions/{id}/reviews` store APPROVED / CHANGES_REQUESTED under the authenticated identity (never a client-supplied name), pinned to a SHA-256 fingerprint of the version content. An approval stops counting once the draft changes. |
+| Publication gate | Done, **off by default**. `agent.versioning.review.required=true` makes promotion to PRODUCTION return 409 until the current content has an approval and no later change request; `agent.versioning.review.distinct-reviewer=true` also forbids the approver from publishing. Enabling it is a deployment decision, so existing tenants are unaffected until it is set. |
+| Release history | Done. Every promotion to PRODUCTION, rollback and retirement is recorded in `agent_version_event` (V67). `GET .../release-history` returns events and valid rollback targets. |
+| Rollback | Done. `POST .../versions/{id}/rollback` (tenant admin, reason required) archives the other production versions and restores the target, so `AgentVersionTrafficRouter` serves it immediately. Only a version with a recorded production history can be restored; it re-runs content validation and does not need a fresh review. |
+| Revision conflicts | Done. Versions carry a JPA `@Version` revision. `PUT .../versions/{id}` honours `If-Match`; a stale revision returns 409 with `currentRevision`. Without the header the save is unchecked (older API clients). The editor sends it, stops autosaving on a conflict and offers "Reload latest copy". |
+| Editor | Review tab shows server reviews, the policy and why Publish is blocked, a rollback form with confirmation, and release history. Branch snapshots and notes remain browser-only and are labelled so. |
+
+Known limits: V67 only backfills a PRODUCTION event for versions live at migration time, so older releases that were already archived cannot be rolled back to. The review gate is not enforced for the `STAGING` step. Backend coverage is in `AgentVersionReviewAndRollbackTest`, `AgentVersionReviewGateTest` and `AgentReleaseApiTest`; the editor changes are type-checked and the bundle rebuilt, but were not exercised in a browser against a running server.

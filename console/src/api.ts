@@ -143,6 +143,9 @@ export interface AgentVersionDto {
   createdAt: string;
   promotedAt: string | null;
   promotedBy: string | null;
+  /** Changes on every write to the version. Send it back as the expected revision when saving a
+   * draft so a save from a stale window is refused instead of overwriting newer edits. */
+  revision: number;
 }
 
 export interface AgentToolDto {
@@ -248,8 +251,20 @@ export interface VibeFlowApplyDto {
 }
 
 export class ApiError extends Error {
-  constructor(message: string) {
+  /** HTTP status, or 0 when the failure never reached the server. */
+  readonly status: number;
+  /** The problem document the server sent, for fields beyond `detail` (e.g. `currentRevision`). */
+  readonly problem: Record<string, unknown> | null;
+
+  constructor(message: string, status = 0, problem: Record<string, unknown> | null = null) {
     super(message);
+    this.status = status;
+    this.problem = problem;
+  }
+
+  /** True when a draft save was refused because the version changed since it was loaded. */
+  get isRevisionConflict(): boolean {
+    return this.status === 409 && typeof this.problem?.currentRevision === "number";
   }
 }
 
@@ -279,7 +294,7 @@ async function request<T>(url: string, init?: RequestInit): Promise<T> {
   });
   if (!response.ok) {
     const problem = await response.json().catch(() => null);
-    throw new ApiError(problem?.detail ?? `Request failed with status ${response.status}`);
+    throw new ApiError(problem?.detail ?? `Request failed with status ${response.status}`, response.status, problem);
   }
   if (response.status === 204) {
     return undefined as T;
@@ -399,11 +414,15 @@ export function updateDraftVersion(
   behaviorConfig?: AgentBehaviorConfigDto,
   dynamicVariables?: Record<string, string>,
   toolBindings?: string[],
+  expectedRevision?: number,
 ): Promise<AgentVersionDto> {
   return request(
     `/api/v1/tenants/${encodeURIComponent(tenantId)}/agents/${encodeURIComponent(agentId)}/versions/${encodeURIComponent(versionId)}`,
     {
       method: "PUT",
+      // If-Match makes the server refuse the save (409 + currentRevision) when another window
+      // changed the draft since this one loaded it, instead of silently overwriting it.
+      headers: expectedRevision === undefined ? undefined : { "If-Match": String(expectedRevision) },
       body: JSON.stringify({
         promptText: promptText ?? null,
         graph: graph ?? null,
@@ -732,4 +751,81 @@ export function getSimulationRegression(tenantId: string, runId: string): Promis
   return request(
     `/api/v1/tenants/${encodeURIComponent(tenantId)}/simulation/runs/${encodeURIComponent(runId)}/regression`,
   );
+}
+
+export type ReviewDecision = "APPROVED" | "CHANGES_REQUESTED";
+
+export interface VersionReviewDto {
+  reviewId: string;
+  versionId: string;
+  reviewer: string;
+  decision: ReviewDecision;
+  note: string | null;
+  createdAt: string;
+  /** False when the draft changed after this review was written. */
+  appliesToCurrentContent: boolean;
+}
+
+export interface ReviewStatusDto {
+  required: boolean;
+  distinctReviewer: boolean;
+  approved: boolean;
+  blockedReason: string | null;
+  reviews: VersionReviewDto[];
+}
+
+export interface ReleaseEventDto {
+  versionId: string;
+  versionNumber: number | null;
+  type: "PROMOTED" | "ROLLED_BACK_TO" | "ROLLED_OFF";
+  fromStatus: AgentVersionStatus | null;
+  toStatus: AgentVersionStatus | null;
+  actor: string;
+  note: string | null;
+  createdAt: string;
+}
+
+export interface RollbackTargetDto {
+  versionId: string;
+  versionNumber: number;
+  lastLiveAt: string;
+}
+
+export interface ReleaseHistoryDto {
+  events: ReleaseEventDto[];
+  rollbackTargets: RollbackTargetDto[];
+}
+
+export interface RollbackResultDto {
+  restored: AgentVersionDto;
+  retiredVersionIds: string[];
+}
+
+const versionPath = (tenantId: string, agentId: string, versionId: string) =>
+  `/api/v1/tenants/${encodeURIComponent(tenantId)}/agents/${encodeURIComponent(agentId)}/versions/${encodeURIComponent(versionId)}`;
+
+export function getVersionReviews(tenantId: string, agentId: string, versionId: string): Promise<ReviewStatusDto> {
+  return request(`${versionPath(tenantId, agentId, versionId)}/reviews`);
+}
+
+export function submitVersionReview(
+  tenantId: string, agentId: string, versionId: string, decision: ReviewDecision, note: string,
+): Promise<ReviewStatusDto> {
+  return request(`${versionPath(tenantId, agentId, versionId)}/reviews`, {
+    method: "POST",
+    body: JSON.stringify({ decision, note: note.trim() || null }),
+  });
+}
+
+export function rollbackVersion(
+  tenantId: string, agentId: string, versionId: string, reason: string,
+): Promise<RollbackResultDto> {
+  return request(`${versionPath(tenantId, agentId, versionId)}/rollback`, {
+    method: "POST",
+    body: JSON.stringify({ reason }),
+  });
+}
+
+export function getReleaseHistory(tenantId: string, agentId: string): Promise<ReleaseHistoryDto> {
+  return request(`/api/v1/tenants/${encodeURIComponent(tenantId)}/agents/${encodeURIComponent(agentId)}/release-history`);
 }

@@ -69,8 +69,8 @@ class ExampleClaimWorkflowsTest {
     @Test void normalSinglePromptPublishingIsUnchanged() {
         var agent = versions.createAgent("normal-publish-test", "Normal agent", "insurance");
         var draft = versions.createSinglePromptVersion(agent, "Answer policy questions using verified information.");
-        versions.promote(draft, AgentVersionStatus.STAGING, "test");
-        assertThat(versions.publish(draft, "test").getStatus()).isEqualTo(AgentVersionStatus.PRODUCTION);
+        var staged = versions.promote(draft, AgentVersionStatus.STAGING, "test");
+        assertThat(versions.publish(staged, "test").getStatus()).isEqualTo(AgentVersionStatus.PRODUCTION);
     }
     @Test void previewCanCompleteTheExampleThroughRealConversationalTurns() throws Exception {
         var agent = versions.createAgent("example-preview-test", "Claims sandbox", "insurance");
