@@ -5,6 +5,7 @@ import {
   endFlowTestSession,
   sendFlowTestTurn,
   startFlowTestSession,
+  type FlowTurnTraceDto,
 } from "./api";
 
 interface TranscriptLine {
@@ -26,6 +27,8 @@ export function TestPanel({
   versionId,
   agentType,
   onClose,
+  onTurnTrace,
+  onSessionReset,
   stale = false,
 }: {
   tenantId: string;
@@ -33,6 +36,10 @@ export function TestPanel({
   versionId: string;
   agentType: "SINGLE_PROMPT" | "CONVERSATION_FLOW";
   onClose: () => void;
+  /** Called with what the server recorded for each turn, so the workbench can show a real trace. */
+  onTurnTrace?: (turn: FlowTurnTraceDto) => void;
+  /** Called whenever a fresh test session begins, so a trace never mixes two runs. */
+  onSessionReset?: () => void;
   stale?: boolean;
 }) {
   const [authorized, setAuthorized] = useState(false);
@@ -60,6 +67,7 @@ export function TestPanel({
     setError(null);
     setTranscript([]);
     setFlowComplete(false);
+    onSessionReset?.();
     startFlowTestSession(tenantId, agentId, versionId)
       .then((result) => {
         if (!cancelled) setTestSessionId(result.testSessionId);
@@ -92,6 +100,7 @@ export function TestPanel({
     setTranscript((current) => [...current, { speaker: "customer", text }]);
     try {
       const result = await sendFlowTestTurn(tenantId, testSessionId, text);
+      if (result.trace) onTurnTrace?.(result.trace);
       setTranscript((current) => [
         ...current,
         { speaker: "agent", text: result.message, status: result.status },
@@ -147,6 +156,7 @@ export function TestPanel({
     setTranscript([]);
     setFlowComplete(false);
     setError(null);
+    onSessionReset?.();
     try {
       const result = await startFlowTestSession(tenantId, agentId, versionId);
       setTestSessionId(result.testSessionId);

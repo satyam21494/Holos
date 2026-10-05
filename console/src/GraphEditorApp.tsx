@@ -33,6 +33,7 @@ import {
   type AgentVersionStatus,
   type CustomToolCreateRequest,
   type DataRetentionPolicy,
+  type FlowTurnTraceDto,
   type ModelCatalogEntryDto,
   type PiiHandling,
   type ToolCatalogDto,
@@ -145,7 +146,9 @@ function GraphEditorAppInner() {
   const [showShortcuts, setShowShortcuts] = useState(false);
   const [showTestPanel, setShowTestPanel] = useState(false);
   const [showSimulationPanel, setShowSimulationPanel] = useState(false);
-  const [showVibeStudio, setShowVibeStudio] = useState(false);
+  // Turns of the most recent real preview run, as the server recorded them. Belongs to one version,
+  // so it is cleared whenever the selected agent or version changes.
+  const [testTrace, setTestTrace] = useState<FlowTurnTraceDto[]>([]);
   const [workbenchTab, setWorkbenchTab] = useState<WorkbenchTab>("draw");
   const [showOnboarding, setShowOnboarding] = useState(
     () => typeof window !== "undefined" && window.localStorage.getItem(ONBOARDING_KEY) !== "1",
@@ -543,8 +546,10 @@ function GraphEditorAppInner() {
     setVersions((current) => [created, ...current.filter((version) => version.versionId !== created.versionId)]);
     setVersionId(created.versionId);
     hydrateVersion(created);
-    setShowVibeStudio(false);
+    setWorkbenchTab('draw');
   }, [hydrateVersion]);
+
+  useEffect(() => { setTestTrace([]); }, [agentId, versionId]);
 
   const handleSaveAsNewVersion = useCallback(async () => {
     if (!tenantId.trim() || !agentId) {
@@ -879,12 +884,12 @@ function GraphEditorAppInner() {
         />
 
         <div className="graph-editor-main">
-          {showTemplateStudio && <TemplateStudio tenantId={tenantId.trim()} onClose={() => setShowTemplateStudio(false)} onCreated={(setup, version) => {
+          {showTemplateStudio && <TemplateStudio tenantId={tenantId.trim()} onClose={() => setShowTemplateStudio(false)} onCreated={(setup, version, scenarioSaved) => {
             if ((autosaveStatus === 'pending' || autosaveStatus === 'saving' || autosaveStatus === 'error') && !window.confirm('The new draft is saved. Switch agents and leave the current unsaved edits?')) return;
             setAgents(current => current.some(a => a.agentId === setup.agentId) ? current : [...current, {agentId:setup.agentId, tenantId:tenantId.trim(), name:setup.config.name, industry:setup.industry, createdAt:new Date().toISOString()}]);
             setAgentId(setup.agentId); setVersions([version]); setVersionId(version.versionId); hydrateVersion(version);
             setWorkbenchTab('draw'); setShowTemplateStudio(false); dismissOnboarding();
-            setStatus({kind:'success', message:'Unpublished template draft created. Review and test before publishing.'});
+            setStatus({kind:'success', message: scenarioSaved ? 'Unpublished template draft created with a saved safety scenario. Review and test before publishing.' : 'Unpublished template draft created. The safety scenario could not be saved; add one in Simulation. Review and test before publishing.'});
           }}/>}
           <BuilderWorkbench
             nodes={nodes}
@@ -903,24 +908,21 @@ function GraphEditorAppInner() {
             sidebarCollapsed={sidebarCollapsed}
             canTest={Boolean(agentId && versionId)}
             canSimulate={Boolean(agentId && versionId && agentType === "CONVERSATION_FLOW")}
-            canLaunchServerVibe={Boolean(tenantId.trim() && agentId)}
             triggerBar={<TriggerBar tenantId={tenantId.trim()} agentId={agentId} />}
-            serverVibePanel={(
-              <AnimatePresence initial={false}>
-                {showVibeStudio && tenantId.trim() && agentId && (
-                  <VibeStudioPanel
-                    tenantId={tenantId.trim()}
-                    agentId={agentId}
-                    baseVersionId={versionId}
-                    availableTools={availableTools}
-                    currentToolBindings={toolBindings}
-                    onApplied={handleVibeApplied}
-                    onStatus={setStatus}
-                    onClose={() => setShowVibeStudio(false)}
-                  />
-                )}
-              </AnimatePresence>
-            )}
+            vibeStudio={tenantId.trim() && agentId ? (
+              <VibeStudioPanel
+                tenantId={tenantId.trim()}
+                agentId={agentId}
+                baseVersionId={versionId}
+                availableTools={availableTools}
+                currentToolBindings={toolBindings}
+                onApplied={handleVibeApplied}
+                onStatus={setStatus}
+                onClose={() => setWorkbenchTab('draw')}
+              />
+            ) : undefined}
+            testTrace={testTrace}
+            onClearTestTrace={() => setTestTrace([])}
             onTabChange={setWorkbenchTab}
             onSelectNodeId={setInspectorNodeId}
             onSelectEdgeId={setInspectorEdgeId}
@@ -935,7 +937,7 @@ function GraphEditorAppInner() {
             onStatus={setStatus}
             onSaveDraft={() => void handleSaveAsNewVersion()}
             onPublish={() => void handlePublish()}
-            onLaunchServerVibe={() => setShowVibeStudio(true)}
+            onOpenTemplates={() => { if (tenantId.trim()) setShowTemplateStudio(true); else setStatus({ kind: 'error', message: 'Enter a tenant id before browsing templates.' }); }}
             onAddNode={addNode}
             onFitView={() => fitView({ ...CANVAS_FIT_OPTIONS, duration: 300 })}
             onUndo={undoGraphChange}
@@ -959,6 +961,8 @@ function GraphEditorAppInner() {
               versionId={versionId}
               agentType={selectedVersion.agentType}
               stale={autosaveStatus === 'pending' || autosaveStatus === 'saving' || autosaveStatus === 'error'}
+              onTurnTrace={(turn) => setTestTrace((current) => [...current, turn])}
+              onSessionReset={() => setTestTrace([])}
               onClose={() => setShowTestPanel(false)}
             />
           )}

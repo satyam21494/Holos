@@ -1,5 +1,5 @@
 import type { Edge, Node } from "@xyflow/react";
-import type { EdgeCondition, FlowEdgeDto, FlowGraphDto, FlowNodeDto } from "./api";
+import { FLOW_CONTRACT_VERSION, type EdgeCondition, type FlowEdgeDto, type FlowGraphDto, type FlowNodeDto } from "./api";
 import type { PhaseNodeData } from "./PhaseNode";
 
 /**
@@ -40,6 +40,9 @@ export function layoutGraph(graph: FlowGraphDto): { nodes: Node[]; edges: Edge[]
         phase: node.phase,
         workflowKey: node.workflowKey ?? undefined,
         toolName: node.toolName ?? undefined,
+        label: node.label ?? undefined,
+        successMessage: node.successMessage ?? undefined,
+        failureMessage: node.failureMessage ?? undefined,
       },
     ),
   );
@@ -65,6 +68,7 @@ export function toGraphDto(nodes: Node[], edges: Edge[]): FlowGraphDto {
       x: node.position.x,
       y: node.position.y,
       ...(data.toolName ? { toolName: data.toolName } : {}),
+      ...authoredSettings(data),
     };
   });
   const graphEdges: FlowEdgeDto[] = edges.map((edge) => ({
@@ -72,5 +76,18 @@ export function toGraphDto(nodes: Node[], edges: Edge[]): FlowGraphDto {
     to: edge.target,
     when: ((edge.data as { when?: EdgeCondition | null } | undefined)?.when) ?? null,
   }));
-  return { nodes: graphNodes, edges: graphEdges };
+  return { nodes: graphNodes, edges: graphEdges, contractVersion: FLOW_CONTRACT_VERSION };
+}
+
+/** The author's own settings the server persists and executes: display name and the two spoken
+ * overrides. Blank means "not set" and is omitted, matching how the server normalises it. */
+function authoredSettings(data: PhaseNodeData): Partial<FlowNodeDto> {
+  const out: Partial<FlowNodeDto> = {};
+  const label = data.label?.trim();
+  const success = data.successMessage?.trim();
+  const failure = data.failureMessage?.trim();
+  if (label) out.label = label;
+  if (success) out.successMessage = success;
+  if (failure) out.failureMessage = failure;
+  return out;
 }

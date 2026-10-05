@@ -3472,3 +3472,15 @@ kbd {
   .builder-vibe-actions > button,
   .builder-trace-actions > button { flex: 1; }
 }
+
+/* ---------- builder: honest-surface additions ---------- */
+.builder-design-only { display: grid; gap: 8px; }
+.builder-vibe-tab { display: block; }
+.builder-walkthrough { margin-top: 14px; }
+.builder-walkthrough-list { margin: 8px 0 0; padding: 0; list-style: none; display: grid; gap: 8px; }
+.builder-walkthrough-list li { display: grid; grid-template-columns: 30px 1fr; gap: 8px; align-items: start; }
+.builder-walkthrough-list li > span { color: var(--product-dim, #8c99a2); font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 0.74rem; padding-top: 2px; }
+.builder-walkthrough-list small { display: block; color: var(--product-muted, #8c99a2); }
+.builder-properties-fields label > small { display: block; margin-top: 4px; color: var(--product-muted, #8c99a2); font-size: 0.72rem; line-height: 1.4; }
+.builder-properties-fields [aria-invalid="true"] { border-color: var(--product-coral, #ff7569); }
+.builder-palette-group button:disabled { opacity: 0.5; }
