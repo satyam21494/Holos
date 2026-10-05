@@ -6,32 +6,31 @@ text-to-speech run here; every decision — what the LLM says, whether a tool is
 workflow phase runs next — stays in the Java control plane. This service converts audio to text and
 text to audio, and does nothing else.
 
-## Current state (Stage 1 gRPC path complete; Stage 6 LiveKit connectivity proof, first slice)
+## Current state
 
-Working end to end, with only mock providers wired in:
+Verified in the repository (tests in `tests/`, plus `MediaRuntimeCrossLanguageTest` on the Java side):
 
-- `holos_media/session.py` — the `MediaRuntime` gRPC servicer (Twilio/Exotel media path, via Java)
-- `holos_media/providers/{stt,tts,turn_detection}/mock.py` — deterministic, no network calls
-- `holos_media/server.py` — the gRPC process entrypoint
-- `holos_media/livekit_agent.py` — joins a LiveKit room and runs the *same* mock STT/turn-detection/
-  TTS loop against real LiveKit-delivered audio (`python -m holos_media.livekit_agent`, needs the
-  `telephony` extra: `uv pip install -e ".[telephony]"`). Verified live against a real self-hosted
-  LiveKit server (`docker compose --profile telephony up`, see `infra/docker-compose.yml`): a second
-  participant joined the same room, published a synthetic audio track past the mock turn-detection
-  threshold, and received a reply track back from this agent.
+- `holos_media/session.py`: the `MediaRuntime` gRPC servicer (Twilio/Exotel media path, via Java). It
+  picks the STT, TTS and turn detector per session from `StartSessionRequest`.
+- `holos_media/providers/factory.py`: maps the provider string to a real adapter or the mock. STT:
+  Sarvam, Deepgram. TTS: Sarvam, ElevenLabs. Credentials come from this process's environment, never
+  over gRPC. `"mock"` (or empty) selects the deterministic mocks.
+- `holos_media/providers/turn_detection/`: `EnergyVadTurnDetector` (silence-based, adaptive noise
+  floor; `HOLOS_TURN_DETECTOR=auto|vad|mock`, `HOLOS_VAD_*` tunables) is used for every real STT
+  provider; the fixed-frame `MockTurnDetector` stays only for mock STT. It is energy-based, not
+  Silero or a semantic model. `python -m holos_media.lab` measures it (endpoint latency, false cuts,
+  onset latency) on synthetic scenarios or a WAV file.
+- `holos_media/livekit_bridge.py`: joins a LiveKit room and drives the real providers, asking the
+  Java control plane (`POST /api/v1/ai/sessions/{room}/turns`) for every decision. It makes none
+  itself. Started through the `JoinLiveKitRoom` RPC; needs the `telephony` extra.
+- `holos_media/livekit_agent.py`: the original mock-only connectivity proof (mock STT/TTS/turn
+  detector, not connected to Java). Kept as a self-contained check of LiveKit audio plumbing.
+- `holos_media/server.py`: the gRPC process entrypoint.
 
-  **This is a connectivity proof, not the final architecture.** It does not use the high-level
-  `livekit-agents` framework (that framework assumes an LLM lives in the agent process; here, every
-  decision belongs to the Java control plane) and it is **not wired to the Java control plane at
-  all** — a real SIP call arriving via LiveKit needs Java to learn the call exists before any
-  decision-making can happen, and today Java only ever reaches out to this service via gRPC. That
-  bridge — plus real SIP-carrier trunk testing, which this environment has no carrier account to
-  attempt — is separate, later Stage 6 work, not attempted here.
-
-**Not built yet:** the Java-control-plane bridge described above, real STT/TTS adapters (Sarvam,
-self-hosted AI4Bharat IndicConformer, Deepgram, ElevenLabs), Silero VAD + semantic turn detection,
-and anything that reads `StartSessionRequest.stt`/`tts` to pick a real provider rather than always
-using the mock.
+**Not verified:** no call has been placed through a real carrier (no carrier credentials in the
+development environment), so end-to-end behaviour on a live phone call is unproven. Not built:
+Silero or semantic end-of-turn detection, barge-in (stopping TTS when the caller speaks), and the
+self-hosted AI4Bharat STT adapter.
 
 ## Setup
 

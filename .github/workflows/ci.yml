@@ -45,8 +45,16 @@ jobs:
       - name: UI contract
         run: npm run check:ui
 
+      - name: SDK drift check
+        run: sdks/check-drift.sh
+
       - name: Package
         run: mvn -DskipTests package
+
+      # `mvn package` rebuilds the frontend (build:site), so any difference here means the committed
+      # bundles were stale: rebuild locally with `npm run build:site` and commit the result.
+      - name: Committed bundles are current
+        run: git diff --exit-code -- src/main/resources/static/assets
 
       # Runs before the image is even built, not after -- scan-type: fs scans the checked-out
       # source tree (dependency manifests, Dockerfile, etc.), not a built container image, so it
@@ -117,12 +125,23 @@ jobs:
             type=raw,value=latest,enable={{is_default_branch}}
 
       - name: Build container image
+        id: build
         uses: docker/build-push-action@v6
         with:
           context: .
           push: ${{ github.event_name == 'push' }}
           tags: ${{ steps.meta.outputs.tags }}
           labels: ${{ steps.meta.outputs.labels }}
+
+      - name: Summarize published image
+        if: github.event_name == 'push'
+        run: |
+          {
+            echo "### Published image"
+            echo '```'
+            echo "ghcr.io/${GITHUB_REPOSITORY,,}@${{ steps.build.outputs.digest }}"
+            echo '```'
+          } >> "$GITHUB_STEP_SUMMARY"
 
   infra-validate:
     runs-on: ubuntu-latest

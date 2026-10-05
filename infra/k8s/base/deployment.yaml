@@ -35,7 +35,7 @@ spec:
           type: RuntimeDefault
       containers:
         - name: app
-          image: ghcr.io/holos/bank-voice-agent:latest
+          image: ghcr.io/satyam21494/holos:latest
           imagePullPolicy: IfNotPresent
           ports:
             - name: http

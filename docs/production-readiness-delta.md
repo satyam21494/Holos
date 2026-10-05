@@ -1,5 +1,10 @@
 # Holos Production Readiness Delta
 
+> **Historical (superseded).** This audit was written against an early baseline and several of its
+> findings are no longer true (for example, agent versioning, review/rollback, real STT/TTS adapters
+> and VAD turn detection now exist). Do not use it as a current checklist; see
+> [capability-matrix.md](capability-matrix.md) for current status.
+
 Audit of the current implementation against the production master prompt (capabilities A–F).
 Written before implementation; updated as slices land.
 

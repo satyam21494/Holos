@@ -6,6 +6,12 @@
 set -euo pipefail
 cd "$(dirname "$0")"
 
+# Single source of truth for the dependency versions this script pins into the generated SDK.
+# check-drift.sh fails if the checked-in node/package.json disagrees with these, so a regeneration can
+# never silently move a dependency.
+# shellcheck source=versions.env
+source ./versions.env
+
 GENERATOR="npx --yes @openapitools/openapi-generator-cli@2.13.4"
 
 echo "Generating TypeScript/Node SDK..."
@@ -19,15 +25,16 @@ $GENERATOR generate \
 # Two real fixes to the generator's own defaults, applied here rather than left broken since
 # `npm install` (which runs `tsc` via the "prepare" script) fails outright without them, confirmed
 # by actually running the build, not assumed from generator issue trackers:
-#   1. axios "^1.6.1" resolves to whatever 1.x is newest at install time; axios 1.19.0 changed an
-#      internal type in a way that makes the generated common.ts fail to compile ("The inferred
-#      type of 'createRequestFunction' references an inaccessible 'unique symbol' type") -- pinned
-#      to the exact 1.6.1 the generator was actually tested against.
+#   1. axios "^1.6.1" resolves to whatever 1.x is newest at install time and one release in that range
+#      broke the generated common.ts ("The inferred type of 'createRequestFunction' references an
+#      inaccessible 'unique symbol' type") -- pinned to the exact AXIOS_VERSION in versions.env, the
+#      version the checked-in SDK is built and smoke-tested against (it was previously hard-coded to
+#      1.6.1 here while node/package.json used 1.20.0, so regenerating silently downgraded it).
 #   2. @types/node "12.11.5 - 12.20.42" is a decade-old default with no bearing on which Node this
 #      SDK actually targets -- bumped to a current LTS-compatible range.
 # Neither has a generator config property to override it, so both are patched post-generation.
-sed -i.bak 's/"axios": "\^1.6.1"/"axios": "1.6.1"/' node/package.json
-sed -i.bak 's/"@types\/node": "12.11.5 - 12.20.42"/"@types\/node": "^18.19.0"/' node/package.json
+sed -i.bak "s/\"axios\": \"\^1.6.1\"/\"axios\": \"${AXIOS_VERSION}\"/" node/package.json
+sed -i.bak "s/\"@types\/node\": \"12.11.5 - 12.20.42\"/\"@types\/node\": \"${TYPES_NODE_RANGE}\"/" node/package.json
 rm -f node/package.json.bak
 
 echo "Generating Python SDK..."
